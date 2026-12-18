@@ -107,7 +107,13 @@ private fun RideConfirmation(route: RouteState, profile: ProfileState, cardAvail
     TaxidoSurface(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
             Text("Vaša trasa", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-            route.draft.entries().forEach { Text("${it.title}\n${it.point?.label ?: "Vyberte miesto"}") }
+            route.draft.entries().forEachIndexed { index, entry ->
+                Text("${entry.title}\n${entry.point?.label ?: "Vyberte miesto"}")
+                val resolved = quote?.operationalPoints?.getOrNull(index) ?: entry.point?.coordinates
+                if (resolved != null && (resolved != entry.point?.coordinates || entry.point?.googlePlace == false)) {
+                    Text("${resolved.latitude.toPlainString()}, ${resolved.longitude.toPlainString()}", style = MaterialTheme.typography.bodySmall)
+                }
+            }
             if (quote != null) {
                 Text(quote.category.displayName())
                 Text("${quote.grossTotal.toPlainString()} € s DPH", style = TaxidoType.price)

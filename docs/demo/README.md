@@ -122,6 +122,58 @@ chránené konfiguračné súbory. Na nasledujúcom štarte vznikne prázdna DB 
 `-VerifyFullJourney` je voliteľná automatizovaná kontrola pre nepoužitú perzistentnú DB.
 Pôvodné CASH/CARD synthetic settlement scenáre sú zachované ako historické testy; aktuálny runner ich odmietne do doplnenia GoPay lifecycle.
 
+### Lokálne TAXIDO DEMO s Google API a GoPay Sandbox
+
+Použite PowerShell 7, JDK 21, lokálny Docker Desktop a Node 24. Spúšťajte z koreňa repozitára.
+
+```powershell
+./dev.ps1
+./test.ps1
+./test.ps1 -Suite Load
+```
+
+- `dev.ps1` spustí PostgreSQL/PostGIS, Mailpit, Flyway s migračnou rolou, Spring v profile `local` a Next na `http://127.0.0.1:3001`. Ukončenie cez Ctrl+C zastaví Spring a Next.
+- `test.ps1` spustí backend, web a obe Android JVM sady, lint a zostavenie testovacích APK.
+  `-Suite Load` spustí 200 zákazníkov a 200 vodičov cez skutočný Spring a PostGIS s izolovanými
+  Routes, Matrix a GoPay fixtures. Eviduje súbeh bookingov, GPS, SSE, vyhľadávanie, Matrix elementy
+  a p50/p95/p99. Súčasťou je aj meranie SSE overheadu a offline lifecycle.
+  Backend test JVM povoľuje loopback, Playwright blokuje externý traffic a Android test buildy
+  vypínajú živé SDK kľúče. Pred webovými testami ukončite iný Next server na rovnakom porte.
+- Pri Unicode ceste na Windows môže Gradle worker zlyhať. Launcher použije existujúcu `C:/Android/Temp/taxido-ime-repo`, keď odkazuje na ten istý checkout. Android výstupy uloží do samostatného ASCII adresára a jeho cestu vypíše.
+
+Pri prvom spustení v `web/` vykonajte `npm ci`. Launcher použije `backend/.env` a `backend/.env.local`.
+Serverový kľúč patrí do `backend/.env.local`. Matrix použije rovnaký Routes API kľúč, ak
+`TAXIDO_DISPATCH_AUTOMATIC_APIKEY` neurčuje iný. Maps JS používa samostatný browser kľúč a Map ID
+z `web/.env.google-demo.json`. Browser kľúč povoľuje používaný origin, Android SDK kľúče debug package
+a SHA-1 podpisu. Kvóty pre Routes, Matrix a klientské služby nastavte v Google Cloud.
+[Bezpečnosť kľúčov](https://developers.google.com/maps/api-security-best-practices) ·
+[Routes API kvóty a účtovanie](https://developers.google.com/maps/documentation/routes/usage-and-billing).
+
+Živú mapu overte v bežnom Chrome na `http://127.0.0.1:3001/jazda`. V Network skontrolujte HTTP 200 na `/map-config.json` so zapnutým providerom a potom HTTP výsledok `/maps/api/js` s referrerom `http://127.0.0.1:3001/`. Loader používa `auth_referrer_policy=origin`. Pri chýbajúcej HTTP odpovedi zaznamenajte `net::ERR_*` a prípadný dôvod blokovania. Playwright konfigurácie pre TEST majú proxy a DNS pravidlá iba pre loopback. Pri chybe autorizácie porovnajte skutočný origin s povoleniami browser kľúča v Google Cloud. Pri zdieľaní diagnostiky vynechajte URL parametre s kľúčom. [Google Maps JS loader](https://developers.google.com/maps/documentation/javascript/load-maps-js-api) · [Overenie](../STATUS.md#google-live-04)
+
+GoPay používa existujúce DPAPI credentials pre TEST obchodníka s v3 preautorizáciou. V ignorovanej konfigurácii ponechajte `TAXIDO_GOPAY_V3_PREAUTHORIZATION_CONFIRMED=true`, `TAXIDO_GOPAY_RETURN_URL` a `TAXIDO_GOPAY_NOTIFICATION_URL`. Existujúci HTTPS ingress má obslúžiť iba návrat `/platba/navrat` a `GET /api/v1/payments/gopay/notifications`. Launcher tunel nespúšťa. GoPay Sandbox zostane bez oboch URL vypnutý. [Kontrakt GoPay Sandbox](../operations/gopay-sandbox.md)
+
+Na lokálnom volume overte testovacie účty cez Mailpit, pripravte schváleného vodiča s vozidlom
+a cez ADMIN aktivujte jednu celoštátnu sadu štyroch sadzieb. Tento postup platí aj pre existujúcu V68
+s regionálnou sadou. `dev.ps1` spustí výpočet bez súboru tarifných buniek.
+[Bootstrap ADMIN a lokálna DB](../../backend/README.md) ·
+[Návrh a aktivácia celoštátnej sady](../architecture/pilot-pricing.md#celoštátna-sada-pre-lokálny-vývoj).
+
+Pre fyzický Android nastavte v ignorovanom `local.properties` debug origin `http://127.0.0.1:8081` alebo zodpovedajúci port z .env. Spustite `./dev.ps1 -DeviceSerial <serial>`. Pre druhé zariadenie vykonajte `adb -s <serial> reverse tcp:8081 tcp:8081`. Zostavte debug APK so samostatnými Maps/Places a Navigation SDK kľúčmi. Customer používa `./gradlew.bat :app:assembleDebug -Ptaxido.uat.liveGoogle=true -Ptaxido.uat.customerSse=true -Ptaxido.uat.rideTracking=true`. Driver používa `./gradlew.bat :app:assembleDebug -Ptaxido.uat.driverSse=true -Ptaxido.uat.trackingGrant=true -Ptaxido.uat.rideTracking=true`. Foreground SSE na lokálnej DB používa existujúci `TAXIDO_REALTIME_DELIVERY_ENABLED`, `TAXIDO_REALTIME_CURSOR_KEY` a `taxido.realtime_policy.enabled`. [Customer Android](../../mobile/customer-android/README.md) · [Driver Android](../../mobile/driver-android/README.md)
+
+Priamy živý Places výber vyžaduje potvrdenie dátového rozsahu účtu, `TAXIDO_LOCAL_PLACES_BOOKING_APPROVED=true`,
+konfiguráciu trvalých denných a mesačných Routes aj Matrix limitov podľa Google billing policy
+a vypnuté zóny. Pri vypnutej bráne použite samostatný bod na mape alebo GPS. Vodič má byť online
+s čerstvou GPS polohou. Po GoPay Sandbox autorizácii prijmite ponuku vybranú Matrixom z najviac piatich
+kandidátov. Po ARRIVE, START a COMPLETE overte `CAPTURED`, históriu, účtenku a Sandbox zárobok.
+[Rozsah dátových oprávnení](../architecture/adr-006-google-routing.md#google-places-dáta-a-náklady).
+
+Po výbere dvoch použiteľných bodov na `/jazda` sa prihlásenému zákazníkovi automaticky zobrazí odhad. Z landing pokračuje anonymný zákazník cez **Zobraziť ceny** a prihlásenie. Automatický odhad vykoná jeden Routes výpočet a zobrazí štyri ceny; záväzná cena sa overuje v checkoute.
+
+V Google Cloud Console otvorte **Google Maps Platform → Map Styles**, vytvorte a publikujte neutrálny štýl a priraďte ho k existujúcemu JavaScript Map ID v **Map Management**. Stlmte plochy vody a vegetácie, vypnite nepodstatné kategórie POI a ponechajte cestnú sieť a názvy ulíc čitateľné pri objednávkovom zoome. Overte priradenie pri rovnakom Map ID, ktoré už obsluhuje lokálny projekt. [Cloud styling](https://developers.google.com/maps/documentation/javascript/cloud-customization/modes-and-types)
+
+Priamy prenos Places súradníc do tarifnej klasifikácie ostáva blokovaný pre konkrétny konflikt s Google EEA §3.3.2(c). Vyhľadané body by vstúpili do priestorovej klasifikácie voči obdĺžnikovým bunkám. V65/V67 riešia životnosť, pričom samotná krátka retencia toto použitie nepokrýva. Priamy tok potrebuje tarifný rozsah z nezávislého aplikačného vstupu, napríklad používateľom zvolený obsluhovaný región, a Routes waypoint cez Place ID bez priestorovej klasifikácie Places súradníc. [Google EEA Terms](https://cloud.google.com/terms/maps-platform/eea) · [Google EEA Service Specific Terms](https://cloud.google.com/terms/maps-platform/eea/maps-service-terms) · [Produkčné posúdenie #69](https://github.com/jelgorn/TAXIDO/issues/69)
+
 ### GOOGLE-ROUTING-02
 
 [Spoločný DEMO preset](../../backend/config/google-routing-demo.properties) zapája Compute Routes pre
@@ -204,44 +256,6 @@ Nižšie uvedený historický launcher je viazaný na V35 a syntetický Matrix. 
    zvoľte pri schvaľovaní obdobia denný strop rovný mesačnej alokácii a analogicky owned rezervu.
    Mesačný strop zostáva autoritou pre všetky dni. Hodnoty pripnuté v otvorenom období nemeňte
    kvôli smoke a nenulujte počítadlá.
-
-#### Lokálne nastavenie kľúča
-
-V novom PowerShell okne v `backend/` vložte serverový kľúč cez maskovaný prompt. Prípadne ho
-uložte do ignorovaného lokálneho súboru `backend/.env.local` chráneného ACL s jedným riadkom
-`TAXIDO_GOOGLE_ROUTES_API_KEY=<serverový kľúč>`. Java súbor sama nenačíta. Zvoľte jeden spôsob.
-
-```powershell
-# Maskovaný prompt
-$env:TAXIDO_GOOGLE_ROUTES_API_KEY = Read-Host -MaskInput 'taxido-backend-demo'
-
-# Alebo načítanie z ignorovaného súboru
-$env:TAXIDO_GOOGLE_ROUTES_API_KEY = (ConvertFrom-StringData (Get-Content -Raw -LiteralPath .env.local)).TAXIDO_GOOGLE_ROUTES_API_KEY
-```
-
-Serverový kľúč sprístupnite iba Spring procesu. Po schválení samostatného Matrix okna
-a nastavení existujúcich FINOPS limitov použite profil `local` a adresu `127.0.0.1`.
-Compute Routes ostáva v tomto Matrix okne vypnutý.
-
-```powershell
-$env:TAXIDO_LOCAL_GOOGLE_DEMO = 'confirm-local-google-demo'
-$env:TAXIDO_LOCAL_GOOGLE_APPROVED_SCOPE = 'matrix-transient'
-$env:TAXIDO_ROUTING_PROVIDER = 'DISABLED'
-$env:TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED = 'true'
-$env:TAXIDO_DISPATCH_AUTOMATIC_ENABLED = 'true'
-$env:TAXIDO_DISPATCH_AUTOMATIC_PROVIDER = 'GOOGLE'
-$env:TAXIDO_DISPATCH_AUTOMATIC_APIKEY = $env:TAXIDO_GOOGLE_ROUTES_API_KEY
-$env:TAXIDO_DISPATCH_OFFERS_ENABLED = 'true'
-$env:TAXIDO_BOOKING_SEARCH_ENABLED = 'true'
-$env:TAXIDO_BOOKING_SEARCH_TIMEOUT = 'PT5M'
-java '-Djdk.httpclient.disableRetryConnect=true' '-Djdk.httpclient.enableAllMethodRetry=false' -jar target/taxido-backend-0.1.0-SNAPSHOT.jar --spring.profiles.active=local --server.address=127.0.0.1 --taxido.pricing.public.enabled=false --taxido.dispatch.automatic.retries=0 --taxido.dispatch.automatic.candidates=2 --taxido.dispatch.automatic.radii-meters=5000 --taxido.dispatch.automatic.max-rounds=1 --taxido.dispatch.automatic.booking-elements=2 --taxido.dispatch.automatic.max-booking-attempts=1 --taxido.dispatch.automatic.worker-enabled=false
-```
-
-Použite predvolené oficiálne HTTPS endpointy, `TRAFFIC_AWARE` pre Matrix a izolované stub
-flagy ponechajte vypnuté. V tejto konfigurácii je plánovaný dispatch worker vypnutý. Pre Matrix
-krok sa smie zapnúť iba v oddelenom okne s jediným schváleným searchom. Po smoke zastavte proces,
-odstráňte dočasné premenné zatvorením okna a pri návrate k bežnému runtime spustite
-`TAXIDO_ROUTING_PROVIDER=DISABLED` s centrálnym Google usage a automatickým dispatchom OFF.
 
 #### Ohraničený živý smoke
 

@@ -20,6 +20,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class PilotTariffDraftPlanTest {
+    @Test void nationwidePlanUsesApprovedRatesWithoutCoverageOrRegion() throws Exception {
+        var drafts=PilotTariffDraftPlan.generateNationwide(RATES,2,FROM,UNTIL);
+        assertThat(drafts).hasSize(4).allSatisfy(draft->{
+            assertThat(draft.regionCode()).isNull();
+            assertThat(draft.versionNumber()).isEqualTo(2);
+            assertThat(draft.outsidePerKmNet()).isEqualByComparingTo(draft.perKmNet());
+        });
+        assertThat(drafts).extracting(PilotTariffDraftPlan.DraftRequest::perKmNet)
+                .containsExactly(new BigDecimal("0.8130"),new BigDecimal("1.0569"),new BigDecimal("1.4634"),new BigDecimal("1.2195"));
+    }
     private static final Instant FROM=Instant.parse("2026-01-01T00:00:00Z"),UNTIL=FROM.plusSeconds(3600);
     private static final Path RATES=Path.of("config/pilot-tariffs.json");
     private static final Path COVERAGE=Path.of("src/test/resources/pricing/pilot-coverage-fixture.json");

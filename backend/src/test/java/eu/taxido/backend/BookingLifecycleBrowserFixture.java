@@ -25,7 +25,7 @@ final class BookingLifecycleBrowserFixture {
                 actor(app,sql,accounts.get("driver"),()->{
                     var service=app.getBean(DispatchService.class);
                     String status=sql.queryForObject("SELECT status FROM taxido.booking WHERE id=?",String.class,id);
-                    if(status.equals("ASSIGNED")) service.arrive(id);
+                    if(status.equals("ASSIGNED")) service.arrive(id,eu.taxido.backend.bookings.application.ArrivalCheck.Mode.MANUAL);
                     if(!status.equals("IN_PROGRESS")) service.startRide(id);
                     return service.completeRide(id);
                 });
@@ -55,7 +55,7 @@ final class BookingLifecycleBrowserFixture {
                         if(!"CANCELLED".equals(sql.queryForObject("SELECT status FROM taxido.booking WHERE id=?",String.class,booking))) throw rejected;
                     }
                 }
-                case "/booking-life-arrive" -> dispatch.arrive(booking);
+                case "/booking-life-arrive" -> dispatch.arrive(booking,eu.taxido.backend.bookings.application.ArrivalCheck.Mode.MANUAL);
                 case "/booking-life-start" -> dispatch.startRide(booking);
                 case "/booking-life-complete" -> dispatch.completeRide(booking);
                 default -> throw new IllegalArgumentException("Unknown lifecycle control");

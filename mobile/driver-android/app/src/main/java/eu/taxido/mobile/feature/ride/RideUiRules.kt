@@ -21,6 +21,9 @@ fun DriverState.hasVerifiedRide(): Boolean = section == DriverSection.ACTIVE && 
 fun DriverState.canPrepareRide(): Boolean = hasVerifiedRide() && !busy && pending == null && rideDecision == null && decision == null &&
     profile?.approvalStatus == Approval.APPROVED
 
+fun DriverState.arrivalOutcome(ride: ActiveRide): ArrivalOutcome =
+    arrivalRejection?.takeIf { it.first == ride.bookingId }?.second ?: ride.arrival?.outcome ?: ArrivalOutcome.GPS_UNAVAILABLE
+
 fun DriverState.visibleRideContact(): CustomerContact? {
     val displayed = ride ?: return null
     return contact?.takeIf {
@@ -32,5 +35,5 @@ fun DriverState.visibleRideContact(): CustomerContact? {
 
 fun DriverState.canConfirmRide(): Boolean = rideDecision?.let {
     hasVerifiedRide() && !busy && pending == null && profile?.approvalStatus == Approval.APPROVED &&
-        ride == it.ride && it.operation == it.ride.status.nextRideOperation()
+        it.ride.sameRideDetails(ride) && it.operation == it.ride.status.nextRideOperation()
 } == true

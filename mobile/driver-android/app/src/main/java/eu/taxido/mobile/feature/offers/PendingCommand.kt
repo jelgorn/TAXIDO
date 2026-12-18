@@ -6,6 +6,7 @@ import eu.taxido.mobile.core.security.AtomicBlob
 import eu.taxido.mobile.core.security.SecretKeyProvider
 import eu.taxido.mobile.feature.driver.DriverJson
 import eu.taxido.mobile.feature.ride.AbortReason
+import eu.taxido.mobile.feature.ride.ArrivalMode
 import java.time.Instant
 import java.util.UUID
 import javax.crypto.Cipher
@@ -17,9 +18,10 @@ enum class DriverOperation { PRESENCE, ACCEPT, DECLINE, ARRIVE, START, COMPLETE,
 }
 data class PendingCommand(val accountId: UUID, val driverId: UUID, val operation: DriverOperation, val createdAt: Instant,
     val offerId: UUID? = null, val bookingId: UUID? = null, val vehicleId: UUID? = null, val online: Boolean? = null,
-    val abortReason: AbortReason? = null) {
+    val abortReason: AbortReason? = null, val arrivalMode: ArrivalMode? = null) {
     init {
         require((operation == DriverOperation.ABORT) == (abortReason != null))
+        require(arrivalMode == null || operation == DriverOperation.ARRIVE)
         require(when (operation) {
             DriverOperation.PRESENCE -> online != null && offerId == null && bookingId == null && vehicleId == null
             DriverOperation.ACCEPT, DriverOperation.DECLINE -> online == null && offerId != null && bookingId != null && vehicleId != null
@@ -50,11 +52,16 @@ class EncryptedCommandStore(private val blob: AtomicBlob, private val keys: Secr
                 fun id(k: String) = if (v.getValue(k) == JsonNull) null else DriverJson.uuid(text(k))
                 val operation = DriverOperation.valueOf(text("operation"))
                 val required = setOf("accountId", "driverId", "operation", "createdAt", "offerId", "bookingId", "vehicleId", "online")
-                require(v.keys == if (operation == DriverOperation.ABORT) required + "abortReason" else required)
+                require(v.keys == when {
+                    operation == DriverOperation.ABORT -> required + "abortReason"
+                    operation == DriverOperation.ARRIVE && "arrivalMode" in v -> required + "arrivalMode"
+                    else -> required
+                })
                 val online = v.getValue("online").let { if (it == JsonNull) null else (it as JsonPrimitive).also { p -> require(!p.isString) }.boolean }
                 val reason = if (operation == DriverOperation.ABORT) AbortReason.valueOf(text("abortReason")) else null
                 PendingCommand(DriverJson.uuid(text("accountId")), DriverJson.uuid(text("driverId")), operation,
-                    DriverJson.instant(text("createdAt")), id("offerId"), id("bookingId"), id("vehicleId"), online, reason)
+                    DriverJson.instant(text("createdAt")), id("offerId"), id("bookingId"), id("vehicleId"), online, reason,
+                    v["arrivalMode"]?.let { ArrivalMode.valueOf(text("arrivalMode")) })
             } finally { plain.fill(0) }
         }
     } catch (_: Exception) { throw AuthException(Failure.STORAGE) } // Do not silently lose an uncertain command.
@@ -68,6 +75,7 @@ class EncryptedCommandStore(private val blob: AtomicBlob, private val keys: Secr
                 put("vehicleId", value.vehicleId?.let { JsonPrimitive(it.toString()) } ?: JsonNull)
                 put("online", value.online?.let { JsonPrimitive(it) } ?: JsonNull)
                 value.abortReason?.let { put("abortReason", it.name) }
+                value.arrivalMode?.let { put("arrivalMode", it.name) }
             }.toString().toByteArray()
             try {
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")

@@ -8,10 +8,11 @@ import { fixture, accept } from "../fixtures/booking-create.ts";
 for (const mapEnabled of [false, true]) {
   for (const googleRoute of [false, true]) {
     for (const colorScheme of ["light", "dark"] as const) {
-      test(`Checkout route metrics attribution fits with ${mapEnabled ? "enabled" : "disabled"} map, ${googleRoute ? "Google" : "synthetic"} metrics and ${colorScheme} theme`, async ({ page }) => {
+      test(`Checkout route metrics attribution fits with ${mapEnabled ? "enabled" : "disabled"} map, ${googleRoute ? "Google" : "synthetic"} metrics and ${colorScheme} theme`, async ({ page, baseURL }) => {
         await page.emulateMedia({ colorScheme });
         const remoteRequests: string[] = [];
-        await page.route(url => url.origin !== "http://127.0.0.1:3001", route => {
+        const origin = new URL(baseURL!).origin;
+        await page.route(url => url.origin !== origin, route => {
           remoteRequests.push(new URL(route.request().url()).origin);
           return route.abort("blockedbyclient");
         });

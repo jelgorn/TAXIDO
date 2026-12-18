@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { apiMessage } from "@/lib/api/client";
 import { CustomerProfileStore, initialProfile } from "@/lib/api/customer-profile";
 import { session, sessionMessages } from "@/lib/api/session";
+import { Feedback } from "@/components/design/Feedback";
 import { useExperience } from "@/features/experience/ExperienceProvider";
 export function AccountScreen() {
   const {
@@ -56,7 +57,7 @@ export function AccountScreen() {
       </aside>
       <section className="panel">
         <h2>{accountTab}</h2>
-        {backendEnabled && profile.message && <p className="status" role="status">{profile.message}</p>}
+        {backendEnabled && profile.message && <Feedback tone={profile.status === "error" ? "error" : "info"}>{profile.message}</Feedback>}
         {backendEnabled && ["error", "uncertain"].includes(profile.status) && <button className="textbtn" onClick={() => void profileStore.load()}>Znova načítať profil</button>}
         {accountTab === "Odhlásenie" ? (
           <>

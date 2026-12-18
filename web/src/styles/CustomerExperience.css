@@ -83,6 +83,14 @@
 .tax.customer-experience .ride-choice-footer .btn { width:100%;justify-content:space-between; }
 .tax.customer-experience .booking-selection-actions { grid-template-columns:minmax(0,1fr);margin:0;padding:12px 16px;background:var(--card);border:1px solid var(--line);border-radius:14px;min-width:0; }
 .tax.customer-experience .booking-selection-summary { flex-wrap:wrap; }
+.tax.customer-experience .unified-ride { gap:16px 24px; }
+.tax.customer-experience .unified-ride .route-form-panel { padding:16px; }
+.tax.customer-experience .unified-ride .ride-offers { padding:12px 16px; }
+.tax.customer-experience .unified-ride .vehicle-options { margin-block-end:0; }
+.tax.customer-experience .unified-ride .route-recap-meta { align-items:center; }
+.tax.customer-experience .route-form-fields { border:0;padding:0;margin:0;min-width:0; }
+.tax.customer-experience .ride-offers > h2 { font-size:20px;margin-block:0 6px; }
+.tax.customer-experience .vehicle-availability { display:block;font-size:11px;line-height:1.35;color:var(--muted-foreground);margin-top:3px; }
 .tax.customer-experience .price-change { margin:8px 0 12px;padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--surface-raised); }
 .tax.customer-experience .price-change dl { display:grid;gap:6px;margin:8px 0; }
 .tax.customer-experience .price-change dl div { display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:space-between; }
@@ -120,6 +128,8 @@
 @media(min-width:1280px) { .tax.customer-experience { --ride-panel-width:440px; } }
 @media(min-width:1024px) {
  .tax.customer-experience .step-2.real-route>.ride-map { grid-column:2;grid-row:1/3; }
+ .tax.customer-experience .step-2.unified-ride>.ride-map { grid-row:1/4;align-self:start; }
+ .tax.customer-experience .step-2.unified-ride>.ride-panel { grid-column:1;align-self:start; }
  .tax.customer-experience .step-2.real-route>.booking-selection-actions { grid-column:1; }
 }
 @media(max-width:1023px) {
@@ -142,13 +152,24 @@
  .tax.customer-experience .route-input { padding-right:36px; }
  .tax.customer-experience .vehicle-options { grid-template-columns:minmax(0,1fr); }
  .tax.customer-experience .step-2.real-route { gap:12px; }
+ .tax.customer-experience .step-2.real-route .ride-panel { padding-block:12px; }
+ .tax.customer-experience .step-2.real-route .ride-choice-heading { gap:0 8px; }
+ .tax.customer-experience .step-2.real-route .ride-choice-heading h1 { margin:0; }
+ .tax.customer-experience .step-2.real-route .route-recap .route-stops { padding:6px 8px;margin:0 0 4px;gap:4px; }
+ .tax.customer-experience .step-2.real-route .route-stop + .route-stop { margin-top:4px; }
+ .tax.customer-experience .step-2.real-route .route-stop .route-marker { width:26px;height:26px;border-radius:8px; }
+ .tax.customer-experience .step-2.real-route .route-stop small { margin:0;font-size:11px; }
+ .tax.customer-experience .step-2.real-route .vehicle-options { margin:8px 0 0; }
  .tax.customer-experience .booking-selection-actions {
    position:sticky;bottom:0;z-index:5;align-self:stretch;
-   padding-bottom:max(12px,env(safe-area-inset-bottom));max-height:48dvh;overflow:auto;
+   gap:4px;padding:8px 12px max(8px,env(safe-area-inset-bottom));max-height:48dvh;overflow:auto;
  }
+ .tax.customer-experience .booking-selection-summary { gap:2px 6px; }
+ .tax.customer-experience .booking-selection-actions [role=timer] { margin:0; }
  html:has(.booking-selection-actions):not(:has(.cookie-notice,.map-expanded)) { scroll-padding-bottom:calc(var(--booking-action-height, 0px) + 8px); }
  html:has(.cookie-notice,.map-expanded) .tax.customer-experience .booking-selection-actions { position:static;max-height:none;overflow:visible; }
  .tax.customer-experience .real-route-map { height:400px;min-height:400px;border-radius:14px; }
+ .tax.customer-experience .unified-ride .real-route-map:not(.map-expanded,.map-inactive) { height:clamp(210px,42dvh,350px);min-height:0; }
  .tax.customer-experience .google-map-canvas { min-height:0; }
  .tax.customer-experience .map-expanded { inset:0;height:100dvh;min-height:0;border-radius:0; }
  .tax.customer-experience .map-expanded .google-map-canvas { min-height:0; }

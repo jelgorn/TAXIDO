@@ -14,7 +14,7 @@ final class Md01Peer implements AutoCloseable {
         for(String arg:env.runtimeArguments) {int split=arg.indexOf('=');values.put(arg.substring(0,split),arg.substring(split+1));}
         values.put("--taxido.dispatch.automatic.worker-enabled","false");values.put("--md01.crash-after-accept",Boolean.toString(crash));
         Files.writeString(config,env.mapper.writeValueAsString(values.entrySet().stream().map(e->e.getKey()+"="+e.getValue()).toArray(String[]::new)));
-        var builder=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java").toString(),"-Xmx384m","-cp",System.getProperty("java.class.path"),Md01PeerProcess.class.getName(),config.toString(),ready.toString());
+        var builder=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java").toString(),"-Djava.security.manager=allow","-Xmx384m","-cp",System.getProperty("java.class.path"),Md01PeerProcess.class.getName(),config.toString(),ready.toString());
         String unixSocketTemp=System.getProperty("jdk.net.unixdomain.tmpdir");
         if(unixSocketTemp!=null)builder.command().add(1,"-Djdk.net.unixdomain.tmpdir="+unixSocketTemp);
         builder.environment().put("TAXIDO_MD01_PEER","yes");builder.redirectErrorStream(true).redirectOutput(log.toFile());process=builder.start();

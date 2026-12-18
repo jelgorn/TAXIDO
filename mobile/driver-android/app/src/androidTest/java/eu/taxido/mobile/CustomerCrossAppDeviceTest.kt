@@ -158,7 +158,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         awaitTermination(c) { it.getInt("count") == 3 }
         privacy.stage = "demo07-arrived-abort"
         val id = acceptTerminationOffer(c)
-        confirmRideAction("Som na mieste", "Som na mieste?")
+        compose.confirmArrival()
         waitText("Ste na mieste")
         privacy.stage = "demo07-ride-tracking-owner"
         assertSingleTrackingOwner(TrackingPurpose.ACTIVE_RIDE)
@@ -193,7 +193,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         privacy.stage = "demo07-next-independent-driver-ride"
         val next = acceptTerminationOffer(c)
         assertNotEquals(saved.getString("bookingId"), next)
-        confirmRideAction("Som na mieste", "Som na mieste?")
+        compose.confirmArrival()
         waitText("Ste na mieste")
         confirmRideAction("Začať jazdu", "Začať jazdu?")
         waitText("Prebieha jazda")
@@ -253,7 +253,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
             assertSingleTrackingOwner(TrackingPurpose.ACTIVE_RIDE)
         }
         privacy.stage = "i25-c-driver-arrive"
-        confirmRideAction("Som na mieste", "Som na mieste?"); currentPhase(booking, "ARRIVED"); observed(c, "ARRIVED")
+        compose.confirmArrival(); currentPhase(booking, "ARRIVED"); observed(c, "ARRIVED")
         if (tracking) tracked(c, "RECOVERED")
         privacy.stage = "i25-c-driver-start"
         confirmRideAction("Začať jazdu", "Začať jazdu?"); currentPhase(booking, "IN_PROGRESS"); observed(c, "IN_PROGRESS")
@@ -312,7 +312,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
             val second = offer(c, notification = false)
             click("Potvrdiť", false); currentPhase(second, "ASSIGNED")
             tracked(c, "SECOND"); assertSingleTrackingOwner(TrackingPurpose.ACTIVE_RIDE)
-            confirmRideAction("Som na mieste", "Som na mieste?"); currentPhase(second, "ARRIVED")
+            compose.confirmArrival(); currentPhase(second, "ARRIVED")
             confirmRideAction("Začať jazdu", "Začať jazdu?"); currentPhase(second, "IN_PROGRESS")
             confirmRideAction("Dokončiť jazdu", "Dokončiť jazdu?", "Potvrdiť dokončenie"); waitText("Jazda dokončená")
             tracked(c, "TERMINAL")
@@ -345,7 +345,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
             current(raceBooking, "ASSIGNED")
             // Let Customer verify the race result before releasing its real reservation through Driver UI.
             awaitState(c) { it.optBoolean("raceCustomerObserved", false) }
-            confirmRideAction("Som na mieste", "Som na mieste?"); current(raceBooking, "ARRIVED")
+            compose.confirmArrival(); current(raceBooking, "ARRIVED")
             confirmRideAction("Začať jazdu", "Začať jazdu?"); current(raceBooking, "IN_PROGRESS")
             confirmRideAction("Dokončiť jazdu", "Dokončiť jazdu?", "Potvrdiť dokončenie"); waitText("Jazda dokončená")
         } else if (InstrumentationRegistry.getArguments().getString("demo08Push") == "yes") {
@@ -392,7 +392,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         privacy.stage = "demo04-second-driver-ride"
         val second = offer(c, notification = false); click("Potvrdiť", false)
         currentPhase(second, "ASSIGNED")
-        confirmRideAction("Som na mieste", "Som na mieste?"); currentPhase(second, "ARRIVED")
+        compose.confirmArrival(); currentPhase(second, "ARRIVED")
         confirmRideAction("Začať jazdu", "Začať jazdu?"); currentPhase(second, "IN_PROGRESS")
         confirmRideAction("Dokončiť jazdu", "Dokončiť jazdu?", "Potvrdiť dokončenie"); waitText("Jazda dokončená")
         privacy.stage = "demo04-second-history"

@@ -95,18 +95,21 @@ public class PaymentIntentRepository {
     public int recentReconciliations(UUID owner,Instant since) {return jdbc.queryForObject("SELECT count(*) FROM taxido.payment_intent_event WHERE actor_account_id=? AND operation='RECONCILE_STARTED' AND occurred_at>=?",Integer.class,owner,Timestamp.from(since));}
     public boolean requested(UUID id,String operation,byte[] key) {return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM taxido.payment_intent_event WHERE intent_id=? AND operation=? AND key_hash=?)",Boolean.class,id,operation,key));}
     public int recent(UUID owner,Instant since) {return jdbc.queryForObject("SELECT count(*) FROM taxido.payment_intent WHERE owner_account_id=? AND created_at>=?",Integer.class,owner,Timestamp.from(since));}
-    public boolean sandboxBudgetAvailable(UUID budget,String approval,long merchant,UUID owner) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT EXISTS(
-                    SELECT 1 FROM taxido.sandbox_financial_budget b
-                    WHERE b.id=? AND b.approval_reference=? AND b.merchant_goid=? AND ?=ANY(b.accounts)
-                      AND b.closed_at IS NULL AND clock_timestamp()>=b.opens_at AND clock_timestamp()<b.closes_at
-                      AND b.reserved_intents<b.max_intents AND b.reserved_cents<b.max_total_cents
-                      AND (SELECT count(*) FROM taxido.sandbox_financial_reservation r
-                           WHERE r.budget_id=b.id AND r.owner_account_id=?)<b.max_intents_per_account
-                )
-                """,Boolean.class,budget,approval,merchant,owner,owner));
+    public Optional<SandboxBudget> eligibleSandboxBudget(UUID budget,String approval,long merchant,UUID owner) {
+        return jdbc.query("""
+                SELECT b.id,b.approval_reference FROM taxido.sandbox_financial_budget b
+                WHERE b.id=coalesce(?,b.id) AND b.approval_reference=coalesce(?,b.approval_reference)
+                  AND b.merchant_goid=? AND ?=ANY(b.accounts)
+                  AND b.closed_at IS NULL AND clock_timestamp()>=b.opens_at AND clock_timestamp()<b.closes_at
+                  AND b.reserved_intents<b.max_intents AND b.reserved_cents<b.max_total_cents
+                  AND (b.max_intents_per_utc_day IS NULL OR (SELECT count(*) FROM taxido.sandbox_financial_reservation d
+                       WHERE d.budget_id=b.id AND d.reserved_at>=date_trunc('day',statement_timestamp(),'UTC'))<b.max_intents_per_utc_day)
+                  AND (SELECT count(*) FROM taxido.sandbox_financial_reservation r
+                       WHERE r.budget_id=b.id AND r.owner_account_id=?)<b.max_intents_per_account
+                """,(row,index)->new SandboxBudget(row.getObject("id",UUID.class),row.getString("approval_reference")),
+                budget,approval,merchant,owner,owner).stream().findFirst();
     }
+    public record SandboxBudget(UUID id,String reference) { }
     public boolean reserveSandboxBudget(UUID budget,String approval,UUID intent) {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT taxido.reserve_sandbox_financial_budget(?,?,?)",
                 Boolean.class,budget,approval,intent));

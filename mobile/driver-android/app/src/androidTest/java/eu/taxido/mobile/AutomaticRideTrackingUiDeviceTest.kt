@@ -87,7 +87,7 @@ class AutomaticRideTrackingUiDeviceTest {
                 Thread.sleep(60_000)
                 error("Android did not stop the fixture process")
             }
-            confirm("Som na mieste", "Som na mieste?")
+            compose.confirmArrival()
             assertAvailabilityHidden()
             assertForegroundNotification(app)
             confirm("Začať jazdu", "Začať jazdu?")
@@ -119,9 +119,11 @@ class AutomaticRideTrackingUiDeviceTest {
             assertEquals(listOf(first, second), api.prepared.toList())
             assertFalse(requireNotNull(app.currentShift).location.rideState.value.active)
             assertAvailabilityHidden()
-            compose.onNode(hasText("Poloha zariadenia nie je dostupná.", substring = true) or
-                hasText("Polohu sa nepodarilo zdieľať.", substring = true)).assertExists()
-            confirm("Som na mieste", "Som na mieste?")
+            val locationUnavailable = hasText("Poloha zariadenia nie je dostupná.", substring = true) or
+                hasText("Polohu sa nepodarilo zdieľať.", substring = true)
+            compose.waitUntil(20_000) { compose.onAllNodes(locationUnavailable).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(locationUnavailable).assertExists()
+            compose.confirmArrival()
             confirm("Začať jazdu", "Začať jazdu?")
             confirm("Dokončiť jazdu", "Dokončiť jazdu?", "Potvrdiť dokončenie")
             press("Späť na mapu")

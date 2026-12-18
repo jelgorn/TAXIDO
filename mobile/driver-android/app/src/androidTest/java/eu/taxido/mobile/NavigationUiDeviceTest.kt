@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -70,6 +71,12 @@ class NavigationUiDeviceTest {
                 navigation::advanceWaypoint, navigation::mute) { Text("Test viewport", it) } }
         }
         compose.onNodeWithText("Navigovať k zákazníkovi").performScrollTo().performClick()
+        val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        if (androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("taxido.capture") == "true") {
+            java.io.File(instrumentation.targetContext.noBackupFilesDir, "location-driver-navigation.png").outputStream().use {
+                compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+            }
+        }
         compose.runOnIdle { fake.arrival!!(0) }
         compose.onNodeWithTag("navigation-status").assert(hasStateDescription("ARRIVED_AT_WAYPOINT"))
         for (label in listOf("Áno, potvrdiť príchod", "Áno, začať jazdu", "Áno, dokončiť jazdu",

@@ -22,6 +22,7 @@ import eu.taxido.backend.identity.application.IdentityAccountAccess;
 import eu.taxido.backend.notifications.application.PushEvents;
 import eu.taxido.backend.notifications.application.PushEventType;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -130,6 +131,10 @@ public class BookingService {
         }
         return due.size();
     }
+    @Scheduled(fixedDelay=60_000,initialDelay=60_000,scheduler="taskScheduler")
+    @Transactional
+    public void expireTemporaryPlaces() {repository.expireTemporaryPlaces();}
+
     private void transition(Booking booking,BookingStatus target,UUID actor) {
         if(!BookingStateMachine.permits(booking.status(),target) || !repository.transition(booking.id(),target)) {
             throw conflict("BOOKING_STATE_CONFLICT","Booking does not allow this operation in its current state.");
@@ -151,7 +156,8 @@ public class BookingService {
     public Optional<DispatchPickup> pickupSnapshot(UUID id) {
         return dispatchContext(id).flatMap(c->c.stops().stream()
                 .filter(s->s.kind().equals("PICKUP") && s.latitude()!=null).min(java.util.Comparator.comparingInt(BookingView.Stop::position))
-                .map(s->new DispatchPickup(id,c.vehicleCategory(),s.position(),s.latitude(),s.longitude(),c.searchDeadline())));
+                .map(s->new DispatchPickup(id,c.vehicleCategory(),s.position(),s.latitude(),s.longitude(),c.searchDeadline(),
+                        "PLACES".equals(s.source()))));
     }
     /** Caller holds all earlier context/Account locks required by its use case before this Booking lock. */
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
@@ -182,16 +188,22 @@ public class BookingService {
     }
     /** Caller holds Account -> Booking -> Driver and has revalidated its ACTIVE accepted reservation. */
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
-    public DriverBookingContext arrive(UUID id,UUID actor,UUID driver,UUID reservation) {
+    public DriverBookingContext arrive(UUID id,UUID actor,UUID driver,UUID reservation,ArrivalCheck.Mode mode,
+            java.util.function.Function<List<BookingView.Stop>,ArrivalCheck> checkArrival) {
         if(!accounts.requireAuthenticatedAccount().equals(actor)) throw conflict("BOOKING_STATE_CONFLICT","Arrival actor changed.");
         accounts.requireActiveDriver(actor);
         var booking=repository.lockForDispatch(id).orElseThrow(this::missingDriverBooking);
         var acceptedAt=repository.assignmentTime(id,driver,reservation).orElseThrow(this::missingDriverBooking);
         if(booking.status()==BookingStatus.ARRIVED) return driverContext(booking);
         var now=clock.instant().truncatedTo(ChronoUnit.MICROS);
-        if(!BookingStateMachine.permits(booking.status(),BookingStatus.ARRIVED) || now.isBefore(acceptedAt)
-                || !repository.arrive(id,now)) throw conflict("BOOKING_STATE_CONFLICT","Booking does not allow arrival in its current state.");
-        repository.arrivalAudit(id,actor,driver,reservation,now);
+        if(!BookingStateMachine.permits(booking.status(),BookingStatus.ARRIVED) || now.isBefore(acceptedAt))
+            throw conflict("BOOKING_STATE_CONFLICT","Booking does not allow arrival in its current state.");
+        var check=checkArrival.apply(stopViews(booking));
+        if(mode==ArrivalCheck.Mode.STANDARD && check.outcome()!=ArrivalCheck.Outcome.INSIDE_ZONE) {
+            throw conflict("ARRIVAL_"+check.outcome().name(),"The current pickup and location require explicit manual arrival confirmation.");
+        }
+        if(!repository.arrive(id,now)) throw conflict("BOOKING_STATE_CONFLICT","Booking does not allow arrival in its current state.");
+        repository.arrivalAudit(id,actor,driver,reservation,now,mode,check);
         push.customerRide(PushEventType.ARRIVED,id,booking.ownerAccountId(),now);
         return driverContext(booking,"ARRIVED",now,null);
     }

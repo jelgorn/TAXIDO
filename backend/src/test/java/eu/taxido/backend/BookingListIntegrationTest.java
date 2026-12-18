@@ -102,7 +102,7 @@ class BookingListIntegrationTest {
         owner.update("UPDATE taxido.booking_stop SET position=2 WHERE booking_id=? AND kind='DROPOFF'",v62Active);
         assertThat(latest.migrate().migrationsExecuted).isOne();
         latest.validate();
-        assertThat(upgrade.target("latest").load().migrate().migrationsExecuted).isOne();
+        assertThat(upgrade.target("latest").load().migrate().migrationsExecuted).isEqualTo(6);
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
         registry.add("taxido.pricing.routing.provider",()->"DISABLED");registry.add("taxido.identity.delivery-enabled",()->false);
     }
@@ -304,7 +304,7 @@ class BookingListIntegrationTest {
             owner.update("UPDATE taxido.dispatch_offer SET status='ACCEPTED',responded_at=?,closed_at=?,reason_code='DRIVER_ACCEPTED' WHERE id=?",ts(CREATED.plusSeconds(1)),ts(CREATED.plusSeconds(1)),offer);
             owner.update("INSERT INTO taxido.dispatch_offer_audit(id,offer_id,driver_id,previous_state,new_state,actor_type,actor_driver_id,occurred_at,reason_code) VALUES (?,?,?,'OFFERED','ACCEPTED','DRIVER',?,?,'DRIVER_ACCEPTED')",UUID.randomUUID(),offer,driver,driver,ts(CREATED.plusSeconds(1)));
             owner.update("UPDATE taxido.booking SET status='ASSIGNED' WHERE id=?",id);new BookingRepository(owner,mapper).assignmentAudit(id,driverAccount,driver,reservation,CREATED.plusSeconds(1));
-            if(!status.equals("ASSIGNED")) {owner.update("UPDATE taxido.booking SET status='ARRIVED',arrived_at=? WHERE id=?",ts(CREATED.plusSeconds(2)),id);new BookingRepository(owner,mapper).arrivalAudit(id,driverAccount,driver,reservation,CREATED.plusSeconds(2));}
+            if(!status.equals("ASSIGNED")) {owner.update("UPDATE taxido.booking SET status='ARRIVED',arrived_at=? WHERE id=?",ts(CREATED.plusSeconds(2)),id);ArrivalFixture.historicalAudit(owner,id,driverAccount,driver,reservation,CREATED.plusSeconds(2));}
             if(status.equals("IN_PROGRESS")) {owner.update("UPDATE taxido.booking SET status='IN_PROGRESS',started_at=? WHERE id=?",ts(CREATED.plusSeconds(3)),id);new BookingRepository(owner,mapper).startAudit(id,driverAccount,driver,reservation,CREATED.plusSeconds(3));}
         });
     }

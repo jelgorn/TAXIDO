@@ -3,6 +3,7 @@ package eu.taxido.mobile
 import eu.taxido.mobile.core.network.*
 import eu.taxido.mobile.core.security.*
 import eu.taxido.mobile.feature.offers.*
+import eu.taxido.mobile.feature.ride.ArrivalMode
 import javax.crypto.KeyGenerator
 import javax.crypto.Cipher
 import org.junit.Assert.*
@@ -37,6 +38,15 @@ class EncryptedCommandStoreTest {
         assertEquals(intent, store.load()); blob.bytes!![20] = (blob.bytes!![20].toInt() xor 1).toByte()
         try { store.load(); fail() } catch (e: AuthException) { assertEquals(Failure.STORAGE, e.failure) }
         assertNotNull(blob.bytes) // Evidence of the uncertain operation is not silently discarded.
+    }
+
+    @Test fun anArrivalRetryPreservesTheConfirmedModeAcrossProcessRestart() {
+        val blob = Blob(); val keys = Keys()
+        for (mode in ArrivalMode.entries) {
+            val intent = DriverFixtures.intent(DriverOperation.ARRIVE).copy(arrivalMode = mode)
+            EncryptedCommandStore(blob, keys).save(intent)
+            assertEquals(intent, EncryptedCommandStore(blob, keys).load())
+        }
     }
     @Test fun businessStorageFailureCannotDamageRefreshCredential() {
         val refreshBlob = Blob(); val refresh = EncryptedSessionStore(refreshBlob, Keys())

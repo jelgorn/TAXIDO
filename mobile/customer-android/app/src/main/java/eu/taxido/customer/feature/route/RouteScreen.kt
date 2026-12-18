@@ -63,6 +63,7 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
     fun closeInput() { keyboard?.hide(); focus.clearFocus(); model.cancelEdit() }
     fun goBack() {
         when {
+            state.pendingMapPoint != null -> model.cancelMapPoint()
             state.searching || state.locating || state.pendingVia != null -> closeInput()
             state.previousStep() != null -> model.step(requireNotNull(state.previousStep()))
             else -> back()
@@ -84,13 +85,35 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
         mapContent = { modifier ->
             val quote = state.quote?.takeIf { state.step == 3 && !state.expired && state.draft.quoteReference == it.quoteId }
             if (state.searching) Spacer(modifier)
-            else if (quote != null) map.QuoteViewport(state.draft, quote.road, modifier)
-            else map.RouteViewport(state.draft, state.target, model::target, model::point, modifier)
+            else if (quote != null) {
+                var displayed = state.draft
+                quote.operationalPoints?.let { points ->
+                    state.draft.entries().zip(points).forEach { (entry, point) ->
+                        entry.point?.let { displayed = displayed.point(entry.id, it.copy(coordinates = point)) }
+                    }
+                }
+                map.QuoteViewport(displayed, quote.road, modifier)
+            }
+            else if (state.step == 1) {
+                val preview = state.pendingMapPoint?.let { state.editingDraft.point(state.target, it) } ?: state.draft
+                map.RouteViewport(preview, state.target, model::target, model::previewMapPoint, modifier)
+            } else map.BookingViewport(state.draft, modifier)
         },
         back = ::goBack, home = { closeInput(); back() },
         primary = {
             when {
                 state.searching -> TaxidoButton("Zrušiť vyhľadávanie", ::closeInput, Modifier.fillMaxWidth(), variant = TaxidoButtonVariant.SECONDARY)
+                state.pendingMapPoint != null -> {
+                    val confirm = when (state.target) {
+                        "pickup" -> "Potvrdiť miesto nástupu"
+                        "dropoff" -> "Potvrdiť cieľ"
+                        else -> "Potvrdiť zastávku"
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
+                        TaxidoButton("Zrušiť", model::cancelMapPoint, Modifier.weight(1f), variant = TaxidoButtonVariant.SECONDARY)
+                        TaxidoButton(confirm, model::confirmMapPoint, Modifier.weight(2f))
+                    }
+                }
                 state.step == 1 -> TaxidoButton("Pokračovať ku kategórii", { model.step(2) }, Modifier.fillMaxWidth(),
                     enabled = !state.locating && state.pendingVia == null)
                 state.step == 2 -> TaxidoButton("Skontrolovať trasu a cenu", { model.step(3) }, Modifier.fillMaxWidth())
@@ -115,7 +138,7 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
                     RouteStatusPanel("Získavame jednu aktuálnu polohu…")
                     TaxidoButton("Zrušiť získanie polohy", ::closeInput, variant = TaxidoButtonVariant.TEXT)
                 }
-                Text(if (map.configured) "Vyhľadajte adresu alebo zvoľte bod na mape." else "Adresu potvrdíte výberom z overených výsledkov vyhľadávania.", style = MaterialTheme.typography.bodyMedium)
+                Text(if (map.configured) "Ak chcete bod upraviť, ťuknite na nové miesto na mape a potvrďte ho." else "Adresu potvrdíte výberom z overených výsledkov vyhľadávania.", style = MaterialTheme.typography.bodyMedium)
             }
             state.step == 2 -> {
                 Text("Cenu a dostupnosť pre zvolenú kategóriu overí server. Kapacita závisí od konkrétneho vozidla.",

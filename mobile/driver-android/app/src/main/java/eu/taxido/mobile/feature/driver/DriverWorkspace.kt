@@ -373,7 +373,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             }) }, back = { navigate(if (destination == DriverDestination.VEHICLE) vehicleOrigin else DriverDestination.HOME) }, logout = onLogout,
             presence = { if (state.profile?.online == true) { pendingStart = false; model.presence(false) } else beginSetup() },
             accept = { model.prepare(DriverOperation.ACCEPT) }, decline = { model.prepare(DriverOperation.DECLINE) },
-            arrive = { model.prepareRide(DriverOperation.ARRIVE) }, start = { model.prepareRide(DriverOperation.START) },
+            arrive = model::confirmArrival, start = { model.prepareRide(DriverOperation.START) },
             complete = { model.prepareRide(DriverOperation.COMPLETE) },
             abort = { model.prepareRide(DriverOperation.ABORT) }, confirmAbort = { model.confirmRide(it) },
             confirm = { if(model.state.value.rideDecision != null) model.confirmRide() else model.confirm() },

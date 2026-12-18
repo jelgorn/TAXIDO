@@ -5,11 +5,20 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val synthetic = gradle.startParameter.projectProperties["taxido.synthetic"] == "true"
 val local = Properties().apply {
-    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+    rootProject.file("local.properties").takeIf { !synthetic && it.exists() }?.inputStream()?.use { load(it) }
 }
 fun endpoint(name: String, defaultValue: String = ""): String {
-    val value = local.getProperty(name, defaultValue)
+    val value = if (synthetic && name.startsWith("taxido.debug.")) {
+        if (name == "taxido.debug.baseUrl") {
+            (gradle.startParameter.projectProperties["taxido.synthetic.baseUrl"] ?: "http://127.0.0.1:1").also {
+                require(it.matches(Regex("http://(127[.]0[.]0[.]1|localhost|10[.]0[.]2[.]2):[0-9]{1,5}/?"))) {
+                    "Synthetic backend must use a loopback or emulator host origin"
+                }
+            }
+        } else defaultValue
+    } else local.getProperty(name, defaultValue)
     require(value.none { it == '"' || it == '\\' || it.isISOControl() }) { "Invalid base URL" }
     return "\"$value\""
 }
@@ -35,6 +44,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "AUTH_LINK_HOST", "\"$authLinkHost\"")
         manifestPlaceholders["authLinkHost"] = authLinkHost
+        manifestPlaceholders["customerNetworkConfig"] = "@xml/network_security_config"
     }
     buildTypes {
         debug {
@@ -44,7 +54,8 @@ android {
             buildConfigField("boolean", "CUSTOMER_SSE_ENABLED", (providers.gradleProperty("taxido.uat.customerSse").orNull == "true").toString())
             buildConfigField("boolean", "RIDE_TRACKING_ENABLED", (providers.gradleProperty("taxido.uat.rideTracking").orNull == "true").toString())
             buildConfigField("boolean", "CONTROLLED_PUSH", (providers.gradleProperty("taxido.uat.push").orNull == "true").toString())
-            val debugGoogleKey = if (gradle.startParameter.projectProperties["taxido.uat.liveGoogle"] == "true") googleKey("debug") else ""
+            if (synthetic) manifestPlaceholders["customerNetworkConfig"] = "@xml/synthetic_network_security_config"
+            val debugGoogleKey = if (!synthetic && gradle.startParameter.projectProperties["taxido.uat.liveGoogle"] == "true") googleKey("debug") else ""
             buildConfigField("String", "GOOGLE_KEY", "\"$debugGoogleKey\"")
             manifestPlaceholders["customerGoogleKey"] = debugGoogleKey
             for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))

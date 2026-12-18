@@ -41,8 +41,10 @@ record PriceQuoteSnapshotV2(UUID quoteId, UUID ownerAccountId, Tariff tariff, St
         return JSON.writeValueAsString(Route.capture(quote.route()));
     }
 
-    static String writeInputs(RouteRequest request, List<PlaceLabel> labels) {
-        return JSON.writeValueAsString(new Inputs(Request.capture(request), labels));
+    static String writeInputs(VerifiedRoute route, List<PlaceLabel> labels, boolean transientRoute) {
+        return JSON.writeValueAsString(new Inputs(Request.capture(route.request()), labels,
+                transientRoute ? RouteSource.capture(route) : null,
+                route.operationalRequest()==null ? null : Request.capture(route.operationalRequest())));
     }
 
     static Inputs readInputs(String json) {
@@ -54,10 +56,24 @@ record PriceQuoteSnapshotV2(UUID quoteId, UUID ownerAccountId, Tariff tariff, St
     }
 
     static PriceQuote read(String json, String routeJson, Request request) {
+        return read(json, routeJson, request, null);
+    }
+
+    static PriceQuote read(String json, String routeJson, Request request, RouteSource source) {
+        return read(json, routeJson, request, source, null);
+    }
+
+    static PriceQuote read(String json, String routeJson, Request request, RouteSource source, Request operational) {
         try {
             var facts = JSON.readValue(json, PriceQuoteSnapshotV2.class);
-            var route = JSON.readValue(requireNonNull(routeJson), Route.class).restore(request.restore());
-            return facts.restore(route);
+            var points = request.restore();
+            var route = source == null
+                    ? JSON.readValue(requireNonNull(routeJson), Route.class).restore(points)
+                    : source.restore(points);
+            if (source == null ? !route.validFor(points) : routeJson != null) {
+                throw new IllegalArgumentException("Invalid stored quote route.");
+            }
+            return facts.restore(operational == null ? route : route.withOperationalRequest(operational.restore()));
         } catch (JacksonException | IllegalArgumentException | NullPointerException invalid) {
             throw new DataRetrievalFailureException("Invalid stored quote snapshot.");
         }
@@ -66,8 +82,7 @@ record PriceQuoteSnapshotV2(UUID quoteId, UUID ownerAccountId, Tariff tariff, St
     private PriceQuote restore(VerifiedRoute storedRoute) {
         var storedTariff = tariff.restore();
         var storedBreakdown = breakdown.restore();
-        if (!storedRoute.validFor(storedRoute.request()) || !currency.equals(storedTariff.currency())
-                || !expiresAt.isAfter(createdAt)) {
+        if (!currency.equals(storedTariff.currency()) || !expiresAt.isAfter(createdAt)) {
             throw new IllegalArgumentException("Invalid quote facts.");
         }
         return new PriceQuote(requireNonNull(quoteId), requireNonNull(ownerAccountId), storedRoute,
@@ -88,11 +103,47 @@ record PriceQuoteSnapshotV2(UUID quoteId, UUID ownerAccountId, Tariff tariff, St
         }
     }
 
-    record Inputs(Request request, List<PlaceLabel> labels) {
+    record RouteSource(String pickupRegionCode, String pickupMunicipalityCode, String dropoffMunicipalityCode,
+                       String provider) {
+        RouteSource {
+            if (provider == null || !(provider.matches("google_[A-Za-z0-9_-]{1,57}") || provider.equals("fixture_google_nationwide"))
+                    || !List.of(pickupRegionCode, pickupMunicipalityCode, dropoffMunicipalityCode).stream()
+                            .allMatch(code -> code.matches("[A-Z0-9_-]{1,32}"))) {
+                throw new IllegalArgumentException("Invalid transient route source.");
+            }
+        }
+
+        static RouteSource capture(VerifiedRoute route) {
+            return new RouteSource(route.pickupRegionCode(), route.pickupMunicipalityCode(),
+                    route.dropoffMunicipalityCode(), route.provider());
+        }
+
+        VerifiedRoute restore(RouteRequest request) {
+            return new VerifiedRoute(request, null, null, pickupRegionCode, pickupMunicipalityCode,
+                    dropoffMunicipalityCode, provider);
+        }
+    }
+
+    record Inputs(Request request, List<PlaceLabel> labels,
+                  @JsonInclude(JsonInclude.Include.NON_NULL) RouteSource transientRoute,
+                  @JsonInclude(JsonInclude.Include.NON_NULL) Request operationalRequest) {
         Inputs {
             if (request == null || request.stops() == null || labels == null || labels.size() != request.stops().size() + 2
-                    || labels.stream().anyMatch(Objects::isNull) || labels.stream().anyMatch(PlaceLabel::hasGoogleContent)) {
+                    || labels.stream().anyMatch(Objects::isNull)
+                    || labels.stream().anyMatch(label->label.hasGoogleContent() && !label.temporaryPlace())) {
                 throw new IllegalArgumentException("Invalid stored quote inputs.");
+            }
+            if (operationalRequest != null) {
+                var original = request.restore().orderedPoints();
+                var operational = operationalRequest.restore().orderedPoints();
+                if (transientRoute == null || operational.size() != original.size()) {
+                    throw new IllegalArgumentException("Invalid stored operational points.");
+                }
+                for (int i = 0; i < original.size(); i++) {
+                    if (!original.get(i).equals(operational.get(i)) && !labels.get(i).temporaryPlace()) {
+                        throw new IllegalArgumentException("Invalid stored operational point source.");
+                    }
+                }
             }
             labels=List.copyOf(labels);
         }

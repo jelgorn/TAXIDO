@@ -9,6 +9,7 @@ import tools.jackson.databind.ObjectMapper;
 /** Test-only second JVM. Configuration containing generated fixture secrets stays in ignored target files. */
 public final class Ad03PeerProcess {
     public static void main(String[] args) throws Exception {
+        LoopbackTestNetwork.install();
         if(!"yes".equals(System.getenv("TAXIDO_AD03_PEER"))) throw new IllegalStateException("Explicit isolated peer opt-in required");
         var mapper=new ObjectMapper();String[] config=mapper.readValue(Files.readString(Path.of(args[0])),String[].class);
         String profiles=System.getenv().getOrDefault("TAXIDO_AD03_PROFILES","local,test");

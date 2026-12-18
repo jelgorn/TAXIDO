@@ -235,7 +235,7 @@ class LiveDriverDeviceTest {
         waitText("Na ceste k zákazníkovi")
         if (fullApp) { awaitFullAppPhase(c, "ASSIGNED_SEEN"); control(c, "/assert-accepted") }
         control(c, "/assert-invalid-start")
-        confirm("Som na mieste", "Som na mieste?")
+        compose.confirmArrival()
         waitText("Ste na mieste")
         control(c, "/assert-arrived")
         if (fullApp) awaitFullAppPhase(c, "ARRIVED_SEEN")
@@ -344,7 +344,7 @@ class LiveDriverDeviceTest {
             confirm("Prijať jazdu", "Prijať jazdu?")
             waitText("Na ceste k zákazníkovi")
             assertEquals(booking, demoPhase(fixture, method, "assigned"))
-            confirm("Som na mieste", "Som na mieste?")
+            compose.confirmArrival()
             waitText("Ste na mieste")
             assertEquals(booking, demoPhase(fixture, method, "arrived"))
             confirm("Začať jazdu", "Začať jazdu?")

@@ -1,3 +1,4 @@
+import { loopbackBrowser } from "./tests/fixtures/loopback-browser";
 import { defineConfig, devices } from "@playwright/test";
 /** Explicit contract fixture, not a live Spring/database integration test. */
 export default defineConfig({
@@ -16,7 +17,7 @@ export default defineConfig({
     baseURL: "http://127.0.0.1:3001",
     channel: "chrome",
     ...devices["Desktop Chrome"],
-    launchOptions: { args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1"] },
+    ...loopbackBrowser,
     screenshot: "off",
     video: "off",
     trace: "off",

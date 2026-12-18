@@ -48,7 +48,7 @@ class GooglePlacesProvider(private val context: Context, private val key: String
         val location = place.location ?: throw PlaceException(PlaceFailure.INVALID_DETAILS)
         if (place.id != suggestion.id) throw PlaceException(PlaceFailure.INVALID_DETAILS)
         val coordinates = Coordinates.from(location.latitude, location.longitude) ?: throw PlaceException(PlaceFailure.INVALID_DETAILS)
-        return RoutePoint(coordinates, "Miesto z vyhľadávania", googlePlace = true, placeId = place.id)
+        return RoutePoint(coordinates, suggestion.label, googlePlace = true, placeId = place.id)
     }
     private suspend fun <T> await(cancellation: CancellationTokenSource, call: () -> Task<T>): T = suspendCancellableCoroutine { continuation ->
         continuation.invokeOnCancellation { cancellation.cancel() }

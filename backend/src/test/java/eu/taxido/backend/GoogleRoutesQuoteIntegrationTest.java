@@ -6,7 +6,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
@@ -20,9 +19,12 @@ import java.util.Map;
 import java.util.UUID;
 import eu.taxido.backend.identity.infrastructure.TokenSecrets;
 import eu.taxido.backend.identity.infrastructure.WebCookiePolicy;
+import eu.taxido.backend.pricing.application.PlaceLabel;
 import eu.taxido.backend.pricing.application.QuoteService;
 import eu.taxido.backend.pricing.domain.PriceQuote;
 import eu.taxido.backend.pricing.domain.RouteRequest;
+import eu.taxido.backend.pricing.domain.RoutingProvider.VerifiedRoute;
+import eu.taxido.backend.pricing.repository.PricingRepository;
 import eu.taxido.backend.identity.repository.IdentityRepository;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
@@ -52,6 +54,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.MountableFile;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -67,7 +70,6 @@ class GoogleRoutesQuoteIntegrationTest {
     private static final String APP_PASSWORD=UUID.randomUUID().toString(),MIGRATION_PASSWORD=UUID.randomUUID().toString();
     private static final String QUOTES="/api/v1/quotes",TARIFFS="/api/v1/admin/pricing/tariffs";
     private static final GoogleRoutesMock GOOGLE=new GoogleRoutesMock();
-    private static Path coverage;
     @Container static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("taxido_google_routes_test").withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD",APP_PASSWORD).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",MIGRATION_PASSWORD)
@@ -75,17 +77,11 @@ class GoogleRoutesQuoteIntegrationTest {
             .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/bootstrap.sql").toAbsolutePath()),"/opt/taxido/bootstrap.sql");
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load().migrate();
-        coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"routing-test-").resolve("coverage.json");
-        Files.writeString(coverage,"""
-                {"approvalReference":"LOCAL_MOCK_TEST_ONLY","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
-                "minLatitude":48,"maxLatitude":49,"minLongitude":17,"maxLongitude":18}]}
-                """);
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
         registry.add("taxido.pricing.routing.provider",()->"GOOGLE");
         registry.add("taxido.pricing.google-routes.api-key",()->"isolated-test-server-key-no-access");
         registry.add("taxido.pricing.google-routes.endpoint",GOOGLE::endpoint);
         registry.add("taxido.pricing.google-routes.isolated-test",()->true);
-        registry.add("taxido.pricing.google-routes.coverage-file",()->coverage.toString());
         registry.add("taxido.pricing.google-routes.connect-timeout",()->"PT0.5S");
         registry.add("taxido.pricing.google-routes.response-timeout",()->"PT1S");
         registry.add("taxido.pricing.google-routes.requests-per-minute",()->600);
@@ -101,6 +97,8 @@ class GoogleRoutesQuoteIntegrationTest {
     @Autowired private WebCookiePolicy cookies;
     @Autowired private ObjectMapper mapper;
     @Autowired private QuoteService quotes;
+    @Autowired private PricingRepository pricing;
+    @Autowired private TransactionTemplate transactions;
     @Autowired private eu.taxido.backend.pricing.domain.RoutingProvider routing;
     @Autowired private io.micrometer.core.instrument.MeterRegistry meters;
     @Autowired private eu.taxido.backend.pricing.application.GoogleUsageBudget budget;
@@ -122,7 +120,52 @@ class GoogleRoutesQuoteIntegrationTest {
         assertThat(post(TARIFFS+"/"+currentTariff+"/activate",null,admin).statusCode()).isEqualTo(200);
     }
     @AfterEach void clear() {SecurityContextHolder.clearContext();}
-    @AfterAll static void closeMock() throws Exception {GOOGLE.close();if(coverage!=null) {Files.deleteIfExists(coverage);Files.deleteIfExists(coverage.getParent());}}
+    @AfterAll static void closeMock() {GOOGLE.close();}
+
+    @Test void confirmedPinsRouteByCoordinateAndRejectMixedAuthorityBeforeCallingGoogle() throws Exception {
+        var pickup=new RouteRequest.Point(new BigDecimal("48.145"),new BigDecimal("17.119"));
+        var dropoff=new RouteRequest.Point(new BigDecimal("48.19"),new BigDecimal("17.15"));
+        var body=new HashMap<String,Object>(Map.of("serviceType","TAXI","vehicleCategory","ECONOMY","pickup",pickup,"dropoff",dropoff));
+        body.put("labels",List.of(Map.of("source","MAP","placeId","old-object"),Map.of("source","GPS")));
+        assertThat(post(QUOTES,body,customer).statusCode()).isEqualTo(422);
+        assertThat(GOOGLE.calls.get()).isZero();
+
+        body.put("labels",List.of(Map.of("source","PLACES"),Map.of("source","MAP")));
+        var response=post(QUOTES,body,customer);
+        assertThat(response.statusCode()).isEqualTo(201);
+        var quote=tree(response);
+        assertThat(quote.at("/route/request/pickup/latitude").asDecimal()).isEqualByComparingTo(pickup.latitude());
+        assertThat(quote.at("/route/request/dropoff/latitude").asDecimal()).isEqualByComparingTo(dropoff.latitude());
+        assertThat(quote.at("/route/operationalRequest").isMissingNode()).isTrue();
+        assertThat(GOOGLE.requests).singleElement().satisfies(request->{
+            assertThat(request.at("/origin/location/latLng/latitude").asDecimal()).isEqualByComparingTo(pickup.latitude());
+            assertThat(request.at("/destination/location/latLng/latitude").asDecimal()).isEqualByComparingTo(dropoff.latitude());
+            assertThat(request.at("/origin/placeId").isMissingNode()).isTrue();
+            assertThat(request.at("/destination/placeId").isMissingNode()).isTrue();
+        });
+    }
+
+    @Test void nationwidePlacesQuoteUsesStandardDistanceRateBeyondTwentyKm() throws Exception {
+        var pickup=new RouteRequest.Point(new BigDecimal("49.0794"),new BigDecimal("19.3075"));
+        var dropoff=new RouteRequest.Point(new BigDecimal("49.2232"),new BigDecimal("18.7394"));
+        GOOGLE.placeLocations=Map.of("r-test",pickup,"z-test",dropoff);
+        GOOGLE.legMeters=25000;
+        var body=Map.of("serviceType","TAXI","vehicleCategory","ECONOMY","pickup",pickup,"dropoff",dropoff,
+                "labels",List.of(Map.of("source","PLACES","placeId","r-test"),Map.of("source","PLACES","placeId","z-test")));
+        var response=post(QUOTES,body,customer);
+        assertThat(response.statusCode()).isEqualTo(201);
+        var quote=tree(response);
+        assertThat(quote.at("/breakdown/outsideRateApplied").asBoolean()).isFalse();
+        assertThat(quote.at("/breakdown/grossTotal").asDecimal()).isEqualByComparingTo("30.75");
+        assertThat(quote.path("placesPositions").toString()).isEqualTo("[0,1]");
+        assertThat(quote.toString()).doesNotContain("r-test","z-test");
+        assertThat(GOOGLE.requests.getFirst().at("/origin/placeId").asString()).isEqualTo("r-test");
+        assertThat(GOOGLE.requests.getFirst().at("/destination/placeId").asString()).isEqualTo("z-test");
+        var replay=tree(get(QUOTES+"/"+quote.path("quoteId").asString(),customer));
+        assertThat(replay.path("breakdown")).isEqualTo(quote.path("breakdown"));
+        assertThat(replay.at("/route/distanceMeters").isNull()).isTrue();
+        assertThat(GOOGLE.calls.get()).isOne();
+    }
 
     @Test void customerPostThroughGoogleRoutesAdapterAndPostgresCanReadSameImmutableQuote() throws Exception {
         var created=post(QUOTES,body(false),customer);assertThat(created.statusCode()).isEqualTo(201);var q=tree(created);
@@ -139,6 +182,38 @@ class GoogleRoutesQuoteIntegrationTest {
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isEqualTo(1);
         assertThat(runtime.queryForObject("SELECT owner_account_id FROM taxido.pricing_quote",UUID.class)).isEqualTo(customer.id());
     }
+    @Test void transientGoogleQuoteCanBeReadAndLockedForBookingWithoutAStoredRoute() throws Exception {
+        var created=post(QUOTES,body(false),customer);
+        assertThat(created.statusCode()).isEqualTo(201);
+        var fixtureId=UUID.fromString(tree(created).path("quoteId").asString());
+        var fixture=pricing.ownQuote(fixtureId,customer.id()).orElseThrow();
+        var route=fixture.route();
+        var liveStyleRoute=new VerifiedRoute(route.request(),route.distanceMeters(),route.durationSeconds(),
+                route.pickupRegionCode(),route.pickupMunicipalityCode(),route.dropoffMunicipalityCode(),
+                "google_test",route.encodedPolyline());
+        var quote=new PriceQuote(UUID.randomUUID(),customer.id(),liveStyleRoute,fixture.tariff(),fixture.currency(),
+                fixture.breakdown(),fixture.createdAt(),fixture.expiresAt());
+        var labels=List.of(new PlaceLabel(null,null,null,"MAP"),new PlaceLabel(null,null,null,"GPS"));
+        transactions.executeWithoutResult(status->pricing.insertQuote(quote,labels,clock.instant()));
+        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote_route WHERE quote_id=?",
+                Integer.class,quote.quoteId())).isZero();
+        assertThat(runtime.queryForObject("SELECT confirmed_inputs::text FROM taxido.pricing_quote WHERE id=?",
+                String.class,quote.quoteId())).doesNotContain("distanceMeters","durationSeconds","encodedPolyline");
+
+        var response=get(QUOTES+"/"+quote.quoteId(),customer);
+        assertThat(response.statusCode()).isEqualTo(200);
+        var read=tree(response);
+        assertThat(read.at("/route/provider").asString()).isEqualTo("google_test");
+        assertThat(read.at("/route/distanceMeters").isNull()).isTrue();
+        assertThat(read.at("/route/durationSeconds").isNull()).isTrue();
+        assertThat(read.at("/breakdown/grossTotal").asDecimal()).isEqualByComparingTo(fixture.breakdown().grossTotal());
+        assertThat(get(QUOTES+"/"+quote.quoteId(),other).statusCode()).isEqualTo(404);
+        var booking=transactions.execute(status->quotes.lockForBookingCreation(quote.quoteId(),customer.id()));
+        assertThat(booking.stops()).hasSize(2);
+        assertThat(booking.grossTotal()).isEqualByComparingTo(quote.breakdown().grossTotal());
+        assertThat(GOOGLE.calls.get()).isEqualTo(1);
+    }
+
     @Test void committedReservationAcrossPacificResetCannotSendOrCreateAQuote() throws Exception {
         var periodView=migration.queryForObject("SELECT pg_get_viewdef('taxido.google_usage_period'::regclass)",String.class);
         migration.execute("CREATE TABLE taxido.test_google_clock (observed_at timestamptz NOT NULL)");

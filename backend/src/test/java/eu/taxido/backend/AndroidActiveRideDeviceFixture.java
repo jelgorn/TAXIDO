@@ -53,7 +53,7 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
         customerA = customer("a", "I22A", "+421900000021"); customerB = customer("b", "I22B", "+421900000022");
         driver = driver("A"); other = driver("B");
         try (var connection = env.app.getBean(javax.sql.DataSource.class).getConnection()) { require(connection.getMetaData().getUserName().equals("taxido_app")); }
-        require(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success", Integer.class) == 64);
+        require(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success", Integer.class) == 69);
         gateway = HttpServer.create(new InetSocketAddress("127.0.0.1", apiPort), 0); gateway.setExecutor(workers); gateway.createContext("/api/v1/", this::forward); gateway.start();
         control = HttpServer.create(new InetSocketAddress("127.0.0.1", controlPort), 0); control.setExecutor(workers); control.createContext("/", this::control); control.start();
     }
@@ -140,7 +140,7 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
         driver.client().call("POST", "/drivers/me/offers/" + offer + "/accept", null, 200); return id;
     }
     void finishExternally(UUID booking) throws Exception {
-        for (String operation : List.of("arrive", "start", "complete")) driver.client().call("POST", "/drivers/me/bookings/" + booking + "/" + operation, null, 200);
+        for (String operation : List.of("arrive", "start", "complete")) driver.client().call("POST", "/drivers/me/bookings/" + booking + "/" + operation, ArrivalFixture.body(operation,null), 200);
     }
     void assertCompleted(UUID booking, FullRideTestEnvironment.Client owner) throws Exception {
         require(count("dispatch_capacity_reservation", "booking_id=?", booking) == 1);

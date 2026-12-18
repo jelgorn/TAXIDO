@@ -4,7 +4,6 @@ import { fixture as authFixture } from "../fixtures/auth.ts";
 import { fixture as checkoutFixture } from "../fixtures/booking-create.ts";
 import { selectFixtureLocation } from "../fixtures/route-ui";
 import { capture, forceDark, test, visualTime } from "../fixtures/visual.ts";
-import { expectAlignedProgress } from "../fixtures/progress-geometry";
 
 test("@visual-critical sign-in and keyboard focus", async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -28,11 +27,8 @@ for (const dark of [false, true]) {
     if (dark) await forceDark(page);
     await checkoutFixture(page, () => visualTime);
     await page.goto("/jazda");
-    const steps = page.locator(".journey-steps");
-    await expectAlignedProgress(steps, ".journey-node");
-    await selectFixtureLocation(page, "vyzdvihnutia", "48.1", "17.1");
     await selectFixtureLocation(page, "cieľa", "48.2", "17.2");
-    await page.getByRole("button", { name: "Zobraziť jazdy" }).click();
+    await selectFixtureLocation(page, "vyzdvihnutia", "48.1", "17.1");
     const business = page.getByRole("button", { name: "Vybrať Business", exact: true });
     await business.click();
     const comfort = page.getByRole("button", { name: "Vybrať Comfort", exact: true });
@@ -61,8 +57,8 @@ for (const dark of [false, true]) {
       expect(geometry.ratio).toBeCloseTo(1.5, 1);
       expect(Math.abs(geometry.centerOffset)).toBeLessThanOrEqual(1);
     }
-    await expect(page.locator("main [aria-current=step]")).toHaveCount(1);
-    await expectAlignedProgress(steps, ".journey-node");
+    await expect(page.locator("main [aria-current=step]")).toHaveCount(0);
+    await expect(page.locator(".route-form-panel")).toBeVisible();
     expect((await new AxeBuilder({ page }).include("main").analyze()).violations).toEqual([]);
     await capture(page, info, { id: dark ? "vehicles-dark" : "vehicles-light", screen: "Vehicle selection", state: "Selected and focused",
       fixture: "booking-create · ride-options", critical: true });
@@ -79,7 +75,7 @@ for (const dark of [false, true]) {
         actionBottom: Math.round(action.bottom + scrollY), viewportHeight: innerHeight };
     });
     console.log("CHECKOUT GEOMETRY", dark ? "dark" : "light", JSON.stringify(checkoutGeometry));
-    await expectAlignedProgress(steps, ".journey-node");
+    await expect(page.locator("main [aria-current=step]")).toHaveCount(0);
     expect((await new AxeBuilder({ page }).include(".payment-panel").analyze()).violations).toEqual([]);
     await capture(page, info, { id: dark ? "checkout-dark" : "checkout-light", screen: "Checkout", state: "Verified estimate · CARD ready",
       fixture: "booking-create · quote", critical: true, component: page.locator(".payment-panel") });

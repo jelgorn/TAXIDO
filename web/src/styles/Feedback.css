@@ -1,0 +1,33 @@
+:is(.tax,.tx) .feedback {
+  --feedback-color:var(--foreground);
+  --feedback-surface:var(--surface-raised);
+  display:flex;gap:8px;align-items:flex-start;
+  margin-block:8px;padding:10px 12px;border:1px solid var(--feedback-color);border-radius:10px;
+  color:var(--feedback-color);background:var(--feedback-surface);font-size:14px;line-height:1.45;overflow-wrap:anywhere;
+}
+:is(.tax,.tx) .feedback[data-tone=error] { --feedback-color:var(--error);--feedback-surface:var(--error-background); }
+:is(.tax,.tx) .feedback[data-tone=warning] { --feedback-color:var(--warning);--feedback-surface:var(--warning-background); }
+:is(.tax,.tx) .feedback[data-tone=success] { --feedback-color:var(--success);--feedback-surface:var(--success-background); }
+:is(.tax,.tx) .feedback[data-placement=field] { padding:2px 0;border:0;background:transparent; }
+.feedback-icon { display:inline-grid;place-items:center;min-width:16px;height:16px;margin-top:2px;border:1px solid currentColor;border-radius:50%;font-size:11px;font-weight:700; }
+.feedback-icon::before { content:"!"; }
+[data-tone=success] .feedback-icon::before { content:"✓"; }
+:is(.tax,.tx) .feedback[data-placement=toast] {
+  position:fixed;inset:auto 16px max(16px,env(safe-area-inset-bottom)) auto;z-index:20;
+  padding:6px 10px;max-inline-size:min(360px,calc(100% - 32px));pointer-events:none;
+}
+.feedback-content { min-width:0; }
+.feedback-content p { margin:0; }
+.feedback-content .textbtn { padding-inline:0;text-decoration:underline;text-underline-offset:2px; }
+.tax .auth-form-area .auth-notice { margin-top:auto;min-height:0; }
+.tax .auth-form-area .auth-notice + .auth-submit { margin-top:0; }
+.tax dialog.feedback-dialog {
+  width:min(calc(100% - 32px),440px);max-height:calc(100dvh - 32px);overflow:auto;
+  border:1px solid var(--line);border-radius:14px;padding:20px;margin:auto;
+  color:var(--foreground);background:var(--card);
+}
+.tax dialog.feedback-dialog::backdrop { background:#0009; }
+.tax dialog.feedback-dialog button { min-height:44px;margin-top:12px; }
+.tax .ride-cancel-confirmation h2 { margin:0 0 8px;font-size:22px;line-height:1.2; }
+.tax .ride-cancel-confirmation p { margin:0;color:var(--muted-foreground); }
+.tax .ride-cancel-actions { display:flex;flex-wrap:wrap;justify-content:flex-end;column-gap:12px;margin-top:4px; }

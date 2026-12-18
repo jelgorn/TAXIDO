@@ -6,8 +6,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import eu.taxido.backend.bookings.application.DispatchPickup;
+import eu.taxido.backend.bookings.application.ArrivalCheck;
+import eu.taxido.backend.bookings.application.BookingView;
+import eu.taxido.backend.drivers.application.DriverLocationDiscovery;
 import eu.taxido.backend.dispatch.application.DriverPickupEtaProvider.LocationSnapshot;
 import eu.taxido.backend.dispatch.repository.DispatchDiscoveryRepository;
+import eu.taxido.backend.dispatch.repository.DispatchRepository;
 import eu.taxido.backend.drivers.application.DriverLocationPolicy;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -22,14 +26,51 @@ public class GeographicDriverDiscovery {
     private final Clock clock;
     private final GeographicDiscoverySettings geography;
     private final DispatchDiscoveryRepository repository;
-    public GeographicDriverDiscovery(JdbcTemplate jdbc,DriverLocationPolicy locations,AutomaticDispatchSettings settings,Clock clock,GeographicDiscoverySettings geography) {
+    private final ArrivalSettings arrival;
+    private final RideLocationService rideLocations;
+    public GeographicDriverDiscovery(JdbcTemplate jdbc,DriverLocationPolicy locations,AutomaticDispatchSettings settings,Clock clock,
+            GeographicDiscoverySettings geography,ArrivalSettings arrival,RideLocationService rideLocations) {
         this.jdbc=jdbc;this.locations=locations;this.settings=settings;this.clock=clock;
-        this.geography=geography;this.repository=new DispatchDiscoveryRepository(jdbc);
+        this.geography=geography;this.arrival=arrival;this.rideLocations=rideLocations;this.repository=new DispatchDiscoveryRepository(jdbc);
         repository.requireGeography();
+    }
+    public ArrivalCheck arrival(DispatchRepository.Reservation reservation,List<BookingView.Stop> stops) {
+        var pickup=stops.stream().filter(s->"PICKUP".equals(s.kind()) && s.latitude()!=null && s.longitude()!=null)
+                .findFirst().orElse(null);
+        if(pickup==null) return new ArrivalCheck(ArrivalCheck.Outcome.PICKUP_UNAVAILABLE,arrival.radiusMeters());
+        var rideSample=rideLocations.arrivalSample(reservation).orElse(null);
+        var now=clock.instant();
+        var cutoff=Timestamp.from(now.minusSeconds(arrival.maxAgeSeconds()));
+        var current=Timestamp.from(now);
+        var sql="""
+                SELECT CASE
+                    WHEN observed_at>? OR received_at>? THEN 'GPS_UNAVAILABLE'
+                    WHEN observed_at<? OR received_at<? THEN 'GPS_STALE'
+                    WHEN accuracy_meters>? THEN 'GPS_INACCURATE'
+                    WHEN taxido_geo.ST_Distance(geo_point,
+                         taxido_geo.ST_SetSRID(taxido_geo.ST_MakePoint(?,?),4326)::taxido_geo.geography)<=? THEN 'INSIDE_ZONE'
+                    ELSE 'OUTSIDE_ZONE' END
+                FROM (
+                """+DriverLocationDiscovery.arrivalRelationSql();
+        var values=new ArrayList<>(List.of(current,current,cutoff,cutoff,arrival.maxAccuracyMeters(),
+                pickup.longitude().doubleValue(),pickup.latitude().doubleValue(),arrival.radiusMeters(),reservation.driverId()));
+        if(rideSample!=null) {
+            sql+=" "+"""
+                    UNION ALL SELECT taxido_geo.ST_SetSRID(taxido_geo.ST_MakePoint(?,?),4326)::taxido_geo.geography,
+                           ?::timestamptz,?::timestamptz,?::double precision
+                    """;
+            values.addAll(List.of(rideSample.longitude(),rideSample.latitude(),Timestamp.from(rideSample.observedAt()),
+                    Timestamp.from(rideSample.receivedAt()),rideSample.accuracyMeters()));
+        }
+        sql+=") sample ORDER BY observed_at DESC, received_at DESC LIMIT 1";
+        var outcome=jdbc.query(sql,(rs,row)->ArrivalCheck.Outcome.valueOf(rs.getString(1)),values.toArray()).stream().findFirst()
+                .orElse(ArrivalCheck.Outcome.GPS_UNAVAILABLE);
+        return new ArrivalCheck(outcome,arrival.radiusMeters());
     }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public List<LocationSnapshot> nearest(DispatchPickup pickup,int radius,List<UUID> evaluated) {
         if(!settings.radiiMeters().contains(radius) || evaluated.size()>60) throw new IllegalArgumentException("Invalid geographic bounds");
+        if(geography.zonesEnabled() && pickup.placesPoint()) return List.of();
         double lat=pickup.latitude().doubleValue(),lng=pickup.longitude().doubleValue();
         if(!Double.isFinite(lat) || Math.abs(lat)>90 || !Double.isFinite(lng) || Math.abs(lng)>180) throw new IllegalArgumentException("Invalid pickup");
         var now=clock.instant();var cutoff=Timestamp.from(now.minus(locations.freshness()));
@@ -51,7 +92,7 @@ public class GeographicDriverDiscovery {
         return rows.stream().filter(c->returned.isBefore(c.expiresAt()) && !c.receivedAt().isAfter(returned)
                 && !c.observedAt().isAfter(returned.plus(locations.futureSkew()))).toList();
     }
-    public boolean zonesAllow(UUID driver,double latitude,double longitude) {
-        return !geography.zonesEnabled() || repository.zonesAllow(driver,latitude,longitude);
+    public boolean zonesAllow(UUID driver,double latitude,double longitude,boolean placesPoint) {
+        return !geography.zonesEnabled() || !placesPoint && repository.zonesAllow(driver,latitude,longitude);
     }
 }

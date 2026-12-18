@@ -1,3 +1,4 @@
+import { loopbackBrowser } from "./tests/fixtures/loopback-browser";
 import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: "./tests/browser",
@@ -7,7 +8,7 @@ export default defineConfig({
   use: {
     baseURL: "http://127.0.0.1:3001",
     channel: "chrome",
-    launchOptions: { args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1"] },
+    ...loopbackBrowser,
     screenshot: "off",
     video: "off",
     trace: "off",
@@ -17,6 +18,6 @@ export default defineConfig({
     command: "npm run dev",
     url: "http://127.0.0.1:3001",
     reuseExistingServer: false,
-    env: { NEXT_PUBLIC_BACKEND_ENABLED: "false", TAXIDO_WEB_PREVIEW: "true" },
+    env: { NEXT_PUBLIC_BACKEND_ENABLED: "false", TAXIDO_WEB_PREVIEW: "true", TAXIDO_LOCAL_GOOGLE_MAPS: "false" },
   },
 });

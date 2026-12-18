@@ -34,12 +34,12 @@ async function fixture(page: Page, logged = false) {
 }
 async function choose(page: Page, logged = false, holdFonts = false) {
   await page.goto("/jazda",{waitUntil:holdFonts?"domcontentloaded":"load"}); if(!holdFonts)await page.waitForLoadState("networkidle");
-  for (const [label, lat, lon] of [["vyzdvihnutia", "48.1", "17.1"], ["cieľa", "48.2", "17.2"]]) {
+  for (const [label, lat, lon] of [["cieľa", "48.2", "17.2"], ["vyzdvihnutia", "48.1", "17.1"]]) {
     await selectFixtureLocation(page, label, lat, lon);
   }
-  await page.getByRole("button", { name: "Zobraziť jazdy" }).click(); await page.getByRole("button", { name: "Vybrať Comfort", exact: true }).click();
-  await page.getByRole("button", { name: logged ? "Pokračovať" : "Pokračovať na prihlásenie", exact: false }).click();
-  if (!logged) { await page.getByRole("textbox", { name: "Emailová adresa" }).fill("fixture@example.test"); await page.getByRole("textbox", { name: "Heslo", exact: true }).fill("FixturePassword123!"); await page.locator(".auth-submit").click(); }
+  if (!logged) { await page.getByRole("button", { name: "Zobraziť ceny" }).click(); await page.getByRole("textbox", { name: "Emailová adresa" }).fill("fixture@example.test"); await page.getByRole("textbox", { name: "Heslo", exact: true }).fill("FixturePassword123!"); await page.locator(".auth-submit").click(); }
+  await page.getByRole("button", { name: "Vybrať Comfort", exact: true }).click();
+  await page.getByRole("button", { name: "Pokračovať", exact: false }).click();
   await expect(page).toHaveURL(/jazda\/potvrdenie$/);
 }
 const calculate = (page: Page) => page.getByRole("button", { name: "Overiť aktuálnu cenu", exact: true });
@@ -52,7 +52,7 @@ test("QUOTE FIXTURE explicit owned quote, changed price acceptance, safe route e
   expect(state.mutations.filter(path => path.endsWith("/ride-options"))).toHaveLength(1);
   await expect(page.getByRole("button", { name: /Odsúhlasiť aktuálnu cenu/ })).toHaveCount(0); await calculate(page).click();
   await expect(page.getByRole("heading", { name: "Cena jazdy sa zmenila." })).toBeVisible();
-  await page.getByRole("navigation", { name: "Kroky výberu jazdy", exact: true }).getByRole("button").last().click();
+  await expect(page.getByRole("navigation", { name: "Kroky výberu jazdy", exact: true })).toHaveCount(0);
   await expect(page).toHaveURL(/jazda\/potvrdenie$/); await page.getByRole("button", { name: /Odsúhlasiť aktuálnu cenu/ }).click();
   await expect(page.getByRole("button", { name: /Odsúhlasiť aktuálnu cenu/ })).toHaveCount(0); expect(state.quotePosts).toBe(1);
   expect(state.mutations.some(path => /bookings|payments/.test(path))).toBe(false);
@@ -63,18 +63,20 @@ test("QUOTE FIXTURE explicit owned quote, changed price acceptance, safe route e
   await expect(pickup).toHaveValue("Poloha zariadenia");
   await pickup.clear();
   await expect(pickup).toHaveValue("");
-  await expect(page.getByRole("button", { name: "Zobraziť jazdy" })).toBeDisabled();
+  await expect(page.locator(".ride-offers")).toHaveCount(0);
   expect(state.quotePosts).toBe(1);
 });
 for (const status of [401, 403, 409, 422, 429, 503]) test(`QUOTE FIXTURE ${status} never becomes accepted or automatically retried`, async ({ page }) => {
   const state = await fixture(page, true); state.status = status; await choose(page, true); await calculate(page).dblclick();
   await expect.poll(() => state.quotePosts).toBe(1); await expect(page.getByText("Overujeme aktuálnu cenu…", { exact: true })).toHaveCount(0);
-  await expect(page.locator(".payment-panel > [role=status][aria-live=polite]")).not.toBeEmpty(); await expect(page.getByRole("button", { name: /Odsúhlasiť aktuálnu cenu/ })).toHaveCount(0); expect(state.quotePosts).toBe(1);
+  await expect(page.locator(".payment-panel > [role=alert]")).toHaveCount(1); await expect(page.getByRole("button", { name: /Odsúhlasiť aktuálnu cenu/ })).toHaveCount(0); expect(state.quotePosts).toBe(1);
 });
 for (const kind of ["wrongOwner", "expired", "network"] as const) test(`QUOTE FIXTURE ${kind} blocks price and acceptance`, async ({ page }) => {
   const state = await fixture(page, true); state[kind] = true; await choose(page, true); await calculate(page).click();
   await expect.poll(() => state.quotePosts).toBe(1); await expect(page.getByText("Overujeme aktuálnu cenu…", { exact: true })).toHaveCount(0);
-  await expect(page.locator(".payment-panel > [role=status][aria-live=polite]")).not.toBeEmpty(); await expect(page.getByRole("button", { name: /Odsúhlasiť aktuálnu cenu/ })).toHaveCount(0); expect(state.quotePosts).toBe(1);
+  if (kind === "expired") await expect(page.getByText("Ponuka vypršala. Overte cenu znova.", { exact: true })).toBeVisible();
+  else await expect(page.locator(".payment-panel > [role=alert]")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /Odsúhlasiť aktuálnu cenu/ })).toHaveCount(0); expect(state.quotePosts).toBe(1);
 });
 test("QUOTE FIXTURE delayed response after cross-tab account switch is erased", async ({ page }) => {
   const state = await fixture(page, true); await choose(page, true); let release!: () => void; state.pending = new Promise<void>(r => { release = r; });
@@ -110,16 +112,20 @@ test("QUOTE FIXTURE a lower price shows a negative difference and still requires
 });
 test("QUOTE FIXTURE registration and verification return to login without authenticating or creating a quote", async ({ page }) => {
   const state = await fixture(page); await page.goto("/jazda"); await page.waitForLoadState("networkidle");
-  for (const [label, lat, lon] of [["vyzdvihnutia", "48.1", "17.1"], ["cieľa", "48.2", "17.2"]]) {
+  for (const [label, lat, lon] of [["cieľa", "48.2", "17.2"], ["vyzdvihnutia", "48.1", "17.1"]]) {
     await selectFixtureLocation(page, label, lat, lon);
   }
-  await page.getByRole("button", { name: "Zobraziť jazdy" }).click(); await page.getByRole("button", { name: "Vybrať Comfort", exact: true }).click(); await page.getByRole("button", { name: "Pokračovať na prihlásenie", exact: false }).click();
+  await page.getByRole("button", { name: "Zobraziť ceny" }).click();
+  expect(state.mutations.filter(path => path.endsWith("/ride-options"))).toHaveLength(0);
   await page.getByRole("tab", { name: "Registrácia", exact: true }).click();
   await expect(page).toHaveURL(/registracia$/);
   await page.getByRole("tabpanel", { name: "Registrácia", exact: true }).getByRole("textbox", { name: "Emailová adresa" }).fill("fixture@example.test"); await page.getByRole("textbox", { name: "Heslo", exact: true }).fill("FixturePassword123!"); await page.getByRole("textbox", { name: "Potvrdenie hesla", exact: true }).fill("FixturePassword123!"); await page.getByRole("button", { name: "Vytvoriť účet", exact: false }).click();
   await expect(page).toHaveURL(/overenie-emailu$/); await page.getByRole("textbox", { name: "Overovací kód" }).fill("123456"); await page.getByRole("button", { name: "Overiť účet", exact: false }).click(); await expect(page).toHaveURL(/prihlasenie$/);
   expect(state.logged).toBe(false); expect(state.quotePosts).toBe(0);
-  await page.getByRole("textbox", { name: "Heslo", exact: true }).fill("FixturePassword123!"); await page.locator(".auth-submit").click(); await expect(page).toHaveURL(/jazda\/potvrdenie$/); expect(state.quotePosts).toBe(0);
+  await page.getByRole("textbox", { name: "Heslo", exact: true }).fill("FixturePassword123!"); await page.locator(".auth-submit").click();
+  await page.getByRole("button", { name: "Vybrať Comfort", exact: true }).click();
+  await page.getByRole("button", { name: "Pokračovať", exact: false }).click();
+  await expect(page).toHaveURL(/jazda\/potvrdenie$/); expect(state.quotePosts).toBe(0);
 });
 test("QUOTE FIXTURE mobile quote layout remains accessible within the approved components", async ({ page }) => {
   await fixture(page, true); await page.setViewportSize({ width: 390, height: 844 }); await choose(page, true); await calculate(page).click();

@@ -19,6 +19,7 @@ import com.google.android.gms.maps.model.MarkerOptions
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import eu.taxido.mobile.R
 import eu.taxido.mobile.feature.ride.ActiveRide
+import eu.taxido.mobile.feature.ride.scope
 import com.google.android.libraries.navigation.NavigationView
 
 /** Provider UI stays inside the platform adapter package. Never restored without conscious route start. */
@@ -99,7 +100,7 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
         }
     }
     val markers = stopMarkers
-    LaunchedEffect(markers, ride) {
+    LaunchedEffect(markers, ride?.scope, ride?.stops) {
         // The view may have been destroyed since this recomposition.
         if (markers === stopMarkers) markers?.render(ride)
     }

@@ -1,17 +1,13 @@
 package eu.taxido.backend;
 
-import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
-import java.util.List;
-import java.util.UUID;
 import eu.taxido.backend.identity.application.IdentityAccountAccess;
 import eu.taxido.backend.pricing.application.GoogleUsageBudget;
 import eu.taxido.backend.pricing.application.PricingException;
 import eu.taxido.backend.pricing.application.PublicAvailability;
 import eu.taxido.backend.pricing.application.QuoteService;
-import eu.taxido.backend.pricing.domain.RouteRequest;
 import eu.taxido.backend.pricing.domain.RoutingProvider;
 import eu.taxido.backend.pricing.infrastructure.GoogleRoutesRoutingProvider;
 import eu.taxido.backend.pricing.infrastructure.PricingConfiguration;
@@ -90,41 +86,31 @@ class PricingConfigurationTest {
         });
     }
 
-    @Test void localDemoWiresGoogleButRejectsV2QuoteBeforeBudgetOrTransport(@TempDir Path temp) throws Exception {
-        when(usage.routesConfigured()).thenReturn(true);
+    @Test void localRoutesStartWithoutUsagePolicyOrCoverageApproval(@TempDir Path temp) throws Exception {
         var coverage=Files.writeString(temp.resolve("coverage.json"),"""
-                {"approvalReference":"OFFLINE_WIRING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
+                {"cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
                 "minLatitude":48,"maxLatitude":49,"minLongitude":17,"maxLongitude":18}]}
                 """);
         runner.withPropertyValues(GOOGLE_PROVIDER,"spring.profiles.active=local","server.address=127.0.0.1",
-                "TAXIDO_LOCAL_GOOGLE_DEMO=confirm-local-google-demo","TAXIDO_LOCAL_GOOGLE_APPROVED_SCOPE=routes-transient",
                 "taxido.pricing.google-routes.coverage-file="+coverage,
                 "taxido.pricing.google-routes.api-key=isolated-test-no-access")
                 .run(c->{
                     assertThat(c).hasNotFailed();
-                    var provider=c.getBean(RoutingProvider.class);
-                    assertThat(provider).isInstanceOf(GoogleRoutesRoutingProvider.class);
-                    var request=new RouteRequest(
-                            new RouteRequest.Point(new BigDecimal("48.1"),new BigDecimal("17.1")),
-                            new RouteRequest.Point(new BigDecimal("48.2"),new BigDecimal("17.2")),List.of());
-                    org.mockito.Mockito.clearInvocations(usage);
-                    assertThatThrownBy(()->provider.ownedQuoteRoute(request,UUID.randomUUID()))
-                            .isInstanceOfSatisfying(PricingException.class,
-                                    failure->assertThat(failure.code()).isEqualTo("ROUTING_UNAVAILABLE"));
+                    var routes=c.getBean(RoutingProvider.class);
+                    assertThat(routes).isInstanceOf(GoogleRoutesRoutingProvider.class);
+                    // Invalid request stops before transport, after the OWNED availability check.
+                    assertThatThrownBy(()->routes.ownedQuoteRoute(null,null))
+                            .isInstanceOf(PricingException.class).satisfies(failure->assertThat(((PricingException)failure).code()).isEqualTo("ROUTING_INVALID"));
                     verifyNoInteractions(usage,c.getBean(eu.taxido.backend.pricing.application.GoogleQuoteAdmission.class));
-                    org.mockito.Mockito.verify(c.getBean(eu.taxido.backend.pricing.application.GoogleUsageTelemetry.class))
-                            .rejected(eu.taxido.backend.pricing.application.GoogleUsageTelemetry.Unit.ROUTES_HTTP_ATTEMPT,"quote_storage_unapproved");
                 });
     }
 
     @ParameterizedTest
     @ValueSource(strings={"spring.profiles.active=staging","spring.profiles.active=production",
-            "spring.profiles.active=local,test","server.address=0.0.0.0","TAXIDO_LOCAL_GOOGLE_DEMO=false",
-            "TAXIDO_LOCAL_GOOGLE_APPROVED_SCOPE=","TAXIDO_LOCAL_GOOGLE_APPROVED_SCOPE=matrix-transient"})
-    void liveGoogleRequiresExplicitLoopbackLocalDemo(String override) {
+            "spring.profiles.active=local,test","server.address=0.0.0.0"})
+    void liveGoogleRequiresDedicatedLoopbackLocalProfile(String override) {
         when(usage.routesConfigured()).thenReturn(true);
-        runner.withPropertyValues(GOOGLE_PROVIDER,"spring.profiles.active=local","server.address=127.0.0.1",
-                "TAXIDO_LOCAL_GOOGLE_DEMO=confirm-local-google-demo","TAXIDO_LOCAL_GOOGLE_APPROVED_SCOPE=routes-transient")
+        runner.withPropertyValues(GOOGLE_PROVIDER,"spring.profiles.active=local","server.address=127.0.0.1")
                 .withPropertyValues(override).run(c->{
                     assertThat(c).hasNotFailed();
                     assertThatThrownBy(()->c.getBean(RoutingProvider.class).ownedQuoteRoute(null,null))
@@ -134,7 +120,7 @@ class PricingConfigurationTest {
 
     @Test void localGoogleDemoCannotUseOsrmForQuotes() {
         runner.withPropertyValues("spring.profiles.active=local","server.address=127.0.0.1",
-                "TAXIDO_LOCAL_GOOGLE_DEMO=confirm-local-google-demo","taxido.pricing.routing.provider=OSRM")
+                "taxido.pricing.routing.provider=OSRM")
                 .run(c->assertThat(c).hasFailed());
     }
 }

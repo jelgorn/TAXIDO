@@ -46,22 +46,32 @@ final class SandboxCommissionMigrationFixture {
                 "--exclude-table=taxido.flyway_schema_history","--exclude-table=taxido.sandbox_commission_policy",
                 "--exclude-table=taxido.pricing_tariff_version","--exclude-table=taxido.pricing_quote",
                 "--exclude-table=taxido.pricing_quote_route","--exclude-table=taxido.gopay_operation",
-                "--exclude-table=taxido.gopay_review_request",
+                "--exclude-table=taxido.gopay_review_request","--exclude-table=taxido.sandbox_financial_budget",
+                "--exclude-table=taxido.booking_transition_audit",
                 "--disable-triggers","--file=/tmp/pricing-v59-data.sql");
         command(postgres,"psql","-X","-q","-U",postgres.getUsername(),"-d",DATABASE,"-v","ON_ERROR_STOP=1",
                 "--single-transaction","-f","/tmp/pricing-v59-data.sql");
         copyV59Columns(postgres,sourceName,target,"pricing_tariff_version");
         copyV59Columns(postgres,sourceName,target,"pricing_quote");
         copyV59Columns(postgres,sourceName,target,"gopay_operation");
+        copyV59Columns(postgres,sourceName,target,"sandbox_financial_budget");
+        copyV59Columns(postgres,sourceName,target,"booking_transition_audit");
         // This finance-only restore excludes the matching route and models V62's unavailable stops.
         target.update("UPDATE taxido.booking_stop SET latitude=NULL,longitude=NULL,name=NULL,formatted_address=NULL,place_id=NULL,source='UNKNOWN'");
 
         String before=fingerprint(target,booking);
         assertThat(before).isNotNull().isEqualTo(fingerprint(env.sql,booking));
+        String oldArrival=arrivalReceipt(env.sql,booking);
+        assertThat(oldArrival).isNotNull().isEqualTo(arrivalReceipt(target,booking));
         var latest=flyway.target("latest").load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(5);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(10);
         latest.validate();
         assertThat(fingerprint(target,booking)).isEqualTo(before);
+        assertThat(arrivalReceipt(target,booking)).isEqualTo(oldArrival);
+        assertThat(target.queryForObject("""
+                SELECT arrival_mode IS NULL AND arrival_geography IS NULL AND arrival_radius_meters IS NULL
+                FROM taxido.booking_transition_audit WHERE booking_id=? AND operation='ARRIVE'
+                """,Boolean.class,booking)).isTrue();
         var runtime=new JdbcTemplate(new DriverManagerDataSource(url,"taxido_app",
                 env.app.getEnvironment().getRequiredProperty("spring.datasource.password")));
         assertThat(runtime.queryForObject("SELECT policy_version FROM taxido.sandbox_earning_read WHERE booking_id=?",
@@ -79,16 +89,23 @@ final class SandboxCommissionMigrationFixture {
                                        JdbcTemplate target,String table) throws Exception {
         String columns=String.join(",",target.queryForList("""
                 SELECT quote_ident(column_name) FROM information_schema.columns
-                WHERE table_schema='taxido' AND table_name=? ORDER BY ordinal_position
+                WHERE table_schema='taxido' AND table_name=? AND is_generated='NEVER' ORDER BY ordinal_position
                 """,String.class,table));
         String copy="\\copy taxido."+table+"("+columns+")";
         String file="'/tmp/v59-"+table+"'";
         command(postgres,"psql","-X","-q","-U",postgres.getUsername(),"-d",sourceName,"-v","ON_ERROR_STOP=1","-c",copy+" TO "+file);
-        if(table.equals("gopay_operation")) {
+        if(table.equals("gopay_operation") || table.equals("booking_transition_audit")) {
             command(postgres,"psql","-X","-q","-U",postgres.getUsername(),"-d",DATABASE,"-v","ON_ERROR_STOP=1","--single-transaction",
-                    "-c","ALTER TABLE taxido.gopay_operation DISABLE TRIGGER ALL","-c",copy+" FROM "+file,
-                    "-c","ALTER TABLE taxido.gopay_operation ENABLE TRIGGER ALL");
+                    "-c","ALTER TABLE taxido."+table+" DISABLE TRIGGER ALL","-c",copy+" FROM "+file,
+                    "-c","ALTER TABLE taxido."+table+" ENABLE TRIGGER ALL");
         } else command(postgres,"psql","-X","-q","-U",postgres.getUsername(),"-d",DATABASE,"-v","ON_ERROR_STOP=1","-c",copy+" FROM "+file);
+    }
+
+    private static String arrivalReceipt(JdbcTemplate db,UUID booking) {
+        return db.queryForObject("""
+                SELECT (to_jsonb(a)-'arrival_mode'-'arrival_geography'-'arrival_radius_meters')::text
+                FROM taxido.booking_transition_audit a WHERE booking_id=? AND operation='ARRIVE'
+                """,String.class,booking);
     }
 
     private static String fingerprint(JdbcTemplate db,UUID booking) {

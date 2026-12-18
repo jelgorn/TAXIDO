@@ -41,7 +41,7 @@ class AutomaticSystemOfferTest {
         when(drivers.dispatchCandidate(driver)).thenReturn(candidate);when(drivers.lockForDispatch(driver,"ECONOMY")).thenReturn(candidate);
         when(repository.pair(booking,driver)).thenReturn(Optional.empty());
         when(coordination.now()).thenReturn(now);
-        when(geography.zonesAllow(any(),anyDouble(),anyDouble())).thenReturn(true);
+        when(geography.zonesAllow(any(),anyDouble(),anyDouble(),org.mockito.ArgumentMatchers.anyBoolean())).thenReturn(true);
         when(locations.lockForDispatch(driver)).thenReturn(Optional.of(new DriverLocationRepository.Sample(driver,origin.latitude(),origin.longitude(),10,now,now)));
         command=service(new DispatchPolicy(true,100));
     }

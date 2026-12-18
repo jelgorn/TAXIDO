@@ -237,7 +237,7 @@ class DriverLocationIntegrationTest {
                 .isEqualTo("DRIVER_ACTIVE_RESERVATION");
         clock.now=clock.now.plusSeconds(31);
         assertThat(call(driver,"GET","/drivers/me/active-booking",null,200).get("bookingId").asString()).isEqualTo(id);
-        call(driver,"POST","/drivers/me/bookings/"+id+"/arrive",null,200);
+        call(driver,"POST","/drivers/me/bookings/"+id+"/arrive",ArrivalFixture.MANUAL,200);
     }
     @Test void runtimeGrantsAreColumnScopedAndErrorsNeverEchoGps() throws Exception {
         assertThat(runtime.queryForObject("SELECT has_table_privilege(current_user,'taxido.driver_current_location','SELECT') AND has_table_privilege(current_user,'taxido.driver_current_location','DELETE')",Boolean.class)).isTrue();

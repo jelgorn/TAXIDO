@@ -96,12 +96,15 @@ public class PricingRepository {
                 """,actor,ts(now),id);
     }
     public void insertQuote(PriceQuote quote,List<PlaceLabel> labels,Instant routeAcquiredAt) {
+        boolean transientRoute=quote.route().provider().regionMatches(true,0,"google",0,"google".length())
+                || labels.stream().anyMatch(PlaceLabel::temporaryPlace);
         jdbc.update("""
                 INSERT INTO taxido.pricing_quote(id,owner_account_id,tariff_version_id,created_at,expires_at,currency,
                     net_total,vat_total,gross_total,snapshot,confirmed_inputs) VALUES (?,?,?,?,?,?,?,?,?,CAST(? AS jsonb),CAST(? AS jsonb))
                 """,quote.quoteId(),quote.ownerAccountId(),quote.tariff().id(),ts(quote.createdAt()),ts(quote.expiresAt()),
                 quote.currency(),quote.breakdown().netTotal(),quote.breakdown().vatTotal(),quote.breakdown().grossTotal(),
-                PriceQuoteSnapshotV2.write(quote),PriceQuoteSnapshotV2.writeInputs(quote.route().request(),labels));
+                PriceQuoteSnapshotV2.write(quote),PriceQuoteSnapshotV2.writeInputs(quote.route(),labels,transientRoute));
+        if (transientRoute) return;
         jdbc.update("""
                 INSERT INTO taxido.pricing_quote_route(quote_id,provider,route,acquired_at)
                 VALUES (?,?,CAST(? AS jsonb),?)
@@ -117,13 +120,23 @@ public class PricingRepository {
     public Optional<StoredQuote> ownStoredQuote(UUID id,UUID account) {
         return jdbc.query("""
                 SELECT q.snapshot::text,r.route::text,q.confirmed_inputs::text FROM taxido.pricing_quote q
-                JOIN taxido.pricing_quote_route r ON r.quote_id=q.id
+                LEFT JOIN taxido.pricing_quote_route r ON r.quote_id=q.id
                 WHERE q.id=? AND q.owner_account_id=? AND q.confirmed_inputs IS NOT NULL
+                  AND (r.quote_id IS NOT NULL OR jsonb_typeof(q.confirmed_inputs->'transientRoute')='object')
+                  AND (q.expires_at>statement_timestamp() OR NOT jsonb_path_exists(q.confirmed_inputs->'labels',
+                       '$[*] ? (@.source == "PLACES")'))
                 """,(rs,row)->{
                     String json=rs.getString(1);
                     var inputs=PriceQuoteSnapshotV2.readInputs(rs.getString(3));
-                    return new StoredQuote(PriceQuoteSnapshotV2.read(json,rs.getString(2),inputs.request()),json,inputs.labels());
+                    return new StoredQuote(PriceQuoteSnapshotV2.read(json,rs.getString(2),inputs.request(),inputs.transientRoute(),inputs.operationalRequest())
+                            .withPlaces(placesPositions(inputs.labels())),json,inputs.labels());
                 },id,account).stream().findFirst();
+    }
+    public static List<Integer> placesPositions(List<PlaceLabel> labels) {
+        return java.util.stream.IntStream.range(0,labels.size()).filter(i->labels.get(i).temporaryPlace()).boxed().toList();
+    }
+    public void expireTemporaryPlaces() {
+        jdbc.queryForObject("SELECT taxido.expire_temporary_places()",Integer.class);
     }
     public record StoredQuote(PriceQuote quote,String json,List<PlaceLabel> labels) {
         @Override public String toString() {return "StoredQuote[quoteId="+quote.quoteId()+"]";}

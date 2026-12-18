@@ -15,30 +15,33 @@ async function login(page: Page, name = "one", password = fixture.password) {
 async function choose(page: Page, logged = false) {
   await page.goto("/jazda"); await page.waitForLoadState("networkidle");
   await page.clock.setSystemTime(new Date((await control()).fixtureTime));
-  for (const [label, lat, lng] of [["vyzdvihnutia", "48.1", "17.1"], ["cieľa", "48.2", "17.2"]]) {
+  for (const [label, lat, lng] of [["cieľa", "48.2", "17.2"], ["vyzdvihnutia", "48.1", "17.1"]]) {
     await selectFixtureLocation(page, label, lat, lng);
   }
-  await page.getByRole("button", { name: "Zobraziť jazdy" }).click();
+  if (!logged) { await page.getByRole("button", { name: "Zobraziť ceny" }).click(); await expect(page).toHaveURL(/prihlasenie$/); return; }
+  await selectVehicle(page);
+}
+async function selectVehicle(page: Page) {
   await expect(page.locator(".vehicle-amount").first()).toContainText("€"); await page.getByRole("button", { name: "Vybrať Comfort", exact: true }).click();
-  await page.getByRole("button", { name: logged ? "Pokračovať" : "Pokračovať na prihlásenie", exact: false }).click();
-  await expect(page).toHaveURL(logged ? /jazda\/potvrdenie$/ : /prihlasenie$/);
+  await page.getByRole("button", { name: "Pokračovať", exact: false }).click();
+  await expect(page).toHaveURL(/jazda\/potvrdenie$/);
 }
 async function calculate(page: Page) {
   const reply = page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/quotes" && r.request().method() === "POST");
   await page.getByRole("button", { name: "Overiť aktuálnu cenu", exact: true }).dblclick(); const response = await reply;
   expect(response.status()).toBe(201); expect(response.headers()["cache-control"]).toContain("no-store");
   const headers = await response.request().allHeaders(); expect(headers.cookie).toContain("__Host-TAXIDO_SESSION"); expect(headers["x-xsrf-token"]).toBeTruthy(); expect(headers.authorization).toBeUndefined();
-  expect(response.request().postDataJSON()).toEqual({ pickup: { latitude: 48.1, longitude: 17.1 }, dropoff: { latitude: 48.2, longitude: 17.2 }, stops: [], serviceType: "TAXI", vehicleCategory: "ECONOMY" });
+  expect(response.request().postDataJSON()).toEqual({ pickup: { latitude: 48.1, longitude: 17.1 }, dropoff: { latitude: 48.2, longitude: 17.2 }, stops: [], serviceType: "TAXI", vehicleCategory: "ECONOMY", labels: [0,1].map(() => ({name:null,formattedAddress:null,placeId:null,source:"GPS"})) });
   return response.json();
 }
 test.beforeEach(async ({ page }) => {
   const state = await control("reset-time"); await page.clock.install({ time: new Date(state.fixtureTime) });
   await page.addInitScript(() => localStorage.setItem("taxido.privacy-notice.v1", JSON.stringify({ version: 1, savedAt: Date.now() })));
 });
-test("REAL HTTPS/nginx/Next/Spring/PG17: anonymous intent survives explicit login and estimate expiry; quote and acceptance create no Booking", async ({ page }) => {
+test("REAL HTTPS/nginx/Next/Spring/PG17: anonymous route survives explicit login and estimate expiry; quote and acceptance create no Booking", async ({ page }) => {
   const before = await control(); expect(before.postgresVersion).toMatch(/^17\./); const unexpected: string[] = [];
   page.on("request", r => { if (new URL(r.url()).origin !== "https://127.0.0.1:8443" || /bookings/.test(new URL(r.url()).pathname)) unexpected.push(new URL(r.url()).pathname); });
-  await choose(page); await page.clock.fastForward(91000); await login(page); await expect(page).toHaveURL(/jazda\/potvrdenie$/);
+  await choose(page); expect((await control()).routeCalls).toBe(before.routeCalls); await login(page); await selectVehicle(page); await page.clock.fastForward(91000);
   await expect(page.getByRole("button", { name: "Odsúhlasiť aktuálnu cenu", exact: true })).toBeDisabled();
   expect((await control()).pricing_quote).toBe(before.pricing_quote);
   const quote = await calculate(page); expect(quote.ownerAccountId).toBe(fixture.accounts.one); expect(quote.breakdown.grossTotal).toBe(18.45);
@@ -49,7 +52,7 @@ test("REAL HTTPS/nginx/Next/Spring/PG17: anonymous intent survives explicit logi
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toMatch(/48\.1|17\.1|quoteId|grossTotal/);
 });
 test("REAL tariff change is shown, must be accepted explicitly, quote expiry blocks acceptance and manual recalculation is fresh", async ({ page }) => {
-  await choose(page); await control("reprice"); await login(page); await expect(page).toHaveURL(/jazda\/potvrdenie$/);
+  await choose(page); await login(page); await selectVehicle(page); await control("reprice");
   const quote = await calculate(page); expect(quote.breakdown.grossTotal).toBe(24.6); await expect(page.getByRole("heading", { name: "Cena jazdy sa zmenila." })).toBeVisible();
   const before = await control(); await page.clock.fastForward(301000); await control("expire-quotes");
   await expect(page.getByText("Platnosť ponuky vypršala.", { exact: false })).toBeVisible(); await expect(page.getByRole("button", { name: /Odsúhlasiť aktuálnu cenu/ })).toBeDisabled();
@@ -75,7 +78,7 @@ test("REAL failed login and DRIVER role cannot bind a pending CUSTOMER intent", 
   await page.goto("/jazda/potvrdenie"); await expect(page.getByText("Výber jazdy nie je platný")).toBeVisible();
 });
 test("REAL multi-tab logout erases pending owned quote; CSRF, DRIVER and unauthenticated quote mutations remain protected", async ({ page, context }) => {
-  await choose(page); await login(page); await expect(page).toHaveURL(/jazda\/potvrdenie$/); await calculate(page);
+  await choose(page); await login(page); await selectVehicle(page); await calculate(page);
   const before = await control();
   expect((await page.request.post("/api/v1/quotes", { data: { serviceType: "TAXI" } })).status()).toBe(403);
   const other = await context.newPage(); await other.goto("/ucet"); await expect(other.locator(".driverblock")).toContainText("one@next-auth.example.test");
@@ -85,7 +88,7 @@ test("REAL multi-tab logout erases pending owned quote; CSRF, DRIVER and unauthe
   expect((await unauthenticated.request.post("https://127.0.0.1:8443/api/v1/quotes", { data: {} })).status()).toBe(403); await unauthenticated.close(); await other.close();
 });
 test("REAL routing failure is explicit and never automatically replayed", async ({ page }) => {
-  await choose(page); await login(page); await expect(page).toHaveURL(/jazda\/potvrdenie$/); const before = await control("unavailable");
+  await choose(page); await login(page); await selectVehicle(page); const before = await control("unavailable");
   await page.getByRole("button", { name: "Overiť aktuálnu cenu", exact: true }).click(); await expect(page.getByText("Výsledok výpočtu je neistý", { exact: false })).toBeVisible();
   expect((await control()).routeCalls - before.routeCalls).toBe(1); expect((await control()).pricing_quote).toBe(before.pricing_quote); expect((await control()).booking).toBe(before.booking);
 });

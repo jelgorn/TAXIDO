@@ -45,7 +45,8 @@ data class RouteDraft(
         RouteEntry("dropoff", "Cieľ jazdy", dropoff)
     fun error(): String? {
         if (stops.size > 8) return "Povolených je najviac 8 zastávok."
-        if (entries().any { it.point?.googlePlace == true }) return "Pre výpočet ceny vyberte bod na mape alebo použite polohu zariadenia."
+        if (entries().any { it.point?.let { point -> point.googlePlace && point.placeId.isNullOrBlank() } == true })
+            return "Vyberte miesto z výsledkov vyhľadávania, bod na mape alebo polohu zariadenia."
         val points = entries().map { it.point?.coordinates ?: return "Vyberte a potvrďte všetky body trasy." }
         if (points.zipWithNext().any { (a, b) -> a == b }) return "Dva susedné body musia byť odlišné."
         return null
@@ -74,7 +75,13 @@ data class RouteDraft(
             put("stops", JsonArray(stops.map { requireNotNull(it.point).coordinates.json() }))
             put("serviceType", "TAXI"); put("vehicleCategory", vehicleCategory.name)
             put("labels",buildJsonArray {
-                for (entry in entries()) add(buildJsonObject { put("source", requireNotNull(entry.point).source) })
+                for (entry in entries()) {
+                    val point = requireNotNull(entry.point)
+                    add(buildJsonObject {
+                        put("source", if (point.googlePlace) "PLACES" else point.source)
+                        if (point.googlePlace) put("placeId", requireNotNull(point.placeId))
+                    })
+                }
             })
         }.toString()
     }

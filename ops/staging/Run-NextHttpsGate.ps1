@@ -90,7 +90,7 @@ $saved = @{}
 $keys = @('TAXIDO_NEXT_AUTH_FIXTURE','TAXIDO_NEXT_AUTH_HTTPS','TAXIDO_NEXT_AUTH_READY','TAXIDO_NEXT_AUTH_PRIVATE','NEXT_PUBLIC_BACKEND_ENABLED','TAXIDO_BACKEND_ORIGIN','TAXIDO_NEXT_PUBLIC_RIDES','TAXIDO_NEXT_BOOKING_LIFECYCLE','TAXIDO_NEXT_DEMO_PAYMENTS','TAXIDO_WEB_PREVIEW')
 $keys += @('TAXIDO_NEXT_AUTOMATIC_RIDE', 'TAXIDO_GATE_AVD')
 $keys += @('TAXIDO_NEXT_FULL_DEMO', 'TAXIDO_NEXT_DEMO_RATE')
-$keys += @('TAXIDO_ROUTING_PROVIDER','TAXIDO_GOOGLE_ROUTES_API_KEY','TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE','TAXIDO_LOCAL_GOOGLE_DEMO','NEXT_PUBLIC_LOCAL_DEMO')
+$keys += @('TAXIDO_ROUTING_PROVIDER','TAXIDO_GOOGLE_ROUTES_API_KEY','NEXT_PUBLIC_LOCAL_DEMO')
 $keys += 'TAXIDO_DEMO_DRIVER_MAP'
 $keys += 'TAXIDO_NEXT_WEB_SECURITY'
 $keys += 'TAXIDO_FULL_APP_E2E'
@@ -110,11 +110,9 @@ function Wait-Ready([scriptblock]$Check, [Diagnostics.Process]$Process) {
 try {
     if ($FullDemo -or $FullAppE2e) { $env:TAXIDO_GATE_AVD = 'TAXIDO_API_37' }
     $env:TAXIDO_WEB_PREVIEW = 'false'
-    $env:TAXIDO_LOCAL_GOOGLE_DEMO = if ($GoogleConfig) { 'confirm-local-google-demo' } else { $null }
     $env:TAXIDO_DEMO_DRIVER_MAP = if ($DriverDemoMap) { 'true' } else { $null }
     $env:TAXIDO_ROUTING_PROVIDER = if ($GoogleConfig) { 'GOOGLE' } else { 'DISABLED' }
     $env:TAXIDO_GOOGLE_ROUTES_API_KEY = $null
-    $env:TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE = if ($GoogleConfig) { $google.coverageFile } else { $null }
     $env:NEXT_PUBLIC_LOCAL_DEMO = if ($FullDemo) { 'true' } else { $null }
     $env:TAXIDO_NEXT_AUTOMATIC_RIDE = if ($AutomaticRide) { 'yes' } else { $null }
     $env:TAXIDO_NEXT_FULL_DEMO = if ($FullDemo) { if ($Interactive) { 'interactive' } else { 'yes' } } else { $null }

@@ -48,7 +48,7 @@ class DriverAbortIntegrationTest {
     @ParameterizedTest @ValueSource(booleans={false,true})
     void originalReceiptReplaysWithoutTouchingTheNextRide(boolean arrived) throws Exception {
         UUID first=booking();var offer=assign(first);
-        if(arrived) driver.client().call("POST",path(first)+"/arrive",null,200);
+        if(arrived) driver.client().call("POST",path(first)+"/arrive",ArrivalFixture.MANUAL,200);
         driver.client().call("GET",path(first)+"/arrival-start-status",null,404);
         var receipt=abort(first,200);
         assertThat(receipt.get("bookingId").asString()).isEqualTo(first.toString());
@@ -86,7 +86,7 @@ class DriverAbortIntegrationTest {
         assertThat(abort(first,200)).isEqualTo(receipt);
         assertAborted(first,true);
         assertThat(status(second)).isEqualTo("ASSIGNED");
-        driver.client().call("POST",path(second)+"/arrive",null,200);
+        driver.client().call("POST",path(second)+"/arrive",ArrivalFixture.MANUAL,200);
         driver.client().call("POST",path(second)+"/start",null,200);
         abort(second,409);
         driver.client().call("POST",path(second)+"/complete",null,200);
@@ -139,10 +139,10 @@ class DriverAbortIntegrationTest {
     @ParameterizedTest @ValueSource(strings={"arrive","start","abort"})
     void competingCommandsObserveTheLockedWinner(String action) throws Exception {
         UUID id=booking();assign(id);
-        if(action.equals("start"))driver.client().call("POST",path(id)+"/arrive",null,200);
+        if(action.equals("start"))driver.client().call("POST",path(id)+"/arrive",ArrivalFixture.MANUAL,200);
         var second=env.client();second.login(driver.email());
         var codes=race(()->driver.client().send("POST",path(id)+"/abort",driver.request(),null,false),
-                ()->second.send("POST",path(id)+"/"+action,action.equals("abort")?driver.request():null,null,false));
+                ()->second.send("POST",path(id)+"/"+action,action.equals("abort")?driver.request():ArrivalFixture.body(action,null),null,false));
         if(action.equals("abort"))assertThat(codes).containsExactly(200,200);
         if(status(id).equals("ABORTED")) {
             assertThat(codes.getFirst()).isEqualTo(200);

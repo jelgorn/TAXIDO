@@ -27,7 +27,8 @@ internal data class CommandResult(val pending: PendingCommand? = null, val profi
     val failure: Failure? = null, val rideReceipt: ActiveRide? = null, val completion: CompletionView? = null,
     val decisionOutcome: DecisionOutcome? = null, val aborted: AbortView? = null,
     val activeRideObservation: ActiveRideObservation = ActiveRideObservation.Unknown,
-    val recoveredRideCommand: PendingCommand? = null, val terminalBookingId: UUID? = null) {
+    val recoveredRideCommand: PendingCommand? = null, val terminalBookingId: UUID? = null,
+    val arrivalRejection: ArrivalOutcome? = null) {
     val ride get() = rideReceipt ?: (activeRideObservation as? ActiveRideObservation.Confirmed)?.ride
 }
 
@@ -105,6 +106,13 @@ class DriverCommands(private val store: PendingCommandStore,
             }
         } catch (error: AuthException) {
             repository.checkSession()
+            if (intent.operation == DriverOperation.ARRIVE && error.failure == Failure.CONFLICT) {
+                ArrivalOutcome.rejection(error.arrivalRejectionCode)?.let { outcome ->
+                    // This rejection is issued only from ASSIGNED under the booking lock.
+                    store.clear()
+                    return@locked CommandResult(arrivalRejection = outcome)
+                }
+            }
             // A first definitive rejection is not an uncertain commit. A prior lost response remains pending.
             if (!retryOriginal && (error.failure != Failure.NOT_FOUND || !intent.usesRecoveryProof) &&
                 error.failure in setOf(Failure.BAD_REQUEST, Failure.FORBIDDEN, Failure.NOT_FOUND,

@@ -2,6 +2,7 @@ package eu.taxido.mobile
 
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
@@ -22,17 +23,17 @@ class ActiveRideUiDeviceTest {
     @get:Rule val compose=createComposeRule()
     private val id=UUID(0,1);private val other=UUID(0,2);private val time=Instant.parse("2026-10-30T12:00:00Z")
     private val identity=Identity(id,"test@example.test",setOf(Role.DRIVER))
-    @Test fun allCommandsRequireNamedConfirmationAndBackNeverSubmits() {
+    @Test fun startAndCompleteRequireNamedConfirmationAndBackNeverSubmits() {
         var s by mutableStateOf(state())
         var dialog by mutableStateOf<String?>(null)
         var writes = 0
         compose.setContent { TaxidoTheme { DriverScreen(
             s.toDriverUiState(DriverDestination.ACTIVE_RIDE, identity, time, id).copy(confirmation = dialog),
-            DriverActions(arrive = { dialog = "Som na mieste?" }, start = { dialog = "Začať jazdu?" },
+            DriverActions(start = { dialog = "Začať jazdu?" },
                 complete = { dialog = "Dokončiť jazdu?" }, confirm = { writes++; dialog = null; s = s.copy(busy = true) }, cancel = { dialog = null })) } }
-        for ((index, phase) in RideStatus.entries.withIndex()) {
+        for ((index, phase) in listOf(RideStatus.ARRIVED, RideStatus.IN_PROGRESS).withIndex()) {
             compose.runOnIdle { s = state(phase) }
-            val action = when (phase) { RideStatus.ASSIGNED -> "Som na mieste"; RideStatus.ARRIVED -> "Začať jazdu"; else -> "Dokončiť jazdu" }
+            val action = if (phase == RideStatus.ARRIVED) "Začať jazdu" else "Dokončiť jazdu"
             compose.onNodeWithText(action).performClick()
             compose.onNodeWithText("$action?").assertIsDisplayed()
             androidx.test.espresso.Espresso.pressBack()
@@ -49,12 +50,13 @@ class ActiveRideUiDeviceTest {
     private fun state(status:RideStatus=RideStatus.ASSIGNED)=DriverState(section=DriverSection.ACTIVE,fresh=true,rideFresh=true,
         profile=DriverView(id,id,Approval.APPROVED,false,time,time,time),
         active=ActiveBooking(id,status.name,time.takeIf{status!=RideStatus.ASSIGNED},time.takeIf{status==RideStatus.IN_PROGRESS},id,id),
-        ride=ActiveRide(id,status,time.takeIf{status!=RideStatus.ASSIGNED},time.takeIf{status==RideStatus.IN_PROGRESS},id,id,listOf(RideStop(0,"PICKUP",48.1,17.1),RideStop(1,"DROPOFF",48.2,17.2))),
+        ride=ActiveRide(id,status,time.takeIf{status!=RideStatus.ASSIGNED},time.takeIf{status==RideStatus.IN_PROGRESS},id,id,listOf(RideStop(0,"PICKUP",48.1,17.1),RideStop(1,"DROPOFF",48.2,17.2)),
+            arrival = ArrivalCheck(ArrivalOutcome.INSIDE_ZONE,100).takeIf { status == RideStatus.ASSIGNED }),
         contact=CustomerContact(id,"Test customer","+421900000000"))
     @Test fun phasesExposeOnlyTheirCorrespondingServerAction() {
         var s by mutableStateOf(state())
         compose.setContent {TaxidoTheme {DriverScreen(s.toDriverUiState(DriverDestination.ACTIVE_RIDE,identity,time,id),DriverActions())}}
-        val phases=listOf(RideStatus.ASSIGNED to "Som na mieste",RideStatus.ARRIVED to "Začať jazdu",RideStatus.IN_PROGRESS to "Dokončiť jazdu")
+        val phases=listOf(RideStatus.ASSIGNED to "Potvrdiť príchod",RideStatus.ARRIVED to "Začať jazdu",RideStatus.IN_PROGRESS to "Dokončiť jazdu")
         for((status,label) in phases) {
             compose.runOnIdle {s=state(status)};compose.onNodeWithText(label).assertIsDisplayed().assertIsEnabled().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
             for(other in phases.map{it.second}-label) compose.onNodeWithText(other).assertDoesNotExist()
@@ -62,7 +64,7 @@ class ActiveRideUiDeviceTest {
     }
     @Test fun staleSuspendedWrongBookingAndPendingNeverExposeContactOrLifecycle() {
         var s by mutableStateOf(state());var calls=0
-        compose.setContent {TaxidoTheme {DriverScreen(s.toDriverUiState(DriverDestination.ACTIVE_RIDE,identity,time,id),DriverActions(arrive={calls++},call={calls++}))}}
+        compose.setContent {TaxidoTheme {DriverScreen(s.toDriverUiState(DriverDestination.ACTIVE_RIDE,identity,time,id),DriverActions(arrive={ _, _ -> calls++},call={calls++}))}}
         compose.onNodeWithText("Test customer").assertIsDisplayed()
         val clean=state()
         for(blocked in listOf(clean.copy(rideFresh=false),clean.copy(fresh=false),clean.copy(busy=true),
@@ -73,7 +75,7 @@ class ActiveRideUiDeviceTest {
         }
         compose.runOnIdle { s = clean.copy(contactFailure = Failure.NOT_FOUND) }
         compose.onNodeWithText("Kontakt je nedostupný.").assertIsDisplayed()
-        compose.onNodeWithText("Som na mieste").assertIsEnabled()
+        compose.onNodeWithTag("arrival-confirmation").assertIsEnabled()
         assertEquals(0,calls)
     }
     @Test fun completionAIsNotTheCurrentRideB() {
@@ -81,7 +83,7 @@ class ActiveRideUiDeviceTest {
             completion=CompletionView(id,"COMPLETED",time,time,time,id,id,true))}
         compose.setContent {TaxidoTheme {DriverScreen(next.toDriverUiState(DriverDestination.ACTIVE_RIDE,identity,time,other),DriverActions())}}
         compose.onNodeWithText("Na ceste k zákazníkovi").assertIsDisplayed();compose.onNodeWithText("Jazda dokončená").assertDoesNotExist()
-        compose.onNodeWithText("Som na mieste").assertIsEnabled()
+        compose.onNodeWithTag("arrival-confirmation").assertIsEnabled()
     }
     @Test fun expandedRoutePreservesAllViaStopsAndAuthorizedCallWithoutAdvancingRide() {
         val stops=(0..9).map{RideStop(it,when(it){0->"PICKUP";9->"DROPOFF";else->"VIA"},48.0+it*.01,17.0+it*.01)}
@@ -94,16 +96,51 @@ class ActiveRideUiDeviceTest {
     }
     @Test fun refreshKeepsThePrimaryActionInPlaceAndNeverWrites() {
         var s by mutableStateOf(state());var writes=0;var reads=0
-        compose.setContent {TaxidoTheme {DriverScreen(s.toDriverUiState(DriverDestination.ACTIVE_RIDE,identity,time,id),DriverActions(arrive={writes++},retry={reads++}))}}
-        val bounds=compose.onNodeWithText("Som na mieste").fetchSemanticsNode().boundsInRoot
+        compose.setContent {TaxidoTheme {DriverScreen(s.toDriverUiState(DriverDestination.ACTIVE_RIDE,identity,time,id),DriverActions(arrive={ _, _ -> writes++},retry={reads++}))}}
+        val bounds=compose.onNodeWithTag("arrival-confirmation").fetchSemanticsNode().boundsInRoot
         val pickup = state().ride!!.stops.first().address()
         repeat(6) { index->
             compose.runOnIdle {s=state().copy(refreshing=index%2==0,rideFresh=index%2!=0)}
-            assertEquals(bounds,compose.onNodeWithText("Som na mieste").fetchSemanticsNode().boundsInRoot);assertEquals(0,writes)
+            assertEquals(bounds,compose.onNodeWithTag("arrival-confirmation").fetchSemanticsNode().boundsInRoot);assertEquals(0,writes)
             compose.onNodeWithText(pickup).assertIsDisplayed()
             if (index % 2 == 0) compose.onNodeWithText("Posledné overené údaje jazdy").assertIsDisplayed()
         }
         compose.runOnIdle {s=state().copy(pending=PendingCommand(id,id,DriverOperation.COMPLETE,time,bookingId=id,vehicleId=id))}
         compose.onNodeWithText("Overiť pôvodný príkaz").performClick();assertEquals(1,reads);assertEquals(0,writes)
+    }
+
+    @Test fun arrivalUsesOneSliderAndAlwaysRequiresAnExplicitAction() {
+        var s by mutableStateOf(state())
+        val writes = mutableListOf<Pair<UUID, ArrivalMode>>()
+        compose.setContent { TaxidoTheme { DriverScreen(s.toDriverUiState(DriverDestination.ACTIVE_RIDE, identity, time, s.ride!!.bookingId),
+            DriverActions(arrive = { booking, mode -> writes += booking to mode; s = s.copy(busy = true, arrivalSubmitting = true) })) } }
+        val slider = compose.onNodeWithTag("arrival-confirmation")
+        fun show(outcome: ArrivalOutcome, booking: UUID = id, radius: Int = 100) {
+            compose.runOnIdle {
+                val next = state()
+                s = next.copy(active = next.active!!.copy(bookingId = booking),
+                    ride = next.ride!!.copy(bookingId = booking, arrival = ArrivalCheck(outcome, radius)))
+            }
+        }
+        compose.checkUnfinishedArrival()
+        slider.performTouchInput { click() }
+        assertTrue(writes.isEmpty())
+        for (outcome in listOf(ArrivalOutcome.OUTSIDE_ZONE, ArrivalOutcome.INSIDE_ZONE, ArrivalOutcome.OUTSIDE_ZONE,
+            ArrivalOutcome.GPS_STALE, ArrivalOutcome.GPS_INACCURATE, ArrivalOutcome.GPS_UNAVAILABLE,
+            ArrivalOutcome.PICKUP_UNAVAILABLE, ArrivalOutcome.INSIDE_ZONE)) {
+            show(outcome, radius = 150)
+            compose.onAllNodesWithTag("arrival-confirmation").assertCountEquals(1)
+            outcome.warning?.let { compose.onNodeWithText(it).assertIsDisplayed() }
+            slider.assertIsEnabled()
+            assertTrue(writes.isEmpty())
+        }
+        compose.confirmArrival()
+        slider.assertIsNotEnabled().assert(hasText("Potvrdzujeme príchod…"))
+        slider.performTouchInput { swipeRight() }
+        assertEquals(listOf(id to ArrivalMode.STANDARD), writes)
+        show(ArrivalOutcome.OUTSIDE_ZONE, other, 50)
+        slider.performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
+        slider.assertIsNotEnabled()
+        assertEquals(listOf(id to ArrivalMode.STANDARD, other to ArrivalMode.MANUAL), writes)
     }
 }

@@ -65,11 +65,10 @@ test("HTTP fixture: Next proxy preserves multiple cookies, reload, refresh and c
     });
     expect(refreshed).toBe(204);
     await page.goto("/jazda");
-    for (const [label, lat, lng] of [["vyzdvihnutia", "48.1", "17.1"], ["cieľa", "48.2", "17.2"]]) {
+    for (const [label, lat, lng] of [["cieľa", "48.2", "17.2"], ["vyzdvihnutia", "48.1", "17.1"]]) {
       await selectFixtureLocation(page, label, lat, lng);
       await expect(page.getByText(`Poloha ${label} je potvrdená.`, { exact: true })).toBeVisible();
     }
-    await page.getByRole("button", { name: "Zobraziť jazdy" }).click();
     await expect(page.locator(".vehicle-amount").first()).toHaveText("11,37 €"); expect(publicCalls).toBe(1);
     await page.goto("/ucet");
     const other = await context.newPage(); await other.goto("/ucet");

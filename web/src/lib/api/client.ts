@@ -1,3 +1,4 @@
+import { feedback } from "../feedback.ts";
 /** Contracts: WebIdentityController, IdentityController, PasswordResetController.
  * No bearer credentials, cookie rewriting, or automatic mutation replay. */
 export type Identity = {
@@ -10,6 +11,16 @@ export class ApiError extends Error {
   code: string;
   retryAfterMs?: number;
   refreshRevision?: string | null;
+  correlationId?: string;
+  static fromResponse(response: Response, code: string) {
+    const error = new ApiError(response.status, code);
+    const id = response.headers.get("X-Correlation-ID") ?? response.headers.get("X-Request-ID");
+    if (id && /^(?:[a-f0-9]{16,64}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(id)) {
+      error.correlationId = id;
+      if (response.status >= 500) console.warn("TAXIDO API response", { status: response.status, correlationId: id });
+    }
+    return error;
+  }
   constructor(status: number, code: string) {
     super(code);
     this.name = "ApiError";
@@ -39,7 +50,10 @@ export async function readContractJson(response: Response): Promise<unknown> {
 export class ReadOwnerError extends ApiError {
   constructor(error: unknown) {
     super(error instanceof ApiError ? error.status : 502, error instanceof ApiError ? error.code : "INVALID_IDENTITY");
-    if (error instanceof ApiError) this.retryAfterMs = error.retryAfterMs;
+    if (error instanceof ApiError) {
+      this.retryAfterMs = error.retryAfterMs;
+      this.correlationId = error.correlationId;
+    }
   }
 }
 export type ResourceReadGuard = <T>(read: () => Promise<T>) => Promise<T>;
@@ -127,7 +141,7 @@ export class SpringClient {
         )
           code = data.code;
       } catch {}
-      const error = new ApiError(response.status, code);
+      const error = ApiError.fromResponse(response, code);
       const retry = response.headers.get("Retry-After");
       if (retry) {
         const delay = /^\d+$/.test(retry) ? Number(retry) * 1000 : Date.parse(retry) - Date.now();
@@ -384,12 +398,12 @@ export function apiMessage(error: unknown) {
   if (error.code === "GOOGLE_UNAVAILABLE")
     return "Prihlásenie cez Google zatiaľ nie je na serveri nakonfigurované.";
   if (error.status === 401)
-    return "Prihlásenie sa nepodarilo. Skontrolujte údaje alebo platnosť overovacieho kódu.";
+    return feedback.loginRejected.text;
   if (error.status === 403)
-    return "Požiadavka nebola povolená. Obnovte stránku a skúste to znova.";
+    return feedback.forbidden.text;
   if (error.status === 429)
-    return "Príliš veľa pokusov. Chvíľu počkajte a skúste to znova.";
+    return feedback.rateLimited.text;
   if (error.status === 503 || error.status === 0)
-    return "Služba momentálne nie je dostupná. Vaše údaje sa nepotvrdili.";
+    return feedback.unavailable.text;
   return "Požiadavku sa nepodarilo dokončiť. Skontrolujte údaje a skúste to znova.";
 }

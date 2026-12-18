@@ -79,10 +79,10 @@ class BackendDemoIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         var flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)
                 .defaultSchema("taxido").schemas("taxido").createSchemas(false).cleanDisabled(true).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(64);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(69);
         flyway.validate();
         new JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)).update("UPDATE taxido.google_billing_policy SET approved_scope='taxido-test' WHERE approved_scope IS NULL");
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("64");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("69");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"demo-").resolve("coverage.json");
         Files.writeString(coverage,"""
@@ -276,7 +276,7 @@ class BackendDemoIntegrationTest {
     }
 
     private void createTariff() throws Exception {
-        var draft=new HashMap<String,Object>();draft.put("versionNumber",1);draft.put("regionCode","DEMO");draft.put("serviceType","TAXI");
+        var draft=new HashMap<String,Object>();draft.put("versionNumber",1);draft.put("serviceType","TAXI");
         draft.put("vehicleCategory","ECONOMY");draft.put("currency","EUR");draft.put("perKmNet",1);draft.put("outsidePerKmNet",1);
         draft.put("minimumNet",0);draft.put("vatPercent",23);draft.put("validFrom",Instant.now().minusSeconds(60));draft.put("validUntil",Instant.now().plusSeconds(3600));
         String id=TariffFixtures.drafts(draft,body->post("/api/v1/admin/pricing/tariffs",body,admin,null,201).get("id").asString());
@@ -302,8 +302,8 @@ class BackendDemoIntegrationTest {
     }
 
     private void advance(UUID id) throws Exception {
-        var arrived=post(lifecycle(id,"arrive"),Map.of(),driver,null,200);assertPhase(id,"ARRIVED","ACTIVE");
-        assertThat(post(lifecycle(id,"arrive"),Map.of(),driver,null,200)).isEqualTo(arrived);
+        var arrived=post(lifecycle(id,"arrive"),ArrivalFixture.MANUAL,driver,null,200);assertPhase(id,"ARRIVED","ACTIVE");
+        assertThat(post(lifecycle(id,"arrive"),ArrivalFixture.MANUAL,driver,null,200)).isEqualTo(arrived);
         var started=post(lifecycle(id,"start"),Map.of(),driver,null,200);assertPhase(id,"IN_PROGRESS","ACTIVE");
         assertThat(post(lifecycle(id,"start"),Map.of(),driver,null,200)).isEqualTo(started);
         assertThat(Instant.parse(started.get("startedAt").asString())).isAfterOrEqualTo(Instant.parse(arrived.get("arrivedAt").asString()));

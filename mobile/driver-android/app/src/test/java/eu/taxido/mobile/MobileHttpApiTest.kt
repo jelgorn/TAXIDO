@@ -128,6 +128,26 @@ class MobileHttpApiTest {
             }
         }
     }
+
+    @Test fun geographyRejectionIsReadOnlyFromTheArrivalConflictContract() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = MobileHttpApi(server.url("/").toString(), true)
+            val path = "/api/v1/drivers/me/bookings/23e4567e-e89b-12d3-a456-426614174000/arrive"
+            val body = """{"status":409,"code":"ARRIVAL_GPS_STALE","message":"synthetic"}"""
+            suspend fun rejected(target: String, status: Int = 409, payload: String = body): AuthException {
+                server.enqueue(json(payload, status))
+                return runCatching { api.request("POST", target, """{"mode":"STANDARD"}""", access, 1) }
+                    .exceptionOrNull() as AuthException
+            }
+            val stale = rejected(path)
+            assertEquals(Failure.CONFLICT, stale.failure)
+            assertEquals("ARRIVAL_GPS_STALE", stale.arrivalRejectionCode)
+            assertNull(rejected(path.replace("/arrive", "/start")).arrivalRejectionCode)
+            assertNull(rejected(path, 503).arrivalRejectionCode)
+            assertNull(rejected(path, payload = body.replace("409", "403")).arrivalRejectionCode)
+        }
+    }
     @Test fun invalidTokenTypeAndTimestampsAreRejected() {
         for (body in listOf(tokens().replace("Bearer", "bearer"), tokens().replace("Bearer", "JWT"),
             tokens().replace(access, "short"), tokens().replace(refresh, access), tokens().replace(Regex("\"expiresAt\":\"[^\"]+\""), "\"expiresAt\":\"invalid\""),

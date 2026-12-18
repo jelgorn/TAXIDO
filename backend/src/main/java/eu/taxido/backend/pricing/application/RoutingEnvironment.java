@@ -7,15 +7,13 @@ import org.springframework.core.env.Environment;
 public final class RoutingEnvironment {
     private RoutingEnvironment() { }
 
-    public static boolean liveGoogleLocalDemo(Environment environment) {
+    public static boolean localDevelopment(Environment environment) {
         return Arrays.equals(environment.getActiveProfiles(), new String[]{"local"})
-                && "127.0.0.1".equals(environment.getProperty("server.address"))
-                && "confirm-local-google-demo".equals(environment.getProperty("TAXIDO_LOCAL_GOOGLE_DEMO"));
+                && "127.0.0.1".equals(environment.getProperty("server.address"));
     }
 
     public static boolean liveGoogleScopeApproved(Environment environment, String scope) {
-        return (liveGoogleLocalDemo(environment)
-                && scope.equals(environment.getProperty("TAXIDO_LOCAL_GOOGLE_APPROVED_SCOPE")))
+        return localDevelopment(environment)
                 || (List.of("routes-transient", "matrix-transient").contains(scope)
                 && Arrays.equals(environment.getActiveProfiles(), new String[]{"staging"})
                 && "127.0.0.1".equals(environment.getProperty("server.address"))

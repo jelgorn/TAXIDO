@@ -23,14 +23,14 @@ object ActiveRideJson {
     fun ride(body: String, driverId: UUID, expected: PendingCommand? = null): ActiveRide = parse(body) { v ->
         val points = v.getValue("stops").jsonArray.also { require(it.size in 2..10) }
         val located = points.count { it.jsonObject["latitude"]?.let { value -> value != JsonNull } == true }
-        require(located == 0 || located == points.size)
         val stops = points.mapIndexedNotNull { index, value ->
             val point = value.jsonObject
             val position = (point.getValue("position") as JsonPrimitive).also { require(!it.isString) }.int
             val kind = point.text("kind")
             require(position == index && kind == when (index) { 0 -> "PICKUP"; points.lastIndex -> "DROPOFF"; else -> "VIA" })
-            if (located == 0) {
+            if (point["latitude"] == null || point["latitude"] == JsonNull) {
                 require(listOf("longitude","name","formattedAddress").all { point[it] == null || point[it] == JsonNull })
+                require(located == 0 || point.text("source") == "PLACES")
                 return@mapIndexedNotNull null
             }
             RideStop(position, kind, point.number("latitude"), point.number("longitude"),
@@ -40,9 +40,15 @@ object ActiveRideJson {
             }
         }
         val trip = trip(v)
+        val arrival = v["arrival"]?.takeUnless { it == JsonNull }?.jsonObject?.let {
+            val radius = it.getValue("radiusMeters").jsonPrimitive
+            require(!radius.isString && radius.int > 0)
+            ArrivalCheck(ArrivalOutcome.valueOf(it.text("outcome")), radius.int)
+        }
         ActiveRide(v.id("bookingId"), RideStatus.valueOf(v.text("status")), v.nullTime("arrivedAt"), v.nullTime("startedAt"),
-            v.id("driverId"), v.id("vehicleId"), stops, trip).also {
+            v.id("driverId"), v.id("vehicleId"), stops.takeIf { it.size == points.size }.orEmpty(), trip, arrival).also {
             require(it.driverId == driverId)
+            require(arrival == null || it.status == RideStatus.ASSIGNED)
             when (it.status) {
                 RideStatus.ASSIGNED -> require(it.arrivedAt == null && it.startedAt == null)
                 RideStatus.ARRIVED -> require(it.arrivedAt != null && it.startedAt == null)

@@ -5,6 +5,8 @@ import eu.taxido.mobile.core.location.*
 import eu.taxido.mobile.core.network.*
 import eu.taxido.mobile.feature.driver.*
 import eu.taxido.mobile.feature.offers.*
+import eu.taxido.mobile.feature.ride.ArrivalMode
+import eu.taxido.mobile.feature.ride.ArrivalOutcome
 import eu.taxido.mobile.feature.ride.RideStatus
 import eu.taxido.mobile.feature.ride.canPrepareRide
 import eu.taxido.mobile.core.auth.SessionStatus
@@ -30,6 +32,45 @@ class ActiveRideViewModelTest {
         DriverViewModel(repo, commands, source, clock(scheduler), shift = shift).also(models::add)
     private suspend fun fixture(): Pair<DriverRepository, DriverFixtures.Api> = f.repository().also {
         it.second.hasActive = true; it.second.activeBody = r.ride(); it.second.contactBody = r.contact()
+    }
+
+    @Test fun standardRejectionRequiresASecondExplicitConfirmationAndNeverReplaysThePost() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            fun assigned(outcome: ArrivalOutcome) =
+                r.ride().dropLast(1) + ""","arrival":{"outcome":"$outcome","radiusMeters":100}}"""
+            val (repo, api) = fixture()
+            val store = DriverFixtures.Store()
+            val m = model(testScheduler, repo, DriverCommands(store, Dispatchers.Main))
+            api.activeBody = assigned(ArrivalOutcome.INSIDE_ZONE)
+            api.onRequest = {
+                if (it.path.endsWith("/arrive") && it.body == """{"mode":"STANDARD"}""") {
+                    api.activeBody = assigned(ArrivalOutcome.OUTSIDE_ZONE)
+                    throw AuthException(Failure.CONFLICT, arrivalRejectionCode = "ARRIVAL_OUTSIDE_ZONE")
+                }
+            }
+            m.foreground(true, false, false); runCurrent()
+            m.section(DriverSection.ACTIVE); runCurrent()
+            assertFalse(api.calls.any { it.path.endsWith("/arrive") })
+            m.confirmArrival(f.booking, ArrivalMode.STANDARD)
+            m.confirmArrival(f.booking, ArrivalMode.STANDARD)
+            runCurrent()
+            assertEquals(listOf("""{"mode":"STANDARD"}"""), api.calls.filter { it.path.endsWith("/arrive") }.map { it.body })
+            assertNull(store.load())
+            assertNull(m.state.value.pending)
+            assertEquals(ArrivalOutcome.OUTSIDE_ZONE, m.state.value.ride!!.arrival!!.outcome)
+            m.confirmArrival(r.nextBooking, ArrivalMode.MANUAL)
+            m.confirmArrival(f.booking, ArrivalMode.STANDARD)
+            runCurrent()
+            assertEquals(1, api.calls.count { it.path.endsWith("/arrive") })
+            api.lifecycleBody = r.ride("ARRIVED")
+            api.onMutation = { api.activeBody = api.lifecycleBody }
+            m.confirmArrival(f.booking, ArrivalMode.MANUAL)
+            runCurrent()
+            assertEquals(listOf("""{"mode":"STANDARD"}""", """{"mode":"MANUAL"}"""),
+                api.calls.filter { it.path.endsWith("/arrive") }.map { it.body })
+            assertEquals(RideStatus.ARRIVED, m.state.value.ride!!.status)
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun onlyActiveScreenReadsContactAndDepartureClearsSensitiveData() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))

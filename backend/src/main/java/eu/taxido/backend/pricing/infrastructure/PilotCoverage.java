@@ -7,7 +7,9 @@ import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.List;
 import eu.taxido.backend.pricing.application.PricingException;
+import eu.taxido.backend.pricing.domain.RouteRequest;
 import eu.taxido.backend.pricing.domain.RouteRequest.Point;
+import eu.taxido.backend.pricing.domain.RoutingProvider.VerifiedRoute;
 import org.springframework.http.HttpStatus;
 import tools.jackson.databind.ObjectMapper;
 
@@ -16,12 +18,15 @@ public final class PilotCoverage {
     private final List<Cell> cells;
     private final String fingerprint;
     public PilotCoverage(Path file,ObjectMapper mapper) {
+        this(file,mapper,false);
+    }
+    PilotCoverage(Path file,ObjectMapper mapper,boolean local) {
         try {
             byte[] bytes;
             try(var input=Files.newInputStream(file)) {bytes=input.readNBytes(262145);}
             if(bytes.length>262144) throw new IllegalArgumentException();
             var definition=mapper.readValue(bytes,Definition.class);
-            if(definition.approvalReference()==null || !definition.approvalReference().matches("[A-Za-z0-9_./-]{1,160}")
+            if((!local && (definition.approvalReference()==null || !definition.approvalReference().matches("[A-Za-z0-9_./-]{1,160}")))
                     || definition.cells()==null || definition.cells().isEmpty() || definition.cells().size()>128) throw new IllegalArgumentException();
             cells=List.copyOf(definition.cells());
             for(var cell:cells) cell.validate();
@@ -39,6 +44,20 @@ public final class PilotCoverage {
                 .orElseThrow(()->new PricingException(HttpStatus.UNPROCESSABLE_CONTENT,"ROUTING_OUTSIDE_COVERAGE","Route point is outside approved pilot coverage."));
     }
     public String providerTag() {return "google_"+fingerprint;}
+    GoogleRoutesRoutingProvider.RouteValidation validateHosted(RouteRequest request) {
+        var cells=request.orderedPoints().stream().map(this::resolve).toList();
+        return new GoogleRoutesRoutingProvider.RouteValidation() {
+            public boolean acceptSnap(Point requested,BigDecimal latitude,BigDecimal longitude) {
+                var expected=resolve(requested);
+                var actual=resolve(latitude,longitude);
+                return actual.regionCode().equals(expected.regionCode()) && actual.municipalityCode().equals(expected.municipalityCode());
+            }
+            public VerifiedRoute result(RouteRequest original,BigDecimal distance,BigDecimal duration,String geometry) {
+                return new VerifiedRoute(original,distance,duration,cells.getFirst().regionCode(),cells.getFirst().municipalityCode(),
+                        cells.getLast().municipalityCode(),providerTag(),geometry);
+            }
+        };
+    }
     public record Definition(String approvalReference,List<Cell> cells) { }
     public record Cell(String regionCode,String municipalityCode,BigDecimal minLatitude,BigDecimal maxLatitude,
                        BigDecimal minLongitude,BigDecimal maxLongitude) {

@@ -2,19 +2,19 @@ import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 import { fixture, id, item } from "../fixtures/production-pages.ts";
-test("landing transfers unverified text into the real builder without geocoding or a price request",async({page})=>{
-  const state=await fixture(page,false);await page.goto("/");
+test("landing blocks unverified text without geocoding or a price request",async({page})=>{
+  const state=await fixture(page,false);await page.route("**/map-config.json",r=>r.fulfill({json:{enabled:false}}));await page.goto("/");
   await expect(page.locator(".demo-route")).toHaveCount(0);
   await expect(page.locator(".booking datalist")).toHaveCount(0);
   await page.getByLabel("Miesto vyzdvihnutia",{exact:true}).fill("<script>neoverené miesto</script>");
   await page.getByLabel("Cieľ cesty",{exact:true}).fill("Iný neoverený cieľ");
-  await page.locator(".booking").getByRole("button",{name:"Vybrať jazdu",exact:false}).click();
-  await expect(page).toHaveURL(/\/jazda$/);
+  await expect(page.locator(".booking").getByRole("button",{name:"Zobraziť ceny",exact:true})).toBeDisabled();
+  await expect(page).toHaveURL("/");
   await expect(page.getByLabel("Miesto vyzdvihnutia",{exact:true})).toHaveValue("<script>neoverené miesto</script>");
   await expect(page.getByLabel("Cieľ cesty",{exact:true})).toHaveValue("Iný neoverený cieľ");
-  await expect(page.getByRole("button",{name:"Zobraziť jazdy",exact:false})).toBeDisabled();
-  await expect(page).toHaveURL(/\/jazda$/);expect(state.writes).toBe(0);
-  await expect(page.locator("#route-map").getByRole("status")).toHaveText("Mapa je vypnutá. Body môžete zadať pomocou polohy zariadenia.");
+  await expect(page.getByRole("button",{name:"Zobraziť ceny",exact:true})).toBeDisabled();
+  await expect(page).toHaveURL("/");expect(state.writes).toBe(0);
+  await expect(page.locator(".route-map-empty").getByRole("status")).toHaveText("Mapa je vypnutá. Vyhľadávanie adries nie je dostupné.");
 });
 
 test("active route has real empty, single-detail and multiple-choice states and no mutations",async({page})=>{

@@ -3,7 +3,7 @@ import { ApiError, spring, type ResourceReadGuard } from "./client.ts";
 import type { WebSession } from "./session.ts";
 import type { PriceQuote } from "./quotes.ts";
 import { decodePolyline } from "../../features/route/polyline.ts";
-import { categories, rideOptionsRequest } from "./ride-options.ts";
+import { categories, rideOptionsRequest, routePoint } from "./ride-options.ts";
 export const bookingStatuses = ["WAITING_PAYMENT", "SEARCHING", "ASSIGNED", "ARRIVED", "IN_PROGRESS", "COMPLETED", "CANCELLED", "EXPIRED", "ABORTED"] as const;
 export type BookingStatus = typeof bookingStatuses[number];
 export type Booking = {
@@ -41,8 +41,12 @@ export function bookingFrom(value: unknown): Booking {
     });
     const coordinates = stops.flatMap(s=>s.latitude === null || s.longitude === null ? [] : [{latitude: s.latitude, longitude: s.longitude}]);
     if (coordinates.length) {
-      if (coordinates.length !== stops.length) throw invalid();
-      rideOptionsRequest({ pickup: coordinates[0], dropoff: coordinates.at(-1)!, stops: coordinates.slice(1,-1) });
+      if (coordinates.length === stops.length) {
+        rideOptionsRequest({ pickup: coordinates[0], dropoff: coordinates.at(-1)!, stops: coordinates.slice(1,-1) });
+      } else {
+        if (stops.some(s => s.latitude === null && s.source !== "PLACES")) throw invalid();
+        coordinates.forEach(routePoint);
+      }
     }
     const times: Partial<Pick<Booking,"arrivedAt" | "startedAt" | "completedAt" | "abortedAt">> = {};
     let latest = Date.parse(d.createdAt);

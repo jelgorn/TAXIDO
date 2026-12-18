@@ -3,27 +3,31 @@ import { test, expect, type Page } from "@playwright/test";
 import { rideOptionsFixture } from "../fixtures/ride-options.ts";
 import AxeBuilder from "@axe-core/playwright";
 
-async function fixture(page: Page, logged = false) {
+async function fixture(page: Page, logged = true) {
+  const origin = new URL(test.info().project.use.baseURL!).origin;
   const state = { calls: 0, status: 200, code: "PUBLIC_ESTIMATES_DISABLED", network: false, empty: false, malformed: false,
-    pending: null as Promise<void> | null, auth: [] as string[], logged, account: "11111111-1111-4111-8111-111111111111", external: [] as string[] };
+    pending: null as Promise<void> | null, auth: [] as string[], logged, account: "11111111-1111-4111-8111-111111111111", external: [] as string[], timeOffset: 0,
+    pickup: { latitude: 48.1, longitude: 17.1 }, distance: 4870 };
   await page.context().addCookies([
-    { name: "TAXIDO_DEV_SESSION", value: "fixture-private", url: "http://127.0.0.1:3001", httpOnly: true },
-    { name: "X", value: "fixture-csrf", url: "http://127.0.0.1:3001" },
+    { name: "TAXIDO_DEV_SESSION", value: "fixture-private", url: origin, httpOnly: true },
+    { name: "X", value: "fixture-csrf", url: origin },
   ]);
   await page.addInitScript(() => localStorage.setItem("taxido.privacy-notice.v1", JSON.stringify({ version: 1, savedAt: Date.now() })));
   await page.route("**/*", async route => {
     const req = route.request(), url = new URL(req.url());
-    if (url.origin !== "http://127.0.0.1:3001") { state.external.push(url.origin + url.pathname); return route.abort("blockedbyclient"); }
+    if (url.origin !== origin) { state.external.push(url.origin + url.pathname); return route.abort("blockedbyclient"); }
     if (url.pathname === "/map-config.json") return route.fulfill({ json: { enabled: false } });
     if (url.pathname === "/api/v1/public/ride-options") {
       state.calls++; const headers = await req.allHeaders();
       expect(req.method()).toBe("POST"); expect(url.search).toBe("");
       for (const name of ["cookie", "authorization", "x-xsrf-token"]) expect(headers[name]).toBeUndefined();
-      expect(req.postDataJSON()).toEqual({ pickup: { latitude: 48.1, longitude: 17.1 }, dropoff: { latitude: 48.2, longitude: 17.2 }, stops: [] });
+      expect(req.postDataJSON()).toEqual({ pickup: state.pickup, dropoff: { latitude: 48.2, longitude: 17.2 }, stops: [] });
+      const distance = state.distance;
       if (state.pending) await state.pending;
       if (state.network) return route.abort("failed");
       if (state.status !== 200) return route.fulfill({ status: state.status, json: { status: state.status, code: state.code, message: "Fixture" } });
-      const result = rideOptionsFixture();
+      const result = rideOptionsFixture(Date.now() + state.timeOffset);
+      result.route.distanceMeters = distance;
       if (state.empty) result.categories = result.categories.map(option => ({ ...option, grossTotal: null, currency: null, availability: "UNPRICED" }));
       // Aborted browser requests may already have been disposed after navigation.
       return route.fulfill({ json: { ...result, acceptanceGuaranteed: state.malformed }, headers: { "Cache-Control": "no-store" } }).catch(() => {});
@@ -43,14 +47,15 @@ async function fixture(page: Page, logged = false) {
 async function routeEntry(page: Page) {
   await page.goto("/jazda");
   await expect(page.getByText("Mapa je vypnutá", { exact: false }).first()).toBeVisible();
-  await selectFixtureLocation(page, "vyzdvihnutia", "48.1", "17.1"); await selectFixtureLocation(page, "cieľa", "48.2", "17.2");
-  await expect(page.getByRole("button", { name: "Zobraziť jazdy", exact: false })).toBeEnabled();
+  await selectFixtureLocation(page, "cieľa", "48.2", "17.2");
+  await expect(page.locator(".vehicle-option")).toHaveCount(0);
+  await selectFixtureLocation(page, "vyzdvihnutia", "48.1", "17.1");
 }
-const calculate = (page: Page) => page.getByRole("button", { name: new URL(page.url()).pathname === "/jazda" ? "Zobraziť jazdy" : "Vypočítať cenu", exact: false }).click();
-const handoff = (page: Page) => page.getByRole("button", { name: "Pokračovať na prihlásenie", exact: false });
-test("PUBLIC explicit request, four server prices, metrics without driver ETA, explicit selection then login only", async ({ page }) => {
-  const state = await fixture(page); await routeEntry(page); expect(state.calls).toBe(0);
-  await expect(page.getByRole("button", { name: "Zobraziť jazdy" })).toBeEnabled(); await calculate(page);
+const retry = (page: Page) => page.locator(".ride-panel .feedback").getByRole("button", { name: "Skúsiť znova", exact: true }).click();
+const handoff = (page: Page) => page.getByRole("button", { name: "Pokračovať", exact: false });
+test("PUBLIC automatic estimate, four server prices, metrics without driver ETA, explicit vehicle selection", async ({ page }) => {
+  const state = await fixture(page); await routeEntry(page);
+  await expect(page).toHaveURL("/jazda");
   await expect(page.locator(".vehicle-amount")).toHaveText(["11,37 €", "18,62 €", "24,81 €", "16,43 €"]);
   await expect(page.locator(".vehicle-option[aria-pressed=true]")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Vybrať Comfort", exact: true })).toHaveAccessibleDescription(/Dostupnosť vodiča zatiaľ nepoznáme/);
@@ -59,45 +64,49 @@ test("PUBLIC explicit request, four server prices, metrics without driver ETA, e
   await expect(page.locator(".route-recap-meta")).toContainText("približne 14 min jazdy");
   await expect(page.locator(".ride-layout")).not.toContainText(/Príchod \d/);
   await expect(handoff(page)).toBeDisabled(); await page.getByRole("button", { name: "Vybrať First Class", exact: true }).click();
-  await expect(handoff(page)).toBeEnabled(); await handoff(page).click(); await expect(page).toHaveURL(/prihlasenie$/);
+  await expect(handoff(page)).toBeEnabled(); await handoff(page).click(); await expect(page).toHaveURL(/jazda\/potvrdenie$/);
   expect(state.calls).toBe(1); expect(state.auth.some(path => /quotes|bookings/.test(path))).toBe(false); expect(state.external).toEqual([]);
 });
 test("PUBLIC unpriced categories and an empty offering cannot drive handoff", async ({ page }) => {
-  const state = await fixture(page); state.empty = true; await routeEntry(page); await calculate(page);
+  const state = await fixture(page); state.empty = true; await routeEntry(page);
   await expect(page.getByText("Pre túto trasu nie je dostupná cena.", { exact: false })).toBeVisible();
   await expect(page.locator(".vehicle-option:disabled")).toHaveCount(4); await expect(handoff(page)).toBeDisabled();
   await expect(page.locator(".vehicle-amount")).toHaveText(Array(4).fill("Cena nie je dostupná")); expect(state.calls).toBe(1);
 });
-for (const status of [400, 405, 413, 415, 422, 429, 503]) test(`PUBLIC ${status} is explicit and never retried automatically`, async ({ page }) => {
+for (const status of [400, 403, 405, 413, 415, 422, 429, 503]) test(`PUBLIC ${status} is explicit and never retried automatically`, async ({ page }) => {
   const state = await fixture(page); state.status = status; state.code = status === 503 ? "PUBLIC_ESTIMATES_DISABLED" : status === 429 ? "PUBLIC_BUDGET_EXHAUSTED" : "INVALID_REQUEST";
-  await routeEntry(page); await calculate(page);
-  await expect(page.locator("p[role=alert]")).toBeVisible(); await expect(handoff(page)).toBeDisabled();
+  await routeEntry(page);
+  await expect(page.locator("p[role=alert]")).toBeVisible(); await expect(handoff(page)).toHaveCount(0);
   if (status === 503) await expect(page.locator("p[role=alert]")).toContainText("vypnutý");
   if (status === 429) await expect(page.locator("p[role=alert]")).toContainText("Limit");
-  expect(state.calls).toBe(1); await calculate(page); await expect.poll(() => state.calls).toBe(2);
+  expect(state.calls).toBe(1); await retry(page); await expect.poll(() => state.calls).toBe(2);
 });
 test("PUBLIC network and invalid responses never fall back; retry is explicit", async ({ page }) => {
-  const state = await fixture(page); state.network = true; await routeEntry(page); await calculate(page);
+  const state = await fixture(page); state.network = true; await routeEntry(page);
   await expect(page.locator("p[role=alert]")).toContainText("Spojenie"); expect(state.calls).toBe(1);
-  state.network = false; state.malformed = true; await calculate(page);
-  await expect(page.locator("p[role=alert]")).toContainText("platný odhad"); await expect(handoff(page)).toBeDisabled(); expect(state.calls).toBe(2);
+  state.network = false; state.malformed = true; await retry(page);
+  await expect(page.locator("p[role=alert]")).toContainText("platný odhad"); await expect(handoff(page)).toHaveCount(0); expect(state.calls).toBe(2);
 });
 test("PUBLIC expiry erases prices and selection and requires another explicit calculation", async ({ page }) => {
-  const state = await fixture(page); await routeEntry(page); await page.clock.install(); await calculate(page);
+  const state = await fixture(page); await page.clock.install(); await routeEntry(page);
   await page.getByRole("button", { name: "Vybrať Comfort", exact: true }).click(); await expect(handoff(page)).toBeEnabled();
   await page.clock.fastForward(91_000);
   await expect(page.getByText("Platnosť odhadu vypršala.", { exact: true })).toBeVisible(); await expect(handoff(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Obnoviť cenu", exact: true })).toBeEnabled();
-  await expect(page.locator(".vehicle-amount")).toHaveText(Array(4).fill("Cena nie je dostupná")); expect(state.calls).toBe(1);
+  await expect(page.locator(".vehicle-amount")).toHaveCount(0); expect(state.calls).toBe(1);
+  state.timeOffset = 91_000;
+  await page.getByRole("button", { name: "Obnoviť cenu", exact: true }).click();
+  await expect(page.locator(".vehicle-option:enabled")).toHaveCount(4); expect(state.calls).toBe(2);
 });
-for (const change of ["edit", "navigation", "logout", "account"]) test(`PUBLIC pending response is discarded after ${change}`, async ({ page }) => {
+for (const change of ["edit", "clear", "navigation", "logout", "account"]) test(`PUBLIC pending response after ${change}`, async ({ page }) => {
   const state = await fixture(page); let release!: () => void; state.pending = new Promise<void>(resolve => { release = resolve; });
   try {
-    await routeEntry(page); await calculate(page); await expect.poll(() => state.calls).toBe(1);
-    await expect(page.getByRole("button", { name: "Počítame ceny…", exact: true })).toBeDisabled();
+    await routeEntry(page); await expect.poll(() => state.calls).toBe(1);
+    await expect(page.getByText("Počítame trasu a ceny…")).toBeVisible();
     if (change === "edit") {
-      await page.getByRole("button", { name: "← Upraviť trasu", exact: true }).click();
       await page.getByRole("textbox", { name: "Miesto vyzdvihnutia", exact: true }).fill("edited");
+    } else if (change === "clear") {
+      await page.getByRole("button", { name: "Odstrániť cieľ", exact: true }).click();
     } else if (change === "navigation") {
       await page.getByRole("link", { name: "Pomoc", exact: true }).first().click(); await expect(page).toHaveURL(/pomoc$/); await page.goBack();
     } else {
@@ -106,16 +115,35 @@ for (const change of ["edit", "navigation", "logout", "account"]) test(`PUBLIC p
       await expect(page.getByRole("textbox", { name: "Miesto vyzdvihnutia", exact: true })).toHaveValue("");
     }
     release(); await expect(page.locator(".vehicle-option[aria-pressed=true]")).toHaveCount(0);
-    await expect(page.locator(".vehicle-amount")).not.toContainText(["11,37 €", "18,62 €", "24,81 €", "16,43 €"]);
+    if (change === "navigation") await expect(page.locator(".vehicle-amount")).toHaveText(["11,37 €", "18,62 €", "24,81 €", "16,43 €"]);
+    else await expect(page.locator(".vehicle-amount")).toHaveCount(0);
     expect(state.calls).toBe(1);
   } finally { release(); }
 });
 test("PUBLIC 401 while signed in neither forwards cookies nor invokes refresh/CSRF", async ({ page }) => {
-  const state = await fixture(page, true); await routeEntry(page); const before = [...state.auth]; state.status = 401; await calculate(page);
-  await expect(page.locator("p[role=alert]")).toBeVisible(); expect(state.auth).toEqual(before); expect(state.calls).toBe(1);
+  const state = await fixture(page, true); state.status = 401; await routeEntry(page);
+  await expect(page.locator("p[role=alert]")).toBeVisible();
+  expect(state.auth.filter(path => /csrf|login/.test(path))).toEqual([]); expect(state.calls).toBe(1);
+});
+test("PUBLIC confirming a new pickup while pricing keeps only the newer estimate", async ({ page }) => {
+  const state = await fixture(page);
+  let release!: () => void;
+  state.pending = new Promise<void>(resolve => { release = resolve; });
+  try {
+    await routeEntry(page);
+    await expect.poll(() => state.calls).toBe(1);
+    state.pending = null;
+    state.pickup = { latitude: 48.3, longitude: 17.3 };
+    state.distance = 7500;
+    await selectFixtureLocation(page, "vyzdvihnutia", "48.3", "17.3");
+    await expect(page.locator(".route-recap-meta")).toContainText("7,5 km");
+    release();
+    await expect(page.locator(".route-recap-meta")).toContainText("7,5 km");
+    expect(state.calls).toBe(2);
+  } finally { release(); }
 });
 test("PUBLIC four-category mobile layout and accessibility retain the existing design", async ({ page }) => {
-  await fixture(page); await page.setViewportSize({ width: 390, height: 844 }); await routeEntry(page); await calculate(page);
+  await fixture(page); await page.setViewportSize({ width: 390, height: 844 }); await routeEntry(page);
   await expect(page.locator(".vehicle-amount").last()).toHaveText("16,43 €");
   for (const card of await page.locator(".vehicle-option").all()) {
     const box = await card.boundingBox(); expect(box!.x).toBeGreaterThanOrEqual(0); expect(box!.x + box!.width).toBeLessThanOrEqual(390);

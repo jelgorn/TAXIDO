@@ -53,16 +53,20 @@ class RouteUiDeviceTest {
         java.io.File(context.noBackupFilesDir, name).outputStream().use { compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
     }
     private fun ready() {
-        click("Test mapa: potvrdiť bod")
-        click("Cieľ jazdy"); click("Test mapa: potvrdiť bod")
+        click("Test mapa: potvrdiť bod"); click("Potvrdiť miesto nástupu")
+        click("Cieľ jazdy"); click("Test mapa: potvrdiť bod"); click("Potvrdiť cieľ")
         click("Pokračovať ku kategórii")
         assertEquals("Route primary action must advance a valid draft", 2, model.state.value.step)
         click("Skontrolovať trasu a cenu")
     }
     @Test fun routeMapTargetViaReorderRemovalAndCategory() {
         open()
-        click("Test mapa: potvrdiť bod"); assertNotNull(model.state.value.draft.pickup)
-        click("Cieľ jazdy"); click("Test mapa: potvrdiť bod"); assertNotNull(model.state.value.draft.dropoff)
+        click("Test mapa: potvrdiť bod"); assertNull(model.state.value.draft.pickup)
+        snapshot("location-android-pin-preview.png")
+        click("Zrušiť"); assertNull(model.state.value.draft.pickup)
+        click("Test mapa: potvrdiť bod"); click("Potvrdiť miesto nástupu"); assertNotNull(model.state.value.draft.pickup)
+        click("Cieľ jazdy"); click("Test mapa: potvrdiť bod"); click("Potvrdiť cieľ"); assertNotNull(model.state.value.draft.dropoff)
+        snapshot("location-android-confirmed.png")
         click("Pridať zastávku (0/8)")
         val id = model.state.value.target
         click("Vyhľadať / zmeniť adresu")

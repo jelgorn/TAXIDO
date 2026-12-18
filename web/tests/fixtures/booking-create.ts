@@ -83,10 +83,10 @@ export async function fixture(page: Page, now = Date.now) {
 }
 export async function selection(page: Page, category = "Comfort") {
   await page.goto("/jazda"); await page.waitForLoadState("networkidle");
-  for(const [label,lat,lon] of [["vyzdvihnutia","48.1","17.1"],["cieľa","48.2","17.2"]]) {
+  for(const [label,lat,lon] of [["cieľa","48.2","17.2"],["vyzdvihnutia","48.1","17.1"]]) {
     await selectFixtureLocation(page, label, lat, lon);
   }
-  await page.getByRole("button",{name:"Zobraziť jazdy"}).click(); await page.getByRole("button",{name:`Vybrať ${category}`,exact:true}).click(); await page.getByRole("button",{name:"Pokračovať",exact:false}).click(); await expect(page).toHaveURL(/jazda\/potvrdenie$/);
+  await page.getByRole("button",{name:`Vybrať ${category}`,exact:true}).click(); await page.getByRole("button",{name:"Pokračovať",exact:false}).click(); await expect(page).toHaveURL(/jazda\/potvrdenie$/);
 }
 export async function accept(page: Page) {
   await selection(page); await page.getByRole("button",{name:"Overiť aktuálnu cenu",exact:true}).click(); await page.getByRole("button",{name:/Odsúhlasiť aktuálnu cenu/}).click();

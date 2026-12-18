@@ -1,6 +1,8 @@
 package eu.taxido.mobile.feature.driver
 
 import eu.taxido.mobile.feature.ride.AbortReason
+import eu.taxido.mobile.feature.ride.ArrivalMode
+import eu.taxido.mobile.feature.ride.ArrivalOutcome
 import java.util.UUID
 
 enum class DriverPage { OFFLINE, ONLINE, OFFER, PICKUP, ARRIVED, ACTIVE, COMPLETED, PROFILE, VEHICLE, EARNINGS, HISTORY, CANCELLED, SESSION, ABORTED }
@@ -18,9 +20,9 @@ data class DriverUiState(val page: DriverPage, val name: String = "—", val ema
     val driverRating: String? = null, val tripEstimate: String? = null,
     val canAbort: Boolean = false, val abortBookingId: UUID? = null,
     val rideStale: Boolean = false, val contactStatus: String? = null, val rideBookingId: UUID? = null,
-    val offerLocationReady: Boolean = true)
+    val offerLocationReady: Boolean = true, val arrivalOutcome: ArrivalOutcome = ArrivalOutcome.GPS_UNAVAILABLE)
 data class DriverActions(val navigate: (DriverPage) -> Unit = {}, val back: () -> Unit = {}, val logout: () -> Unit = {},
-    val presence: () -> Unit = {}, val accept: () -> Unit = {}, val decline: () -> Unit = {}, val arrive: () -> Unit = {},
+    val presence: () -> Unit = {}, val accept: () -> Unit = {}, val decline: () -> Unit = {}, val arrive: (UUID, ArrivalMode) -> Unit = { _, _ -> },
     val start: () -> Unit = {}, val complete: () -> Unit = {}, val confirm: () -> Unit = {}, val cancel: () -> Unit = {},
     val call: () -> Unit = {}, val gps: () -> Unit = {}, val navigation: () -> Unit = {}, val recenter: (() -> Unit)? = null,
     val retry: () -> Unit = {}, val settings: (() -> Unit)? = null,

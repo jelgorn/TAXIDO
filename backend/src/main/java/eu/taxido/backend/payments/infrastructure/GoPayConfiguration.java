@@ -23,6 +23,7 @@ public class GoPayConfiguration {
     private final Path scenarioAJournal;
     private final Path nativeAdmissionFile;
     private final boolean staging;
+    private final boolean localSandboxCheckout;
     final Mode mode;
     final String goid,clientId,clientSecret;
     final URI returnUrl,notificationUrl;
@@ -34,8 +35,6 @@ public class GoPayConfiguration {
         String quote=environment.getProperty("taxido.payments.gopay.approved-quote-id","");
         if(!quote.isEmpty() && (mode!=Mode.SANDBOX || !quote.matches("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")))throw invalid();
         approvedQuoteId=quote.isEmpty()?null:UUID.fromString(quote);
-        if(checkoutEnabled && (!enabled || mode!=Mode.SANDBOX || !environment.getProperty("taxido.payments.gopay.worker-enabled",Boolean.class,false)
-                || !environment.getProperty("taxido.payments.gopay.verification-reference","").matches("[A-Za-z0-9_./:-]{8,150}")))throw invalid();
         String journal=environment.getProperty("taxido.payments.gopay.scenario-a-journal","");
         String scenarioB=environment.getProperty("taxido.payments.gopay.scenario-b-journal","");
         if(!journal.isEmpty() && !scenarioB.isEmpty())throw invalid();
@@ -50,10 +49,15 @@ public class GoPayConfiguration {
                 || !Path.of("native-admission.json").equals(nativeAdmissionFile.getFileName())))throw invalid();
 
         var profiles=Arrays.asList(environment.getActiveProfiles());
+        localSandboxCheckout=checkoutEnabled && mode==Mode.SANDBOX && profiles.equals(java.util.List.of("local"))
+                && "127.0.0.1".equals(environment.getProperty("server.address"))
+                && approvedQuoteId==null && scenarioAJournal==null && nativeAdmissionFile==null;
         staging=environment.acceptsProfiles(Profiles.of("staging"));
         String stagingReference=environment.getProperty("taxido.payments.gopay.staging-approval-reference", "");
         String stagingMerchant=environment.getProperty("taxido.payments.gopay.staging-approved-goid", "");
         boolean worker=environment.getProperty("taxido.payments.gopay.worker-enabled",Boolean.class,false);
+        if(checkoutEnabled && (!enabled || !worker || mode!=Mode.SANDBOX || (!localSandboxCheckout
+                && !environment.getProperty("taxido.payments.gopay.verification-reference","").matches("[A-Za-z0-9_./:-]{8,150}"))))throw invalid();
         if(staging && (!profiles.equals(java.util.List.of("staging")) || mode!=Mode.SANDBOX
                 || approvedQuoteId!=null || scenarioAJournal!=null || checkoutEnabled!=(nativeAdmissionFile!=null)
                 || enabled!=worker || environment.getProperty("taxido.payments.gopay.production-approved",Boolean.class,false)))throw invalid();
@@ -82,6 +86,7 @@ public class GoPayConfiguration {
     public UUID approvedQuoteId() {return approvedQuoteId;}
     public Path scenarioAJournal() {return scenarioAJournal;}
     public Path nativeAdmissionFile() {return nativeAdmissionFile;}
+    public boolean localSandboxCheckout() {return localSandboxCheckout;}
     public boolean strictStagingSandbox() {return staging;}
     public String environment() {return mode.name();}
     public long merchantGoId() {if(!enabled)throw invalid();return Long.parseLong(goid);}

@@ -1,9 +1,9 @@
 import { selectFixtureLocation } from "../fixtures/route-ui";
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, type Response } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import type { RideOptions } from "../../src/lib/api/ride-options.ts";
 
-const fixture = JSON.parse(readFileSync(process.env.TAXIDO_NEXT_AUTH_READY!, "utf8")) as { publicRides: boolean; control: string; controlKey: string; backend: string };
+const fixture = JSON.parse(readFileSync(process.env.TAXIDO_NEXT_AUTH_READY!, "utf8")) as { password: string; publicRides: boolean; control: string; controlKey: string; backend: string };
 if (!fixture.publicRides || fixture.backend !== "http://127.0.0.1:18160" || fixture.control !== "http://127.0.0.1:18161") throw new Error("Explicit isolated public fixture required");
 type State = { fixtureTime: string; nearExpiry: string; routeCalls: number; publicRequests: number; credentialRequests: number; held: number; routingTransactions: number; postgresVersion: string } & Record<string, unknown>;
 async function control(action = "state"): Promise<State> {
@@ -14,18 +14,24 @@ async function control(action = "state"): Promise<State> {
 const path = "/api/v1/public/ride-options";
 const body = { pickup: { latitude: 48.1, longitude: 17.1 }, dropoff: { latitude: 48.2, longitude: 17.2 }, stops: [] };
 const counts = (state: State) => Object.fromEntries(["pricing_quote", "booking", "dispatch_offer", "dispatch_capacity_reservation", "customer_profile", "identity_account"].map(key => [key, state[key]]));
-async function entry(page: Page, pickup = "48.1") {
+async function entry(page: Page, pickup = "48.1", beforePoints?: () => Promise<void>) {
   const state = await control();
+  await page.goto("/prihlasenie");
+  await page.getByRole("textbox", { name: "Emailová adresa" }).fill("one@next-auth.example.test");
+  await page.getByRole("textbox", { name: "Heslo", exact: true }).fill(fixture.password);
+  await page.locator(".auth-submit").click();
+  await expect(page).toHaveURL(/ucet$/);
   await page.goto("/jazda"); await expect(page.getByText("Mapa je vypnutá", { exact: false }).first()).toBeVisible();
   await page.waitForLoadState("networkidle"); await page.clock.install({ time: new Date(state.fixtureTime) });
-  for (const [label, lat, lng] of [["vyzdvihnutia", pickup, "17.1"], ["cieľa", "48.2", "17.2"]]) {
+  await beforePoints?.();
+  for (const [label, lat, lng] of [["cieľa", "48.2", "17.2"], ["vyzdvihnutia", pickup, "17.1"]]) {
     await selectFixtureLocation(page, label, lat, lng);
   }
 
 }
-async function calculate(page: Page): Promise<RideOptions> {
-  const response = page.waitForResponse(reply => reply.url().endsWith(path) && reply.request().method() === "POST");
-  await page.getByRole("button", { name: /Zobraziť jazdy|Vypočítať cenu|Obnoviť cenu/ }).click(); const reply = await response;
+const estimateResponse = (page: Page) => page.waitForResponse(reply => reply.url().endsWith(path) && reply.request().method() === "POST");
+async function readEstimate(response: Promise<Response>): Promise<RideOptions> {
+  const reply = await response;
   expect(reply.status()).toBe(200); expect(reply.headers()["cache-control"]).toContain("no-store");
   expect((await reply.headersArray()).filter(header => header.name.toLowerCase() === "set-cookie")).toEqual([]);
   return reply.json() as Promise<RideOptions>;
@@ -33,13 +39,13 @@ async function calculate(page: Page): Promise<RideOptions> {
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("taxido.privacy-notice.v1", JSON.stringify({ version: 1, savedAt: Date.now() })));
 });
-test("LIVE HTTPS/nginx → Next exact rewrite → Spring/PostgreSQL: anonymous four prices and 90-second TTL", async ({ page, context }) => {
+test("LIVE HTTPS/nginx → Next exact rewrite → Spring/PostgreSQL: credential-free request for four prices and 90-second TTL", async ({ page, context }) => {
   const before = await control(); expect(before.postgresVersion).toMatch(/^17\./); const external: string[] = [];
   page.on("request", request => { if (new URL(request.url()).origin !== "https://127.0.0.1:8443") external.push(new URL(request.url()).origin); });
-  await entry(page);
-  await context.addCookies([{ name: "__Host-TAXIDO_SESSION", value: "A".repeat(43), url: "https://127.0.0.1:8443", secure: true, httpOnly: true },
-    { name: "__Host-XSRF-TOKEN", value: "fixture-only", url: "https://127.0.0.1:8443", secure: true }]);
-  const result = await calculate(page);
+  const response = estimateResponse(page);
+  await entry(page, "48.1", () => context.addCookies([{ name: "__Host-TAXIDO_SESSION", value: "A".repeat(43), url: "https://127.0.0.1:8443", secure: true, httpOnly: true },
+    { name: "__Host-XSRF-TOKEN", value: "fixture-only", url: "https://127.0.0.1:8443", secure: true }]));
+  const result = await readEstimate(response);
   expect(Date.parse(result.expiresAt) - Date.parse(result.calculatedAt)).toBe(90_000);
   expect(result.categories.map(option => [option.category, option.grossTotal, option.currency, option.availability])).toEqual([
     ["ECONOMY", 18.45, "EUR", "SERVICE_NOT_READY"], ["BUSINESS", 24.6, "EUR", "SERVICE_NOT_READY"],
@@ -47,7 +53,7 @@ test("LIVE HTTPS/nginx → Next exact rewrite → Spring/PostgreSQL: anonymous f
   ]);
   await expect(page.locator(".vehicle-amount")).toHaveText(["18,45 €", "24,60 €", "36,90 €", "49,20 €"]);
   await expect(page.getByRole("timer")).toContainText("Odhad platí ešte");
-  await expect(page.getByRole("button", { name: "Vybrať Comfort", exact: true })).toHaveAccessibleDescription(/Pri výpočte: Objednávky momentálne nie sú dostupné/);
+  await expect(page.getByRole("button", { name: "Vybrať Comfort", exact: true })).toHaveAccessibleDescription(/Objednávky momentálne nie sú dostupné/);
   expect(result.acceptanceGuaranteed).toBe(false); expect(JSON.stringify(result)).not.toMatch(/tariff|quoteId|driverId|vehicleId|latitude|longitude/);
   const after = await control(); expect(after.routeCalls - before.routeCalls).toBe(1); expect(after.credentialRequests).toBe(before.credentialRequests);
   expect(after.routingTransactions).toBe(0); expect(counts(after)).toEqual(counts(before)); expect(external).toEqual([]);
@@ -80,28 +86,32 @@ test("LIVE Spring rejects invalid payloads, credentials, coverage and protected 
   const after = await control(); expect(after.routeCalls - before.routeCalls).toBe(1); expect(counts(after)).toEqual(counts(before));
 });
 test("LIVE price survives 30 seconds, expires at 90 seconds and never refreshes automatically", async ({ page }) => {
-  await entry(page); await calculate(page); const before = await control();
+  const response = estimateResponse(page);
+  await entry(page); await readEstimate(response); const before = await control();
   await page.clock.fastForward(31_000); await expect(page.locator(".vehicle-amount").first()).toHaveText("18,45 €");
   await page.getByRole("button", { name: "Vybrať Comfort", exact: true }).click();
   await page.clock.fastForward(60_000); await expect(page.getByText("Platnosť odhadu vypršala.", { exact: false })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Pokračovať na prihlásenie", exact: false })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Pokračovať", exact: false })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Obnoviť cenu", exact: true })).toBeEnabled();
   expect((await control()).routeCalls).toBe(before.routeCalls); expect(counts(await control())).toEqual(counts(before));
 });
 test("LIVE nearest tariff expiry shortens price to two seconds; explicit refresh uses the new tariff snapshot", async ({ page }) => {
-  const near = await control("near"); await entry(page, "48.3"); const result = await calculate(page);
+  const near = await control("near"), response = estimateResponse(page);
+  await entry(page, "48.3"); const result = await readEstimate(response);
   expect(Date.parse(result.expiresAt)).toBe(Date.parse(near.nearExpiry)); expect(Date.parse(result.expiresAt) - Date.parse(result.calculatedAt)).toBe(2000);
   await page.clock.fastForward(3000); await expect(page.getByText("Platnosť odhadu vypršala.", { exact: false })).toBeVisible();
-  const before = await control(); await control("advance"); const refreshed = await calculate(page);
+  const before = await control(); await control("advance");
+  const next = estimateResponse(page);
+  await page.getByRole("button", { name: "Obnoviť cenu", exact: true }).click();
+  const refreshed = await readEstimate(next);
   expect(refreshed.categories[0].grossTotal).toBe(12.3); expect(Date.parse(refreshed.expiresAt) - Date.parse(refreshed.calculatedAt)).toBe(90_000);
   expect((await control()).routeCalls - before.routeCalls).toBe(1); expect(counts(await control())).toEqual(counts(before));
 });
 test("LIVE delayed real Spring response cannot restore an edited route", async ({ page }) => {
-  await entry(page); const before = await control("delay");
+  const before = await control("delay");
   try {
-    await page.getByRole("button", { name: new URL(page.url()).pathname === "/jazda" ? "Zobraziť jazdy" : "Vypočítať cenu", exact: false }).click();
+    await entry(page);
     await expect.poll(async () => (await control()).held).toBeGreaterThan(before.held);
-    await page.getByRole("button", { name: "← Upraviť trasu", exact: true }).click();
     await page.getByRole("textbox", { name: "Miesto vyzdvihnutia", exact: true }).fill("edited while pending");
   } finally { await control("release"); }
   await expect(page.locator(".vehicle-amount")).toHaveCount(0); await expect(page.locator(".vehicle-option[aria-pressed=true]")).toHaveCount(0);

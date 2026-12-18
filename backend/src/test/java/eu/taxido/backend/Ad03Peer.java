@@ -15,7 +15,7 @@ final class Ad03Peer implements AutoCloseable {
         for(String arg:env.runtimeArguments) {int split=arg.indexOf('=');values.put(arg.substring(0,split),arg.substring(split+1));}
         for(String arg:overrides) {int split=arg.indexOf('=');values.put(arg.substring(0,split),arg.substring(split+1));}
         Files.writeString(config,env.mapper.writeValueAsString(values.entrySet().stream().map(e->e.getKey()+"="+e.getValue()).toArray(String[]::new)));
-        var builder=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java").toString(),"-Xmx384m","-cp",System.getProperty("java.class.path"),Ad03PeerProcess.class.getName(),config.toString(),ready.toString());
+        var builder=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java").toString(),"-Djava.security.manager=allow","-Xmx384m","-cp",System.getProperty("java.class.path"),Ad03PeerProcess.class.getName(),config.toString(),ready.toString());
         String unixSocketTemp=System.getProperty("jdk.net.unixdomain.tmpdir");
         if(unixSocketTemp!=null)builder.command().add(1,"-Djdk.net.unixdomain.tmpdir="+unixSocketTemp);
         builder.environment().put("TAXIDO_AD03_PEER","yes");if(pause!=null) builder.environment().put("TAXIDO_AD03_PAUSE_BEFORE_CREATE",pause.toString());

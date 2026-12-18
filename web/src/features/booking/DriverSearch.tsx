@@ -1,3 +1,4 @@
+import { Feedback } from "@/components/design/Feedback";
 import { useLayoutEffect } from "react";
 import { useExperience } from "@/features/experience/ExperienceProvider";
 import { useOnline } from "./useOnline";
@@ -39,10 +40,10 @@ export function DriverSearch({ booking, state, flow, children }: {
     <div className="panel payment-panel search-panel">
       <div role="status" aria-atomic="true">
         <h1>{heading}</h1>
-        {state.message && <p>{state.message}</p>}
-        {(!online || state.stale) && <p>Zobrazený stav nemusí byť aktuálny.</p>}
-        {state.cancelUncertain && <p>Zrušenie zatiaľ nie je potvrdené.</p>}
       </div>
+      {state.message && <Feedback>{state.message}</Feedback>}
+      {(!online || state.stale) && <Feedback tone="warning">Zobrazený stav nemusí byť aktuálny.</Feedback>}
+      {state.cancelUncertain && <Feedback tone="warning">Zrušenie zatiaľ nie je potvrdené.</Feedback>}
       {searching && <div role="progressbar" aria-label="Hľadanie vodiča" className="search-track" />}
       {stops.some(stop => stop.name || stop.formattedAddress) ? <ol className="ride-stop-list" aria-label="Vaša trasa">{stops.map(stop => <li key={stop.position}>
         <strong>{stop.kind === "PICKUP" ? "Nástup" : stop.kind === "DROPOFF" ? "Cieľ" : "Zastávka"}</strong>
@@ -59,7 +60,7 @@ export function DriverSearch({ booking, state, flow, children }: {
       {online && children}
       <div className="search-actions">
         {!online ? null : state.stale ? <button className="textbtn" disabled={state.busy} onClick={() => void flow.refresh()}>Obnoviť stav</button>
-          : !state.confirming && <button className="textbtn" disabled={state.busy} onClick={() => flow.confirmCancel()}>Zrušiť objednávku</button>}
+          : <button className="textbtn" disabled={state.busy} onClick={() => flow.confirmCancel()}>Zrušiť objednávku</button>}
         <Link className="textbtn" href="/pomoc">Pomoc</Link>
       </div>
     </div>

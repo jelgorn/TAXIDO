@@ -10,21 +10,11 @@ function Read-GoogleDemoConfig([string]$Path,[switch]$WebOnly) {
         # Google explicitly supports this public prototype credential across its supported web APIs.
         $config.routesApiKey = $config.browserApiKey
     }
-    if ($config.browserApiKey -isnot [string] -or $config.routesApiKey -isnot [string] -or $config.mapId -isnot [string] -or $config.coverageFile -isnot [string] -or
+    if ($config.browserApiKey -isnot [string] -or $config.routesApiKey -isnot [string] -or $config.mapId -isnot [string] -or
         $config.browserApiKey -cnotmatch '^[A-Za-z0-9_-]{20,200}$' -or
         $config.routesApiKey -cnotmatch '^[A-Za-z0-9_-]{20,200}$' -or
-        ($config.browserApiKey -ceq $config.routesApiKey -and $config.credentialMode -cne 'MAPS_DEMO') -or $config.mapId -notmatch '^[a-f0-9]{16,32}$' -or
-        !$config.coverageFile -or ![IO.Path]::IsPathFullyQualified($config.coverageFile)) {
-        throw 'Google mode requires separate restricted browser/Routes keys, a map ID and an absolute local coverage path.'
-    }
-    if ([IO.Path]::GetFullPath($config.coverageFile).StartsWith($repository,[StringComparison]::OrdinalIgnoreCase)) {
-        throw 'Store private demo coverage outside the repository.'
-    }
-    Assert-DemoPrivatePath $config.coverageFile
-    try { $coverage = Get-Content -LiteralPath $config.coverageFile -Raw | ConvertFrom-Json } catch { throw 'Invalid private demo coverage JSON.' }
-    if ($coverage.approvalReference -cnotmatch '^LOCAL_DEMO_[A-Z0-9_]+$' -or !$coverage.cells -or
-        @($coverage.cells | Where-Object { $_.regionCode -cnotmatch '^DEMO_[A-Z0-9_]+$' -or $_.municipalityCode -cnotmatch '^DEMO_[A-Z0-9_]+$' }).Count) {
-        throw 'Google demo coverage must explicitly use LOCAL_DEMO_ approval and DEMO_ region/municipality codes; production coverage is forbidden.'
+        ($config.browserApiKey -ceq $config.routesApiKey -and $config.credentialMode -cne 'MAPS_DEMO') -or $config.mapId -notmatch '^[a-f0-9]{16,32}$') {
+        throw 'Google mode requires restricted browser and Routes keys and a map ID.'
     }
     if ($WebOnly) { return $config }
     $properties = Join-Path $PSScriptRoot '../../mobile/driver-android/local.properties'

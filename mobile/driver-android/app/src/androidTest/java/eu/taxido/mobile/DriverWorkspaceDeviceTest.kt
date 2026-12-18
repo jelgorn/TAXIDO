@@ -108,7 +108,7 @@ class DriverWorkspaceDeviceTest {
         assertTrue(api.calls.isEmpty())
         compose.onNodeWithText("Ste online").assertIsDisplayed()
         click("Ponuky jázd")
-        waitText("Na tejto stránke nie sú žiadne ponuky.")
+        waitText("Žiadne ponuky")
     }
     @Test fun slowTapVerificationSurvivesTwoOrdinaryPolls() = withPushWorkspace { api, _, push, context ->
         val gate = CompletableDeferred<Unit>().also { api.meGate = it }
@@ -186,7 +186,7 @@ class DriverWorkspaceDeviceTest {
     @Test fun tapFromThePreviousRideSectionStartsOneReadSequence() = withPushWorkspace { api, _, push, context ->
         api.phase = "ASSIGNED"
         waitText("Na ceste k zákazníkovi")
-        compose.waitUntil(10000) { compose.onAllNodes(hasText("Som na mieste") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10000) { compose.onAllNodes(hasText("Potvrdiť príchod") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         api.phase = ""
         waitText("Ste online")
         val me = CompletableDeferred<Unit>().also { api.meGate = it }
@@ -278,7 +278,7 @@ class DriverWorkspaceDeviceTest {
             compose.waitUntil(10000) { api.meReads.get() > before }
             api.closedOffer = status
             gate.complete(Unit)
-            waitText(if (status == "NOT_FOUND") "Požadovaný záznam nie je dostupný." else "Na tejto stránke nie sú žiadne ponuky.")
+            waitText(if (status == "NOT_FOUND") "Požadovaný záznam nie je dostupný." else "Žiadne ponuky")
             compose.onNodeWithText("Prijať jazdu").assertDoesNotExist()
             assertEquals(reads + 1, api.calls.count { it == "GET offer" })
         }
@@ -371,7 +371,7 @@ class DriverWorkspaceDeviceTest {
         val epoch = auth.state.value.epoch
         try {
             compose.setContent { key(generation) { DriverWorkspace(auth, api.identity, epoch, commands, push = push) } }
-            for ((phase, heading, action) in listOf(Triple("ASSIGNED", "Na ceste k zákazníkovi", "Som na mieste"),
+            for ((phase, heading, action) in listOf(Triple("ASSIGNED", "Na ceste k zákazníkovi", "Potvrdiť príchod"),
                 Triple("ARRIVED", "Ste na mieste", "Začať jazdu"), Triple("IN_PROGRESS", "Prebieha jazda", "Dokončiť jazdu"))) {
                 api.phase = phase
                 compose.runOnIdle { generation++ }
@@ -437,7 +437,7 @@ class DriverWorkspaceDeviceTest {
             for (closed in listOf("EXPIRED", "REVOKED")) {
                 api.closedOffer = closed
                 val reads = api.calls.count { it == "GET offer" }
-                tap(); waitText("Na tejto stránke nie sú žiadne ponuky.")
+                tap(); waitText("Žiadne ponuky")
                 compose.waitUntil(10000) { api.calls.count { it == "GET offer" } > reads && push.tap.value == null }
                 compose.onNodeWithText("Prijať jazdu").assertDoesNotExist()
             }
@@ -445,7 +445,7 @@ class DriverWorkspaceDeviceTest {
             tap(); waitText("Nová ponuka jazdy")
             compose.onNodeWithText("Prijať jazdu").assertIsEnabled()
             repeat(2) { tap(); compose.waitUntil(10000) { push.tap.value == null } }
-            click("Späť na ponuky"); waitText("Na tejto stránke nie sú žiadne ponuky.")
+            click("Späť na ponuky"); waitText("Žiadne ponuky")
             assertEquals(1, api.calls.count { it == "POST complete" })
             assertTrue(api.calls.none { it == "POST accept" || it == "POST decline" || it.startsWith("PATCH") })
             pushStore.save(PushBinding(binding.installationId))
@@ -462,7 +462,7 @@ class DriverWorkspaceDeviceTest {
     }
     // Lifecycle fixtures start ONLINE; LiveDriverDeviceTest covers disclosure, permissions and presence.
     @Test fun normalCompletionShowsOnlyTheServerReceiptForTheCurrentRide() {
-        val api=ScriptedApi().apply { online = true }
+        val api=ScriptedApi().apply { online = true; arrivalOutcome = "INSIDE_ZONE" }
         val auth=AuthRepository(api,object:SessionStore {
             var value:StoredRefresh?=null
             override fun load()=value
@@ -479,12 +479,13 @@ class DriverWorkspaceDeviceTest {
         val epoch=auth.state.value.epoch
         compose.setContent {DriverWorkspace(auth,api.identity,epoch,commands)}
         waitText("Ste online")
-        click("Ponuky jázd");waitText("Na tejto stránke nie sú žiadne ponuky.")
+        click("Ponuky jázd");waitText("Žiadne ponuky")
         api.offerVisible=true;click("Otvoriť ponuku");waitText("Nová ponuka jazdy")
         click("Späť na ponuky");click("Otvoriť ponuku");waitText("Nová ponuka jazdy")
         assertTrue(api.calls.none { it == "POST accept" || it == "POST decline" })
         confirm("Prijať jazdu","Prijať jazdu?");waitText("Na ceste k zákazníkovi")
-        confirm("Som na mieste","Som na mieste?");waitText("Ste na mieste")
+        compose.confirmArrival();waitText("Ste na mieste")
+        assertEquals(listOf("""{"mode":"STANDARD"}"""),api.arrivalBodies)
         confirm("Začať jazdu","Začať jazdu?");waitText("Prebieha jazda")
         confirm("Dokončiť jazdu","Dokončiť jazdu?","Potvrdiť dokončenie");waitText("Jazda dokončená")
         assertEquals("COMPLETED",api.phase);assertEquals(1,api.calls.count {it=="POST complete"})
@@ -492,7 +493,7 @@ class DriverWorkspaceDeviceTest {
         runBlocking {auth.logout()}
     }
     @Test fun actualWorkspaceKeepsConfirmationsAndServerDrivenLifecycleIncludingUncertainReplay() {
-        val api=ScriptedApi().apply { online = true }
+        val api=ScriptedApi().apply { online = true; arrivalOutcome = "OUTSIDE_ZONE"; loseArrival = true }
         val auth=AuthRepository(api,object:SessionStore {
             var value:StoredRefresh?=null
             override fun load()=value
@@ -516,8 +517,9 @@ class DriverWorkspaceDeviceTest {
         assertEquals(1,api.calls.count {it=="POST accept"})
         // Replace the host composition: a new real ViewModel restores through the same repository/store.
         compose.runOnIdle {generation++};waitText("Na ceste k zákazníkovi")
-        confirm("Som na mieste","Som na mieste?");waitText("Ste na mieste")
+        compose.confirmArrival();waitText("Ste na mieste")
         assertEquals("ARRIVED",api.phase)
+        assertEquals(listOf("""{"mode":"MANUAL"}"""),api.arrivalBodies)
         confirm("Začať jazdu","Začať jazdu?");waitText("Prebieha jazda")
         assertEquals("IN_PROGRESS",api.phase)
         api.loseComplete=true
@@ -547,6 +549,9 @@ class DriverWorkspaceDeviceTest {
         @Volatile var online=false
         @Volatile var offerVisible=false
         @Volatile var phase=""
+        @Volatile var arrivalOutcome: String? = null
+        @Volatile var loseArrival = false
+        val arrivalBodies = CopyOnWriteArrayList<String>()
         @Volatile var loseComplete=false
         @Volatile var activeReadGate: CompletableDeferred<Unit>? = null
         @Volatile var waitingForActive=false
@@ -574,7 +579,10 @@ class DriverWorkspaceDeviceTest {
         fun profile()="""{"driverId":"$driver","accountId":"${identity.accountId}","approvalStatus":"APPROVED","online":$online,"approvedAt":"$time","createdAt":"$time","updatedAt":"$time"}"""
         fun car()="""{"vehicleId":"$vehicle","registrationNumber":"TEST01","brand":"Test","model":"Native","passengerCapacity":4,"category":"ECONOMY","approvalStatus":"APPROVED","active":true,"createdAt":"$time","updatedAt":"$time"}"""
         fun offered()="""{"offerId":"$offer","bookingId":"$booking","vehicleId":"$vehicle","status":"${if(phase.isEmpty()) "OFFERED" else "ACCEPTED"}","effectiveStatus":"${if(phase.isEmpty()) "OFFERED" else "ACCEPTED"}","actionable":${phase.isEmpty()},"createdAt":"$time","expiresAt":"${time.plusSeconds(300)}","respondedAt":${if(phase.isEmpty()) "null" else "\"$time\""},"reasonCode":null,"unavailabilityReason":null,"vehicleCategory":"ECONOMY","routePrecision":"APPROXIMATE_0_01_DEGREE","routePreview":[{"position":0,"kind":"PICKUP","latitude":48.12,"longitude":17.12},{"position":1,"kind":"DROPOFF","latitude":48.4,"longitude":17.4}]}"""
-        fun ride()="""{"bookingId":"$booking","status":"$phase","arrivedAt":${if(phase=="ASSIGNED") "null" else "\"$time\""},"startedAt":${if(phase=="IN_PROGRESS") "\"$time\"" else "null"},"driverId":"$driver","vehicleId":"$vehicle","stops":[{"position":0,"kind":"PICKUP","latitude":48.123456,"longitude":17.123456},{"position":1,"kind":"DROPOFF","latitude":48.4,"longitude":17.4}]}"""
+        fun ride(): String {
+            val arrival=arrivalOutcome?.takeIf { phase=="ASSIGNED" }?.let { ""","arrival":{"outcome":"$it","radiusMeters":100}""" }.orEmpty()
+            return """{"bookingId":"$booking","status":"$phase","arrivedAt":${if(phase=="ASSIGNED") "null" else "\"$time\""},"startedAt":${if(phase=="IN_PROGRESS") "\"$time\"" else "null"},"driverId":"$driver","vehicleId":"$vehicle","stops":[{"position":0,"kind":"PICKUP","latitude":48.123456,"longitude":17.123456},{"position":1,"kind":"DROPOFF","latitude":48.4,"longitude":17.4}]$arrival}"""
+        }
         private suspend fun activeBooking(): String? {
             activeReadGate?.let { waitingForActive=true;try { it.await() } finally { waitingForActive=false } }
             activeReadFailure?.let { throw AuthException(it) }
@@ -589,7 +597,12 @@ class DriverWorkspaceDeviceTest {
             }
             if(method=="POST") return when(op) {
                 "accept" -> {phase="ASSIGNED";"""{"bookingId":"$booking","acceptedOfferId":"$offer","status":"ASSIGNED","driverId":"$driver","vehicleId":"$vehicle","confirmedAt":"$time"}"""}
-                "arrive" -> {phase="ARRIVED";ride()}
+                "arrive" -> {
+                    arrivalBodies.add(requireNotNull(body))
+                    phase="ARRIVED"
+                    if (loseArrival) {loseArrival=false;throw AuthException(Failure.NETWORK)}
+                    ride()
+                }
                 "start" -> {phase="IN_PROGRESS";ride()}
                 "complete" -> {phase="COMPLETED";if(loseComplete) {loseComplete=false;throw AuthException(Failure.NETWORK)};"""{"bookingId":"$booking","status":"COMPLETED","arrivedAt":"$time","startedAt":"$time","completedAt":"$time","driverId":"$driver","vehicleId":"$vehicle","completed":true}"""}
                 else -> error("Unexpected test command")
@@ -610,6 +623,8 @@ class DriverWorkspaceDeviceTest {
                 path.endsWith("/active-vehicle") -> car()
                 path.endsWith("/active-booking") -> activeBooking() ?: throw AuthException(Failure.NOT_FOUND)
                 path.endsWith("/customer-contact") -> """{"bookingId":"$booking","customer":{"name":"Test customer","phoneNumber":"+421900000000"}}"""
+                path.endsWith("/bookings/history/$booking") || path.endsWith("/earnings/sandbox/$booking") ->
+                    throw AuthException(Failure.NOT_FOUND)
                 path.endsWith("/offers") -> """{"items":[${if(offerVisible) offered() else ""}],"page":0,"size":20,"hasNext":false}"""
                 path.endsWith("/$offer") -> {
                     calls.add("GET offer")

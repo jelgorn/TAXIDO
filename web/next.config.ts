@@ -22,7 +22,7 @@ export default function configuration(phase: string): NextConfig {
     turbopack: { root: process.cwd() },
     async rewrites() {
       if (process.env.TAXIDO_WEB_PREVIEW === "true") return [];
-      return [
+      const backend = [
         "/api/v1/web/auth/:operation(csrf|login|me|refresh|logout)",
         "/api/v1/web/auth/password-reset/:operation(request|confirm)",
         "/api/v1/web/auth/google",
@@ -46,6 +46,12 @@ export default function configuration(phase: string): NextConfig {
         "/api/v1/bookings/:bookingId([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/driver-image",
         "/api/v1/bookings/:bookingId([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/driver-location",
       ].map((source) => ({ source, destination: `${origin.origin}${source.replace(/:([A-Za-z]+)\([^)]*\)/g, ":$1")}` }));
+      if (phase !== PHASE_DEVELOPMENT_SERVER || process.env.TAXIDO_LOCAL_GOOGLE_MAPS !== "true") return backend;
+      return {
+        beforeFiles: [{ source: "/map-config.json", destination: "/local-map-config" }],
+        afterFiles: backend,
+        fallback: [],
+      };
     },
   };
 }

@@ -170,6 +170,8 @@ class MainActivity : ComponentActivity() {
                         locationRequest?.let { route.locationPermissionResult(it, result[Manifest.permission.ACCESS_COARSE_LOCATION] == true || result[Manifest.permission.ACCESS_FINE_LOCATION] == true) }
                         locationRequest = null
                     }
+                    val paymentInProgress = booking.epoch == state.epoch && booking.booking == null &&
+                        (booking.pending != null || booking.ready && booking.busy || !booking.ready && booking.failure != null)
                     if (form.page in setOf(AccountPage.RESET_CONFIRM, AccountPage.RESET_SUCCESS)) {
                         androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = eu.taxido.customer.core.ui.design.LocalTaxidoColors.current.background) {
                             androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing).imePadding()) {
@@ -193,7 +195,10 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             HomeScreen(graph.map, navigation.sheet, shell::sheet,
-                                { route.target("dropoff"); shell.open(CustomerDestination.ROUTE); route.openSearch() },
+                                {
+                                    if (paymentInProgress) shell.open(CustomerDestination.BOOKING_CONFIRMATION)
+                                    else { route.target("dropoff"); shell.open(CustomerDestination.ROUTE); route.openSearch() }
+                                },
                                 { shell.open(CustomerDestination.ACCOUNT) },
                                 if (booking.epoch == state.epoch && (booking.pending != null || booking.failure != null)) ({ shell.open(CustomerDestination.BOOKING_CONFIRMATION) }) else null,
                                 { shell.rides(eu.taxido.customer.core.network.BookingScope.ACTIVE) },
@@ -212,7 +217,12 @@ class MainActivity : ComponentActivity() {
                             notificationControls = if (push != null) {
                                 { eu.taxido.customer.feature.profile.RideNotificationControls(push) }
                             } else null) },
-                        route = { RouteScreen(route, graph.map, book = { bookings.prepare(); shell.open(CustomerDestination.BOOKING_CONFIRMATION) }) { shell.open(CustomerDestination.HOME) } },
+                        route = {
+                            if (paymentInProgress) LaunchedEffect(Unit) { shell.open(CustomerDestination.BOOKING_CONFIRMATION) }
+                            else RouteScreen(route, graph.map, book = { bookings.prepare(); shell.open(CustomerDestination.BOOKING_CONFIRMATION) }) {
+                                shell.open(CustomerDestination.HOME)
+                            }
+                        },
                         profile = { ProfileScreen(if (profile.epoch == state.epoch) profile else ProfileState(), profiles,
                             { shell.open(CustomerDestination.ACCOUNT) }, model::logout) },
                         account = { AccountScreen(form, state, model) },

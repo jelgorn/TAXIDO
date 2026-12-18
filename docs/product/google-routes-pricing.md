@@ -16,6 +16,11 @@
 
 ## Aktuálny kontrakt V2
 
+Pre ARCHITECTURE-SIMPLIFICATION-02 má prednosť celoštátny vývojový kontrakt. `computeRoutes`
+podporuje Place ID v označených vstupoch, ceny používa z jednej aktívnej globálnej sady a
+Matrix má limit päť kandidátov na predvýber. Kompletné hranice použitia a aktuálne live brány
+vlastní ADR-006. [Aktuálny scope](../architecture/adr-006-google-routing.md#celoštátny-vývojový-režim).
+
 Cenové a booking snapshoty vo V63 používajú výlučne V2. Potvrdené vstupy uložené pod ID
 ponuky a skopírované do bookingu majú životný cyklus oddelený od výsledku routingu.
 Živý Google Routes pre ukladanú ponuku je zablokovaný pred rezerváciou

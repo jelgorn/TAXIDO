@@ -2,9 +2,9 @@ import { ApiError } from "../../lib/api/client.ts";
 import type { QuoteRequest } from "../../lib/api/contracts.ts";
 import { session, type WebSession } from "../../lib/api/session.ts";
 import { requestQuote, type PriceQuote } from "../../lib/api/quotes.ts";
-import { rideOptionsRequest, type RideOption, type RideOptions } from "../../lib/api/ride-options.ts";
+import { rideOptionsRequest, type RideOption, type RideOptions, type RoutePoints } from "../../lib/api/ride-options.ts";
 
-export type PendingRideIntent = { id: string; revision: number; request: QuoteRequest; anonymous: { grossTotal: number; expiresAt: string; verified?: true }; accountId: string | null; generation: number };
+export type PendingRideIntent = { id: string; revision: number; request: QuoteRequest; operationalRequest?: RoutePoints; anonymous: { grossTotal: number; expiresAt: string; verified?: true }; accountId: string | null; generation: number };
 type State = { intent: PendingRideIntent | null; status: "empty" | "login" | "ready" | "loading" | "quoted" | "expired" | "error" | "accepted"; quote: PriceQuote | null; error: unknown; validUntil?: number };
 export const emptyCheckout: State = { intent: null, status: "empty", quote: null, error: null };
 /** One in-memory handoff capability. Every unexpected session transition destroys it. */
@@ -27,6 +27,7 @@ export class PendingRide {
     if (option.grossTotal === null || option.category !== request.vehicleCategory || Date.parse(estimate.expiresAt) <= this.now()
       || !["anonymous", "authenticated"].includes(s.status) || (s.identity && !s.identity.roles.includes("CUSTOMER"))) throw new ApiError(403, "CUSTOMER_REQUIRED");
     const intent: PendingRideIntent = { id: crypto.randomUUID(), revision, request: { ...rideOptionsRequest(request), serviceType: "TAXI", vehicleCategory: request.vehicleCategory, ...(request.labels ? {labels: structuredClone(request.labels)} : {}) },
+      operationalRequest: estimate.route.operationalRequest,
       anonymous: { grossTotal: option.grossTotal, expiresAt: estimate.expiresAt }, accountId: s.identity?.accountId ?? null, generation: s.generation };
     this.publish({ intent, status: intent.accountId ? "ready" : "login", quote: null, error: null });
   }
@@ -104,9 +105,14 @@ export class PendingRide {
     const previous = this.state.intent;
     const sameRoute = previous?.accountId === identity.accountId && previous.generation === generation && previous.revision === revision
       && previous.request.vehicleCategory === quote.tariff.vehicleCategory
-      && JSON.stringify(rideOptionsRequest(previous.request)) === JSON.stringify(quote.route.request);
+      && JSON.stringify(previous.request.labels?.flatMap((label, index) => label.source === "PLACES" ? [index] : []) ?? [])
+        === JSON.stringify(quote.placesPositions ?? [])
+      && [quote.route.request, quote.route.operationalRequest].some(points =>
+        JSON.stringify(rideOptionsRequest(previous.request)) === JSON.stringify(points));
     const intent = sameRoute ? previous : {
-      id: crypto.randomUUID(), revision: revision + 1, request: {...quote.route.request, serviceType: "TAXI" as const, vehicleCategory: quote.tariff.vehicleCategory},
+      id: crypto.randomUUID(), revision: revision + 1, request: {...(quote.route.operationalRequest ?? quote.route.request), serviceType: "TAXI" as const, vehicleCategory: quote.tariff.vehicleCategory,
+        ...(quote.placesPositions?.length ? { labels: Array.from({length: (quote.route.request.stops?.length ?? 0) + 2}, (_, i) =>
+          ({ name: null, formattedAddress: null, placeId: null, source: quote.placesPositions!.includes(i) ? "PLACES" : "UNKNOWN" })) } : {})},
       accountId: identity.accountId, generation, anonymous: {grossTotal: quote.breakdown.grossTotal, expiresAt: quote.expiresAt, verified:true as const},
     };
     const now = this.now();

@@ -44,13 +44,13 @@ class GeographicDriverDiscoveryIntegrationTest {
     @BeforeEach void prepare() {
         owner.execute("TRUNCATE taxido.identity_account CASCADE");owner.execute("TRUNCATE taxido.vehicle CASCADE");clock=new MutableClock();
         geo=new GeographicDriverDiscovery(runtime,LOCATION,Ad02Settings.settings(Map.of()),clock,new eu.taxido.backend.dispatch.application.GeographicDiscoverySettings(
-                false));seed(100);
+                false),new eu.taxido.backend.dispatch.application.ArrivalSettings(100,30,50),null);seed(200);
     }
     DispatchPickup pickup(double lat,double lng) {return new DispatchPickup(UUID.randomUUID(),"ECONOMY",0,BigDecimal.valueOf(lat),BigDecimal.valueOf(lng),NOW.plusSeconds(600));}
     @Test void fullRelationTopKIncludesClosestUuidAtEndAndDoesNotUseUuidPage() {
-        owner.update("UPDATE taxido.driver_current_location SET latitude=48.1235,longitude=17.1235,observed_at=?,received_at=? WHERE driver_id=?",Timestamp.from(NOW.plusSeconds(1)),Timestamp.from(NOW.plusSeconds(1)),id(100));clock.now=NOW.plusSeconds(1);
-        var rows=geo.nearest(pickup(48.123456,17.123456),20000,List.of());assertThat(rows).hasSize(20);assertThat(rows.getFirst().driverId()).isEqualTo(id(100));
-        var excludes=rows.stream().map(LocationSnapshot::driverId).toList();assertThat(geo.nearest(pickup(48.123456,17.123456),20000,excludes)).hasSize(20).noneMatch(c->excludes.contains(c.driverId()));
+        owner.update("UPDATE taxido.driver_current_location SET latitude=48.1235,longitude=17.1235,observed_at=?,received_at=? WHERE driver_id=?",Timestamp.from(NOW.plusSeconds(1)),Timestamp.from(NOW.plusSeconds(1)),id(200));clock.now=NOW.plusSeconds(1);
+        var rows=geo.nearest(pickup(48.123456,17.123456),20000,List.of());assertThat(rows).hasSize(5);assertThat(rows.getFirst().driverId()).isEqualTo(id(200));
+        var excludes=rows.stream().map(LocationSnapshot::driverId).toList();assertThat(geo.nearest(pickup(48.123456,17.123456),20000,excludes)).hasSize(5).noneMatch(c->excludes.contains(c.driverId()));
         assertThat(runtime.queryForObject("SELECT current_user",String.class)).isEqualTo("taxido_app");
         assertThat(runtime.queryForObject("SELECT count(*) FROM pg_extension WHERE extname='postgis'",Integer.class)).isEqualTo(1);
     }
@@ -102,7 +102,7 @@ class GeographicDriverDiscoveryIntegrationTest {
             public Instant instant() {return reads++==0?NOW:NOW.plusSeconds(30);}
         };
         var slow=new GeographicDriverDiscovery(runtime,LOCATION,Ad02Settings.settings(Map.of()),slowClock,new eu.taxido.backend.dispatch.application.GeographicDiscoverySettings(
-                false));
+                false),new eu.taxido.backend.dispatch.application.ArrivalSettings(100,30,50),null);
         assertThat(slow.nearest(pickup(48.123456,17.123456),20000,List.of())).isEmpty();
     }
     @Test void reproducibleBenchmarkReportsActualPlansRowsMemoryAndLatency() throws Exception {
@@ -110,7 +110,7 @@ class GeographicDriverDiscoveryIntegrationTest {
         for(int population:List.of(100,200,1000,10000)) {
             owner.execute("TRUNCATE taxido.identity_account CASCADE");owner.execute("TRUNCATE taxido.vehicle CASCADE");seed(population);owner.execute("ANALYZE");
             String plan=runtime.queryForObject("EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) "+eu.taxido.backend.dispatch.repository.DispatchDiscoveryRepository.geographicSql(0,false),String.class,arguments(pickup(48.123456,17.123456),20000));
-            var root=mapper.readTree(plan).get(0);var rows=geo.nearest(pickup(48.123456,17.123456),20000,List.of());assertThat(rows).hasSize(20);
+            var root=mapper.readTree(plan).get(0);var rows=geo.nearest(pickup(48.123456,17.123456),20000,List.of());assertThat(rows).hasSize(5);
             results.add(Map.of("population",population,"returned",rows.size(),"executionMs",root.get("Execution Time").asDouble(),"planningMs",root.get("Planning Time").asDouble(),"plan",sanitize(root.get("Plan"))));
         }
         Files.writeString(Path.of("target/ad02-geo-benchmark.json"),mapper.writerWithDefaultPrettyPrinter().writeValueAsString(results));
@@ -121,7 +121,7 @@ class GeographicDriverDiscoveryIntegrationTest {
             if(node.has(key)) result.put(key,node.get(key).isString()?node.get(key).asString():node.get(key).asDouble());
         if(node.has("Plans")) {var children=new ArrayList<Map<String,Object>>();for(var child:node.get("Plans")) children.add(sanitize(child));result.put("Plans",children);}return result;
     }
-    static Object[] arguments(DispatchPickup p,int radius) {return new Object[]{p.longitude().doubleValue(),p.latitude().doubleValue(),Timestamp.from(NOW.minusSeconds(30)),Timestamp.from(NOW.minusSeconds(30)),Timestamp.from(NOW),Timestamp.from(NOW.plusSeconds(2)),100,radius+100,"ECONOMY",p.bookingId(),radius,20};}
+    static Object[] arguments(DispatchPickup p,int radius) {return new Object[]{p.longitude().doubleValue(),p.latitude().doubleValue(),Timestamp.from(NOW.minusSeconds(30)),Timestamp.from(NOW.minusSeconds(30)),Timestamp.from(NOW),Timestamp.from(NOW.plusSeconds(2)),100,radius+100,"ECONOMY",p.bookingId(),radius,5};}
     static UUID id(int i) {return new UUID(0,i);}
     static void insertLocation(int id,double lat,double lng,double accuracy,Instant at) {owner.update("INSERT INTO taxido.driver_current_location(driver_id,latitude,longitude,accuracy_meters,observed_at,received_at) VALUES (?,?,?,?,?,?)",id(id),lat,lng,accuracy,Timestamp.from(at),Timestamp.from(at));}
     static void seed(int count) {

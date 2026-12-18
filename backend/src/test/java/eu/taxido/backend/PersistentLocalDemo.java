@@ -244,7 +244,7 @@ public final class PersistentLocalDemo {
         Runtime.getRuntime().addShutdownHook(new Thread(stop::countDown));
         var control=HttpServer.create(new InetSocketAddress("127.0.0.1",18161),0);
         try(var matrix=new MatrixHttpStub()) {
-            boolean google="confirm-local-google-demo".equals(System.getenv("TAXIDO_LOCAL_GOOGLE_DEMO"));
+            boolean google="GOOGLE".equals(System.getenv("TAXIDO_ROUTING_PROVIDER"));
             require(!google || !verify,"Live Google is forbidden in synthetic journey verification");
             var builder=new SpringApplicationBuilder(TaxidoApplication.class);
             if(!google) builder.sources(PublicRideOptionsBrowserFixture.Configuration.class);

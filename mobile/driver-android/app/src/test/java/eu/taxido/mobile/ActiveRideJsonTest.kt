@@ -19,6 +19,19 @@ class ActiveRideJsonTest {
         ActiveRideJson.ride(r.ride("ARRIVED"), f.driver, r.intent(DriverOperation.ARRIVE))
         ActiveRideJson.ride(r.ride("IN_PROGRESS"), f.driver, r.intent(DriverOperation.START))
     }
+
+    @Test fun assignedRideUsesOnlyTheServerOutcomeAndConfiguredRadius() {
+        assertNull(ActiveRideJson.ride(r.ride(), f.driver).arrival)
+        for ((outcome, radius) in ArrivalOutcome.entries.zip(listOf(50,100,150,50,100,150))) {
+            val body = r.ride().dropLast(1) + ""","arrival":{"outcome":"$outcome","radiusMeters":$radius}}"""
+            val check = ActiveRideJson.ride(body, f.driver).arrival!!
+            assertEquals(ArrivalCheck(outcome, radius), check)
+            assertEquals(if (outcome == ArrivalOutcome.INSIDE_ZONE) ArrivalMode.STANDARD else ArrivalMode.MANUAL, check.outcome.mode)
+        }
+        protocol {
+            ActiveRideJson.ride(r.ride().dropLast(1) + ""","arrival":{"outcome":"INSIDE_ZONE","radiusMeters":0}}""", f.driver)
+        }
+    }
     @Test fun unavailableRouteKeepsIdentityAndActiveStatus() {
         val body = r.ride("IN_PROGRESS")
             .replace(Regex("""("(latitude|longitude)":)-?[0-9.]+""")) { "${it.groupValues[1]}null" }
@@ -26,6 +39,17 @@ class ActiveRideJsonTest {
         assertEquals(RideStatus.IN_PROGRESS, ride.status)
         assertEquals(f.booking, ride.bookingId)
         assertTrue(ride.stops.isEmpty())
+    }
+    @Test fun expiredPlacesPointKeepsActiveRideButCannotStartNavigationOnAPartialRoute() {
+        val body = r.ride("IN_PROGRESS").replace(
+            "\"latitude\":48.123456,\"longitude\":17.123456",
+            "\"latitude\":null,\"longitude\":null,\"source\":\"PLACES\"",
+        )
+        val ride = ActiveRideJson.ride(body, f.driver)
+        assertEquals(f.booking, ride.bookingId)
+        assertEquals(RideStatus.IN_PROGRESS, ride.status)
+        assertTrue(ride.stops.isEmpty())
+        protocol { ActiveRideJson.ride(body.replace("\"PLACES\"", "\"GPS\""), f.driver) }
     }
 
     @Test fun invalidStopOrderPositionsTypesAndCoordinateRangesAreRejected() {

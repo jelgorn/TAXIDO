@@ -1,4 +1,5 @@
 "use client";
+import { Feedback } from "@/components/design/Feedback";
 import {useId,useRef,useState} from "react";
 import type {RatingState} from "./booking-detail";
 // Rounded star artwork and keyboard interaction adapted from the supplied MagicPath prototype.
@@ -42,7 +43,7 @@ export function RideRating({rating,status,busy,stale,onSubmit}:{rating?:number;s
   <StarRating value={rating??selected} onChange={setSelected} disabled={busy||stale||rating!==undefined} />
   {rating?<p className="ride-rating-saved" role="status">Vaše hodnotenie: {rating} / 5</p>:<>
    <button type="button" className="btn" disabled={!selected||busy||stale} onClick={event=>{if(event.detail<=1)void onSubmit(selected);}}>{status==="sending"?"Odosielame hodnotenie…":status==="error"?"Skúsiť odoslať znova":"Odoslať hodnotenie"}</button>
-   <p className="ride-rating-message" role="status" aria-live="polite">{message}</p>
+   {message && <Feedback className="ride-rating-message" tone={status === "error" ? "error" : status === "uncertain" ? "warning" : "info"}>{message}</Feedback>}
   </>}
  </section>;
 }

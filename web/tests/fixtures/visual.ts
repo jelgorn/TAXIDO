@@ -2,9 +2,9 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, test as base, type Locator, type Page, type TestInfo } from "@playwright/test";
 
 export const visualTime = Date.parse("2026-12-15T10:00:00+01:00");
-const origin = "http://127.0.0.1:3001";
 export const test = base.extend({
-  page: async ({ context, page }, run) => {
+  page: async ({ context, page, baseURL }, run) => {
+    const origin = new URL(baseURL!).origin;
     const unexpected: string[] = [];
     // Page routes from the existing fixtures take priority over this fallback.
     await context.route("**/*", route => {

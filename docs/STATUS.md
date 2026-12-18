@@ -3,6 +3,12 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
+| checked_ref_local_dev_simplification_02 | 2026-12-17 · `af09f2a32307f73c1e2e90862c04d7bc57453f68` + WIP. [Lokálny štart a syntetické overenie](#local-dev-simplification-02). |
+| checked_ref_web_route_ux_03_final | 2026-12-17 · `af09f2a` + WIP. [Finálne úpravy po review](#web-route-ux-03-final). |
+| checked_ref_web_route_ux_03 | 2026-12-17 · `af09f2a` + WIP. [Adresný editor a chybové hlásenia](#web-route-ux-03). |
+| checked_ref_web_route_ux_02 | 2026-12-17 · `af09f2a` + WIP. [Adresné polia a mapový dialóg](#web-route-ux-02). |
+| checked_ref_web_route_ux_01 | 2026-12-16 · `af09f2a` + WIP. [Webový výber trasy](#web-route-ux-01). |
+| checked_ref_local_dev_simplification_01 | 2026-12-16 · PR #142 a pracovný diff. [Lokálne DEMO](#local-dev-simplification-01). |
 | checked_ref_web_ux_payment_03_final | 2026-12-16 · `60762a0241516de28c579eb96ce648c832ee3963` + rozpracovaný `codex/web-color-01`. [Overenie](#web-ux-payment-03-final). |
 | checked_ref_web_ux_payment_03 | 2026-12-16 · `60762a0241516de28c579eb96ce648c832ee3963` + rozpracovaný `codex/web-color-01`. [Overenie](#web-ux-payment-03). |
 | checked_ref_web_ux_payment_02 | 2026-12-15 · `60762a0241516de28c579eb96ce648c832ee3963` + rozpracovaný `codex/web-color-01`. [Overenie](#web-ux-payment-02). |
@@ -69,6 +75,41 @@
 
 
 **2026-12-06 · SANDBOX-AUDIT-01 (#81), DEMO NO-GO.** Na `main` / `02f819e65492de297784c26938cb681c66b3e9a2` prešlo 168 cielených backendových testov. Izolovaná sonda zároveň reprodukovala externý refund s neaktuálnou účtenkou a zárobkom (#28). Historický V40 runner odmietol V58 JAR, aktuálny staging preflight odmietol OSRM. Prvá chyba posledného reálneho incidentu zostáva neidentifikovaná. GoPay Sandbox a staging E2E sú BLOCKED do schváleného okna a identifikácie kandidáta. [Audit, reprodukcie a plán pre #83](audits/SANDBOX-AUDIT-01.md).
+
+## ARCHITECTURE-SIMPLIFICATION-02
+
+Zdroj je lokálna vetva `codex/local-dev-simplification-01`, HEAD
+`af09f2a32307f73c1e2e90862c04d7bc57453f68` s rozpracovanými a novými zmenami.
+Výsledky z dirty stromu sa vzťahujú na spustený checkout. Hosted CI a vizuálne schválenie sú otvorené.
+
+- Lokálna databáza PostgreSQL/PostGIS má V68. Flyway validate potvrdil 68 migrácií na existujúcom lokálnom volume.
+  Syntetický upgrade V63 → V68 s fixture finančnými dátami a následným validate prešiel.
+  Aktívna verzia v tejto DB je regionálna. Celoštátna sada preberá jej existujúce sadzby cez
+  štandardný ADMIN návrh a aktiváciu. [Postup](architecture/pilot-pricing.md#celoštátna-sada-pre-lokálny-vývoj).
+- Syntetický Place ID tok používa Google Routes HTTP fixture a V65–V67, vrátane čistenia
+  prevádzkových súradníc PLACES po ukončení. Syntetická webová galéria používa lokálny
+  produkčný build, dve témy a fixtures. V tomto scope sa meria počet aplikačných detail widgetov,
+  výpočtov a mapových inicializácií. Interné Google sieťové operácie a fakturované SKU čakajú na živý beh.
+- Web na Node 24.15.0 · typecheck, lint a build prešli. Jednotkové testy 321 PASS.
+  Playwright preview 24 PASS a produkčný kontrakt 434 PASS, 21 SKIP.
+  Customer Android 302 PASS a Driver Android 537 PASS. Obe APK prešli lintom, debug buildom
+  aj zostavením testovacieho APK na syntetickej konfigurácii.
+- Kompletný Maven `verify` na JDK 21 prešiel v dvoch forkoch. Výsledok 2 228 PASS, 0 FAIL,
+  0 ERROR a 5 SKIP. Výsledný Spring Boot JAR obsahuje 68 Flyway migrácií. Kontrolované
+  Routes, Matrix, GoPay a load fixtures sa nenašli v balíku.
+- Širšie staging kontroly skončili s 85 PASS, 1 FAIL, 15 ERROR a 16 SKIP. Dotknuté testy kandidáta
+  vyžadujú zhodu preflight súborov s commitnutou revíziou. Samostatný preflight a loopbackový
+  GoPay ingress prešli.
+- Integrovaná izolovaná záťaž `PilotDispatchLoadTest` prešla s 200 zákazníkmi a 200 online vodičmi.
+  Maximum bolo osem súbežných bookingov. Test spracoval 600 GPS aktualizácií, 200 Routes volaní
+  a 200 doručených booking SSE udalostí. Zaznamenal 44 vyhľadávaní s priemerom 14,13 ms,
+  24 Matrix requestov so 120 elementmi a maximom päť originov, 24 ponúk,
+  nula duplicitných aktívnych ponúk a nula deadlockov. Booking p50/p95/p99 bolo
+  534/918/1 011 ms v danom syntetickom meraní. Merané okno končilo po doručení SSE.
+- Živá aktivácia Places je otvorená pre dátové oprávnenie na používanie a dočasné uloženie súradníc
+  pre PostGIS `ST_DWithin`, Matrix, Navigation a ARRIVE. Vyžaduje tiež Routes a Matrix billing policy.
+  Živé Google služby, GoPay Sandbox, fyzické zariadenia a staging majú stav NOT_RUN v tomto scope.
+  [Google dáta a limity](architecture/adr-006-google-routing.md#google-places-dáta-a-náklady).
 
 ## WEB-UX-PAYMENT-03-FINAL
 
@@ -7960,3 +8001,168 @@ GDPR lehoty a mazanie, životný cyklus záloh a produkčná lehota histórie s�
 reálnych údajov. [Draft PR #124](https://github.com/jelgorn/TAXIDO/pull/124) ·
 [Issue #69](https://github.com/jelgorn/TAXIDO/issues/69) ·
 [Dátový kontrakt](architecture/data-model.md#história-jázd-a-súkromie-d04-fix-02).
+
+## WEB-ROUTE-UX-03-FINAL
+
+Lokálny checkout `codex/local-dev-simplification-01`, HEAD `af09f2a32307f73c1e2e90862c04d7bc57453f68` a necommitnutý webový aj backendový WIP. Predchádzajúci PR #142 má head `a64a4fb` a base `60762a0`. [Implementačný rozsah](architecture/web.md#web-route-ux-03-final).
+
+**Syntetické overenie PASS.** Produkčný build, lint, typová kontrola, `git diff --check` a 321 jednotkových testov prešli. Celý Playwright kontraktný beh má 437 úspešných testov a 11 vynechaných predchádzajúcich opt-in capture scenárov. Po poslednej úprave textu náhľadu pri nedostupnej mape prešiel čerstvý build a 77 cielených testov. Finálny SHA-256 z usporiadaných ciest a obsahu 203 súborov v `web/src`, `web/tests`, konfigurácii Next/Playwright a npm manifestoch je `1f7b4dfda894c086904aa947e972d204dbbe7a71b5c5d2b4d84d37686b7a36a9`. V Chrome prešiel anonymný priechod od landing cez chybný a následne úspešný login po obnovenie bodov a výber vozidla. Pri 320 a 390 px testy kontrolujú jeden rám, šírku predikcií, krátky viewport, výber XXL klávesnicou a zrušenie čakajúceho Place Detail. Galéria má 28 nových dvojíc pred/po pri 320, 390, 768 a 1440 px, vo svetlej a tmavej téme. Fyzická mobilná klávesnica ostáva neoverená. Vizuálny súhlas **PENDING**.
+
+**Lokálne služby PASS.** PostgreSQL 17 s PostGIS v izolovanom Compose na porte 55433, migrácie a validácia V1–V67, Mailpit readiness 200, Spring Boot na porte 8081 s `/actuator/health` UP, Next na porte 3001 s úvodnou stránkou 200 a Spring CSRF cez proxy 200. Pri behu boli platené Google volania vypnuté. Produkčný `/map-config.json` inzeroval vypnutú mapu. Pôvodná DB a jej zväzky neboli použité.
+
+**LIVE Google BLOCKED.** Lokálne nastavenia obsahujú browser kľúč, Map ID, serverový Routes kľúč a súbor pokrytia dostupný z `backend/`. Chýba potvrdenie aktuálnych obmedzení kľúčov, kvót a zostatku rozpočtu príslušného projektu a účtu. Izolovaná databáza nemá schválený rozsah V50. Operátor s prístupom k projektu má overiť referrer `http://127.0.0.1:3001/*`, povolené Maps JavaScript a Places API, Map ID a samostatný serverový Routes kľúč, potom doložiť dostupné Google kvóty a zostávajúci rozpočet podľa SKU. Pred jedným Routes pokusom treba overiť schválený lokálny záznam V50 a aktívnu tarifu pre bod v pokrytí. Matrix vyžaduje samostatne povolené volania a rozpočet elementov. Priame objednávanie z Places ostáva pod [#69](https://github.com/jelgorn/TAXIDO/issues/69). Runtime verzia SDK, natívne správanie a historický Routes HTTP 403 vrátane dôvodu ostávajú bez živého merania. [Lokálny postup](demo/README.md) · [Google kvóty a náklady](https://developers.google.com/maps/billing-and-pricing/manage-costs).
+
+## WEB-ROUTE-UX-03
+
+Testovaný checkout `codex/local-dev-simplification-01`, HEAD `af09f2a32307f73c1e2e90862c04d7bc57453f68` a rozpracovaný web UX01–03. SHA-256 z usporiadaných ciest a obsahu 201 súborov v `web/src`, `web/tests`, konfigurácii Next/Playwright a npm manifestoch je `0353e150b8f4d4ea2c4eb2e5abafb113670b0ff793fa2fedf47886714b209f74` pre hlavný beh a `2607df00ba563ea7c44b5cea39444940642098331210b4905079e7724885db98` pre doplnkový beh po úprave selektorov v `profile.spec.ts`. Predchádzajúci PR #142 má head `a64a4fb` a base `60762a0`. Overenie sa vzťahuje na lokálny pracovný strom.
+
+Chrome overuje checkout, výpadok a obnovu mapy bez straty bodov z Places, jeden panel možností s klávesnicou a fokusom, GPS, chybný Place Detail, chyby výpočtu a regresie rezervácie aj platby na syntetických odpovediach. Galéria porovnáva UX02 a UX03 pri 320, 390, 768 a 1440 px, vo svetlej a tmavej téme. Build neobsahoval značku syntetického SDK ani jeho testovací kľúč. Produkčný runtime vracia 404 pre lokálnu mapovú konfiguráciu a cestu k testovému SDK. [Audit a špecifikácia](architecture/web.md#web-route-ux-03).
+
+`npm run build`, `npm run lint`, `npm run typecheck`, `npm test` (321 testov) a `git diff --check` prešli. Hlavný beh `playwright.spring.config.ts` má 303 a doplnkový beh 129 úspešných syntetických testov. Pred/po obsahuje 176 snímok a samostatná galéria hlásení 20 snímok. HTML, rozmery PNG, prehrateľnosť videa a úplnosť ZIP boli overené.
+
+**Živý Google smoke: BLOCKED.** Miestna konfigurácia existuje. Chýba aktuálne potvrdenie obmedzenia kľúča pre tento origin, dostupnej kvóty a zostávajúceho rozpočtu nakonfigurovaného účtu. Lokálny Spring na `127.0.0.1:8081` počas kontroly nepočúval. Priame miesto z Places na objednávku ostáva pod [#69](https://github.com/jelgorn/TAXIDO/issues/69) a kontraktom V65–V67. Live Maps, Map ID, atribúcia, Autocomplete a Detail, markery, výber bodov, Routes, geometria, odhad ceny aj skutočná runtime verzia SDK ostávajú neoverené. Historický Routes HTTP 403 zostáva bez nového merania. Video v galérii používa fixture. Fyzická mobilná klávesnica ostáva neoverená. Vizuálny súhlas **PENDING**. [Podmienky lokálneho DEMO](demo/README.md).
+
+## WEB-ROUTE-UX-02
+
+17. 12. 2026 · `codex/local-dev-simplification-01`, testovaný checkout `af09f2a32307f73c1e2e90862c04d7bc57453f68` + existujúci WEB-ROUTE-UX-01 a aktuálny pracovný diff. SHA-256 `ff42fcfd5ad2bd4f2af6c952e352ef44f42e71f64207e9c0d9484cb06bfe21f2` pre 194 súborov (rovnaký postup ako pri WEB-ROUTE-UX-01). PR #142 head `a64a4fb`, base `60762a0` patria predchádzajúcemu PR.
+
+- Windows, Node 24.24.0, Chrome. Produkčný build, TypeScript, ESLint a 319 unit testov prešli. Cielený výber z playwright.spring.config.ts prešiel 240/240 vrátane výberu, mapového dialógu, GPS oprávnení, login/registrácie, cenovej ponuky, objednávky, obnovy platby a vizuálnych kontrol. Odpovede poskytli syntetické fixtures. Podmienka Permissions-Policy bola simulovaná v prehliadači.
+- Preview sada z playwright.config.ts prešla 23/23 po zosúladení očakávaného textu odkazu „Prihlásiť sa“. Tento dodatočný beh zmenil iba aserciu v tests/browser/ui.spec.ts. Výsledný odtlačok uvedených 194 súborov je `f2216f45e3332752c52b5d3ea66fd5ded0702e068d883434df64af0f8150a5e1`.
+- HTML galéria obsahuje 72 snímok pôvodného stavu a 88 nových snímok pri 320, 390, 768 a 1440 px v svetlej aj tmavej téme. ZIP obsahuje tiež 8,8 s video výberu trasy. Obrázky sa dekódovali, ovládanie galérie fungovalo pri 320 px a video sa spustilo v Chrome. Vizuálny súhlas vlastníka je PENDING.
+- Živá dostupnosť Maps/Places, účtovanie opakovaného detailu, Spring/DB, OIDC, GoPay a zariadenia ostávajú neoverené týmto behom. Priamy výber Places sa riadi otvorenou bránou [#69](https://github.com/jelgorn/TAXIDO/issues/69). [Architektúra](architecture/web.md#web-route-ux-02).
+
+## WEB-ROUTE-UX-01
+
+16. 12. 2026 · `codex/local-dev-simplification-01`, testovaný checkout `af09f2a32307f73c1e2e90862c04d7bc57453f68` + lokálne necommitnuté zmeny vrátane predchádzajúceho WIP. SHA-256 `816522183716d0698f8f1b0abfdcafa6f282591f35267f1072e1a9088c6a257e` pre 191 súborov vo web/ (zoradená cesta + NUL + bajty zo src, tests, next.config.ts, package.json, package-lock.json a playwright.spring.config.ts). Samostatne [PR #142](https://github.com/jelgorn/TAXIDO/pull/142) head `a64a4fb`, base `60762a0`.
+
+- Windows, Node 24.24.0, Next 16.4.6, Chrome. TypeScript bez emitovania, ESLint bez varovaní, produkčný build, 319 unit testov a 225 Playwright testov s playwright.spring.config.ts v 4 workeroch prešli. Výber zahŕňa landing-route, route, ride-options, handoff, production-pages, booking-ux, booking-create, payment-transition, payment-ux, payment-motion, visual-audit a visual-critical. Pri kontrole obnovy jedna aktívna jazda automaticky otvorí detail. Stabilný odkaz sa kontroluje v zozname jázd.
+- Syntetické Places, poloha, webová session, odhad, quote, booking a platobné odpovede. Lokálna HTML galéria má 32 pôvodných a 48 nových snímok pri 320, 390, 768 a 1440 px. Snímky vznikli pred doplnením samostatného stavu nedostupnej session. Tento stav pokrýva browser test. Vizuálny súhlas PENDING.
+- [Architektúra a otvorená brána](architecture/web.md#web-route-ux-01). Žiadne overenie so živým Google, Spring/DB, OIDC, GoPay ani zariadením. Staršie HTTP 403 zostáva bez živého opakovaného merania. Oprávnenia [#69](https://github.com/jelgorn/TAXIDO/issues/69) a funkčný priechod DEMO ostávajú neoverené.
+
+## GOOGLE-LIVE-04
+
+17. 12. 2026 · `codex/local-dev-simplification-01`, checkout `af09f2a32307f73c1e2e90862c04d7bc57453f68` a zachovaný pracovný strom vrátane WEB-ROUTE-UX-03 a V65–V68. Pred týmto zápisom malo 187 zmenených a netrackovaných neignorovaných ciest SHA-256 `55b20a4caef5ea93ad645af86a498766654c76b9b989489b5b8795a723f39f46` (zoradené repo-relatívne cesty, NUL, SHA-256 bajtov súboru alebo `deleted`, LF). Lokálny beh bez PR kandidáta.
+
+- **LOCAL štart a mapa.** `dev.ps1`, Spring `UP`, PostgreSQL 17.11, PostGIS 3.6.4, Flyway 68/68, Next 16.4.6 a HTTP 200 na `/jazda` aj `/map-config.json`. Chrome 158 načítal Maps JS cez HTTP 200 s referrerom `http://127.0.0.1:3001/`. Weekly SDK `3.67.5c` vykreslil podklad a markery s nakonfigurovaným Map ID. Odpoveď `/jazda` nemala CSP ani Referrer-Policy hlavičku alebo zodpovedajúce meta nastavenie. DNS a TLS k Maps, Places a Routes prešli. Presná príčina dvoch historických pokusov bez HTTP odpovede ostáva UNKNOWN, keďže staré meranie nezachytilo browserový kód zlyhania. Opakovanie historického samostatného headless štartu Chrome bez fixture skončilo pri prvom Maps JS HTTP 200. Testovacia Playwright proxy `127.0.0.1:1` vrátila `ERR_PROXY_CONNECTION_FAILED` pri HTTPS URL bez API kľúča. Google Cloud CLI vyžaduje opätovné prihlásenie, takže aktuálny zoznam referrer pravidiel a billing ostávajú neoverené.
+- **Places a ceny.** Živý Places UI Kit zobrazil návrhy a atribučný detail Eurovey. Cenový tok použil samostatne zvolené mapové body v coverage `BRATISLAVA` a lokálny účet CUSTOMER overený cez Mailpit. Jediný `POST /api/v1/public/ride-options` vrátil HTTP 200. JDK zaznamenal jediný `computeRoutes` POST s HTTP 200 a bez ďalšieho pokusu. Z jeho geometrie so 303 vrcholmi zobrazil web trasu dlhú 6 827 m s trvaním 804 s. Tarifa `2026121501` vrátila Comfort 6,83 €, Business 8,88 €, First Class 12,29 € a XXL 10,24 €. Všetky kategórie hlásili `NO_NEARBY_DRIVER`.
+- **Pozorovaná sieť.** Chrome CDP zachytil 244 browserových položiek pre Google vrátane 176 HTTP odpovedí mimo preflight a cache, 15 preflightov, 29 položiek z cache a 24 dlaždíc ukončených `ERR_ABORTED`. Medzi 176 odpoveďami bol jeden Maps JS bootstrap, jeden `AutocompletePlaces`, jeden `GetPlace` a desať `GetPhotoMedia`. Samostatná diagnostika historického štartu pridala jeden pozorovaný Maps JS bootstrap s HTTP 200. Spring vykonal jeden Routes request a žiadny Matrix request. Počty vyjadrujú sieťovú prevádzku v sledovaných oknách. Účtované SKU ostávajú neoverené.
+- **TEST a otvorený rozsah.** `test.ps1 -Suite Web` s Node 24.15.0 · Chrome 24/24 vrátane blokovania externého spojenia. Jednotková sada mala 318 úspešných výsledkov a zlyhanie súboru `customer-stream.test.ts`, ktorý samostatne prešiel 3/3. Súhrnný výsledok sady ostáva FAIL. Cielené jednotkové testy route draft, quotes a ride options prešli 44/44. Priamy Places tok vyžaduje nezávislý výber tarifnej oblasti a zmenu kontraktu quote a booking stop. Posúdenie účtu, dočasných bodov, Matrix ETA a retencie patrí do [#69](https://github.com/jelgorn/TAXIDO/issues/69#issuecomment-7802231276). GoPay Sandbox, fyzické zariadenia a kompletný E2E v tomto behu ostali mimo rozsahu.
+
+## BOOKING-EXPERIENCE-01
+
+17. 12. 2026 · **PARTIAL**. Lokálna vetva `codex/local-dev-simplification-01`, checkout `af09f2a32307f73c1e2e90862c04d7bc57453f68` a zachovaný pracovný strom. Úvodný manifest 187 zmenených a netrackovaných ciest má SHA-256 `d820a430af83d0c9f612470b02db1f9fb921f165f169d8af635a377d7ae5f20f`. Bez PR kandidáta.
+
+- **SYNTHETIC web.** Node 24.24.0, Next 16.4.6 a Chrome. Prešli produkčný build, TypeScript, ESLint, 321 jednotkových testov a 210 cielených Playwright kontraktných testov vrátane route, checkoutu, cenovej zmeny, booking/payment recovery, tlačidiel a ovládania mapy. Jednotková sada prešla v dvoch úplných behoch na podporovanom Node 24. Historické občasné zlyhanie `customer-stream.test.ts` sa v nich neprejavilo. Produkčný Playwright používal oddelený loopback port a syntetické odpovede. Identita 207 súborov vo `web/src`, `web/tests` a konfigurácii buildu a kontraktných testov je `210c38d01357c807e49ba4397c659969f3f08d46aa179858184b41fbbe83534e` (zoradená cesta, NUL, SHA-256 obsahu, LF).
+- **SYNTHETIC backend.** JDK 21, Maven a Testcontainers/PostgreSQL 17.11 s PostGIS. Prešlo 276 cielených testov routing, quote, booking, ARRIVE a GoPay a všetky 3 testy `./test.ps1 -Suite Load`. Fixture spracovala 200 dvojíc s trackingom OFF aj ON. Egress testovacej JVM bol blokovaný mimo loopbacku. Identita 532 backendových zdrojov, Maven konfigurácie a testového launcheru je `0464a83b0c0ea6214cb9af32458bb15107c9c005106145f984baba247c2adf0e` (rovnaký formát manifestu).
+- **SYNTHETIC rozloženie a evidencia.** Kontroly pokryli 320, 375, 390, 430, 768, 1024, 1280, 1440 a 1920 px v svetlej aj tmavej téme. Pri 390 a 1440 px ostal rám adresy 52 px, zvolený náhľad s oznámením mal 82 px a výmena bodov sa neposunula. Odpoveď riadeného odhadu sa prejavila v UI za 21 a 28 ms od uvoľnenia fixture. Časy pred úpravou ani odozva živého Google neboli merané týmto postupom. Vizuálny súhlas **PENDING**.
+- **LIVE LOCAL mapový tok.** Chrome, SDK `3.67.5c`, dve samostatne zvolené mapové zastávky na landing, prihlásenie a automatický odhad HTTP 200 s reálnou geometriou, 1 476 m a 305 s. Ceny Comfort 5,00 €, Business 7,00 €, First Class 10,00 € a XXL 9,00 € mali `NO_NEARBY_DRIVER`. Výber Comfort otvoril checkout. Klient zaznamenal 99 Google sieťových položiek, 1 bootstrap SDK, 3 mapové plátna a 1 odhad. Samostatný pokus s Places pred mapovým priechodom zaznamenal 79 položiek, 2 `AutocompletePlaces`, 6 `GetPlace` a 11 `GetPhotoMedia` a skončil pri druhom editore mapy pred odhadom. Počty sú zo sledovaných okien, účtované SKU a serverové retry sa v tomto behu samostatne nemerali. Živý záznam vznikol pred záverečnými úpravami kompaktného rozloženia. Checkout ukázal nedostupnosť platby kartou. Záväzný live quote, autorizácia, capture, Matrix, fyzické zariadenie a release **NOT_RUN**.
+- **Otvorené.** Natívny detail a jeho atribúcia ostávajú. Priamy Places tok vyžaduje nezávislé overenie obsluhovanosti, obce a pôvodu prevádzkového bodu. V65–V68 ostali zachované. Neutrálny podklad pre existujúci Map ID čaká na nastavenie v Google Cloud. [Architektúra](architecture/web.md#booking-experience-01) · [Blokátor a najmenší ďalší krok](https://github.com/jelgorn/TAXIDO/issues/69#issuecomment-7805148814)
+
+## LOCAL-DEV-SIMPLIFICATION-02
+
+Testovaný checkout `af09f2a32307f73c1e2e90862c04d7bc57453f68` + pracovný diff na `codex/local-dev-simplification-01`, vrátane WEB-ROUTE-UX-03, zachovaných V65–V67 a následnej V68. Výsledky patria lokálnym behom bez nového PR kandidáta.
+
+- **Štart LOCAL.** `dev.ps1` spustil PostgreSQL 17.11 s PostGIS, Mailpit, Spring a Next na loopbacku. Flyway aplikoval V65–V67 nad existujúcou V64 a validoval všetkých 67 migrácií. Health a lokálne `/map-config.json` odpovedali HTTP 200. Mapový JSON sprístupnil browser konfiguráciu.
+- **V68.** Následné lokálne Flyway `migrate` a `validate` aplikovali V68 a potvrdili 68 migrácií. Katalóg PostgreSQL potvrdil, že `taxido_app` nemá priame EXECUTE na dve trigger funkcie V66.
+- **Backend na V68.** Cielené Maven `verify` prešlo 188/188 testami vrátane offline lifecycle, pricing, neúplných ponúk, GoPay recovery a hraníc databázových oprávnení. Všetkých 68 migrácií v JAR je bajtovo zhodných s pracovným stromom a prešlo lokálnym preflightom. Pôvodný nefiltrovaný beh skončil na predchádzajúcich migračných očakávaniach. Kompletný nefiltrovaný beh na V68 sa neopakoval. Hosted manifest gate potrebuje verziovaný kandidát, pretože číta migrácie z HEAD s V64.
+- **Routes diagnostika.** Jediný platný `POST directions/v2:computeRoutes` zo serverovej JVM s existujúcim kľúčom vrátil HTTP 200, vzdialenosť a geometriu. Historický 403 sa nereprodukoval. Počítadlo vykonaného rozsahu má jeden Routes request. Prístup k billing a quota reportom sa neoveril.
+- **Syntetický lifecycle a záťaž.** `test.ps1 -Suite Load` na V67 prešiel troma testami. Zablokoval testovacie spojenie mimo loopbacku, prešiel offline lifecycle vrátane fixture autorizácie, capture a histórie. Realtime fixture obslúžila 200 dvojíc s trackingom OFF aj ON. V testovacej JVM bol externý egress zablokovaný pred spojením. Živé Google volania v tomto rozsahu boli nulové.
+- **Web.** Prešlo 321 jednotkových testov, 24 testov v Chrome vrátane blokovania spojenia s externou IP a 63 kontraktových testov Google Maps/Places a cenových ponúk na produkčnom zostavení. Živý prehliadačový smoke dosiahol HTTP 200 na `/jazda`, ale nezobrazil Google mapu. Zachytil dva pokusy načítať Maps JS bez HTTP odpovede. Places výber a účtovaný počet Maps SKU ostávajú neoverené.
+- **Android.** Customer 302 a Driver 537 JVM testov prešlo s `taxido.synthetic=true`. Pre obe aplikácie prešiel lint a zostavenie debug a androidTest APK. Driver runner prešiel 37 Python testami. Prvý pokus z Unicode cesty zastavila chyba Gradle workera, Driver mal aj zastaraný R.jar odkaz z predchádzajúceho build adresára. Opakovanie použilo existujúci ASCII alias checkoutu a Driver oddelený čerstvý build adresár. Instrumentácia na zariadení sa nespustila.
+- **Živá jazda a spotreba.** NOT RUN. Na hoste nebolo pripojené Android zariadenie a lokálny GoPay Sandbox nemal nakonfigurované HTTPS návratové a notifikačné URL. Definícia prípustného priameho Places toku a produkčné licenčné posúdenie sú v [issue #69](https://github.com/jelgorn/TAXIDO/issues/69#issuecomment-7802231276).
+
+## LOCAL-DEV-SIMPLIFICATION-01
+
+16. 12. 2026 · základ `af09f2a32307f73c1e2e90862c04d7bc57453f68` (PR #142) a pracovný diff `codex/local-dev-simplification-01`. [Lokálny postup](demo/README.md#lokálne-taxido-demo-s-google-api-a-gopay-sandbox).
+
+- Backendové cielené offline behy mali 93 a 10 úspešných testov. Pokryli V50 rezervácie, spoločnú konfiguráciu, čítanie a prípravu objednávky bez uloženého Google route výsledku a cyklus PostGIS → Matrix fixture → pridelenie → dokončenie → jeden overený capture v GoPay fixture. Web prešiel typecheckom a 86 testami. Customer Android prešiel 12 JVM testami ponuky.
+- Spring na loopbacku, samostatný PostgreSQL/PostGIS po Flyway V1–V64, Mailpit a Next sa spustili. Backend health a web `/jazda` vrátili HTTP 200. V skutočnom Google smoke boli rezervované dva Routes pokusy bez retry a bez Matrix elementov. Ponuka vrátila `ROUTING_UPSTREAM_ERROR`, druhý verejný odhad potvrdil Google HTTP 403. Samostatný živý GoPay Sandbox preflight potvrdil TLS, OAuth a TEST obchodníka. Sandbox transakcia, Maps/Places na zariadeniach a navigácia zostávajú v tomto behu neoverené.
+- Lokálny GoPay checkout vyberie V46 rozpočet podľa TEST obchodníka a účtu. V47 pravidlá platia pre staging. Prechodné Google Routes a Matrix metriky sa pri lokálnej jazde nearchivujú. Výber z Places do uložených bodov a produkčné dátové oprávnenia ostávajú v [#69](https://github.com/jelgorn/TAXIDO/issues/69).
+
+## LOCAL-GOOGLE-FIX-01
+
+16. 12. 2026 · `codex/local-dev-simplification-01`, checkout `af09f2a32307f73c1e2e90862c04d7bc57453f68` s existujúcim WIP a lokálnym Next map configom. Backend bežal z už spusteného lokálneho JAR; výsledky platia pre tento runtime a uvedený webový pracovný strom.
+
+- Priamy diagnostický POST so zámerne prázdnymi bodmi a serverovým kľúčom z bežiaceho Springu vrátil HTTP 403, `Permission denied on the service.`, `PERMISSION_DENIED`, `ACCESS_DENIED`. Odpoveď potvrdzuje zamietnutie v Google, konkrétne nastavenie projektu ostáva neoverené. V50 limit Routes bol vyčerpaný `2/2` pre deň aj mesiac. V tomto behu sa nespustil výpočet trasy ani Matrix.
+- Next `/map-config.json` vrátil aktívnu konfiguráciu cez lokálny opt-in a `no-store`. Chrome vykreslil Google dlaždice a jeden `AutocompletePlaces` vrátil HTTP 200. Potvrdenie výsledku cez `GetPlace` a vykreslenie vypočítanej trasy zostávajú otvorené. Prešli TypeScript, cielený ESLint a 31 unit testov route draftu a quote adaptéra.
+- Pri ukončení Spring, Next a lokálna PostGIS DB bežali. GoPay Sandbox objednávka zostala otvoreným krokom. Runtime nemal aktívny checkout, databáza nemala otvorený V46 rozpočet a nevznikol payment intent.
+
+**Pokračovanie 16. 12. 2026 · rovnaký HEAD s pracovným diffom.** Lokálne Flyway `migrate` a `validate` prešli po V67. V50 Routes stropy 333/10 000 zachovali spotrebu 2 a nonowned spotrebu 1 v oboch oknách. Matrix 166/5 000 je nakonfigurovaný po elementoch. Transakčný test oboch rezervácií pod runtime rolou prešiel s rollbackom a bez HTTP. Aktívny GoPay TEST rozpočet má 50 CREATE rezervácií za UTC deň, 500 do 1. 1. 2027 00:00 UTC a nulovú spotrebu. Checkout čaká na funkčný Routes, dostupného testovacieho vodiča a HTTPS callback.
+
+Next vrátil zapnuté `temporaryPlaces` a no-store; Spring health a `/jazda` vrátili HTTP 200. Cielené overenie pokrylo TypeScript, ESLint, 49 webových unit testov, 7 snapshot testov, syntetický životný cyklus jazdy s redakciou Places zastávky a odmietnutie druhého Sandbox intentu pri kontrolovanom dennom strope. Jedna zámerne neúplná Routes diagnostika znovu vrátila HTTP 403, `PERMISSION_DENIED`, `ACCESS_DENIED`. Bez dostupnej Cloud relácie ostáva konkrétna podmienka projektu neoverená. Živé Routes a Matrix výpočty a GoPay objednávka zostávajú blokované. [Stropy, Cloud Console a retencia](demo/README.md#lokálne-taxido-demo-s-google-api-a-gopay-sandbox)
+
+Staging preflight prešiel pre skutočný lokálny JAR s inventárom V1–V67, 37 testov prešlo a 2 boli podmienené skipy. Test hosted manifestu skončil na `PACKAGED_FLYWAY_INVENTORY`, pretože jeho fixture berie migrácie z commitnutého HEAD s V64. Hosted overenie čaká na verziovaný kandidát.
+
+**Živá kontrola po používateľovej úprave IP, 16. 12. 2026.** Next na loopbacku v Chrome vykonal jeden Places Autocomplete a jeden Place Details request, oba HTTP 200. Vybraný výsledok sa použil ako potvrdené vyzdvihnutie priamo v rozpracovanej jazde. Jeden následný POST odhadu vrátil HTTP 503 `ROUTING_UPSTREAM_ERROR` a V50 Routes počítadlo sa zvýšilo z 2 na 3 v oboch oknách. Priame diagnostické volania bez bodov cez IPv4 aj IPv6 potvrdili Google HTTP 403 `PERMISSION_DENIED`, `ACCESS_DENIED`. Vzdialenosť, čas, geometria, cena, automatický Matrix dispatch a GoPay CAPTURE zostávajú blokované. Matrix a Sandbox rozpočty zostali bez novej spotreby. Spring, Next a lokálny PostGIS zostali spustené.
+
+## BOOKING-LOCATION-CONSISTENCY-01
+
+17. 12. 2026 · `codex/local-dev-simplification-01`, checkout `af09f2a32307f73c1e2e90862c04d7bc57453f68`
+s pôvodným WIP vrátane V65–V68 a s pracovným diffom tejto úlohy. [Kontrakt](architecture/adr-006-google-routing.md#celoštátny-vývojový-režim).
+
+- Routes spracuje Place ID pri výbere z Google Places. Prevádzkový bod bookingu vznikne z overeného konca úseku.
+  Potvrdená korekcia a GPS používajú svoje súradnice. PostGIS a Matrix pracujú s uloženým nástupom.
+  Driver obnovuje cieľ z bookingu vrátane následných REST čítaní po udalosti SSE.
+- Cleanup a aktivácia používajú existujúce pravidlá. Po vymazaní časti bodov čítajú zákazníci históriu
+  a Driver obnoví stav aktívnej jazdy. Navigácia potrebuje úplnú trasu. ARRIVE má existujúci manuálny
+  kontrakt s overením pridelenia, stavu a auditu. Geografická podmienka vyžaduje produktové rozhodnutie
+  o rádiuse, presnosti, čerstvosti a postupe pri nedostupnej polohe.
+- Cielený backend PASS 168 testov na PostgreSQL 17/PostGIS vrátane Flyway V68, Routes,
+  PostGIS discovery, ARRIVE a GoPay fixture. Offline jazda zmerala dva Matrix requesty a tri
+  elementy cez dve kolá. Potvrdila posunutý nástup pri opätovnom načítaní aktívnej jazdy vodiča,
+  CAPTURED, účtenku, zárobok a replay po terminálnom vymazaní bodu.
+- Plný Maven `verify` cez `test.ps1 -Suite Backend` PASS 2229, SKIP 5, FAIL 0, ERROR 0.
+  Zahŕňa reálny PostgreSQL/PostGIS v Testcontainers, obnovu ponuky po páde JVM, GoPay fixture,
+  Flyway validáciu a kontroly databázových oprávnení.
+- Web PASS 322 unit testov na Node 24.15, TypeScript, ESLint a produkčný build. Osem
+  kombinácií 320/390/768/1440 px a svetlého/tmavého režimu prešlo v Chrome s lokálnou fixture.
+  Produkčný Playwright kontrakt PASS 442, SKIP 21. Preview Playwright PASS 24.
+  Android PASS Customer 303 a Driver 538 JVM testov, lint a oba typy debug APK.
+  Na emulátore API 35 prešlo Customer 12 a Driver 9 syntetických UI testov.
+- CI policy PASS 41. Staging preflight PASS 37 a SKIP 2. Širší staging beh má otvorené
+  `SOURCE_CONFIGURATION_CONTRACT` na rozpracovanej konfigurácii a chybu lokálneho `nginx -t`.
+- Živé overenie a vizuálny súhlas zostávajú otvorené. Použitie súradníc z Routes a Places na zvolenom
+  účte a správanie navigácie po 24-hodinovej retencii ostávajú v rozsahu [#69](https://github.com/jelgorn/TAXIDO/issues/69).
+
+## DRIVER-ARRIVAL-GEOFENCE-01
+
+18. 12. 2026 · Lokálny checkout `af09f2a32307f73c1e2e90862c04d7bc57453f68`
+na `codex/local-dev-simplification-01` so zachovanými rozpracovanými zmenami a V69.
+[Architektúra a nastavenia](architecture/adr-006-google-routing.md#driver-arrival-geofence-01).
+
+- Cielené Maven `verify` **PASS 91**, **FAIL 0**, **ERROR 0**, **SKIP 0**. Overuje
+  štandardný a manuálny ARRIVE, hranicu 100 m, súbeh s odstránením bodu, GPS limity,
+  prijatie konfigurovaných rádiusov 50/100/150 m a odmietnutie neplatnej konfigurácie.
+  PostgreSQL 17/PostGIS potvrdil 69 migrácií cez Flyway validate.
+- Nefiltrovaný backendový `verify` **PASS 2197, FAIL 3, ERROR 30, SKIP 5**.
+  Zlyhania vyvolali historické testovacie fixtures pre V69 a blokujúci spy v teste
+  súbehu zákazníckeho čítania s príchodom. Opravné behy pokryli všetky dotknuté prípady.
+  BookingList **PASS 29**, GoPay V59 restore a V63 upgrade **PASS 2**,
+  RealtimeReplay **PASS 20**, RideLocation **PASS 55**. Opakované nefiltrované
+  `verify` na poslednej verzii fixtures je **NOT_RUN**. Produkčný backend bol v oboch
+  súboroch behov zhodný. SHA-256 manifestu 349 ciest je
+  `1aedfc75eb3d776043b6db54de93aa877911f01827940477b2d7863c1fe669ba`.
+  Manifest 545 backendových a testovacích ciest po korekcii fixtures je
+  `6b8bb1bc64ebda91e6a601e476f2e77e5ad0febbf34aa3686087072883f198a1`.
+- **SYNTHETIC** Dve CARD jazdy prešli od potvrdenej ponuky po CAPTURED, účtenku a Sandbox
+  zárobok vodiča. A použila koniec úseku Routes po zvolení Places bodu, GPS v zóne a `STANDARD`.
+  B použila ručnú korekciu Places bodu a GPS mimo zóny. Po odmietnutí `STANDARD` prešiel
+  výslovný `MANUAL`. Oba toky použili aktívny tracking grant, zákaznícke SSE a autoritatívne
+  čítanie. Každý beh obsahoval dva fixture Routes requesty a dva Matrix requesty s tromi
+  elementmi, s jedným GoPay fixture CAPTURE.
+- Zákaznícky web **PASS 322 Node unit testov a 55 browser kontraktov**.
+  Customer Android **PASS 303 JVM a 5 emulátorových testov**, lint a zostavenie debug APK.
+  Existujúci zákaznícky kontrakt používa stav `ARRIVED`, REST/SSE a poslednú zdieľanú polohu.
+- Driver Android **PASS 543 JVM**, lint, debug APK a test APK. Na emulátore API 35
+  prešlo 13 testov aktívnej jazdy, workspace, navigácie a ovládania pri 200 % písme.
+  Samostatný test so zapnutým tracking grantom prešiel dvoma príchodmi vrátane druhého
+  po vypnutí polohy zariadenia. Dva behy vytvorili evidenciu svetlej a tmavej lišty. Galéria
+  a video v chate používajú syntetický mapový podklad a simulovaný pohyb.
+- CI policy **PASS 41**, Driver integration gate **PASS 37**. Staging preflight
+  **PASS 37, SKIP 2**. Širší lokálny staging beh
+  má **FAIL 1, ERROR 16, SKIP 16** na rovnakom `SOURCE_CONFIGURATION_CONTRACT` a lokálnom
+  `nginx -t` ako pred úlohou. Nasadenie a release gate zostávajú **NOT_RUN**.
+- Fyzické zariadenia, GNSS, živé Google a GoPay ostávajú **NOT_RUN**. Pri expirácii
+  nástupu zostáva manuálna výnimka a chýbajúci bod má vlastný výsledok. Retenčná obnova
+  navigácie a použitie súradníc z Google na živom účte ostávajú v rozsahu
+  [#69](https://github.com/jelgorn/TAXIDO/issues/69). Vizuálne schválenie je **PENDING**.

@@ -45,7 +45,7 @@ for(const width of [320,375,390,768,1280,1440])test(`RIDE DETAIL isolated visual
    await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();
    if(name==="no-driver")await expect(page.locator(".ride-people")).toHaveCount(0);
    else await expect(page.getByRole("heading",{name:"Testovací vodič",exact:true})).toBeVisible();
-   if(name==="no-address")await expect(page.getByText("Adresa nie je dostupná",{exact:true})).toHaveCount(2);
+   if(name==="no-address")await expect(page.locator(".ride-stop-list span")).toHaveText(b.stops.map(stop=>`${stop.latitude}, ${stop.longitude}`));
   }
   await page.evaluate(()=>document.fonts.ready);
   const overflow=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,offenders:[...document.querySelectorAll("main *")].filter(e=>e.getBoundingClientRect().right>innerWidth+.5).map(e=>({tag:e.tagName,class:e.className,right:e.getBoundingClientRect().right}))}));

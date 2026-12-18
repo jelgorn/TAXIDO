@@ -401,6 +401,12 @@ Testy: [DriverArrivalIntegrationTest](../../backend/src/test/java/eu/taxido/back
 Pôvodný `RideRecoveryIntegrationTest` dokumentoval historický ADMIN abort kontrakt a v aktuálnom strome už nie je.
 Dnešnú neprístupnosť manuálnych dispatch/recovery endpointov chráni [AdminDispatchOfferIntegrationTest](../../backend/src/test/java/eu/taxido/backend/AdminDispatchOfferIntegrationTest.java).
 
+**Geografická kontrola príchodu.** `POST /api/v1/drivers/me/bookings/{bookingId}/arrive`
+prijíma režim `STANDARD` alebo `MANUAL`. Pri štandardnom potvrdení môže vrátiť
+`409 ARRIVAL_<OUTCOME>`. Driver získa aktuálny režim z existujúceho pohľadu aktívnej jazdy.
+Backend zaznamená úspešný prechod a skutočný výsledok kontroly v tej istej transakcii.
+[Zdroje GPS, nastavenia a kompatibilita](adr-006-google-routing.md#driver-arrival-geofence-01).
+
 <a id="driver-arrival-start-recovery"></a>
 **Terminál ARRIVE/START (#50).** `GET /api/v1/drivers/me/bookings/{bookingId}/arrival-start-status`
 vyžaduje bearer session s rolou DRIVER. Odpoveď `200` s `Cache-Control: no-store` obsahuje

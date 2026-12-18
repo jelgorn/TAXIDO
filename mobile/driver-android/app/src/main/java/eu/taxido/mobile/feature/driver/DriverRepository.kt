@@ -157,7 +157,8 @@ class DriverRepository(val auth: AuthRepository, val identity: Identity, val epo
     }
     suspend fun rideCommand(intent: PendingCommand, admit: (() -> Unit)? = null): ActiveRide {
         require(intent.operation == DriverOperation.ARRIVE || intent.operation == DriverOperation.START)
-        return ActiveRideJson.ride(request("POST", "$root/bookings/${requireNotNull(intent.bookingId)}/${intent.operation.name.lowercase()}", admit = admit), intent.driverId, intent)
+        val body = intent.arrivalMode?.let { mode -> buildJsonObject { put("mode", mode.name) }.toString() }
+        return ActiveRideJson.ride(request("POST", "$root/bookings/${requireNotNull(intent.bookingId)}/${intent.operation.name.lowercase()}", body, admit = admit), intent.driverId, intent)
     }
     internal suspend fun terminalArrivalStartConfirmed(intent: PendingCommand): Boolean? = absent {
         ActiveRideJson.terminalArrivalStartConfirmed(readOnce("$root/bookings/${requireNotNull(intent.bookingId)}/arrival-start-status"), intent)

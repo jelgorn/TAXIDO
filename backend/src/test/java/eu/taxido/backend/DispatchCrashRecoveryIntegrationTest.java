@@ -33,7 +33,7 @@ class DispatchCrashRecoveryIntegrationTest {
                 originalDriver.call("POST",offerPath,null,200);
                 actionPath=complete?"/drivers/me/bookings/"+booking+"/complete":offerPath;
                 if(complete) {
-                    originalDriver.call("POST","/drivers/me/bookings/"+booking+"/arrive",null,200);
+                    originalDriver.call("POST","/drivers/me/bookings/"+booking+"/arrive",ArrivalFixture.MANUAL,200);
                     originalDriver.call("POST","/drivers/me/bookings/"+booking+"/start",null,200);
                 }
                 receipt=originalDriver.call("POST",actionPath,null,200).toString();

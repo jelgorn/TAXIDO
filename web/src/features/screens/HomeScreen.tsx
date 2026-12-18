@@ -1,5 +1,6 @@
 "use client";
 import { useExperience } from "@/features/experience/ExperienceProvider";
+import { RealRideScreen } from "./RideScreen";
 import { TaxidoLanding } from "@/components/design/TaxidoLanding";
 export function HomeScreen() {
   const { setPickup, setDest, go, backendEnabled, logged } = useExperience();
@@ -7,6 +8,7 @@ export function HomeScreen() {
     <TaxidoLanding
       backendEnabled={backendEnabled}
       logged={logged}
+      booking={backendEnabled ? <RealRideScreen landing /> : undefined}
       onRoute={(from, to) => {
         setPickup(from);
         setDest(to);

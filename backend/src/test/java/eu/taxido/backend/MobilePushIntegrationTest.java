@@ -121,7 +121,7 @@ class MobilePushIntegrationTest {
         assertThat(call("GET","/drivers/me/offers/"+offer,null,bearer).statusCode()).isEqualTo(200);
         assertThat(call("POST","/drivers/me/offers/"+offer+"/accept",null,bearer).statusCode()).isEqualTo(200);
         assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.dispatch_capacity_reservation WHERE booking_id=?",Integer.class,booking)).isEqualTo(1);
-        for(String step:List.of("arrive","start","complete")) assertThat(call("POST","/drivers/me/bookings/"+booking+"/"+step,null,bearer).statusCode()).isEqualTo(200);
+        for(String step:List.of("arrive","start","complete")) assertThat(call("POST","/drivers/me/bookings/"+booking+"/"+step,ArrivalFixture.body(step,null),bearer).statusCode()).isEqualTo(200);
         searching.remove(booking);
     }
     @Test @Order(3) void cancelledRevokedAndPermissionDeniedTargetsAreNotSent() throws Exception {
@@ -219,7 +219,7 @@ class MobilePushIntegrationTest {
         UUID accepted=offer();UUID booking=searching.getLast();
         assertThat(call("POST","/drivers/me/offers/"+accepted+"/accept",null,bearer).statusCode()).isEqualTo(200);
         drain(accepted);assertThat(status(accepted)).isEqualTo("STALE");assertThat(provider.requests.size()).isEqualTo(before);
-        for(String step:List.of("arrive","start","complete")) call("POST","/drivers/me/bookings/"+booking+"/"+step,null,bearer);
+        for(String step:List.of("arrive","start","complete")) call("POST","/drivers/me/bookings/"+booking+"/"+step,ArrivalFixture.body(step,null),bearer);
         searching.remove(booking);
         provider.status=400;UUID badPayload=offer();drain(badPayload);assertThat(status(badPayload)).isEqualTo("TERMINAL");
         assertThat(repository.device(registration).orElseThrow().revoked()).isFalse();

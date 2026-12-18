@@ -39,7 +39,7 @@ class StagingConfigurationContractTest {
         // TAXIDO_PUSH_* aliases resolve through application.yaml, not relaxed binding.
         assertThat(automatic.enabled()).isFalse();
         assertThat(automatic.apiKey()).isEmpty();
-        assertThat(automatic.candidates()).isEqualTo(2);
+        assertThat(automatic.candidates()).isEqualTo(5);
         assertThat(automatic.maxRounds()).isEqualTo(1);
         assertThat(automatic.bookingElements()).isEqualTo(4);
         assertThat(automatic.elementsPerMinute()).isEqualTo(4);

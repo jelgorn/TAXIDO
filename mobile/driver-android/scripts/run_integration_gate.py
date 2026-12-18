@@ -226,8 +226,8 @@ def validate_full_app_fixture(fixture):
                         for k, limit in (('latitude', 90), ('longitude', 180))) for p in route)):
             raise RuntimeError('Approved simulated route must contain two finite WGS84 points')
     identity = fixture.get('identity', {})
-    if type(identity.get('migration')) is not int or identity['migration'] != 64:
-        raise RuntimeError('Full-app requires validated V64 database provenance')
+    if type(identity.get('migration')) is not int or identity['migration'] != 69:
+        raise RuntimeError('Full-app requires validated V69 database provenance')
     if (fixture.get('backend') != 'http://127.0.0.1:18160' or fixture.get('control') != 'http://127.0.0.1:18161'
             or fixture.get('controlledCard') != 'TEST_CLASSPATH_ONLY_NO_HOSTED_CHECKOUT'
             or identity.get('driverId') != fixture['driverId']
@@ -257,7 +257,7 @@ def main(args):
     google_navigation = getattr(args, 'google_navigation', False)
     navigation_key = ''
     if google_navigation:
-        if not full_demo or not interactive or not persistent_userdata or os.environ.get('TAXIDO_LOCAL_GOOGLE_DEMO') != 'confirm-local-google-demo':
+        if not full_demo or not interactive or not persistent_userdata or os.environ.get('TAXIDO_ROUTING_PROVIDER') != 'GOOGLE':
             raise RuntimeError('Live Google requires explicit interactive persistent Local Demo')
         text = (ANDROID / 'local.properties').read_text(encoding='utf-8')
         keys = re.findall(r'^taxido\.debug\.navigation\.apiKey=([A-Za-z0-9_-]{20,200})\s*$', text, re.M)
@@ -447,9 +447,10 @@ def main(args):
                                "}\n", encoding='ascii')
         env['TAXIDO_GATE_APP_BUILD'] = str(build_workspace / 'gradle-app')
         started_ns = time.time_ns()
+        provider_args = [] if google_navigation else ['-Ptaxido.synthetic=true', '-Ptaxido.synthetic.baseUrl=' + ORIGIN]
         build([str(android_build / 'gradlew.bat'), '-p', str(android_build), ':app:assembleDebug',
                ':app:assembleDebugAndroidTest', '--rerun-tasks', '--init-script',
-               str(build_workspace / init_script.name)], android_build, 'assemble')
+               str(build_workspace / init_script.name), *provider_args], android_build, 'assemble')
         phase = 'snapshot-preparation'
         snapshot = snapshot_build_outputs(workspace / 'gradle-app', snapshot_root, started_ns)
         phase = 'apk-preflight'

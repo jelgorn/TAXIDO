@@ -117,7 +117,7 @@ class RoutingQuoteIntegrationTest {
             "10,10.00,13.00,18.00,15.00","15,15.00,19.50,27.00,22.50"})
     void configuredPilotDraftsPriceAllCategoriesThroughHttpRoutingAndPostgres(int km,String economy,String business,String first,String xx7) throws Exception {
         assertThat(post(TARIFFS+"/"+currentTariff+"/retire",null,admin).statusCode()).isEqualTo(200);
-        var ids=createPilotDrafts(1,clock.now.plusSeconds(3600));
+        var ids=createPilotDrafts(2,clock.now.plusSeconds(3600));
         // DRAFTs do not make a tariff selectable, including when routing succeeds.
         assertThat(post(QUOTES,body(false),customer).statusCode()).isEqualTo(409);
         for(String id:ids) assertThat(post(TARIFFS+"/"+id+"/activate",null,admin).statusCode()).isEqualTo(200);
@@ -138,14 +138,19 @@ class RoutingQuoteIntegrationTest {
             var input=new HashMap<>(body(false));input.put("vehicleCategory",categories.get(i));
             var result=post(QUOTES,input,customer);assertThat(result.statusCode()).isEqualTo(201);var quote=tree(result);
             assertThat(quote.get("breakdown").get("grossTotal").asDecimal()).isEqualByComparingTo(option.get("grossTotal").asDecimal());
-            assertThat(quote.get("tariff").get("regionCode").asString()).isEqualTo("TEST");
+            assertThat(quote.get("tariff").path("regionCode").isNull()).isTrue();
             assertThat(quote.get("tariff").get("id").asString()).isEqualTo(ids.get(i));
             assertThat(quote.get("breakdown").get("netTotal").asDecimal().add(quote.get("breakdown").get("vatTotal").asDecimal())).isEqualByComparingTo(expected.get(i));
         }
         assertThat(ROUTING.calls.get()).isEqualTo(5);assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isEqualTo(4);
     }
-    @Test void pilotRegionalPrecedenceExpiryAndRetirementPreserveHistoricalQuote() throws Exception {
-        var deadline=clock.now.plusSeconds(30);var ids=createPilotDrafts(1,deadline);
+    @Test void nationwideSelectionIgnoresRegionalTariffAndExpiryPreservesHistoricalQuote() throws Exception {
+        var regional=post(TARIFFS,pilotPlan(1,clock.now.plusSeconds(3600)).getFirst(),admin);
+        assertThat(regional.statusCode()).isEqualTo(201);
+        for(var draft:pilotPlan(1,clock.now.plusSeconds(3600)).subList(1,4))
+            assertThat(post(TARIFFS,draft,admin).statusCode()).isEqualTo(201);
+        assertThat(post(TARIFFS+"/"+tree(regional).get("id").asString()+"/activate",null,admin).statusCode()).isEqualTo(200);
+        var deadline=clock.now.plusSeconds(30);var ids=createPilotDrafts(2,deadline);
         for(String id:ids) assertThat(post(TARIFFS+"/"+id+"/activate",null,admin).statusCode()).isEqualTo(200);
         ROUTING.legMeters=10000;
         var estimate=tree(publicEstimate(publicBody()));assertThat(Instant.parse(estimate.get("expiresAt").asString())).isEqualTo(deadline);
@@ -153,11 +158,9 @@ class RoutingQuoteIntegrationTest {
         var old=tree(post(QUOTES,body(false),customer));assertThat(old.get("tariff").get("id").asString()).isEqualTo(ids.getFirst());
         clock.now=deadline;
         var expired=tree(publicEstimate(publicBody())).get("categories");
-        // Expiry switches the complete result to the explicitly configured global test set.
-        assertThat(expired.get(0).get("grossTotal").asDecimal()).isEqualByComparingTo("12.30");
-        for(var option:expired) assertThat(option.get("grossTotal").asDecimal()).isEqualByComparingTo("12.30");
+        for(var option:expired) assertThat(option.get("grossTotal").isNull()).isTrue();
         for(String id:ids) assertThat(post(TARIFFS+"/"+id+"/retire",null,admin).statusCode()).isEqualTo(200);
-        var next=createPilotDrafts(2,clock.now.plusSeconds(3600));
+        var next=createPilotDrafts(3,clock.now.plusSeconds(3600));
         for(String id:next) assertThat(post(TARIFFS+"/"+id+"/activate",null,admin).statusCode()).isEqualTo(200);
         assertThat(tree(get(QUOTES+"/"+old.get("quoteId").asString(),customer))).isEqualTo(old);
         assertThat(tree(post(QUOTES,body(false),customer)).get("tariff").get("id").asString()).isEqualTo(next.getFirst());
@@ -174,10 +177,13 @@ class RoutingQuoteIntegrationTest {
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_tariff_version WHERE region_code='TEST' AND status='DRAFT' AND created_by=?",Integer.class,admin.id())).isEqualTo(4);
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_tariff_version WHERE region_code='TEST' AND activated_at IS NOT NULL",Integer.class)).isZero();
     }
-    @Test void pilotTariffNeverExtendsCoverageOrBypassesInputAndRoleValidation() throws Exception {
-        for(String id:createPilotDrafts(1,clock.now.plusSeconds(3600))) assertThat(post(TARIFFS+"/"+id+"/activate",null,admin).statusCode()).isEqualTo(200);
-        ROUTING.reset();var input=publicBody();input.put("dropoff",Map.of("latitude",47,"longitude",17));
-        assertThat(publicEstimate(input).statusCode()).isEqualTo(422);assertThat(ROUTING.calls.get()).isZero();
+    @Test void nationwideTariffAllowsAnotherCityAndStillRequiresValidInputAndAdmin() throws Exception {
+        for(String id:createPilotDrafts(2,clock.now.plusSeconds(3600))) assertThat(post(TARIFFS+"/"+id+"/activate",null,admin).statusCode()).isEqualTo(200);
+        ROUTING.reset();var input=publicBody();input.put("dropoff",Map.of("latitude",49.0794,"longitude",19.3075));
+        input.put("labels",List.of(Map.of("source","GPS"),Map.of("source","PLACES","placeId","ruzomberok-id")));
+        ROUTING.placeLocations=Map.of("ruzomberok-id",new RouteRequest.Point(new BigDecimal("49.0794"),new BigDecimal("19.3075")));
+        assertThat(publicEstimate(input).statusCode()).isEqualTo(200);assertThat(ROUTING.calls.get()).isOne();
+        assertThat(ROUTING.requests.getFirst().at("/destination/placeId").asString()).isEqualTo("ruzomberok-id");
         assertThat(post(TARIFFS,pilotPlan(2,clock.now.plusSeconds(3600)).getFirst(),customer).statusCode()).isEqualTo(403);
         var invalid=publicBody();invalid.put("tariffVersionId",UUID.randomUUID());assertThat(publicEstimate(invalid).statusCode()).isEqualTo(400);
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isZero();
@@ -188,7 +194,7 @@ class RoutingQuoteIntegrationTest {
     }
     private List<String> createPilotDrafts(long version,Instant until) throws Exception {
         var ids=new java.util.ArrayList<String>();
-        for(var draft:pilotPlan(version,until)) {
+        for(var draft:PilotTariffDraftPlan.generateNationwide(Path.of("config/pilot-tariffs.json"),version,clock.now.minusSeconds(60),until)) {
             var result=post(TARIFFS,draft,admin);assertThat(result.statusCode()).isEqualTo(201);var created=tree(result);
             assertThat(created.get("status").asString()).isEqualTo("DRAFT");assertThat(created.get("algorithm").asString()).isEqualTo("LEGACY_KM_MIN_V1");
             assertThat(created.get("entryFeeNet").asDecimal()).isZero();assertThat(created.get("fixedFeeNet").asDecimal()).isZero();assertThat(created.get("perMinuteNet").asDecimal()).isZero();

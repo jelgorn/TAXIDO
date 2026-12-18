@@ -27,15 +27,18 @@ class EtaProviderGuardTest {
         assertThat(guard.circuitPermit()).isEqualTo(EtaProviderGuard.Permit.NORMAL);
     }
     @Test void roundsElementsRetriesAndBoundedRegistryAreIndependentLimits() {
-        var guard=new EtaProviderGuard(Ad02Settings.settings(Map.of("tracked-bookings","1")),new GoogleCallBudget(120,20),Clock.systemUTC());
-        var pickup=pickup();assertThat(guard.budget(pickup,20,true)).isTrue();assertThat(guard.budget(pickup,20,false)).isTrue();
-        assertThat(guard.budget(pickup,20,true)).isTrue();assertThat(guard.budget(pickup,1,true)).isFalse();assertThat(guard.budget(pickup(),1,true)).isFalse();
+        var guard=new EtaProviderGuard(Ad02Settings.settings(Map.of("tracked-bookings","1","booking-elements","15")),new GoogleCallBudget(120,20),Clock.systemUTC());
+        var pickup=pickup();assertThat(guard.budget(pickup,6,true)).isFalse();
+        assertThat(guard.budget(pickup,5,true)).isTrue();assertThat(guard.budget(pickup,5,false)).isTrue();
+        assertThat(guard.budget(pickup,5,true)).isTrue();assertThat(guard.budget(pickup,1,true)).isFalse();assertThat(guard.budget(pickup(),1,true)).isFalse();
         var rounds=new EtaProviderGuard(Ad02Settings.settings(Map.of()),new GoogleCallBudget(120,20),Clock.systemUTC());
         for(int i=0;i<3;i++) assertThat(rounds.budget(pickup,1,true)).isTrue();assertThat(rounds.budget(pickup,1,true)).isFalse();
     }
     @Test void processElementAndHttpCallLimitsIncludeRetryAttempts() {
-        var guard=new EtaProviderGuard(Ad02Settings.settings(Map.of("elements-per-minute","21","calls-per-minute","2")),new GoogleCallBudget(120,20),Clock.systemUTC());
-        assertThat(guard.budget(pickup(),20,true)).isTrue();assertThat(guard.budget(pickup(),2,true)).isFalse();assertThat(guard.budget(pickup(),1,true)).isTrue();
+        var guard=new EtaProviderGuard(Ad02Settings.settings(Map.of("elements-per-minute","6","calls-per-minute","2")),new GoogleCallBudget(120,20),Clock.systemUTC());
+        var pickup=pickup();
+        assertThat(guard.budget(pickup,5,true)).isTrue();assertThat(guard.budget(pickup,2,false)).isFalse();
+        assertThat(guard.budget(pickup,1,false)).isTrue();
         assertThat(guard.budget(pickup(),1,true)).isFalse();
     }
 }

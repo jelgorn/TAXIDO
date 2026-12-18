@@ -22,7 +22,7 @@ class LiveActiveRideDeviceTest : ActiveRideDeviceSupport() {
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         current(first, "ASSIGNED"); waitText("Synthetic I22A")
         privacy.stage = "normal_arrive_confirm_back"
-        action("Som na mieste", "Potvrdiť", backFirst = true); current(first, "ARRIVED")
+        compose.checkUnfinishedArrival(); compose.confirmArrival(); current(first, "ARRIVED")
         privacy.stage = "real_start_response_loss"; control(c, "/lose-start")
         action("Začať jazdu", "Potvrdiť"); waitText("Overiť pôvodný príkaz")
         assertEquals(DriverOperation.START, pendingStore().load()!!.operation); absent("Synthetic I22A")
@@ -40,7 +40,7 @@ class LiveActiveRideDeviceTest : ActiveRideDeviceSupport() {
         noActive(); absent("Synthetic I22A"); absent("+421900000021"); control(c, "/assert-normal")
         // A new explicit consent is required after the earlier logout, before the next automatic offer.
         privacy.stage = "loss_ride_system_offer"; afterCompletion(); consent(); val original = accept(c, "/book-loss"); waitText("Synthetic I22A")
-        action("Som na mieste", "Potvrdiť"); current(original, "ARRIVED")
+        compose.confirmArrival(); current(original, "ARRIVED")
         action("Začať jazdu", "Potvrdiť"); current(original, "IN_PROGRESS")
         privacy.stage = "committed_complete_loss_and_404"; control(c, "/lose-complete")
         action("Dokončiť jazdu", "Potvrdiť dokončenie")

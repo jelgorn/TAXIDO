@@ -36,6 +36,12 @@ class GoPayTestConfiguration {
 
     static UUID admit(FullRideTestEnvironment env, java.util.List<UUID> accounts,
                       long maxIntentCents, int perAccount, int count, long totalCents, String reference, Instant closesAt) throws java.io.IOException {
+        return admit(env,accounts,maxIntentCents,perAccount,count,totalCents,reference,closesAt,null);
+    }
+
+    static UUID admit(FullRideTestEnvironment env, java.util.List<UUID> accounts,
+                      long maxIntentCents, int perAccount, int count, long totalCents, String reference, Instant closesAt,
+                      Integer dailyLimit) throws java.io.IOException {
         var config=env.app.getBean(GoPayConfiguration.class);
         var file=config.nativeAdmissionFile();
         if(file==null) {
@@ -47,10 +53,10 @@ class GoPayTestConfiguration {
         env.sql.update("""
                 INSERT INTO taxido.sandbox_financial_budget
                     (id,merchant_goid,approval_reference,accounts,opens_at,closes_at,max_intent_cents,
-                     max_intents_per_account,max_intents,max_total_cents)
+                     max_intents_per_account,max_intents,max_total_cents,max_intents_per_utc_day)
                 VALUES (?,?,?,string_to_array(?,',')::uuid[],clock_timestamp()-interval '1 hour',
-                    coalesce(?::timestamptz,clock_timestamp()+interval '1 hour'),?,?,?,?)
-                """,id,config.merchantGoId(),reference,cohort,closesAt==null?null:Timestamp.from(closesAt),maxIntentCents,perAccount,count,totalCents);
+                    coalesce(?::timestamptz,clock_timestamp()+interval '1 hour'),?,?,?,?,?)
+                """,id,config.merchantGoId(),reference,cohort,closesAt==null?null:Timestamp.from(closesAt),maxIntentCents,perAccount,count,totalCents,dailyLimit);
         java.nio.file.Files.writeString(file,env.mapper.writeValueAsString(java.util.Map.of("budgetId",id,"approvalReference",reference)));
         return id;
     }

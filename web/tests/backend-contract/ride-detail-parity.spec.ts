@@ -25,7 +25,7 @@ for(const width of [320,375,390,768,1280,1440])for(const scenario of cases)test(
   await expect(page.locator(".ride-detail-grid")).toHaveCSS("border-bottom-width","0px");
   await expect(page.locator(".ride-people")).toHaveCount(0);
   await expect(page.getByRole("radio")).toHaveCount(0);
-  await expect(page.getByText("Adresa nie je dostupná",{exact:true})).toHaveCount(2);
+  await expect(page.locator(".ride-stop-list span")).toHaveText(["Miesto nástupu","Cieľ jazdy"]);
   await expect(page.getByRole("button",{name:"Zobraziť mapu jazdy",exact:true})).toHaveCount(0);
  }
  if(scenario==="active")await expect(page.getByRole("radio")).toHaveCount(0);

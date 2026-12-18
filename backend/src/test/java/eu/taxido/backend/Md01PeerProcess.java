@@ -13,6 +13,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Two actual Spring JVMs share PostgreSQL; no production control endpoint. */
 public final class Md01PeerProcess {
     public static void main(String[] args) throws Exception {
+        LoopbackTestNetwork.install();
         if(!"yes".equals(System.getenv("TAXIDO_MD01_PEER"))) throw new IllegalStateException("Explicit isolated peer opt-in required");
         var mapper=new tools.jackson.databind.ObjectMapper();String[] config=mapper.readValue(Files.readString(Path.of(args[0])),String[].class);
         try(var app=new SpringApplicationBuilder(TaxidoApplication.class,Md01ProviderConfiguration.class).profiles("local","test").run(config)) {

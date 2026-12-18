@@ -39,9 +39,29 @@ class NativeCheckoutAdmissionTest {
         assertThatThrownBy(()->gate.require(owner)).isInstanceOf(PaymentException.class);
         verifyNoInteractions(intents);
     }
+    @Test void localCheckoutUsesMerchantBudgetWithoutAFileAndPreservesReservationAndRecovery() {
+        var env=environment().withProperty("server.address","127.0.0.1")
+                .withProperty("taxido.payments.gopay.verification-reference","");
+        env.setActiveProfiles("local");
+        var gate=new NativeCheckoutAdmission(new GoPayConfiguration(env),intents,json);
+        assertThat(gate.available(owner)).isFalse();
+        when(intents.eligibleSandboxBudget(null,null,1234567890L,owner))
+                .thenReturn(Optional.of(new PaymentIntentRepository.SandboxBudget(budget,"CONTROLLED_TEST_ONLY")));
+        var approval=gate.require(owner);
+        var intent=UUID.randomUUID();
+        when(intents.reserveSandboxBudget(budget,"CONTROLLED_TEST_ONLY",intent)).thenReturn(true);
+        gate.reserve(approval,intent);
+        verify(intents,never()).reserveStagingSandboxQuote(any(),any(),any());
+        when(intents.unresolvedCheckout(owner)).thenReturn(true);
+        assertThatThrownBy(()->gate.require(owner)).isInstanceOfSatisfying(PaymentException.class,
+                failure->assertThat(failure.code()).isEqualTo("PAYMENT_RECOVERY_REQUIRED"));
+        env.setActiveProfiles("local","test");
+        assertThatThrownBy(()->new GoPayConfiguration(env)).isInstanceOf(IllegalArgumentException.class);
+    }
     @Test void budgetReferenceMerchantAndOwnerArePassedToDatabase() throws Exception {
         var gate=admission(approval());
-        when(intents.sandboxBudgetAvailable(budget,"CONTROLLED_TEST_ONLY",1234567890L,owner)).thenReturn(true);
+        when(intents.eligibleSandboxBudget(budget,"CONTROLLED_TEST_ONLY",1234567890L,owner))
+                .thenReturn(Optional.of(new PaymentIntentRepository.SandboxBudget(budget,"CONTROLLED_TEST_ONLY")));
         assertThat(gate.available(owner)).isTrue();
         assertThat(gate.available(UUID.randomUUID())).isFalse();
         var authorization=gate.require(owner);
@@ -51,7 +71,6 @@ class NativeCheckoutAdmissionTest {
         gate.reserve(authorization,intent);
     }
     @Test void malformedMissingChangedOrRemovedApprovalFailsClosed() throws Exception {
-        when(intents.sandboxBudgetAvailable(any(),anyString(),anyLong(),any())).thenReturn(true);
         var gate=admission(approval());
         for(String invalid:List.of("{","null","{}{}",
                 "{\"budgetId\":\""+budget+"\",\"approvalReference\":\"CONTROLLED_TEST_ONLY\",\"approvalReference\":\"OTHER_CONTROLLED_REF\"}")) {
