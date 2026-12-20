@@ -1,5 +1,7 @@
 package eu.taxido.mobile
 
+import eu.taxido.mobile.feature.recovery.canRetryRecovery
+import eu.taxido.mobile.feature.ride.AbortReason
 import androidx.lifecycle.viewModelScope
 import eu.taxido.mobile.core.location.*
 import eu.taxido.mobile.core.network.*
@@ -9,6 +11,7 @@ import eu.taxido.mobile.feature.ride.ArrivalMode
 import eu.taxido.mobile.feature.ride.ArrivalOutcome
 import eu.taxido.mobile.feature.ride.RideStatus
 import eu.taxido.mobile.feature.ride.canPrepareRide
+import eu.taxido.mobile.feature.ride.arrivalOutcome
 import eu.taxido.mobile.core.auth.SessionStatus
 import eu.taxido.mobile.core.navigation.google.RideStopMarkers
 import java.util.UUID
@@ -32,6 +35,14 @@ class ActiveRideViewModelTest {
         DriverViewModel(repo, commands, source, clock(scheduler), shift = shift).also(models::add)
     private suspend fun fixture(): Pair<DriverRepository, DriverFixtures.Api> = f.repository().also {
         it.second.hasActive = true; it.second.activeBody = r.ride(); it.second.contactBody = r.contact()
+    }
+
+
+    private fun submit(model: DriverViewModel, operation: DriverOperation) {
+        val state = model.state.value
+        val ride = state.ride ?: return
+        if (operation == DriverOperation.ARRIVE) model.confirmArrival(ride.bookingId, state.arrivalOutcome(ride).mode)
+        else model.submitRide(ride.bookingId, operation)
     }
 
     @Test fun standardRejectionRequiresASecondExplicitConfirmationAndNeverReplaysThePost() = runTest {
@@ -120,7 +131,7 @@ class ActiveRideViewModelTest {
             assertEquals(ride, m.state.value.ride)
             assertFalse(m.state.value.rideFresh)
             assertNull(m.state.value.contact)
-            m.prepareRide(DriverOperation.ARRIVE); runCurrent(); assertNull(m.state.value.rideDecision)
+            submit(m, DriverOperation.ARRIVE); runCurrent(); assertNull(m.state.value.rideDecision)
             assertFalse(api.calls.any { it.method == "POST" })
             api.onRequest = null
             api.hasActive = false; m.refresh(); runCurrent()
@@ -147,8 +158,6 @@ class ActiveRideViewModelTest {
                 if (error == Failure.NETWORK) assertTrue(m.state.value.contactLoading)
                 else assertEquals(error, m.state.value.contactFailure)
                 assertNull(m.state.value.contact)
-                m.prepareRide(operation); runCurrent()
-                assertNotNull(m.state.value.rideDecision)
                 val before = api.calls.size
                 api.onMutation = {
                     if (operation == DriverOperation.COMPLETE) {
@@ -159,9 +168,10 @@ class ActiveRideViewModelTest {
                         api.activeBody = api.lifecycleBody
                     }
                 }
-                m.confirmRide(); runCurrent()
+                submit(m, operation); runCurrent()
                 val calls = api.calls.drop(before)
-                assertTrue(calls.first().path.endsWith("/readiness"))
+                val beforePost = calls.takeWhile { it.method != "POST" }
+                assertEquals(0, beforePost.size)
                 assertEquals(1, calls.count { it.method == "POST" && it.path.endsWith("/${operation.name.lowercase()}") })
                 m.foreground(false, false, false)
             }
@@ -239,11 +249,9 @@ class ActiveRideViewModelTest {
         try {
             val (repo, api) = fixture(); val m = model(testScheduler, repo)
             m.section(DriverSection.ACTIVE); m.foreground(true, false, false); runCurrent()
-            m.prepareRide(DriverOperation.ARRIVE); runCurrent()
-            assertNotNull(m.state.value.rideDecision)
             api.mutateFailure = Failure.FORBIDDEN
             api.onMutation = { api.readinessProfileFailure = Failure.NETWORK }
-            m.confirmRide(); runCurrent()
+            submit(m, DriverOperation.ARRIVE); runCurrent()
             assertEquals(1, api.calls.count { it.method == "POST" })
             assertNull(m.state.value.active)
             assertNull(m.state.value.ride)
@@ -256,10 +264,9 @@ class ActiveRideViewModelTest {
         try {
             val (repo, api) = fixture(); val m = model(testScheduler, repo)
             m.section(DriverSection.ACTIVE); m.foreground(true, false, false); runCurrent()
-            m.prepareRide(DriverOperation.ARRIVE); runCurrent()
             api.mutateFailure = Failure.NOT_FOUND
             api.onRequest = { if (it.path.endsWith("/arrival-start-status")) throw AuthException(Failure.NOT_FOUND) }
-            m.confirmRide(); runCurrent()
+            submit(m, DriverOperation.ARRIVE); runCurrent()
             assertEquals(DriverOperation.ARRIVE, m.state.value.pending?.operation)
             assertEquals(f.booking, m.state.value.pending?.bookingId)
             assertEquals(f.booking, m.state.value.ride?.bookingId)
@@ -273,6 +280,143 @@ class ActiveRideViewModelTest {
     @Test fun confirmedStartSurvivesFailedReadiness() = confirmedPhaseSurvivesFailedReadiness(
         RideStatus.ARRIVED, DriverOperation.START, RideStatus.IN_PROGRESS, DriverPage.ACTIVE)
 
+    @Test fun standardArrivePersistsModeAndSendsPostBeforeAnyNewReadiness() = arrivePostsDirectly(ArrivalMode.STANDARD)
+
+    @Test fun manualArrivePersistsModeAndSendsPostBeforeAnyNewReadiness() = arrivePostsDirectly(ArrivalMode.MANUAL)
+
+    private fun arrivePostsDirectly(mode: ArrivalMode) = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val (repo, api) = fixture()
+            val store = DriverFixtures.Store()
+            val m = model(testScheduler, repo, DriverCommands(store, Dispatchers.Main))
+            val outcome = if (mode == ArrivalMode.STANDARD) ArrivalOutcome.INSIDE_ZONE else ArrivalOutcome.OUTSIDE_ZONE
+            api.activeBody = r.ride().dropLast(1) + ""","arrival":{"outcome":"$outcome","radiusMeters":100}}"""
+            m.section(DriverSection.ACTIVE); m.foreground(true, false, false); runCurrent()
+            api.calls.clear()
+            api.readinessProfileFailure = Failure.NETWORK
+            api.onMutation = {
+                val saved = requireNotNull(store.load())
+                assertEquals(listOf(DriverOperation.ARRIVE, f.booking, f.vehicle, mode),
+                    listOf(saved.operation, saved.bookingId, saved.vehicleId, saved.arrivalMode))
+                api.lifecycleBody = r.ride("ARRIVED")
+                api.activeBody = api.lifecycleBody
+            }
+            // The other mode is never substituted for the one on screen.
+            m.confirmArrival(f.booking, if (mode == ArrivalMode.STANDARD) ArrivalMode.MANUAL else ArrivalMode.STANDARD)
+            runCurrent(); assertTrue(api.calls.isEmpty())
+
+            m.confirmArrival(f.booking, mode); m.confirmArrival(f.booking, mode); runCurrent()
+
+            assertEquals("POST", api.calls.first().method)
+            assertEquals("""{"mode":"$mode"}""", api.calls.first().body)
+            assertEquals(1, api.calls.count { it.method == "POST" })
+            assertNull(store.load())
+            assertEquals(RideStatus.ARRIVED, m.state.value.ride?.status)
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
+    }
+
+    @Test fun transportFailureOfAnOverlappingReadDoesNotDropAnAdmittedRideCommand() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            for ((operation, phase) in listOf(DriverOperation.ARRIVE to RideStatus.ASSIGNED,
+                DriverOperation.START to RideStatus.ARRIVED, DriverOperation.COMPLETE to RideStatus.IN_PROGRESS)) {
+                val (repo, api) = fixture()
+                // A separate storage dispatcher leaves room for the read to fail between admission and the POST.
+                val m = model(testScheduler, repo,
+                    DriverCommands(DriverFixtures.Store(), StandardTestDispatcher(testScheduler)))
+                api.activeBody = r.ride(phase.name)
+                m.section(DriverSection.ACTIVE); m.foreground(true, false, false); runCurrent()
+                val older = CompletableDeferred<Unit>()
+                api.onRequest = { if (it.path.endsWith("/readiness")) older.await() }
+                m.refresh(); runCurrent()
+                api.onMutation = {
+                    api.lifecycleBody = when (operation) {
+                        DriverOperation.ARRIVE -> r.ride("ARRIVED")
+                        DriverOperation.START -> r.ride("IN_PROGRESS")
+                        else -> r.completion()
+                    }
+                }
+
+                submit(m, operation); older.completeExceptionally(AuthException(Failure.NETWORK)); runCurrent()
+
+                assertEquals(operation.name, 1, api.calls.count { it.method == "POST" })
+                m.foreground(false, false, false)
+            }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
+    }
+
+    @Test fun startPersistsIntentAndSendsPostBeforeAnyNewReadiness() =
+        persistsIntentAndSendsPostBeforeAnyNewReadiness(DriverOperation.START, RideStatus.ARRIVED)
+
+    @Test fun completePersistsIntentAndSendsPostBeforeAnyNewReadiness() =
+        persistsIntentAndSendsPostBeforeAnyNewReadiness(DriverOperation.COMPLETE, RideStatus.IN_PROGRESS)
+
+    private fun persistsIntentAndSendsPostBeforeAnyNewReadiness(operation: DriverOperation, phase: RideStatus) = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val (repo, api) = fixture()
+            val store = DriverFixtures.Store()
+            val m = model(testScheduler, repo, DriverCommands(store, Dispatchers.Main))
+            api.activeBody = r.ride(phase.name)
+            m.section(DriverSection.ACTIVE); m.foreground(true, false, false); runCurrent()
+            api.calls.clear()
+            api.readinessProfileFailure = Failure.NETWORK
+            api.onMutation = {
+                assertEquals(operation, store.load()?.operation)
+                assertEquals(f.booking, store.load()?.bookingId)
+                assertEquals(f.vehicle, store.load()?.vehicleId)
+                if (operation == DriverOperation.START) {
+                    api.lifecycleBody = r.ride("IN_PROGRESS")
+                    api.activeBody = api.lifecycleBody
+                } else {
+                    api.lifecycleBody = r.completion()
+                    api.hasActive = false
+                }
+            }
+
+            submit(m, operation); runCurrent()
+
+            assertEquals("POST", api.calls.first().method)
+            assertTrue(api.calls.first().path.endsWith("/${operation.name.lowercase()}"))
+            assertEquals(1, api.calls.count { it.method == "POST" })
+            assertNull(store.load())
+            if (operation == DriverOperation.START) assertEquals(RideStatus.IN_PROGRESS, m.state.value.ride?.status)
+            else assertEquals(f.booking, m.state.value.completion?.bookingId)
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
+    }
+
+    @Test fun directRideCommandRejectsAuthorityInvalidatedDuringDurableSave() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            for ((operation, phase) in listOf(DriverOperation.ARRIVE to RideStatus.ASSIGNED,
+                DriverOperation.START to RideStatus.ARRIVED, DriverOperation.COMPLETE to RideStatus.IN_PROGRESS)) {
+                val (repo, api) = fixture()
+                val disk = DriverFixtures.Store()
+                lateinit var shift: DriverShift
+                val store = object : PendingCommandStore by disk {
+                    override fun save(value: PendingCommand) {
+                        disk.save(value)
+                        shift.coordinator.invalidate()
+                    }
+                }
+                val commands = DriverCommands(store, Dispatchers.Main)
+                shift = DriverShift(repo, source, clock(testScheduler), commands, backgroundScope)
+                val m = model(testScheduler, repo, commands, shift)
+                api.activeBody = r.ride(phase.name)
+                m.section(DriverSection.ACTIVE); m.foreground(true, false, false); runCurrent()
+
+                submit(m, operation); runCurrent()
+
+                assertFalse(api.calls.any { it.method == "POST" })
+                assertNull(disk.load())
+                assertNull(m.state.value.pending)
+                m.foreground(false, false, false)
+                shift.close()
+            }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
+    }
+
     private fun confirmedPhaseSurvivesFailedReadiness(before: RideStatus, operation: DriverOperation,
         after: RideStatus, page: DriverPage) = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -281,14 +425,12 @@ class ActiveRideViewModelTest {
             val m = model(testScheduler, repo)
             api.activeBody = r.ride(before.name)
             m.section(DriverSection.ACTIVE); m.foreground(true, false, false); runCurrent()
-            m.prepareRide(operation); runCurrent()
-            assertNotNull(m.state.value.rideDecision)
             api.onMutation = {
                 api.lifecycleBody = r.ride(after.name)
                 api.activeBody = api.lifecycleBody
                 api.readinessProfileFailure = Failure.NETWORK
             }
-            m.confirmRide(); runCurrent()
+            submit(m, operation); runCurrent()
 
             val state = m.state.value
             val ui = state.toDriverUiState(DriverDestination.ACTIVE_RIDE, repo.identity, f.time, f.booking)
@@ -298,8 +440,8 @@ class ActiveRideViewModelTest {
             assertTrue(ui.rideStale)
             assertFalse(ui.enabled)
             assertEquals(Failure.NETWORK, state.failure)
-            m.prepareRide(if (after == RideStatus.ARRIVED) DriverOperation.START else DriverOperation.COMPLETE)
-            m.confirmRide(); runCurrent()
+            submit(m, if (after == RideStatus.ARRIVED) DriverOperation.START else DriverOperation.COMPLETE)
+            runCurrent()
             assertNull(m.state.value.rideDecision)
             assertEquals(1, api.calls.count { it.method == "POST" })
         } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
@@ -326,8 +468,6 @@ class ActiveRideViewModelTest {
             markers.render(m.state.value.ride)
             val oldPins = pins.toSet()
             assertTrue(oldPins.isNotEmpty())
-            m.prepareRide(DriverOperation.COMPLETE); runCurrent()
-            assertNotNull(m.state.value.rideDecision)
             api.mutateFailure = Failure.NETWORK
             api.onMutation = {
                 api.hasActive = replacement
@@ -335,7 +475,7 @@ class ActiveRideViewModelTest {
                 api.contactBody = r.contact(r.nextBooking)
                 api.readinessProfileFailure = Failure.NETWORK
             }
-            m.confirmRide(); runCurrent()
+            submit(m, DriverOperation.COMPLETE); runCurrent()
 
             val state = m.state.value
             val ui = state.toDriverUiState(DriverDestination.ACTIVE_RIDE, repo.identity, f.time, f.booking)
@@ -538,8 +678,6 @@ class ActiveRideViewModelTest {
             api.activeBody = r.ride(if (completing) "IN_PROGRESS" else "ASSIGNED")
             m.section(DriverSection.ACTIVE); m.foreground(true, false, false); runCurrent()
             val oldReadiness = """{"profile":${api.profile},"activeVehicle":${api.readinessVehicle},"activeBooking":${api.activeBody}}"""
-            m.prepareRide(operation); runCurrent()
-            assertNotNull(m.state.value.rideDecision)
             val postEntered = CompletableDeferred<Unit>()
             api.onMutation = {
                 postEntered.complete(Unit)
@@ -550,7 +688,7 @@ class ActiveRideViewModelTest {
                 api.readinessProfileFailure = Failure.NETWORK
             }
             if (completing) api.mutateFailure = Failure.NETWORK
-            m.confirmRide(); runCurrent()
+            submit(m, operation); runCurrent()
             assertTrue(postEntered.isCompleted)
             val readEntered = CompletableDeferred<Unit>()
             api.responseFor = { call ->
@@ -600,11 +738,10 @@ class ActiveRideViewModelTest {
             api.activeBody = r.ride("IN_PROGRESS")
             m.section(DriverSection.ACTIVE); m.foreground(true, false, false); runCurrent()
             val ride = m.state.value.ride
-            m.prepareRide(DriverOperation.COMPLETE); runCurrent()
             api.mutateFailure = Failure.NETWORK
             api.onMutation = { api.readinessProfileFailure = Failure.NETWORK }
             api.onRequest = { if (it.path.endsWith("/active-booking")) throw AuthException(recoveryFailure) }
-            m.confirmRide(); runCurrent()
+            submit(m, DriverOperation.COMPLETE); runCurrent()
             assertNotNull(ride)
             assertEquals(ride, m.state.value.ride)
             assertEquals(f.booking, m.state.value.active?.bookingId)
@@ -628,7 +765,6 @@ class ActiveRideViewModelTest {
             val old = model(testScheduler, repo, commands)
             api.activeBody = r.ride("IN_PROGRESS")
             old.section(DriverSection.ACTIVE); old.foreground(true, false, false); runCurrent()
-            old.prepareRide(DriverOperation.COMPLETE); runCurrent()
             val entered = CompletableDeferred<Unit>()
             api.mutateFailure = Failure.NETWORK
             api.responseFor = { call ->
@@ -636,7 +772,7 @@ class ActiveRideViewModelTest {
                     entered.complete(Unit); release.await(); r.ride(booking = r.nextBooking)
                 } else null
             }
-            old.confirmRide(); runCurrent()
+            submit(old, DriverOperation.COMPLETE); runCurrent()
             assertTrue(entered.isCompleted)
             val pending = store.value
             assertEquals(f.booking, pending?.bookingId)
@@ -708,10 +844,8 @@ class ActiveRideViewModelTest {
             val shift = DriverShift(repo, source, clock(testScheduler), commands, backgroundScope)
             val old = model(testScheduler, repo, commands, shift); val next = model(testScheduler, repo, commands, shift)
             old.section(DriverSection.ACTIVE); old.foreground(true, false, false); runCurrent()
-            old.prepareRide(DriverOperation.ARRIVE); runCurrent()
-            assertNotNull(old.state.value.rideDecision)
             api.onRequest = { if (it.path.endsWith("/readiness")) release.await() }
-            old.confirmRide(); runCurrent()
+            old.prepareRide(DriverOperation.ABORT); old.confirmRide(AbortReason.DRIVER_UNAVAILABLE); runCurrent()
             assertTrue(old.state.value.busy)
             next.section(DriverSection.ACTIVE); next.foreground(true, false, false); runCurrent()
             api.onRequest = null
@@ -722,6 +856,52 @@ class ActiveRideViewModelTest {
             assertEquals(f.booking, next.state.value.ride?.bookingId)
             shift.close()
         } finally { release.complete(Unit); models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
+    }
+
+    @Test fun lostCompleteReplyOffersVerificationWhileReadingAndRetryOnceTheReadSettles() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val (repo, api) = fixture(); api.activeBody = r.ride("IN_PROGRESS")
+            val store = DriverFixtures.Store()
+            val m = model(testScheduler, repo, DriverCommands(store, Dispatchers.Main))
+            m.section(DriverSection.ACTIVE); m.foreground(true, false, false); runCurrent()
+            val read = CompletableDeferred<Unit>()
+            api.lifecycleBody = r.completion()
+            api.onMutation = { // Committed on the server, reply lost.
+                api.hasActive = false
+                api.onRequest = { if (it.method == "GET" && it.path == "/api/v1/drivers/me") read.await() }
+                throw AuthException(Failure.NETWORK)
+            }
+            submit(m, DriverOperation.COMPLETE); runCurrent()
+            // The recovery read is unfinished: the intent is durable and no second command is offered yet.
+            assertEquals(DriverOperation.COMPLETE, store.load()?.operation)
+            assertFalse(m.state.value.canRetryRecovery(f.account))
+            read.complete(Unit); runCurrent()
+            assertEquals(DriverOperation.COMPLETE, m.state.value.pending?.operation)
+            assertTrue(m.state.value.canRetryRecovery(f.account))
+
+            // A temporary outage keeps the explicit retry; readiness changing does not replay anything.
+            api.onRequest = null; api.failure = Failure.NETWORK
+            advanceTimeBy(20_000); runCurrent()
+            assertTrue(m.state.value.canRetryRecovery(f.account))
+            api.failure = null; advanceTimeBy(60_000); runCurrent()
+            assertTrue(m.state.value.canRetryRecovery(f.account))
+            assertEquals(1, api.calls.count { it.method == "POST" })
+
+            // A recovery read started by the UI synchronisation must not swallow the explicit retry.
+            val overlapping = CompletableDeferred<Unit>()
+            api.onRequest = { if (it.method == "GET" && it.path == "/api/v1/drivers/me") overlapping.await() }
+            api.onMutation = { api.activeBody = r.ride(booking = r.nextBooking); api.hasActive = true }
+            advanceTimeBy(5_000); runCurrent()
+            m.retryPending(); runCurrent()
+            overlapping.complete(Unit); api.onRequest = null; runCurrent()
+            advanceTimeBy(10_000); runCurrent()
+            assertEquals(2, api.calls.count { it.method == "POST" && it.path.endsWith("/${f.booking}/complete") })
+            assertNull(store.load()); assertNull(m.state.value.pending)
+            assertEquals(f.booking, m.state.value.completion?.bookingId)
+            assertEquals(r.nextBooking, m.state.value.ride?.bookingId)
+            m.foreground(false, false, false)
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
 
     @Test fun durableRecoveryCompletesAcrossEquivalentReadinessTicks() = runTest {
@@ -746,12 +926,11 @@ class ActiveRideViewModelTest {
         try {
             val (repo, api) = fixture(); api.activeBody = r.ride("IN_PROGRESS"); val m = model(testScheduler, repo)
             m.foreground(true, false, false); m.section(DriverSection.ACTIVE); runCurrent()
-            m.prepareRide(DriverOperation.START); runCurrent(); assertNull(m.state.value.rideDecision)
-            m.prepareRide(DriverOperation.COMPLETE); runCurrent(); assertNotNull(m.state.value.rideDecision)
+            submit(m, DriverOperation.START); runCurrent(); assertNull(m.state.value.rideDecision)
             assertEquals(0, api.calls.count { it.method == "POST" })
             val entered = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>()
             api.lifecycleBody = r.completion(); api.onMutation = { entered.complete(Unit); release.await(); api.activeBody = r.ride(booking = r.nextBooking); api.contactBody = r.contact(r.nextBooking) }
-            m.confirmRide(); m.confirmRide(); runCurrent(); entered.await(); assertNull(m.state.value.contact)
+            submit(m, DriverOperation.COMPLETE); submit(m, DriverOperation.COMPLETE); runCurrent(); entered.await(); assertNull(m.state.value.contact)
             release.complete(Unit); runCurrent()
             assertEquals(f.booking, m.state.value.completion!!.bookingId); assertEquals(r.nextBooking, m.state.value.ride!!.bookingId)
             assertEquals(r.nextBooking, m.state.value.contact!!.bookingId); assertEquals(1, api.calls.count { it.method == "POST" })
@@ -769,18 +948,16 @@ class ActiveRideViewModelTest {
             val m = model(testScheduler, repo); m.foreground(true, false, false); m.section(DriverSection.ACTIVE); runCurrent()
             assertNotNull(m.state.value.ride); assertNull(m.state.value.contact)
             assertFalse(api.calls.any { it.path.endsWith("/customer-contact") })
-            m.prepareRide(DriverOperation.ARRIVE); runCurrent(); assertNull(m.state.value.rideDecision)
+            submit(m, DriverOperation.ARRIVE); runCurrent(); assertNull(m.state.value.rideDecision)
             assertEquals(0, api.calls.count { it.method == "POST" }); m.foreground(false, false, false)
         } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
-    @Test fun explicitConfirmationDuringPollingRevalidatesAndSendsOnce() = runTest {
+    @Test fun explicitConfirmationDuringPollingSendsOnceWithoutWaitingForTheRead() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
             val (repo, api) = fixture()
             val m = model(testScheduler, repo)
             m.foreground(true, false, false); m.section(DriverSection.ACTIVE); runCurrent()
-            m.prepareRide(DriverOperation.ARRIVE); runCurrent()
-            assertNotNull(m.state.value.rideDecision)
             val older = CompletableDeferred<Unit>()
             var holdFirst = true
             api.onRequest = { if (it.path.endsWith("/readiness") && holdFirst) {
@@ -793,8 +970,9 @@ class ActiveRideViewModelTest {
             api.onRequest = null
             api.lifecycleBody = r.ride("ARRIVED")
             api.onMutation = { api.activeBody = r.ride("ARRIVED") }
-            m.confirmRide(); m.confirmRide(); runCurrent()
-            assertEquals(0, api.calls.count { it.method == "POST" })
+            submit(m, DriverOperation.ARRIVE); submit(m, DriverOperation.ARRIVE); runCurrent()
+            // The delayed read is still open: the explicit arrival does not wait for it.
+            assertEquals(1, api.calls.count { it.method == "POST" && it.path.endsWith("/arrive") })
             older.complete(Unit); runCurrent()
             assertEquals(1, api.calls.count { it.method == "POST" && it.path.endsWith("/arrive") })
             assertEquals(RideStatus.ARRIVED, m.state.value.ride?.status)

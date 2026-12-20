@@ -95,7 +95,7 @@ class ArrivalEvidenceDeviceTest {
         compose.runOnIdle { ui = ui.copy(busy = "Overujeme stav jazdy…", feedback = "pending") }
         capture("04-checking")
         compose.runOnIdle { ui = assigned.copy(page = DriverPage.ARRIVED) }
-        compose.onNodeWithText("Ste na mieste").assertIsDisplayed()
+        compose.onNodeWithText("Čakáte na zákazníka").assertIsDisplayed()
         capture("05-arrived")
 
         compose.runOnIdle { vehicle = .52f; ui = assigned }
@@ -111,7 +111,7 @@ class ArrivalEvidenceDeviceTest {
         compose.runOnIdle { ui = assigned.copy(feedback = "connection", rideStale = true, enabled = false) }
         slider.assertIsNotEnabled()
         capture("10-offline")
-        compose.onNodeWithText("Obnoviť pripojenie").performClick()
+        compose.onNodeWithText("Obnoviť stav").performClick()
         slider.assertIsEnabled()
         assertEquals(1, reads)
         assertEquals(2, submitted.size)

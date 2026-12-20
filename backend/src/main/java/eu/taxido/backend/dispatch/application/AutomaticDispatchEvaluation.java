@@ -1,6 +1,7 @@
 package eu.taxido.backend.dispatch.application;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -49,13 +50,16 @@ public class AutomaticDispatchEvaluation {
             long hardEnd=System.nanoTime()+settings.roundDeadline().toNanos();
             var candidates=metrics.timer("taxido.dispatch.discovery").record(()->discovery.nearest(pickup.get(),radius,visited));
             metrics.summary("taxido.dispatch.discovery.candidates").record(candidates.size());
+            Instant discoveredAt=clock.instant();
+            for(var candidate:candidates) metrics.timer("taxido.dispatch.gps.age","stage","discovery")
+                    .record(Duration.between(candidate.observedAt(),discoveredAt).isNegative()?Duration.ZERO:Duration.between(candidate.observedAt(),discoveredAt));
             if(!clock.instant().isBefore(deadline) || System.nanoTime()>=hardEnd) return result(Status.STALE_SNAPSHOT);
             if(candidates.isEmpty()) continue;
             if(elements+candidates.size()>settings.bookingElements()) return result(Status.BUDGET_EXHAUSTED);
             elements+=candidates.size();candidates.forEach(c->visited.add(c.driverId()));
             var providerDeadline=clock.instant().plusNanos(Math.min(java.time.Duration.between(clock.instant(),deadline).toNanos(),hardEnd-System.nanoTime()));
-            var batch=claim==null?provider.estimate(pickup.get(),candidates,providerDeadline)
-                    :provider.estimateClaimed(pickup.get(),candidates,providerDeadline,claim,coordination);
+            var batch=metrics.timer("taxido.dispatch.eta").record(()->claim==null?provider.estimate(pickup.get(),candidates,providerDeadline)
+                    :provider.estimateClaimed(pickup.get(),candidates,providerDeadline,claim,coordination));
             if(batch.outcome()==Outcome.BUDGET_EXHAUSTED) return result(Status.BUDGET_EXHAUSTED);
             if(batch.outcome()==Outcome.PROVIDER_DISABLED || batch.outcome()==Outcome.PROVIDER_FAILURE || batch.outcome()==Outcome.TRANSPORT_FAILURE || batch.outcome()==Outcome.TIMEOUT) return result(Status.ETA_PROVIDER_UNAVAILABLE);
             if(batch.outcome()==Outcome.STALE_SNAPSHOT) return result(Status.STALE_SNAPSHOT);
@@ -71,8 +75,15 @@ public class AutomaticDispatchEvaluation {
                 Instant roundExpiry=clock.instant().plusNanos(Math.max(0,hardEnd-System.nanoTime()));
                 Instant valid=eta.validUntil().isBefore(roundExpiry)?eta.validUntil():roundExpiry;
                 var bounded=new Eta(eta.pickup(),eta.origin(),eta.provider(),eta.outcome(),eta.durationSeconds(),eta.distanceMeters(),eta.computedAt(),valid);
-                try {var receipt=dispatch.createAutomaticOffer(AutomaticOfferDecision.ranked(bounded,claim));
+                try {var receipt=metrics.timer("taxido.dispatch.offer.transaction")
+                        .record(()->dispatch.createAutomaticOffer(AutomaticOfferDecision.ranked(bounded,claim)));
                     Status status=receipt.created()?Status.CREATED:Status.ALREADY_EXISTS;
+                    if(receipt.created()) {
+                        long remaining=Duration.between(receipt.createdAt(),eta.origin().expiresAt()).toNanos();
+                        metrics.timer("taxido.dispatch.gps.remaining_at_issue").record(Math.max(0,remaining),java.util.concurrent.TimeUnit.NANOSECONDS);
+                        metrics.timer("taxido.dispatch.gps.age","stage","issue").record(
+                                Math.max(0,Duration.between(eta.origin().observedAt(),receipt.createdAt()).toNanos()),java.util.concurrent.TimeUnit.NANOSECONDS);
+                    }
                     metrics.counter("taxido.dispatch.evaluations","outcome",status.name()).increment();return new Result(status,receipt);
                 } catch(DispatchException conflict) {
                     last=switch(conflict.code()) {

@@ -133,7 +133,7 @@ class ShiftDeviceTest {
         assertTrue(shift.state.value.active); until { !shift.location.state.value.consent }
         privacy.stage = "md02-active-ride"
         click("Zobraziť aktívnu jazdu")
-        click("Potvrdiť príchod"); click("Áno, potvrdiť príchod", false)
+        compose.confirmArrival()
         click("Začať jazdu"); click("Áno, začať jazdu", false)
         click("Dokončiť jazdu"); click("Áno, dokončiť jazdu", false)
         text("Dokončenie potvrdil server."); control(c, "/shift/completed"); delay(2000)

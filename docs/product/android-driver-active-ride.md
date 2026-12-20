@@ -115,12 +115,43 @@ stateDiagram-v2
 ```
 
 Historický ADMIN diagram je v [etape 3D.4](../migration/ride-recovery-implementation.md).
-Každý prechod má samostatné explicitné potvrdenie bookingId. COMPLETE vysvetľuje uzatvorenie
-jazdy a uvoľnenie kapacity. Pred otvorením a potvrdením sa znovu overí profil, pôvodná jazda,
-fáza a serverové časy. OFFLINE samo jazdu nekončí. Conflict po externom abort nespôsobí lokálny prechod.
+Každý prechod má samostatné explicitné rozhodnutie viazané na bookingId. Pred zápisom sa znovu
+overí profil, pôvodná jazda, fáza a serverové časy. OFFLINE samo jazdu nekončí. Konflikt po externom
+ukončení nespôsobí lokálny prechod.
 Material 3 obrazovka rozlišuje loading/stale, absent, pending, network/server chybu, suspendovaný
 profil a receipt. Dark mode a 200 % text overuje Compose device test. Receipt A a aktuálna B
 majú vlastné explicitné identity a samostatné zobrazenie.
+
+<a id="driver-experience-06"></a>
+### DRIVER-EXPERIENCE-06 — nástup, čakanie, štart a dokončenie
+
+- **PICKUP.** Nástupné miesto a povolený kontakt sa zobrazia až v pridelenej jazde.
+  „Som na mieste“ používa chránený posuvník a odosiela STANDARD. Pri nedostupnej alebo nepresnej
+  GPS možno požiadať o nové overenie. Klient využije existujúce oprávnenia a počká ohraničený čas
+  na ďalší fix z už povoleného ride streamu, ak beží. Následne znovu načíta serverový geofence
+  a oznámi výsledok. Nezapína nový stream ani automaticky nepotvrdzuje príchod.
+  „Potvrdiť manuálny príchod“ je samostatne pomenovaná výnimka MANUAL s existujúcim auditom.
+- **ARRIVED a ACTIVE.** „Čakáte na zákazníka“ ukazuje potvrdený čas príchodu zo servera.
+  Kontrakt nemá synchronizovaný aktuálny serverový čas pre spoľahlivú dĺžku čakania.
+  „Začať jazdu“ a „Dokončiť jazdu“ používajú existujúce posunutie alebo ekvivalentnú
+  prístupnú aktiváciu bez ďalšieho dialógu. Prvý START a COMPLETE použijú platnú serverovú
+  projekciu presnej rezervácie a revízie relácie. Po trvalom uložení zámeru klient znovu
+  overí jeho lokálnu autoritu a odošle priamo POST. Server rozhodne v transakcii.
+  Prvý ARRIVE (STANDARD aj MANUAL) postupuje rovnako: bez preflight GET, s režimom
+  príchodu uloženým v zámere; geofence, čerstvosť a presnosť GPS overuje server v transakcii.
+  Odmietnutý STANDARD sa nemení na MANUAL. MANUAL klient neodošle, ak posledná overená
+  projekcia ukazuje, že vodič je v zóne.
+  Explicitné zopakovanie nevyriešeného zámeru používa existujúci recovery preflight.
+  ABORT vyžaduje dôvod. Navigácia sama nemení stav.
+- **COMPLETE.** Jednoduchý výsledok ukáže potvrdený koniec, dĺžku medzi serverovými časmi START
+  a COMPLETE, stav úhrady a dostupný zárobok. Autorizovaná karta zostáva nepotvrdenou úhradou.
+  Provízia, korekcie a ďalšie finančné údaje sú v histórii. Vodič môže prejsť na mapu hneď.
+  Po 12 s je možný automatický návrat na viditeľnú mapu len pri aktuálnom serverovom stave
+  bez aktívnej jazdy a nevyriešeného príkazu. Nová platná ponuka môže výsledok predbehnúť.
+  Potvrdený ABORTED má vlastný výsledok. CANCELLED zostáva serverový stav. Neprítomnosť
+  aktívnej jazdy sama nepotvrdzuje, kto alebo prečo ju ukončil.
+
+[Overenie DRIVER-EXPERIENCE-06](../STATUS.md#driver-experience-06).
 
 ## Customer-contact a session hranica
 
@@ -129,7 +160,7 @@ Parser vyžaduje rovnaké bookingId; ViewModel kontroluje session epoch/generati
 UI opäť kontroluje bookingId, driverId, sekciu, approval, pending a busy. Oneskorený response starej
 jazdy po zmene sekcie, účtu alebo bookingId sa zahodí. Meno max. 201 znakov bez riadiacich znakov
 zodpovedá spojeniu dvoch 100-znakových mien. Telefón používa skutočný Java kontrakt
-`\+[1-9][0-9]{6,14}` (7–15 číslic), bez dial intentu.
+`\+[1-9][0-9]{6,14}` (7–15 číslic). Tlačidlo otvorí systémový číselník po voľbe vodiča.
 
 Kontakt žije iba v aktuálnom in-memory feature state. Nejde do PendingCommand, saved state,
 Bundle, SharedPreferences, DataStore, ciphertextu, telemetry ani logov. DTO má redigovaný toString;

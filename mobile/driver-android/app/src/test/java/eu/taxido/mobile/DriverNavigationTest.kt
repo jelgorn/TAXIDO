@@ -83,7 +83,7 @@ class DriverNavigationTest {
     }
     @Test fun failuresHaveNoSuccessfulEtaAndNoAutomaticRetry() = runTest {
         for (failure in listOf(NavigationStatus.NO_ROUTE, NavigationStatus.LOCATION_UNAVAILABLE, NavigationStatus.NETWORK_UNAVAILABLE,
-            NavigationStatus.QUOTA_EXCEEDED, NavigationStatus.FAILED)) {
+            NavigationStatus.QUOTA_EXCEEDED, NavigationStatus.TIMEOUT, NavigationStatus.FAILED)) {
             val fake = FakeDriverNavigationEngine().also { it.routeResult = failure }
             val owner = DriverNavigationOwner(fake, backgroundScope, { true }, { testScheduler.currentTime })
             owner.start(plan()); advanceTimeBy(60_000)
@@ -98,7 +98,7 @@ class DriverNavigationTest {
         val fake = FakeDriverNavigationEngine().also { it.deferInit = true }
         val owner = DriverNavigationOwner(fake, backgroundScope, { true }, { testScheduler.currentTime })
         owner.start(plan()); advanceTimeBy(10_000); owner.reconcile(plan(generation = 2)); advanceTimeBy(10_000); owner.reconcile(plan(generation = 3))
-        advanceTimeBy(10_001); assertEquals(NavigationStatus.FAILED, owner.state.value.status)
+        advanceTimeBy(10_001); assertEquals(NavigationStatus.TIMEOUT, owner.state.value.status)
         owner.start(plan()); fake.initializeCallback!!(NavigationStatus.TERMS_REQUIRED)
         assertEquals(0, fake.requests); assertEquals(0, fake.starts)
         owner.stop(); owner.start(plan()); advanceTimeBy(15_001)
@@ -123,6 +123,25 @@ class DriverNavigationTest {
         owner.mute(); assertTrue(fake.muted)
         val arrival = fake.arrival!!; owner.stop(); arrival(0)
         assertEquals(NavigationStatus.STOPPED, owner.state.value.status)
+    }
+    @Test fun lossOfPreciseLocationClearsGuidanceAndRestorationNeedsAnotherExplicitStart() = runTest {
+        val fake = FakeDriverNavigationEngine()
+        var gpsProblem: NavigationStatus? = null
+        val owner = DriverNavigationOwner(fake, backgroundScope, { true }, { testScheduler.currentTime }, { gpsProblem })
+        owner.start(plan())
+        val oldArrival = requireNotNull(fake.arrival)
+        gpsProblem = NavigationStatus.LOCATION_UNAVAILABLE
+        advanceTimeBy(1_001)
+        assertEquals(NavigationStatus.LOCATION_UNAVAILABLE, owner.state.value.status)
+        assertNull(owner.state.value.plan)
+        assertNull(fake.plan)
+        gpsProblem = null
+        oldArrival(0)
+        owner.reconcile(plan(generation = 2))
+        advanceTimeBy(2_000)
+        assertEquals(1, fake.requests)
+        assertEquals(1, fake.starts)
+        assertNull(owner.state.value.plan)
     }
     @Test fun providerImportsAndFakeStayOutsideBusinessAndProductionBoundary() {
         val main = File("src/main/java/eu/taxido/mobile")

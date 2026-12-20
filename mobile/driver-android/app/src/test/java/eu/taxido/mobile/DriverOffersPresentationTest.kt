@@ -14,8 +14,23 @@ class DriverOffersPresentationTest {
         assertTrue(ready.canDecideOffer())
         for (state in listOf(ready.copy(fresh = false), ready.copy(busy = true), ready.copy(pending = f.intent()),
             ready.copy(selectedId = null), ready.copy(selectedId = f.booking), ready.copy(detail = null),
-            ready.copy(detail = offer.copy(actionable = false)), ready.copy(decision = OfferDecision(offer, DriverOperation.ACCEPT))))
+            ready.copy(detail = offer.copy(actionable = false))))
             assertFalse(state.canDecideOffer())
+    }
+    @Test fun optionalTripEstimatePreservesLegacyOffersAndIgnoresInvalidValues() {
+        fun withEstimate(value: String) =
+            DriverJson.offer(f.offer().dropLast(1) + ",\"tripEstimate\":$value}", f.offer)
+        val estimated = withEstimate("""{"durationMinutes":8,"distanceKilometers":3}""")
+        val active = ready.copy(profile = DriverJson.driver(f.profile, f.account), detail = estimated)
+            .toDriverUiState(DriverDestination.OFFERS, f.identity, f.time)
+        assertEquals("Približne 8 min · 3 km", active.tripMetric)
+        assertEquals("—", active.pickup)
+        assertEquals("—", active.destination)
+        assertNull(offer.tripEstimate)
+        assertNull(withEstimate("null").tripEstimate)
+        assertNull(withEstimate("""{"durationMinutes":0,"distanceKilometers":3}""").tripEstimate)
+        assertNull(withEstimate("""{"durationMinutes":8,"distanceKilometers":"3"}""").tripEstimate)
+        assertNull(withEstimate("""{"durationMinutes":8}""").tripEstimate)
     }
     @Test fun effectiveStatusIsDisplayedWithoutDerivingItFromClockOrStoredStatus() {
         val expired = offer.copy(effectiveStatus = OfferStatus.EXPIRED, actionable = false)

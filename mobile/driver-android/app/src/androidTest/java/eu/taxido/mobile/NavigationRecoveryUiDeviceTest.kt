@@ -85,42 +85,44 @@ class NavigationRecoveryUiDeviceTest {
         var nav by mutableStateOf(NavigationState())
         var phase by mutableStateOf(RideStatus.IN_PROGRESS)
         var dark by mutableStateOf(false); var font by mutableFloatStateOf(1f)
+        var shortLandscape by mutableStateOf(false)
         var starts = 0; var stops = 0; var advances = 0; var mutes = 0
         compose.setContent { CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, font)) {
-            TaxidoTheme { Surface(Modifier.fillMaxSize()) {
-                DriverNavigationScreen(nav, phase, true, { starts++ }, { stops++ }, { advances++ }, { mutes++ }) {
-                    Surface(it, color = DriverStyle.raised) {
-                        Text("TEST · FAKE ENGINE VIEWPORT\nBez živej mapy, GPS a Google pokynov.", Modifier.padding(16.dp))
-                    }
-                }
+            TaxidoTheme { Surface(Modifier.fillMaxWidth().height(if (shortLandscape) 260.dp else 600.dp)) {
+                NavigationTestWorkspace(nav, phase, start = { starts++ }, stop = { stops++ },
+                    advance = { advances++ }, mute = { mutes++ })
             } }
         } }
         for (theme in listOf(true)) for (scale in listOf(1f, 2f)) {
             val label = "${if (theme) "dark" else "light"}-${(scale * 100).toInt()}"
             for (status in NavigationStatus.entries) {
                 compose.runOnIdle {
-                    dark = theme; font = scale; phase = RideStatus.IN_PROGRESS
+                    dark = theme; font = scale; phase = RideStatus.IN_PROGRESS; shortLandscape = scale == 2f
                     nav = NavigationState(status, if (status in setOf(NavigationStatus.GUIDING, NavigationStatus.ARRIVED_AT_WAYPOINT)) plan() else null)
                 }
-                compose.onNodeWithTag("navigation-status").reveal().assert(hasStateDescription(status.name))
+                compose.onNodeWithTag("navigation-status").reveal().assertTextEquals(navigationPresentation(status).title)
                 capture("$label-nav-${status.name.lowercase()}")
                 if (status == NavigationStatus.STOPPED) {
                     compose.runOnIdle { phase = RideStatus.ASSIGNED }
                     compose.onNodeWithText("Navigovať k zákazníkovi").reveal().assertIsEnabled().assertHeightIsAtLeast(48.dp)
                     compose.onNodeWithTag("navigation-status").reveal(); capture("$label-nav-pickup-prestart")
                     compose.runOnIdle { phase = RideStatus.ARRIVED }
-                    compose.onNodeWithText("Navigovať do cieľa").reveal().assertIsNotEnabled()
-                    compose.onNodeWithTag("navigation-status").reveal(); capture("$label-nav-arrived-no-plan")
+                    compose.onNodeWithText("Navigovať do cieľa").assertDoesNotExist()
+                    compose.onNodeWithTag("navigation-viewport").assertDoesNotExist()
+                    compose.onNodeWithText("Začať jazdu").assertIsEnabled(); capture("$label-nav-arrived-no-plan")
                     compose.runOnIdle { phase = RideStatus.IN_PROGRESS }
                 }
                 if (status == NavigationStatus.GUIDING) {
                     val view = compose.onNodeWithTag("navigation-viewport").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-                    val controls = compose.onNodeWithTag("navigation-status").fetchSemanticsNode().boundsInRoot
+                    val controls = compose.onNodeWithTag("ride-business-panel").fetchSemanticsNode().boundsInRoot
                     assertFalse("Native region must not overlap controls", view.overlaps(controls))
                     compose.onNodeWithText("Stíšiť hlasové pokyny").reveal().assertHeightIsAtLeast(48.dp).performClick()
                 } else if (status != NavigationStatus.ARRIVED_AT_WAYPOINT)
                     compose.onNodeWithTag("navigation-viewport").assertDoesNotExist()
-                compose.onNodeWithText("Zastaviť navigáciu a späť").reveal().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+                if (nav.plan != null) {
+                    compose.onNodeWithText("Zastaviť navigáciu").reveal().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+                }
+                compose.onNodeWithText("Dokončiť jazdu").reveal().assertIsEnabled()
                 if (status == NavigationStatus.ARRIVED_AT_WAYPOINT) {
                     compose.onNodeWithText("Pokračovať na ďalšiu zastávku").reveal().performClick()
                     compose.runOnIdle { nav = nav.copy(waypointIndex = 1) }
@@ -138,7 +140,8 @@ class NavigationRecoveryUiDeviceTest {
         compose.setContent { CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, font)) {
             TaxidoTheme { Surface(Modifier.fillMaxSize()) { DriverRecoveryScreen(s, account, { reads++ }, { retries++ }) } }
         } }
-        val scenes = listOf("pending-accept" to state(DriverOperation.ACCEPT), "pending-complete-a" to state(),
+        val scenes = listOf("pending-accept" to state(DriverOperation.ACCEPT), "pending-decline" to state(DriverOperation.DECLINE),
+            "pending-complete-a" to state(),
             "still-pending" to state().copy(fresh = true), "verifying" to state().copy(busy = true),
             "network" to state().copy(failure = Failure.NETWORK), "server" to state().copy(failure = Failure.UNAVAILABLE),
             "protocol" to state().copy(failure = Failure.PROTOCOL), "storage" to state().copy(failure = Failure.STORAGE),
@@ -155,14 +158,14 @@ class NavigationRecoveryUiDeviceTest {
                 capture("$label-recovery-$name-heading")
                 compose.onNodeWithTag("recovery-status").reveal().assertIsDisplayed()
                 capture("$label-recovery-$name")
-                if (value.canShowRecoveryIntent(a) && value.pending?.operation != DriverOperation.ACCEPT) {
+                if (value.canShowRecoveryIntent(a) && value.pending?.operation !in setOf(DriverOperation.ACCEPT, DriverOperation.DECLINE)) {
                     compose.onNodeWithText("Zopakovať pôvodný príkaz").reveal().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
                     capture("$label-recovery-$name-actions")
                 } else compose.onNodeWithText("Zopakovať pôvodný príkaz").assertDoesNotExist()
-                if (name in listOf("storage", "auth")) compose.onNodeWithText("Pôvodná jazda: $a").assertDoesNotExist()
+                compose.onNodeWithText(a.toString(), substring = true).assertDoesNotExist()
             }
             compose.runOnIdle { s = state(); account = b }
-            compose.onNodeWithText("Pôvodná jazda: $a").assertDoesNotExist()
+            compose.onNodeWithText(a.toString(), substring = true).assertDoesNotExist()
             compose.onNodeWithText("Zopakovať pôvodný príkaz").assertDoesNotExist()
             compose.onNodeWithTag("recovery-status").reveal()
             capture("$label-recovery-account-blocker")
@@ -178,12 +181,13 @@ class NavigationRecoveryUiDeviceTest {
             compose.runOnIdle { s = state(operation) }
             compose.onNodeWithText("Overiť výsledok").reveal().performClick()
             assertEquals(0, retries)
-            if (operation == DriverOperation.ACCEPT) {
+            if (operation in setOf(DriverOperation.ACCEPT, DriverOperation.DECLINE)) {
                 compose.onNodeWithText("Zopakovať pôvodný príkaz").assertDoesNotExist()
                 continue
             }
             compose.onNodeWithText("Zopakovať pôvodný príkaz").reveal().performClick()
-            compose.onNode(hasText("Presná referencia pôvodnej operácie: $operation") and hasAnyAncestor(isDialog())).assertExists()
+            compose.onNode(hasText(recoveryOperation(intent(operation))) and hasAnyAncestor(isDialog())).assertExists()
+            compose.onNode(hasText(a.toString(), substring = true) and hasAnyAncestor(isDialog())).assertDoesNotExist()
             androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.isRoot())
                 .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
                 .perform(androidx.test.espresso.action.ViewActions.pressBack())
@@ -210,7 +214,7 @@ class NavigationRecoveryUiDeviceTest {
             val label = "${if (theme) "dark" else "light"}-${(scale * 100).toInt()}-retry-confirmation"
             compose.onNodeWithText("Zopakovať pôvodný príkaz?").reveal().assertIsDisplayed()
             capture(label, true)
-            compose.onNode(hasText("Pôvodná jazda: $a") and hasAnyAncestor(isDialog())).reveal().assertIsDisplayed()
+            compose.onNode(hasText("Príkaz vytvorený", substring = true) and hasAnyAncestor(isDialog())).reveal().assertIsDisplayed()
             compose.onNodeWithText("Áno, zopakovať pôvodný príkaz").reveal().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
             capture("$label-actions", true)
             compose.onNodeWithText("Späť").reveal().performClick()

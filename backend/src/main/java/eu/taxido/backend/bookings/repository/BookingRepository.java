@@ -29,11 +29,19 @@ public class BookingRepository {
     public record QuoteMetrics(java.math.BigDecimal distanceMeters,java.math.BigDecimal durationSeconds) { }
     public QuoteMetrics quoteMetrics(UUID quoteId) {
         return jdbc.query("SELECT route::text FROM taxido.pricing_quote_route WHERE quote_id=?",
-                (rs,row)->{
-                    var route=mapper.readTree(rs.getString(1));
-                    return new QuoteMetrics(positiveMetric(route.path("distanceMeters"),"10000000"),
-                            positiveMetric(route.path("durationSeconds"),"604800"));
-                },quoteId).stream().findFirst().orElse(new QuoteMetrics(null,null));
+                (rs,row)->readQuoteMetrics(rs),quoteId).stream().findFirst().orElse(new QuoteMetrics(null,null));
+    }
+    public Optional<QuoteMetrics> offerQuoteMetrics(UUID bookingId) {
+        return jdbc.query("""
+                SELECT r.route::text FROM taxido.booking b
+                JOIN taxido.pricing_quote_route r ON r.quote_id=b.quote_id
+                WHERE b.id=? AND b.status='SEARCHING'
+                """,(rs,row)->readQuoteMetrics(rs),bookingId).stream().findFirst();
+    }
+    private QuoteMetrics readQuoteMetrics(ResultSet rs) throws SQLException {
+        var route=mapper.readTree(rs.getString(1));
+        return new QuoteMetrics(positiveMetric(route.path("distanceMeters"),"10000000"),
+                positiveMetric(route.path("durationSeconds"),"604800"));
     }
     private java.math.BigDecimal positiveMetric(tools.jackson.databind.JsonNode node,String maximum) {
         if(!node.isNumber())return null;

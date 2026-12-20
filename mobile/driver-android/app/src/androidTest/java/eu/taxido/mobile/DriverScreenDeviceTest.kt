@@ -1,9 +1,14 @@
 package eu.taxido.mobile
 
+import android.content.res.Configuration
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.*
@@ -39,6 +44,139 @@ class DriverScreenDeviceTest {
             compose.onNodeWithTag("driver-ui-root").captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)
         }
     }
+
+    @Test fun availabilityUsesOneActionAndKeepsItReachableWithLargeText() {
+        var ui by mutableStateOf(fixture(DriverPage.OFFLINE))
+        var shortLandscape by mutableStateOf(false)
+        var changes = 0
+        var vehicleOpened = false
+        val padding = java.util.concurrent.atomic.AtomicReference(0 to 0)
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
+                Box(Modifier.size(if (shortLandscape) 350.dp else 288.dp, if (shortLandscape) 230.dp else 310.dp)) {
+                    DriverScreen(ui, DriverActions(presence = { changes++ }, offers = {}, recenter = {},
+                        navigate = { vehicleOpened = it == DriverPage.VEHICLE }),
+                        map = { modifier, bottom, right -> Box(modifier); SideEffect { padding.set(bottom to right) } })
+                }
+            }
+        }
+        val action = compose.onNodeWithTag("driver-availability-action")
+        val loading = SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Načítava sa")
+        compose.onNodeWithContentDescription("Otvoriť menu").assertIsDisplayed()
+        compose.onNodeWithText("Ste offline").assertIsDisplayed()
+        compose.onNodeWithText("Škoda Octavia").assertDoesNotExist()
+        compose.onNodeWithText("Ponuky jázd").assertDoesNotExist()
+        action.assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertTextEquals("Prejsť online").performClick()
+        compose.runOnIdle {
+            assertEquals(1, changes)
+            assertTrue(padding.get().first > 0)
+            assertEquals(0, padding.get().second)
+            ui = ui.copy(busy = "Pripájame vás…", enabled = false)
+        }
+        action.assert(loading).assertIsNotEnabled()
+        compose.onNodeWithText("Ste online").assertDoesNotExist()
+        compose.runOnIdle {
+            ui = ui.copy(busy = "", homeReadinessIssue = HomeReadinessIssue("Priradené vozidlo nie je schválené.", ReadinessAction.VEHICLE))
+        }
+        action.assertIsDisplayed().assertTextEquals("Moje vozidlo").performClick()
+        compose.runOnIdle {
+            assertTrue(vehicleOpened)
+            shortLandscape = true
+            ui = fixture(DriverPage.ONLINE)
+        }
+        compose.onNodeWithText("Čakáte na objednávky").assertIsDisplayed()
+        action.assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertTextEquals("Prejsť offline").performClick()
+        compose.runOnIdle {
+            assertEquals(2, changes)
+            assertEquals(0, padding.get().first)
+            assertTrue(padding.get().second > 0)
+        }
+    }
+
+    @Test fun availabilityScreensInLightAndDark() {
+        var dark by mutableStateOf(false)
+        var ui by mutableStateOf(fixture(DriverPage.OFFLINE))
+        compose.setContent {
+            val config = Configuration(LocalConfiguration.current).apply {
+                val nightMode = if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or nightMode
+            }
+            CompositionLocalProvider(LocalConfiguration provides config) {
+                Box(Modifier.fillMaxSize().testTag("driver-ui-root")) {
+                    DriverScreen(ui, DriverActions(recenter = {}), Modifier.safeDrawingPadding(), map = { modifier, bottom, _ ->
+                        Canvas(modifier) {
+                            // Schematic test map. No map SDK or external data.
+                            drawRect(if (dark) Color(0xFF262626) else Color(0xFFE5E5E5))
+                            val road = if (dark) Color(0xFF404040) else Color.White
+                            repeat(5) { index ->
+                                val offset = index * size.width / 4
+                                drawLine(road, Offset(offset, 0f), Offset(offset - size.width / 4, size.height), 9.dp.toPx())
+                                drawLine(road, Offset(0f, offset), Offset(size.width, offset + size.height / 4), 9.dp.toPx())
+                            }
+                            if (ui.page == DriverPage.ONLINE)
+                                drawCircle(Color(0xFF2563EB), 7.dp.toPx(), Offset(size.width / 2, (size.height - bottom) / 2))
+                        }
+                    })
+                }
+            }
+        }
+        val samples = listOf(
+            Triple("offline", fixture(DriverPage.OFFLINE), "Prejsť online"),
+            Triple("online", fixture(DriverPage.ONLINE), "Prejsť offline"),
+            Triple("vehicle", fixture(DriverPage.OFFLINE).copy(enabled = false,
+                homeReadinessIssue = HomeReadinessIssue("Priradené vozidlo nie je schválené.", ReadinessAction.VEHICLE)), "Moje vozidlo"),
+            Triple("location", fixture(DriverPage.OFFLINE).copy(enabled = false,
+                homeReadinessIssue = HomeReadinessIssue("Povolená je iba približná poloha.", ReadinessAction.PERMISSION)), "Povoliť presnú polohu"),
+        )
+        for (night in listOf(false, true)) {
+            for ((name, sample, label) in samples) {
+                compose.runOnIdle { dark = night; ui = sample }
+                compose.onNodeWithTag("driver-availability-action").assertIsDisplayed().assertTextEquals(label).assertIsEnabled()
+                capture("availability-${if (night) "dark" else "light"}-$name")
+            }
+        }
+    }
+    @Test fun brandScreensInBothSystemThemes() {
+        var dark by mutableStateOf(false)
+        var page by mutableStateOf<DriverPage?>(null)
+        compose.setContent {
+            val config = Configuration(LocalConfiguration.current).apply {
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                    if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+            }
+            CompositionLocalProvider(LocalConfiguration provides config) {
+                TaxidoTheme {
+                    androidx.compose.material3.Surface(Modifier.fillMaxSize().testTag("driver-ui-root")) {
+                        val modifier = Modifier.fillMaxSize().safeDrawingPadding()
+                        val current = page
+                        if (current == null) LoginScreen(SessionState(SessionStatus.ANONYMOUS), { _, _ -> }, modifier)
+                        else DriverScreen(fixture(current), DriverActions(), modifier)
+                    }
+                }
+            }
+        }
+        for (night in listOf(false, true)) {
+            val tone = if (night) "dark" else "light"
+            compose.runOnIdle { dark = night; page = null }
+            compose.onNodeWithText("Prihlásiť sa").assertIsDisplayed()
+            capture("brand-$tone-login")
+            compose.runOnIdle { page = DriverPage.OFFLINE }
+            compose.onNodeWithContentDescription("Otvoriť menu").performClick()
+            compose.onNodeWithText("Môj účet").assertIsDisplayed()
+            compose.runOnIdle { page = DriverPage.PROFILE }
+            compose.onNodeWithText(if (night) "Tmavý · podľa systému" else "Svetlý · podľa systému").assertExists()
+            compose.runOnIdle { page = DriverPage.OFFER }
+            compose.onNodeWithText("Prijať jazdu").assertIsDisplayed()
+            capture("brand-$tone-offer")
+            compose.runOnIdle { page = DriverPage.ACTIVE }
+            compose.onNodeWithText("Dokončiť jazdu").assertIsDisplayed()
+            capture("brand-$tone-active")
+            compose.runOnIdle { page = DriverPage.EARNINGS }
+            compose.onNodeWithText("Zárobky").assertIsDisplayed()
+        }
+    }
+
     @Test fun captureAllSourceScreensAndDialogs() {
         var page by mutableStateOf(DriverPage.OFFLINE)
         var width by mutableIntStateOf(393)
@@ -65,7 +203,7 @@ class DriverScreenDeviceTest {
         compose.runOnIdle { register=true };capture("registration")
         compose.runOnIdle { authentication=false;page=DriverPage.OFFLINE;ui=fixture(page) }
         compose.onNodeWithContentDescription("Otvoriť menu").performClick();capture("drawer");androidx.test.espresso.Espresso.pressBack()
-        compose.runOnIdle { page=DriverPage.ACTIVE;ui=fixture(page).copy(confirmation="Dokončiť jazdu?") };capture("complete-dialog")
+        compose.runOnIdle { page=DriverPage.ACTIVE;ui=fixture(page) };capture("complete-protected")
         compose.runOnIdle { page=DriverPage.OFFER;ui=fixture(page).copy(feedback="connection",enabled=false) };capture("connection")
         for(w in listOf(360,412)) for(f in listOf(1f,1.25f)) {
             compose.runOnIdle { width=w;font=f;page=DriverPage.OFFER;ui=fixture(page) }
@@ -81,9 +219,13 @@ class DriverScreenDeviceTest {
                 DriverScreen(ui,DriverActions(navigate={ui=fixture(it)},back={backed++;ui=fixture(DriverPage.OFFLINE)},recenter={recentered++}))
             }
         } }
-        for(page in listOf(DriverPage.EARNINGS,DriverPage.PROFILE,DriverPage.VEHICLE)) {
+        for (page in listOf(DriverPage.EARNINGS, DriverPage.PROFILE, DriverPage.HELP)) {
             compose.onNodeWithContentDescription("Otvoriť menu").performClick()
-            compose.onNodeWithText(when(page) { DriverPage.EARNINGS -> "Zárobky"; DriverPage.PROFILE -> "Môj profil"; else -> "Moje vozidlo" }).performClick()
+            compose.onNodeWithText(when (page) {
+                DriverPage.EARNINGS -> "Zárobky"
+                DriverPage.PROFILE -> "Môj účet"
+                else -> "Pomoc"
+            }).performClick()
             if (page == DriverPage.EARNINGS) {
                 compose.onNodeWithText("Načítavame zárobky…").assertIsDisplayed()
                 compose.onNodeWithText("Tento týždeň").assertDoesNotExist()
@@ -106,7 +248,7 @@ class DriverScreenDeviceTest {
     @Test fun actionsDoNotChangeServerPhaseAndCriticalScreensHaveNoMenu() {
         var ui by mutableStateOf(fixture(DriverPage.OFFER));var accepts=0;var confirms=0
         compose.setContent { CompositionLocalProvider(LocalDensity provides Density(1f,1f)) {
-            Box(Modifier.requiredSize(393.dp,792.dp)) { DriverScreen(ui,DriverActions(accept={accepts++},confirm={confirms++})) }
+            Box(Modifier.requiredSize(393.dp,792.dp)) { DriverScreen(ui,DriverActions(accept={accepts++},complete={confirms++})) }
         } }
         compose.onNodeWithText("Prijať jazdu").performClick();assertEquals(1,accepts)
         compose.onNodeWithText("Nová ponuka jazdy").assertIsDisplayed()
@@ -115,8 +257,9 @@ class DriverScreenDeviceTest {
         compose.onNodeWithContentDescription("Otvoriť menu").assertDoesNotExist()
         compose.runOnIdle { ui=ui.copy(enabled=false,busy="Prijímame jazdu…") }
         compose.onNodeWithText("Prijímame jazdu…").assertIsNotEnabled();assertEquals(1,accepts)
-        compose.runOnIdle { ui=fixture(DriverPage.ACTIVE).copy(confirmation="Dokončiť jazdu?") }
-        compose.onNodeWithText("Potvrdiť dokončenie").performClick();assertEquals(1,confirms)
+        compose.runOnIdle { ui=fixture(DriverPage.ACTIVE) }
+        compose.confirmCompletion();assertEquals(1,confirms)
+        compose.onNodeWithText("Dokončiť jazdu?").assertDoesNotExist()
         compose.onNodeWithText("Jazda dokončená").assertDoesNotExist()
     }
     @Test fun abortRequiresAReasonAndExplicitConfirmationAtTwoHundredPercent() {

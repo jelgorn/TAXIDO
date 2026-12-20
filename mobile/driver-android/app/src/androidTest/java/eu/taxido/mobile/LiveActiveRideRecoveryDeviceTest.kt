@@ -33,7 +33,8 @@ class LiveActiveRideRecoveryDeviceTest : ActiveRideDeviceSupport() {
     @Test fun restoredCompleteReplayPreservesCurrentRideAndRequiresExplicitActions() = runBlocking<Unit> {
         val c = fixture(); privacy.stage = "drv01_restored_identity"; login(c); verifyProcessContext("i22-process-context.json")
         val scene = control(c, "/scenario"); val original = scene.getString("originalBookingId"); val next = scene.getString("nextBookingId")
-        recovery(); waitText("Výsledok dokončenia nie je potvrdený.", true)
+        recovery(); waitText("Výsledok posledného príkazu zatiaľ nevieme potvrdiť.")
+        waitText("Dokončenie a stav úhrady vyžadujú potvrdenie servera.")
         val pending = pendingStore().load()!!
         assertEquals(DriverOperation.COMPLETE, pending.operation); assertEquals(UUID.fromString(original), pending.bookingId)
         active(); current(next, "ASSIGNED")
@@ -51,7 +52,8 @@ class LiveActiveRideRecoveryDeviceTest : ActiveRideDeviceSupport() {
     @Test fun restoredCompleteAReplayPreservesBAndContactIsolation() = runBlocking {
         val c = fixture(); privacy.stage = "restored_identity"; login(c); verifyProcessContext("i22-process-context.json")
         val scene = control(c, "/scenario"); val original = scene.getString("originalBookingId"); val next = scene.getString("nextBookingId")
-        recovery(); waitText("Výsledok dokončenia nie je potvrdený.", true)
+        recovery(); waitText("Výsledok posledného príkazu zatiaľ nevieme potvrdiť.")
+        waitText("Dokončenie a stav úhrady vyžadujú potvrdenie servera.")
         val pending = pendingStore().load()!!; assertEquals(DriverOperation.COMPLETE, pending.operation); assertEquals(UUID.fromString(original), pending.bookingId)
         active(); current(next, "ASSIGNED"); absent("Jazda dokončená"); absent("Synthetic I22A"); absent("Synthetic I22B")
         privacy.stage = "explicit_original_a_replay"
@@ -71,7 +73,7 @@ class LiveActiveRideRecoveryDeviceTest : ActiveRideDeviceSupport() {
         refresh(); current(contactRide, "ASSIGNED")
         // Active-ride UI represents suspension with disabled controls, rather than the old profile warning text.
         compose.waitUntil(25000) { observed().let { it.fresh && it.profile?.approvalStatus == Approval.SUSPENDED } }
-        compose.onNodeWithText("Potvrdiť príchod").assertIsNotEnabled()
+        compose.onNodeWithTag("arrival-confirmation").assertIsNotEnabled()
         compose.onNodeWithContentDescription("Zavolať zákazníkovi").assertIsNotEnabled()
         absent("Synthetic I22A"); absent("+421900000021")
         control(c, "/approve"); refresh(); waitText("Synthetic I22A")

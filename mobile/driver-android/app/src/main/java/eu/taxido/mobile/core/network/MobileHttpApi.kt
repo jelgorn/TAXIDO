@@ -11,6 +11,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.ConnectionPool
 import okhttp3.CookieJar
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -22,7 +23,8 @@ import okhttp3.Response
 import okio.BufferedSink
 
 /** The only HTTP adapter. No cookies/authenticator/logging; unsafe request bodies cannot repeat. */
-class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutMillis: Long = 25_000) : AuthApi {
+class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutMillis: Long = 25_000,
+    idleConnectionMillis: Long = 20_000) : AuthApi {
     private val epochGuard = Any()
     private var minimumEpoch = Long.MIN_VALUE
     private val base = baseUrl.toHttpUrl().also {
@@ -33,6 +35,9 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
     private val client = OkHttpClient.Builder()
         .cookieJar(CookieJar.NO_COOKIES)
         .retryOnConnectionFailure(false)
+        // Drop idle connections before servers and proxies do (30 s and up). OkHttp does not health-check
+        // a pooled connection for a GET, so a socket closed by the peer fails the read.
+        .connectionPool(ConnectionPool(5, idleConnectionMillis, TimeUnit.MILLISECONDS))
         .followRedirects(false).followSslRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS).callTimeout(requestTimeoutMillis, TimeUnit.MILLISECONDS).build()

@@ -4,18 +4,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -24,21 +20,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
-private val lightConfirmationColors = lightColorScheme(
-    primary = Color(0xFF675600),
-    surface = Color.White,
-    onSurface = Color(0xFF14151A),
-    outline = Color(0xFF747681),
-    surfaceVariant = Color(0xFFE6E6EB),
-    onSurfaceVariant = Color(0xFF50525F)
-)
-
 /** Touch requires a completed drag. Accessibility and keyboard use an explicit activate action. */
 @Composable
 fun DriverSlideConfirmation(label: String, onConfirm: () -> Unit, modifier: Modifier = Modifier,
     enabled: Boolean = true, loading: Boolean = false, hint: String? = null) {
     val shape = RoundedCornerShape(12.dp)
-    val colors = if (isSystemInDarkTheme()) MaterialTheme.colorScheme else lightConfirmationColors
+    val palette = DriverStyle.palette
+    val colors = palette.scheme
     val canConfirm = enabled && !loading
     val thumb = 48.dp
     val padding = 4.dp
@@ -48,7 +36,7 @@ fun DriverSlideConfirmation(label: String, onConfirm: () -> Unit, modifier: Modi
     var focused by remember { mutableStateOf(false) }
     Row(modifier.fillMaxWidth().heightIn(min = 56.dp)
         .clip(shape).background(colors.surface)
-        .border(if (focused) 2.dp else 1.dp, if (focused) colors.primary else colors.outline, shape)
+        .border(if (focused) 2.dp else 1.dp, if (focused) palette.focus else colors.outline, shape)
         .semantics(mergeDescendants = true) {
             role = Role.Button
             if (loading) stateDescription = "Potvrdzuje sa"
@@ -79,10 +67,10 @@ fun DriverSlideConfirmation(label: String, onConfirm: () -> Unit, modifier: Modi
             )
         }.padding(padding), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.offset { IntOffset(displacement.roundToInt(), 0) }.size(thumb)
-            .background(if (canConfirm) Color(0xFFFFD200) else colors.surfaceVariant, RoundedCornerShape(8.dp)),
+            .background(if (canConfirm) TaxidoYellow else palette.disabled, RoundedCornerShape(8.dp)),
             contentAlignment = Alignment.Center) {
             if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = colors.onSurface, strokeWidth = 2.dp)
-            else DriverIcon("chevron", color = if (canConfirm) Color(0xFF14151A) else colors.onSurfaceVariant)
+            else DriverIcon("chevron", color = if (canConfirm) TaxidoBlack else palette.onDisabled)
         }
         DriverText(label, 16, true, colors.onSurface, Modifier.weight(1f).padding(horizontal = 12.dp))
     }

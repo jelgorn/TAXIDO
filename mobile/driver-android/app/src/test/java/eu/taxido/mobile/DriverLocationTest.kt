@@ -1,6 +1,7 @@
 package eu.taxido.mobile
 
 import eu.taxido.mobile.core.location.*
+import eu.taxido.mobile.feature.driver.DriverJson
 import eu.taxido.mobile.feature.driver.OfferPollingPolicy
 import java.time.Instant
 import kotlinx.coroutines.*
@@ -37,6 +38,75 @@ class DriverLocationTest {
         val v = LocationValidation(); val s = sample()
         assertTrue(v.canAttempt(100_000_000_000L)); v.attempted(s, 100_000_000_000L)
         assertFalse(v.canAttempt(104_999_999_999L)); assertTrue(v.canAttempt(105_000_000_000L))
+    }
+    @Test fun staleDispatchRecoveryUsesOneOwnerAndRequiresANewConfirmedFix() = runTest {
+        val (repo, api) = f.repository()
+        val clock = Clock()
+        val events = MutableSharedFlow<LocationEvent>()
+        var currentCollectors = 0
+        var starts = 0
+        val source = object : ForegroundLocationSource {
+            override fun events() = flow {
+                assertEquals(0, currentCollectors++)
+                starts++
+                try { emitAll(events) } finally { currentCollectors-- }
+            }
+        }
+        val owner = DriverLocationOwner(source, clock, repo, backgroundScope)
+        owner.configure(true, f.driver, true, false)
+        owner.consent(true)
+        runCurrent()
+        events.emit(LocationEvent.Sample(sample()))
+        runCurrent()
+        assertTrue(owner.recoverDispatchFix(6000))
+        assertEquals(1, starts)
+        clock.elapsed += 31_000_000_000L
+        clock.time = clock.time.plusSeconds(31)
+        advanceTimeBy(1001)
+        assertFalse(owner.hasFreshDispatchFix())
+        val pending = async { owner.recoverDispatchFix(6000) }
+        runCurrent()
+        assertEquals(2, starts)
+        events.emit(LocationEvent.Sample(sample()))
+        runCurrent()
+        assertEquals(1, api.calls.count { it.method == "PUT" })
+        assertFalse(pending.isCompleted)
+        clock.elapsed += 1_000_000L
+        clock.time = clock.time.plusMillis(1)
+        events.emit(LocationEvent.Sample(sample(time = clock.time, elapsed = clock.elapsed)))
+        runCurrent()
+        assertTrue(pending.await())
+        assertEquals(2, api.calls.count { it.method == "PUT" })
+        assertTrue(api.calls.none { it.method == "POST" })
+        owner.close()
+        runCurrent()
+        assertEquals(0, currentCollectors)
+    }
+
+    @Test fun dispatchRecoveryIsBoundedByOfferExpiryAndCannotStartAfterPermissionIsDenied() = runTest {
+        val (repo, api) = f.repository()
+        val clock = Clock()
+        var starts = 0
+        val owner = DriverLocationOwner(object : ForegroundLocationSource {
+            override fun events() = flow<LocationEvent> { starts++; awaitCancellation() }
+        }, clock, repo, backgroundScope)
+        owner.configure(true, f.driver, true, false)
+        owner.consent(true)
+        runCurrent()
+        val offer = DriverJson.offer(f.offer(expires = clock.time.plusSeconds(2)), f.offer)
+        val pending = async { owner.recoverDispatchFix(offer.remaining(clock.now(), clock.elapsedNanos()).toMillis()) }
+        advanceTimeBy(2000)
+        clock.elapsed += 2_000_000_000L
+        clock.time = clock.time.plusSeconds(2)
+        runCurrent()
+        assertFalse(pending.await())
+        assertFalse(offer.canRespond(clock.now(), clock.elapsedNanos()))
+        assertEquals(1, starts)
+        owner.configure(true, f.driver, false, false)
+        runCurrent()
+        assertFalse(owner.recoverDispatchFix(6000))
+        assertEquals(1, starts)
+        assertTrue(api.calls.none { it.method == "PUT" || it.method == "POST" })
     }
     @Test fun consentForegroundReadinessAndCloseControlSingleSource() = runTest {
         val (repo, api) = f.repository(); val c = Clock(); val events = MutableSharedFlow<LocationEvent>(extraBufferCapacity = 10)
@@ -108,6 +178,29 @@ class DriverLocationTest {
         events.emit(LocationEvent.Sample(sample())); runCurrent(); assertEquals(LocationStatus.CONFIRMED, owner.state.value.status)
         c.elapsed += 30_000_000_000L; advanceTimeBy(1000); runCurrent()
         assertEquals(LocationStatus.STALE, owner.state.value.status); assertNull(owner.state.value.receipt); owner.close()
+    }
+    @Test fun dispatchReceiptSurvivesTemporaryFixAndUploadFailuresButNotPermissionLoss() = runTest {
+        val (repo, api) = f.repository()
+        val clock = Clock()
+        val events = MutableSharedFlow<LocationEvent>()
+        val owner = DriverLocationOwner(object : ForegroundLocationSource { override fun events() = events },
+            clock, repo, backgroundScope, adaptiveGpsEnabled = true)
+        owner.configure(true, f.driver, true, false); owner.consent(true); runCurrent()
+        events.emit(LocationEvent.Sample(sample())); runCurrent()
+        val confirmed = owner.state.value.receipt
+        assertNotNull(confirmed)
+        clock.time = clock.time.plusSeconds(10); clock.elapsed += 10_000_000_000L
+        events.emit(LocationEvent.Status(LocationStatus.UNAVAILABLE)); runCurrent()
+        assertEquals(confirmed, owner.state.value.receipt)
+        api.mutateFailure = eu.taxido.mobile.core.network.Failure.RATE_LIMITED
+        events.emit(LocationEvent.Sample(sample(time = clock.time, elapsed = clock.elapsed))); runCurrent()
+        assertEquals(2, api.calls.count { it.method == "PUT" })
+        assertEquals(confirmed, owner.state.value.receipt)
+        assertTrue(owner.hasFreshDispatchFix())
+        owner.configure(true, f.driver, false, false); runCurrent()
+        assertFalse(owner.hasFreshDispatchFix())
+        assertNull(owner.state.value.receipt)
+        owner.close()
     }
     @Test fun boundedPollingBackoffResetsAndFitsTwentySecondResponseWindow() {
         val p = OfferPollingPolicy()

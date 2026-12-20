@@ -64,6 +64,8 @@ class DriverHistoryDeviceTest {
             }
         }
         compose.onNodeWithText("Jazda ukončená").reveal().assertIsDisplayed()
+        compose.onNodeWithTag("history-detail-$id").assertExists()
+        compose.onNodeWithText(id.toString(), substring = true).assertDoesNotExist()
         compose.onNodeWithTag("driver-history").performScrollToNode(hasText("Vzdialenosť · 2,5 km"))
         compose.onNodeWithText("Vzdialenosť · 2,5 km").assertExists()
         compose.onNodeWithTag("driver-history").performScrollToNode(hasTestTag("history-payment-status"))

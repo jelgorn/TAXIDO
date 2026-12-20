@@ -25,6 +25,68 @@ class DriverSessionCoordinatorTest {
         override fun elapsedNanos() = (scheduler.currentTime + offsetMillis) * 1_000_000L
     }
 
+    @Test fun restoredConnectivityEndsTheReadBackoffOnceWithoutAddingHealthyOrRateLimitedReads() = runTest {
+        val (repo, api) = fixture.repository()
+        val coordinator = DriverSessionCoordinator(repo, Clock(testScheduler), backgroundScope)
+        coordinator.foreground(Any(), true, null)
+        runCurrent()
+        fun reads() = api.calls.count { it.path == readinessPath }
+        val healthy = reads()
+        coordinator.connectivityRestored(); runCurrent()
+        assertEquals("a healthy session gets no extra read", healthy, reads())
+
+        api.readinessProfileFailure = Failure.NETWORK
+        advanceTimeBy(80_000); runCurrent()
+        assertNull(coordinator.authority())
+        api.readinessProfileFailure = null
+        val failing = reads()
+        advanceTimeBy(3_000); runCurrent()
+        assertEquals("still backing off", failing, reads())
+        val restored = testScheduler.currentTime
+        coordinator.connectivityRestored(); coordinator.connectivityRestored(); runCurrent()
+        assertNotNull(coordinator.authority())
+        assertEquals(failing + 1, reads())
+        assertEquals("recovered without waiting out the backoff", restored, testScheduler.currentTime)
+
+        api.readinessRetryAfterMillis = 30_000
+        api.readinessProfileFailure = Failure.RATE_LIMITED
+        advanceTimeBy(5_000); runCurrent()
+        api.readinessProfileFailure = null
+        val limited = reads()
+        coordinator.connectivityRestored(); advanceTimeBy(10_000); runCurrent()
+        assertEquals("Retry-After is not shortened", limited, reads())
+    }
+
+    @Test fun latePollCannotReopenAnOfferRevokedByTheDetailRead() = runTest {
+        val (repository, api) = fixture.repository()
+        val clock = Clock(testScheduler)
+        val coordinator = DriverSessionCoordinator(
+            DriverRepository(repository.auth, repository.identity, repository.epoch, clock::elapsedNanos),
+            clock, backgroundScope, realtimeEnabled = false)
+        val held = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var pages = 0
+        api.responseFor = { call ->
+            if (call.path == offersPath && ++pages == 2) {
+                held.complete(Unit)
+                release.await()
+                fixture.page()
+            } else null
+        }
+        coordinator.foreground(this, true, 0)
+        runCurrent()
+        assertTrue(coordinator.state.value.offers!!.items.single().actionable)
+        advanceTimeBy(5000)
+        runCurrent()
+        held.await()
+        api.status = "REVOKED"
+        assertFalse(coordinator.offerDetail(fixture.offer).actionable)
+        release.complete(Unit)
+        runCurrent()
+        assertTrue(coordinator.endedOffer(fixture.offer))
+        assertTrue(coordinator.state.value.offers!!.items.none { it.actionable })
+    }
+
     @Test fun cancellingOneWaiterDoesNotCancelSharedUiAndServiceRead() = runTest {
         val (repo, api) = fixture.repository()
         val coordinator = DriverSessionCoordinator(repo, Clock(testScheduler), backgroundScope)
@@ -66,6 +128,37 @@ class DriverSessionCoordinatorTest {
         assertTrue(first.await().snapshot.profile.online)
         assertFalse(forced.await().snapshot.profile.online)
         assertEquals(2, attempts)
+    }
+
+    @Test fun commandPreflightRecoversWhenTheFirstReadinessConnectionCloses() = runTest {
+        val (repo, api) = fixture.repository()
+        val coordinator = DriverSessionCoordinator(repo, Clock(testScheduler), backgroundScope)
+        var attempts = 0
+        api.onRequest = {
+            if (it.path == readinessPath && ++attempts == 1) throw AuthException(Failure.NETWORK)
+        }
+
+        assertSame(coordinator.revalidate(), coordinator.authority())
+        assertEquals(2, attempts)
+    }
+
+    @Test fun commandPreflightDoesNotExtendTheReadinessBudgetForASecondAttempt() = runTest {
+        val (repo, api) = fixture.repository()
+        val coordinator = DriverSessionCoordinator(repo, Clock(testScheduler), backgroundScope)
+        var attempts = 0
+        api.onRequest = {
+            if (it.path == readinessPath) {
+                attempts++
+                delay(4_500)
+                if (attempts == 1) throw AuthException(Failure.NETWORK)
+            }
+        }
+
+        val failure = runCatching { coordinator.revalidate() }.exceptionOrNull() as AuthException
+        assertEquals(Failure.NETWORK, failure.failure)
+        assertEquals(2, attempts)
+        assertEquals(8_000L, testScheduler.currentTime)
+        assertNull(coordinator.authority())
     }
 
     @Test fun mutationsPauseScheduledReadsAndRecoveryStartsWithAFreshBackoff() = runTest {

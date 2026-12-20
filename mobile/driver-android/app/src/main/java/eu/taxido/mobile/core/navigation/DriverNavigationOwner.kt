@@ -81,7 +81,7 @@ class DriverNavigationOwner(private val engine: DriverNavigationEngine, private 
     }
     private fun timeout(expected: Long) {
         deadline?.cancel()
-        deadline = scope.launch { delay(30_000); if (current(expected)) stop(NavigationStatus.FAILED) }
+        deadline = scope.launch { delay(30_000); if (current(expected)) stop(NavigationStatus.TIMEOUT) }
     }
     private fun current(expected: Long): Boolean {
         if (token != expected || state.value.plan == null) return false

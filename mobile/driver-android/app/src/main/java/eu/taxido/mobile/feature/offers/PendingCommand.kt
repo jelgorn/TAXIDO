@@ -14,6 +14,7 @@ import javax.crypto.spec.GCMParameterSpec
 import kotlinx.serialization.json.*
 
 enum class DriverOperation { PRESENCE, ACCEPT, DECLINE, ARRIVE, START, COMPLETE, ABORT;
+    internal val isOfferDecision get() = this == ACCEPT || this == DECLINE
     val isLifecycle: Boolean get() = this == ARRIVE || this == START || this == COMPLETE || this == ABORT
 }
 data class PendingCommand(val accountId: UUID, val driverId: UUID, val operation: DriverOperation, val createdAt: Instant,

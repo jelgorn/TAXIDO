@@ -179,4 +179,8 @@ Anonymné prihlasovacie tlačidlo v účte mení farbu textu a pozadia naraz. Pr
 Táto referencia vlastní aktuálne farby webu. Importovaný [Brand Kit v3](BRAND_RULES.md) a jeho [integrácia](INTEGRATION.md) dokumentujú historický zdroj a existujúcu geometriu. [DS-01](../design/ds01-token-architecture.md) naďalej vlastní generované Customer tokeny.
 
 - **Customer Android** má samostatnú budúcu migráciu. Premietnuť sémantické roly do jeho DS-01 mapovania, potom overiť Compose light/dark, systémové nastavenia, stavové prvky rezervácie a checkoutu aj mapu na zariadení.
-- **Driver Android** má samostatnú budúcu migráciu. Premietnuť roly do Driver témy a overiť kontrast navigácie, jazdy a stavu vodiča v dennom aj nočnom prostredí vrátane opt-in debug mapy. Každý klient má vlastné overenie a vizuálny súhlas.
+- **Driver Android** používa schválené roly WEB-COLOR-01 v existujúcej Compose téme a sleduje
+  svetlé alebo tmavé nastavenie systému. Primárna akcia, stav načítavania a stlačenie používajú
+  kontrastné páry príslušnej palety. Wordmarky v aplikácii sú priamo prevzaté z dvoch schválených
+  WebP súborov a zobrazujú sa s pomerom 923 : 232. Launcher, splash a mapový SDK podklad majú
+  vlastné zdroje. [Overenie Driver Android](../STATUS.md#driver-experience-01).

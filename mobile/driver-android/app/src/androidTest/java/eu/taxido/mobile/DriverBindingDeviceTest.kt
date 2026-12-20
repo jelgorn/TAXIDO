@@ -17,27 +17,32 @@ import org.junit.Test
 class DriverBindingDeviceTest {
     @get:Rule val compose=createComposeRule()
     @Test fun uncertaintyAndApprovalHaveDifferentGuardedActions() {
-        var ui by mutableStateOf(DriverUiState(DriverPage.ONLINE,feedback="pending",busy="Overujeme stav jazdy…"))
+        var ui by mutableStateOf(DriverUiState(DriverPage.ONLINE, busy = "Overujeme stav jazdy…",
+            homeReadinessIssue = HomeReadinessIssue("Výsledok posledného príkazu čaká na potvrdenie servera.", ReadinessAction.RECOVERY)))
         var recoveries=0;var profiles=0;var gps=0;var writes=0
         compose.setContent {DriverScreen(ui,DriverActions(retry={recoveries++},navigate={profiles++},gps={gps++},presence={writes++}))}
         compose.onNodeWithText("Overiť pôvodný príkaz").performClick()
         assertEquals(1,recoveries);assertEquals(0,writes)
-        compose.runOnIdle {ui=DriverUiState(DriverPage.OFFLINE,inlineError="Účet je pozastavený.")}
+        compose.runOnIdle { ui = DriverUiState(DriverPage.OFFLINE,
+            homeReadinessIssue = HomeReadinessIssue("Účet je pozastavený.", ReadinessAction.PROFILE)) }
         compose.onNodeWithText("Môj profil").performClick()
         assertEquals(1,profiles);assertEquals(0,gps);assertEquals(0,writes)
-        compose.onNodeWithText("Prejsť online").assertIsNotEnabled()
+        compose.onNodeWithText("Prejsť online").assertDoesNotExist()
     }
     @Test fun profileSettingsUseTheExistingServiceAndStopRemainsAvailableWhenStateIsStale() {
-        var settings by mutableStateOf(false);var starts=0;var stops=0
+        var settings by mutableStateOf(false);var starts=0;var stops=0;var permissions=0
         compose.setContent {
             if(settings) DriverSettingsScreen(DriverState(busy=true),LocationState(),ShiftState(ShiftStatus.RUNNING),false,false,true,
                 {starts++},{stops++},{settings=false},{})
-            else DriverScreen(DriverUiState(DriverPage.PROFILE),DriverActions(settings={settings=true}))
+            else DriverScreen(DriverUiState(DriverPage.PROFILE),DriverActions(settings={settings=true}, permissions={permissions++}))
         }
+        compose.onNodeWithText("Oprávnenia aplikácie v Androide").performScrollTo().performClick()
+        assertEquals(1, permissions)
+        assertEquals(0, starts)
         compose.onNodeWithText("Poloha a upozornenia").performScrollTo().performClick()
         compose.onNodeWithText("Zastaviť zdieľanie").performScrollTo().assertIsEnabled().performClick()
         assertEquals(1,stops);assertEquals(0,starts)
         compose.onNodeWithContentDescription("Späť").performScrollTo().performClick()
-        compose.onNodeWithText("Môj profil").assertExists()
+        compose.onNodeWithText("Môj účet").assertExists()
     }
 }

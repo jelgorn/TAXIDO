@@ -90,10 +90,10 @@ class AutomaticRideTrackingUiDeviceTest {
             compose.confirmArrival()
             assertAvailabilityHidden()
             assertForegroundNotification(app)
-            confirm("Začať jazdu", "Začať jazdu?")
+            compose.confirmStart()
             assertAvailabilityHidden()
             assertForegroundNotification(app)
-            confirm("Dokončiť jazdu", "Dokončiť jazdu?", "Potvrdiť dokončenie")
+            compose.confirmCompletion()
             compose.waitUntil(20_000) { first in api.revoked }
             press("Späť na mapu")
 
@@ -124,8 +124,8 @@ class AutomaticRideTrackingUiDeviceTest {
             compose.waitUntil(20_000) { compose.onAllNodes(locationUnavailable).fetchSemanticsNodes().isNotEmpty() }
             compose.onNode(locationUnavailable).assertExists()
             compose.confirmArrival()
-            confirm("Začať jazdu", "Začať jazdu?")
-            confirm("Dokončiť jazdu", "Dokončiť jazdu?", "Potvrdiť dokončenie")
+            compose.confirmStart()
+            compose.confirmCompletion()
             press("Späť na mapu")
             api.offerVisible = false
             press("Prejsť offline")
@@ -173,7 +173,7 @@ class AutomaticRideTrackingUiDeviceTest {
         compose.onNodeWithText("Poloha počas vašej služby").assertDoesNotExist()
     }
 
-    private fun accept() = confirm("Prijať jazdu", "Prijať jazdu?")
+    private fun accept() = press("Prijať jazdu")
 
     private fun confirm(action: String, prompt: String, submit: String = "Potvrdiť") {
         press(action)

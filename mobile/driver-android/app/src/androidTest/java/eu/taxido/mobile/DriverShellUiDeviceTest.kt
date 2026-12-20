@@ -21,7 +21,8 @@ class DriverShellUiDeviceTest {
         compose.onNodeWithText("Presná poloha nie je dostupná.", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Obnoviť polohu").assertIsEnabled().performClick()
         assertEquals(1, recovered)
-        compose.onNodeWithText("Dokončiť jazdu").assertIsEnabled().performClick()
+        compose.onNodeWithText("Dokončiť jazdu").assertIsEnabled()
+        compose.confirmCompletion()
         assertEquals(1, completed)
     }
     @Test fun initialDisclosureClearlyKeepsCustomerSharingOptional() {
@@ -40,11 +41,14 @@ class DriverShellUiDeviceTest {
         compose.runOnIdle {ui=ui.copy(enabled=false,feedback="connection")}
         compose.onNodeWithText("Prejsť online").assertIsNotEnabled();assertEquals(1,calls)
         compose.runOnIdle {ui=DriverUiState(DriverPage.ONLINE,enabled=true,locationWarning="Hľadá sa poloha")}
-        compose.onNodeWithText("Hľadá sa poloha").assertIsDisplayed()
-        compose.onNodeWithText("Prejsť offline").assertIsEnabled().performClick();assertEquals(2,calls)
-        compose.runOnIdle {ui=ui.copy(locationWarning="GPS upload čaká na serverové overenie.")}
+        compose.onNodeWithText("Čakáte na objednávky").assertIsDisplayed()
         compose.onNodeWithText("Hľadá sa poloha").assertDoesNotExist()
-        compose.onNodeWithText("GPS upload čaká na serverové overenie.").assertIsDisplayed()
+        compose.onNodeWithText("Prejsť offline").assertIsEnabled().performClick();assertEquals(2,calls)
+        compose.runOnIdle { ui = ui.copy(homeReadinessIssue =
+            HomeReadinessIssue("Poloha zariadenia je vypnutá.", ReadinessAction.GPS)) }
+        compose.onNodeWithText("Poloha zariadenia je vypnutá.").assertIsDisplayed()
+        compose.onNodeWithText("Zapnúť polohu").assertIsEnabled()
+        compose.onNodeWithText("Prejsť offline").assertIsEnabled()
     }
     @Test fun gpsConsentDialogBackNeverStartsAndConfirmationIsExplicit() {
         var show by mutableStateOf(true);var starts=0
@@ -60,8 +64,8 @@ class DriverShellUiDeviceTest {
     @Test fun typedMenuAndSystemBackNeverMutateBusinessState() {
         var ui by mutableStateOf(DriverUiState(DriverPage.OFFLINE));var writes=0;var backs=0
         compose.setContent {TaxidoTheme {DriverScreen(ui,DriverActions(navigate={ui=ui.copy(page=it)},back={backs++;ui=ui.copy(page=DriverPage.OFFLINE)},presence={writes++},accept={writes++}))}}
-        compose.onNodeWithContentDescription("Otvoriť menu").performClick();compose.onNodeWithText("Môj profil").performClick()
-        compose.onNodeWithText("Môj profil").assertIsDisplayed();androidx.test.espresso.Espresso.pressBack()
+        compose.onNodeWithContentDescription("Otvoriť menu").performClick();compose.onNodeWithText("Môj účet").performClick()
+        compose.onNodeWithText("Môj účet").assertIsDisplayed();androidx.test.espresso.Espresso.pressBack()
         compose.onNodeWithText("Ste offline").assertIsDisplayed();assertEquals(1,backs);assertEquals(0,writes)
     }
     @Test fun unknownLogoutKeepsProtectedUiAbsentAndRequiresExplicitActions() {

@@ -11,7 +11,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -21,23 +20,38 @@ import eu.taxido.mobile.feature.driver.*
 
 @Composable
 fun DriverVehicleScreen(ui: DriverUiState) {
-    DriverText("Vybrané vozidlo",14,color = Color(0xFFBFC0CA),height=1.25f); Spacer(Modifier.height(12.dp))
-    Column(Modifier.fillMaxWidth().background(Color(0xFF24212B),RoundedCornerShape(12.dp)).border(1.dp,Color(0xFF80638C),RoundedCornerShape(12.dp)).padding(17.dp)) {
+    val palette = DriverStyle.palette
+    val assigned = ui.vehicle.name != "—"
+    val shape = RoundedCornerShape(12.dp)
+    DriverText("Vybrané vozidlo",14,color = DriverStyle.muted,height=1.25f); Spacer(Modifier.height(12.dp))
+    Column(Modifier.fillMaxWidth().background(DriverStyle.raised, shape)
+        .border(1.dp, if (assigned) palette.scheme.primary else palette.scheme.outlineVariant, shape).padding(17.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 12.dp),horizontalArrangement = Arrangement.SpaceBetween,verticalAlignment = Alignment.CenterVertically) {
-            VehicleIllustration(ui.vehicle.category,72,42); Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { DriverIcon(if(ui.vehicle.name=="—") "info" else "check",16,Color(0xFFD6BFDF)); DriverText(if(ui.vehicle.name=="—") "Nepriradené" else "Vybrané",13,color = Color(0xFFD6BFDF)) }
+            VehicleIllustration(ui.vehicle.category,72,42)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (assigned) Box(Modifier.size(16.dp).background(TaxidoYellow, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                    DriverIcon("check", 12, TaxidoBlack)
+                } else DriverIcon("info", 16, DriverStyle.muted)
+                DriverText(if (assigned) "Vybrané" else "Nepriradené", 13, color = DriverStyle.muted)
+            }
         }
         DriverHeading(ui.vehicle.name,21); Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { DriverText(ui.vehicle.plate,14,color = Color(0xFFC5C2CD)); DriverText(ui.vehicle.category,14,color = Color(0xFFC5C2CD)); if(ui.vehicle.name!="—") DriverText(if(ui.vehicle.approved) "Schválené" else "Čaká na schválenie",13,color = Color(0xFFA8D2BA)) }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            DriverText(ui.vehicle.plate, 14, color = DriverStyle.muted)
+            DriverText(ui.vehicle.category, 14, color = DriverStyle.muted)
+        }
+        if (assigned) DriverText(ui.vehicle.approvalLabel, 13,
+            modifier = Modifier.padding(top = 6.dp), color = if (ui.vehicle.approved) palette.success else palette.warning)
     }
-    Spacer(Modifier.height(24.dp)); DriverText("Dostupné vozidlá",14,color = Color(0xFFBFC0CA),height=1.25f); Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(24.dp)); DriverText("Dostupné vozidlá",14,color = DriverStyle.muted,height=1.25f); Spacer(Modifier.height(12.dp))
     ui.alternatives.forEach { car ->
-        Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).heightIn(min = 76.dp).border(1.dp,Color(0xFF3B3C46),RoundedCornerShape(12.dp))
+        Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).heightIn(min = 76.dp).border(1.dp,DriverStyle.border,shape)
             .clickable(enabled = false, role = Role.Button) {}.padding(12.dp,14.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(18.dp).border(2.dp,Color(0xFF8E8496),RoundedCornerShape(18.dp)))
-            Column(Modifier.weight(1f)) { DriverText(car.name,16,true,if(car.approved) DriverStyle.text else Color(0xFFA2A4AE)); DriverText(if(car.approved) "${car.plate} · ${car.category}" else "Čaká na schválenie",13,color = DriverStyle.muted) }; DriverText(if(car.approved) "Dostupné" else "Nedostupné",12,color = Color(0xFFB6B6C1))
+            Box(Modifier.size(18.dp).border(2.dp,palette.scheme.outline,RoundedCornerShape(18.dp)))
+            Column(Modifier.weight(1f)) { DriverText(car.name,16,true,if(car.approved) DriverStyle.text else DriverStyle.muted); DriverText(if(car.approved) "${car.plate} · ${car.category}" else car.approvalLabel,13,color = DriverStyle.muted) }; DriverText(if(car.approved) "Dostupné" else "Nedostupné",12,color = DriverStyle.muted)
         }
     }
-    Spacer(Modifier.height(16.dp)); DriverText(if(ui.vehicleLocked) "Vozidlo teraz nemožno zmeniť. Pre zmenu prejdite offline." else "Vybrané vozidlo sa použije pri ďalšej jazde.",14,color = Color(0xFFB9BBC5),height = 1.5f)
+    Spacer(Modifier.height(16.dp)); DriverText(if(ui.vehicleLocked) "Vozidlo teraz nemožno zmeniť. Pre zmenu prejdite offline." else "Vybrané vozidlo sa použije pri ďalšej jazde.",14,color = DriverStyle.muted,height = 1.5f)
     Spacer(Modifier.height(12.dp)); DriverText("Zmenu priradeného vozidla zabezpečuje správca.",14,color=DriverStyle.muted)
 }
 

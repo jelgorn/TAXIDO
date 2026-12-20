@@ -3,8 +3,10 @@ package eu.taxido.mobile
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
 import eu.taxido.mobile.core.auth.*
 import eu.taxido.mobile.core.model.*
 import eu.taxido.mobile.core.network.*
@@ -40,6 +42,219 @@ class DriverWorkspaceDeviceTest {
         compose.onNodeWithText("Späť").performClick()
         click(action);waitText(title);click(confirmation)
     }
+
+    @Test fun secondarySectionsUseExistingReadsAndYieldToAnActiveRide() {
+        val api = object : ScriptedApi() {
+            @Volatile var historyUnavailable = true
+            override suspend fun request(method: String, path: String, body: String?, access: String,
+                epoch: Long, query: OfferQuery?): String = when {
+                path.endsWith("/me/profile") -> profile().replaceFirst("{", """{"displayName":"Testovací vodič",""")
+                path.endsWith("/earnings/sandbox") -> {
+                    val earning = super.request(method, "$path/$booking", body, access, epoch, query)
+                    """{"items":[$earning],"page":0,"size":20,"hasMore":false}"""
+                }
+                path.endsWith("/bookings/history") -> {
+                    if (historyUnavailable) throw AuthException(Failure.NETWORK)
+                    val detail = super.request(method, "$path/$booking", body, access, epoch, query)
+                    val ride = org.json.JSONObject(detail).getJSONObject("ride")
+                    """{"items":[$ride],"page":0,"size":10,"hasMore":false}"""
+                }
+                else -> super.request(method, path, body, access, epoch, query)
+            }
+        }
+        val day = java.time.LocalDate.now(java.time.ZoneId.of("Europe/Bratislava"))
+        val totals = """{"totalCompletedRides":1,"grossRideValue":2.46,"totalPlatformCommission":0.25,"totalDriverEarnings":2.21,"pendingEarnings":0.00,"confirmedEarnings":2.21,"reconciliationRequired":0,"refundedRides":0}"""
+        api.earningsSummary = """{"timeZone":"Europe/Bratislava","date":"$day","currency":"EUR","allTime":$totals,"day":$totals}"""
+        api.completionPaymentStatus = "CAPTURED"
+        val auth = AuthRepository(api, object : SessionStore {
+            private var value: StoredRefresh? = null
+            override fun load() = value
+            override fun save(value: StoredRefresh) { this.value = value }
+            override fun clear() { value = null }
+        })
+        val commands = DriverCommands(object : PendingCommandStore {
+            override fun load() = api.pending
+            override fun save(value: PendingCommand) { api.pending = value }
+            override fun clear() { api.pending = null }
+        })
+        runBlocking { auth.login(api.identity.email, "test-only") }
+        val epoch = auth.state.value.epoch
+        compose.setContent {
+            eu.taxido.mobile.core.ui.TaxidoTheme {
+                DriverWorkspace(auth, api.identity, epoch, commands, push = null)
+            }
+        }
+        fun back() = compose.onNodeWithContentDescription("Späť").performClick()
+        fun menu() = compose.onNodeWithContentDescription("Otvoriť menu").performClick()
+        fun capture(section: String) {
+            if (InstrumentationRegistry.getArguments().getString("captureScreenshots") != "true") return
+            File(InstrumentationRegistry.getInstrumentation().targetContext.noBackupFilesDir, "driver-exp07-$section.png").outputStream().use {
+                compose.onNodeWithTag("driver-screen").captureToImage().asAndroidBitmap()
+                    .compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+            }
+        }
+        waitText("Ste offline")
+        menu()
+        for (label in listOf("Jazdiť", "Zárobky", "Môj účet", "Pomoc")) compose.onNodeWithText(label).assertIsDisplayed()
+        for (label in listOf("História jázd", "Moje vozidlo", "Odhlásiť sa")) compose.onNodeWithText(label).assertDoesNotExist()
+        capture("menu")
+        click("Pomoc")
+        compose.onNodeWithText("Kontakt pri jazde").assertIsDisplayed()
+        back()
+        menu()
+        click("Môj účet")
+        compose.onNodeWithText("Schválený vodič").assertIsDisplayed()
+        compose.onNodeWithText("Vozidlo schválené").assertExists()
+        compose.onNodeWithText("Oprávnenia aplikácie v Androide").assertHasClickAction()
+        compose.onNodeWithText("podľa systému", substring = true).assertExists()
+        capture("account")
+        compose.onNodeWithText("Moje vozidlo").reveal().performClick()
+        waitText("Vybrané vozidlo")
+        back()
+        waitText("Môj účet")
+        back()
+        menu()
+        click("Zárobky")
+        waitText("Evidovaný zárobok za celé obdobie")
+        compose.onNodeWithTag("earnings-today").assertIsDisplayed()
+        capture("earnings")
+        click("História jázd")
+        waitText("História sa nenačítala")
+        api.historyUnavailable = false
+        click("Skúsiť znova")
+        val ride = compose.onNodeWithTag("history-ride-${api.booking}")
+        waitText("Jazda dokončená")
+        capture("history")
+        ride.performClick()
+        waitText("Detail jazdy")
+        compose.onNodeWithTag("driver-history").performScrollToNode(hasTestTag("history-payment-status"))
+        compose.onNodeWithTag("history-payment-status").assertTextEquals("Úhrada potvrdená")
+        compose.onNodeWithTag("driver-history").performScrollToIndex(0)
+        back()
+        ride.assertIsDisplayed()
+        back()
+        waitText("Zárobky")
+        api.booking = UUID.randomUUID()
+        api.phase = "ASSIGNED"
+        // A foreground readiness refresh delivers the existing server assignment.
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        waitText("Na ceste k zákazníkovi")
+        compose.onNodeWithContentDescription("Otvoriť menu").assertDoesNotExist()
+        compose.onNodeWithText("Odhlásiť sa").assertDoesNotExist()
+        assertTrue(api.calls.isEmpty())
+    }
+
+    @Test fun availabilityWaitsForEachServerResponseAndIncomingOfferOpensFromTheMap() {
+        val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        instrumentation.uiAutomation.grantRuntimePermission(context.packageName, android.Manifest.permission.ACCESS_COARSE_LOCATION)
+        instrumentation.uiAutomation.grantRuntimePermission(context.packageName, android.Manifest.permission.ACCESS_FINE_LOCATION)
+        val bounds = java.time.ZoneId.of("Europe/Bratislava")
+        val day = java.time.LocalDate.now(bounds)
+        val totals = """{"totalCompletedRides":2,"grossRideValue":20.00,"totalPlatformCommission":1.00,"totalDriverEarnings":19.00,"pendingEarnings":9.00,"confirmedEarnings":10.00,"reconciliationRequired":0,"refundedRides":0}"""
+        val api = ScriptedApi().apply {
+            earningsSummary = """{"timeZone":"Europe/Bratislava","date":"$day","currency":"EUR","allTime":$totals,"day":$totals}"""
+        }
+        val auth = AuthRepository(api, object : SessionStore {
+            private var saved: StoredRefresh? = null
+            override fun load() = saved
+            override fun save(value: StoredRefresh) { saved = value }
+            override fun clear() { saved = null }
+        })
+        val commands = DriverCommands(object : PendingCommandStore {
+            override fun load() = api.pending
+            override fun save(value: PendingCommand) { api.pending = value }
+            override fun clear() { api.pending = null }
+        })
+        runBlocking { auth.login(api.identity.email, "test-only") }
+        val epoch = auth.state.value.epoch
+        compose.setContent { DriverWorkspace(auth, api.identity, epoch, commands, push = null) }
+        val action = compose.onNodeWithTag("driver-availability-action")
+        val loading = SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Načítava sa")
+        val confirmed = "Dnes potvrdené v sandboxe · " +
+            eu.taxido.mobile.feature.earnings.formatEarnings(java.math.BigDecimal("10.00"))
+        waitText(confirmed)
+        compose.onNodeWithText("Ponuky jázd").assertDoesNotExist()
+        try {
+            api.presenceGate = CompletableDeferred()
+            click("Prejsť online")
+            click("Rozumiem, pokračovať ONLINE")
+            compose.waitUntil(10_000) { api.calls.count { it == "PATCH presence" } == 1 }
+            compose.onNodeWithText("Ste offline").assertIsDisplayed()
+            action.assert(loading).assertIsNotEnabled()
+            action.performTouchInput { click() }
+            assertEquals(1, api.calls.count { it == "PATCH presence" })
+            api.presenceGate?.complete(Unit)
+            waitText("Ste online")
+            compose.onNodeWithText(confirmed).assertDoesNotExist()
+
+            api.presenceGate = CompletableDeferred()
+            click("Prejsť offline")
+            compose.waitUntil(10_000) { api.calls.count { it == "PATCH presence" } == 2 }
+            compose.onNodeWithText("Ste online").assertIsDisplayed()
+            action.assert(loading).assertIsNotEnabled()
+            action.performTouchInput { click() }
+            assertEquals(2, api.calls.count { it == "PATCH presence" })
+            api.presenceGate?.complete(Unit)
+            waitText("Ste offline")
+            compose.onNodeWithText("Rozumiem, pokračovať ONLINE").assertDoesNotExist()
+            click("Prejsť online")
+            waitText("Ste online")
+            assertEquals(3, api.calls.count { it == "PATCH presence" })
+            api.offerVisible = true
+            waitText("Nová ponuka jazdy")
+            compose.onNodeWithText("Nová ponuka jazdy").assertIsDisplayed()
+            api.closedOffer = "REVOKED"
+            waitText("Ponuka bola stiahnutá.")
+            compose.onNodeWithText("Prijať jazdu").assertDoesNotExist()
+            assertTrue(api.calls.none { it.startsWith("POST") })
+        } finally {
+            api.presenceGate?.complete(Unit)
+        }
+    }
+
+    @Test fun singleTapDeclineWaitsForServerThenReturnsToWaiting() {
+        val gate = CompletableDeferred<Unit>()
+        val api = ScriptedApi().apply {
+            online = true
+            declineGate = gate
+        }
+        val auth = AuthRepository(api, object : SessionStore {
+            private var saved: StoredRefresh? = null
+            override fun load() = saved
+            override fun save(value: StoredRefresh) { saved = value }
+            override fun clear() { saved = null }
+        })
+        val commands = DriverCommands(object : PendingCommandStore {
+            override fun load() = api.pending
+            override fun save(value: PendingCommand) { api.pending = value }
+            override fun clear() { api.pending = null }
+        })
+        runBlocking { auth.login(api.identity.email, "test-only") }
+        val epoch = auth.state.value.epoch
+        compose.setContent { DriverWorkspace(auth, api.identity, epoch, commands, push = null) }
+        waitText("Ste online")
+        api.offerVisible = true
+        try {
+            waitText("Nová ponuka jazdy")
+            click("Odmietnuť")
+            compose.waitUntil(10_000) { api.calls.count { it == "POST decline" } == 1 }
+            compose.onNodeWithText("Potvrdiť").assertDoesNotExist()
+            compose.onNodeWithText("Odmietnuť").assertIsNotEnabled()
+            compose.onNodeWithText("Ste online").assertDoesNotExist()
+            assertEquals(DriverOperation.DECLINE, api.pending?.operation)
+            gate.complete(Unit)
+            waitText("Ste online")
+            compose.onNodeWithText("Prejsť offline").assertIsDisplayed()
+            compose.onNodeWithText("Nová ponuka jazdy").assertDoesNotExist()
+            assertNull(api.pending)
+            assertEquals(listOf("POST decline"), api.calls.filter { it.startsWith("POST") })
+        } finally {
+            gate.complete(Unit)
+        }
+    }
+
     private fun withPushWorkspace(test: (ScriptedApi, AuthRepository, AndroidPush, UUID) -> Unit) {
         val api = ScriptedApi().apply { online = true }
         val auth = AuthRepository(api, object : SessionStore {
@@ -107,7 +322,7 @@ class DriverWorkspaceDeviceTest {
         assertEquals(before, api.meReads.get())
         assertTrue(api.calls.isEmpty())
         compose.onNodeWithText("Ste online").assertIsDisplayed()
-        click("Ponuky jázd")
+        compose.openDriverOffersMenu()
         waitText("Žiadne ponuky")
     }
     @Test fun slowTapVerificationSurvivesTwoOrdinaryPolls() = withPushWorkspace { api, _, push, context ->
@@ -186,9 +401,10 @@ class DriverWorkspaceDeviceTest {
     @Test fun tapFromThePreviousRideSectionStartsOneReadSequence() = withPushWorkspace { api, _, push, context ->
         api.phase = "ASSIGNED"
         waitText("Na ceste k zákazníkovi")
-        compose.waitUntil(10000) { compose.onAllNodes(hasText("Potvrdiť príchod") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10000) { compose.onAllNodes(hasTestTag("arrival-confirmation") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         api.phase = ""
-        waitText("Ste online")
+        // The tap arrives while the driver is still on the previous ride's page.
+        waitText("Jazda už nie je aktívna")
         val me = CompletableDeferred<Unit>().also { api.meGate = it }
         val beforeMe = api.meReads.get()
         compose.runOnIdle { push.open(tapIntent(api, context)) }
@@ -248,7 +464,7 @@ class DriverWorkspaceDeviceTest {
         compose.runOnIdle { push.open(tapIntent(api, context)) }
         compose.waitUntil(10000) { api.meReads.get() > before }
         api.phase = "ARRIVED"
-        waitText("Ste na mieste")
+        waitText("Čakáte na zákazníka")
         gate.complete(Unit)
         compose.waitUntil(10000) { push.tap.value == null }
         compose.onNodeWithText("Nová ponuka jazdy").assertDoesNotExist()
@@ -270,7 +486,8 @@ class DriverWorkspaceDeviceTest {
         assertEquals(listOf("PATCH presence"), api.calls.toList())
     }
     @Test fun unavailableAndExpiredOffersReturnToTheListAfterVerification() = withPushWorkspace { api, _, push, context ->
-        for (status in listOf("EXPIRED", "NOT_FOUND")) {
+        for (status in listOf("EXPIRED", "REVOKED", "NOT_FOUND")) {
+            api.offer = UUID.randomUUID()
             val gate = CompletableDeferred<Unit>().also { api.meGate = it }
             val before = api.meReads.get()
             val reads = api.calls.count { it == "GET offer" }
@@ -278,7 +495,11 @@ class DriverWorkspaceDeviceTest {
             compose.waitUntil(10000) { api.meReads.get() > before }
             api.closedOffer = status
             gate.complete(Unit)
-            waitText(if (status == "NOT_FOUND") "Požadovaný záznam nie je dostupný." else "Žiadne ponuky")
+            waitText(when (status) {
+                "EXPIRED" -> "Čas na prijatie ponuky uplynul."
+                "REVOKED" -> "Ponuka bola stiahnutá."
+                else -> "Žiadne ponuky"
+            })
             compose.onNodeWithText("Prijať jazdu").assertDoesNotExist()
             assertEquals(reads + 1, api.calls.count { it == "GET offer" })
         }
@@ -303,7 +524,8 @@ class DriverWorkspaceDeviceTest {
         assertNotNull(push.tap.value)
         api.activeReadFailure = Failure.NETWORK
         gate.complete(Unit)
-        waitText("Obnoviť pripojenie")
+        waitText("Obnoviť stav")
+        compose.onNodeWithTag("driver-availability-action").assertTextEquals("Obnoviť stav").assertIsEnabled()
         compose.waitUntil(10000) { push.tap.value == null }
         assertEquals(before, api.meReads.get())
         assertTrue(api.calls.isEmpty())
@@ -371,8 +593,8 @@ class DriverWorkspaceDeviceTest {
         val epoch = auth.state.value.epoch
         try {
             compose.setContent { key(generation) { DriverWorkspace(auth, api.identity, epoch, commands, push = push) } }
-            for ((phase, heading, action) in listOf(Triple("ASSIGNED", "Na ceste k zákazníkovi", "Potvrdiť príchod"),
-                Triple("ARRIVED", "Ste na mieste", "Začať jazdu"), Triple("IN_PROGRESS", "Prebieha jazda", "Dokončiť jazdu"))) {
+            for ((phase, heading, action) in listOf(Triple("ASSIGNED", "Na ceste k zákazníkovi", "Potvrdiť manuálny príchod"),
+                Triple("ARRIVED", "Čakáte na zákazníka", "Začať jazdu"), Triple("IN_PROGRESS", "Prebieha jazda", "Dokončiť jazdu"))) {
                 api.phase = phase
                 compose.runOnIdle { generation++ }
                 waitText(heading)
@@ -422,7 +644,12 @@ class DriverWorkspaceDeviceTest {
             api.activeReadGate!!.complete(Unit)
             compose.waitUntil(10000) { !api.waitingForActive }
             api.activeReadGate = CompletableDeferred()
-            compose.runOnIdle { generation++ }
+            compose.runOnIdle {
+                // A remount alone keeps the shift's still-valid read. Replace that owner so the new screen starts cold.
+                (compose.activity.application as eu.taxido.mobile.app.TaxidoApplication).driverShift(
+                    eu.taxido.mobile.feature.driver.DriverRepository(auth, api.identity, epoch + 1, android.os.SystemClock::elapsedRealtimeNanos))
+                generation++
+            }
             compose.waitUntil(10000) { api.waitingForActive }
             val deferredTap = tap()
             compose.waitForIdle(); assertEquals(deferredTap, push.tap.value?.signal)
@@ -432,7 +659,7 @@ class DriverWorkspaceDeviceTest {
             compose.onNodeWithText("Dokončiť jazdu").assertIsEnabled()
             assertTrue(api.calls.none { it.startsWith("POST") || it.startsWith("PATCH") })
             tap(UUID.randomUUID()); assertNull(push.tap.value)
-            confirm("Dokončiť jazdu", "Dokončiť jazdu?", "Potvrdiť dokončenie"); waitText("Jazda dokončená")
+            compose.confirmCompletion(); waitText("Jazda dokončená")
             // Historical notification after completion is read through the repository, never accepted.
             for (closed in listOf("EXPIRED", "REVOKED")) {
                 api.closedOffer = closed
@@ -441,7 +668,8 @@ class DriverWorkspaceDeviceTest {
                 compose.waitUntil(10000) { api.calls.count { it == "GET offer" } > reads && push.tap.value == null }
                 compose.onNodeWithText("Prijať jazdu").assertDoesNotExist()
             }
-            api.closedOffer = null; api.phase = ""
+            // A closed offer never reopens; the next one has its own identity.
+            api.offer = UUID.randomUUID(); api.closedOffer = null; api.phase = ""
             tap(); waitText("Nová ponuka jazdy")
             compose.onNodeWithText("Prijať jazdu").assertIsEnabled()
             repeat(2) { tap(); compose.waitUntil(10000) { push.tap.value == null } }
@@ -462,7 +690,11 @@ class DriverWorkspaceDeviceTest {
     }
     // Lifecycle fixtures start ONLINE; LiveDriverDeviceTest covers disclosure, permissions and presence.
     @Test fun normalCompletionShowsOnlyTheServerReceiptForTheCurrentRide() {
-        val api=ScriptedApi().apply { online = true; arrivalOutcome = "INSIDE_ZONE" }
+        val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        instrumentation.uiAutomation.grantRuntimePermission(context.packageName, android.Manifest.permission.ACCESS_COARSE_LOCATION)
+        instrumentation.uiAutomation.grantRuntimePermission(context.packageName, android.Manifest.permission.ACCESS_FINE_LOCATION)
+        val api=ScriptedApi().apply { online = true; arrivalOutcome = "GPS_STALE"; completionPaymentStatus = "AUTHORIZED" }
         val auth=AuthRepository(api,object:SessionStore {
             var value:StoredRefresh?=null
             override fun load()=value
@@ -479,20 +711,37 @@ class DriverWorkspaceDeviceTest {
         val epoch=auth.state.value.epoch
         compose.setContent {DriverWorkspace(auth,api.identity,epoch,commands)}
         waitText("Ste online")
-        click("Ponuky jázd");waitText("Žiadne ponuky")
+        compose.openDriverOffersMenu();waitText("Žiadne ponuky")
         api.offerVisible=true;click("Otvoriť ponuku");waitText("Nová ponuka jazdy")
         click("Späť na ponuky");click("Otvoriť ponuku");waitText("Nová ponuka jazdy")
         assertTrue(api.calls.none { it == "POST accept" || it == "POST decline" })
-        confirm("Prijať jazdu","Prijať jazdu?");waitText("Na ceste k zákazníkovi")
-        compose.confirmArrival();waitText("Ste na mieste")
+        click("Prijať jazdu");waitText("Na ceste k zákazníkovi")
+        waitText("GPS poloha už nie je aktuálna.")
+        api.arrivalOutcome = "INSIDE_ZONE"
+        compose.onNodeWithText("Obnoviť GPS polohu").reveal().performClick()
+        waitText("Server potvrdil polohu pri mieste nástupu.")
+        assertTrue(api.arrivalBodies.isEmpty())
+        compose.confirmArrival();waitText("Čakáte na zákazníka")
         assertEquals(listOf("""{"mode":"STANDARD"}"""),api.arrivalBodies)
-        confirm("Začať jazdu","Začať jazdu?");waitText("Prebieha jazda")
-        confirm("Dokončiť jazdu","Dokončiť jazdu?","Potvrdiť dokončenie");waitText("Jazda dokončená")
+        compose.confirmStart();waitText("Prebieha jazda")
+        compose.confirmCompletion();waitText("Jazda dokončená")
         assertEquals("COMPLETED",api.phase);assertEquals(1,api.calls.count {it=="POST complete"})
+        waitText("Autorizovaná · úhrada nepotvrdená")
+        compose.onNodeWithText("Úhrada potvrdená").assertDoesNotExist()
+        api.completionPaymentStatus = "CAPTURED"
+        compose.onNodeWithText("Obnoviť úhradu a zárobok").reveal().performClick()
+        waitText("Úhrada potvrdená")
+        waitText("Evidovaný demo zárobok · " + eu.taxido.mobile.feature.earnings.formatEarnings(java.math.BigDecimal("2.21")))
+        if (androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("captureRide06") == "true") {
+            File(context.noBackupFilesDir, "driver-ride-06-completed.png").outputStream().use {
+                check(compose.onNodeWithTag("driver-screen").captureToImage().asAndroidBitmap()
+                    .compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+            }
+        }
         click("Späť na mapu");waitText("Ste online")
         runBlocking {auth.logout()}
     }
-    @Test fun actualWorkspaceKeepsConfirmationsAndServerDrivenLifecycleIncludingUncertainReplay() {
+    @Test fun actualWorkspacePreservesServerLifecycleAndProtectedRecoveryReplay() {
         val api=ScriptedApi().apply { online = true; arrivalOutcome = "OUTSIDE_ZONE"; loseArrival = true }
         val auth=AuthRepository(api,object:SessionStore {
             var value:StoredRefresh?=null
@@ -513,17 +762,19 @@ class DriverWorkspaceDeviceTest {
         waitText("Ste online")
         assertTrue(api.online)
         api.offerVisible=true;waitText("Nová ponuka jazdy")
-        confirm("Prijať jazdu","Prijať jazdu?");waitText("Na ceste k zákazníkovi")
+        click("Prijať jazdu");waitText("Na ceste k zákazníkovi")
         assertEquals(1,api.calls.count {it=="POST accept"})
         // Replace the host composition: a new real ViewModel restores through the same repository/store.
         compose.runOnIdle {generation++};waitText("Na ceste k zákazníkovi")
-        compose.confirmArrival();waitText("Ste na mieste")
+        compose.confirmArrival();waitText("Čakáte na zákazníka")
         assertEquals("ARRIVED",api.phase)
         assertEquals(listOf("""{"mode":"MANUAL"}"""),api.arrivalBodies)
-        confirm("Začať jazdu","Začať jazdu?");waitText("Prebieha jazda")
+        compose.runOnIdle { generation++ }; waitText("Čakáte na zákazníka")
+        compose.confirmStart();waitText("Prebieha jazda")
         assertEquals("IN_PROGRESS",api.phase)
+        compose.runOnIdle { generation++ }; waitText("Prebieha jazda")
         api.loseComplete=true
-        confirm("Dokončiť jazdu","Dokončiť jazdu?","Potvrdiť dokončenie")
+        compose.confirmCompletion()
         waitText("Overiť pôvodný príkaz")
         assertEquals(DriverOperation.COMPLETE,saved!!.operation)
         assertEquals(1,api.calls.count {it=="POST complete"})
@@ -539,6 +790,71 @@ class DriverWorkspaceDeviceTest {
         assertEquals(1,api.calls.count {it=="POST arrive"});assertEquals(1,api.calls.count {it=="POST start"})
         runBlocking {auth.logout()};assertEquals(SessionStatus.ANONYMOUS,auth.state.value.status)
     }
+
+    @Test fun readRecoveryUsesServerPhaseAndNeverReplaysAJourneyCommand() {
+        val api = ScriptedApi().apply { online = true }
+        val auth = AuthRepository(api, object : SessionStore {
+            private var saved: StoredRefresh? = null
+            override fun load() = saved
+            override fun save(value: StoredRefresh) { saved = value }
+            override fun clear() { saved = null }
+        })
+        val commands = DriverCommands(object : PendingCommandStore {
+            override fun load() = api.pending
+            override fun save(value: PendingCommand) { api.pending = value }
+            override fun clear() { api.pending = null }
+        })
+        runBlocking { auth.login(api.identity.email, "test-only") }
+        val epoch = auth.state.value.epoch
+        compose.setContent { eu.taxido.mobile.core.ui.TaxidoTheme { DriverWorkspace(auth, api.identity, epoch, commands) } }
+        fun resume() {
+            compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+            compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        }
+        fun capture(section: String) {
+            if (InstrumentationRegistry.getArguments().getString("captureExp08") != "true") return
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            File(context.noBackupFilesDir, "driver-exp08-$section.png").outputStream().use {
+                compose.onNodeWithTag("driver-screen").captureToImage().asAndroidBitmap()
+                    .compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+            }
+        }
+
+        waitText("Ste online")
+        api.activeReadFailure = Failure.NETWORK
+        resume()
+        waitText("Bez pripojenia. Stav overíme po obnovení spojenia.")
+        waitText("Naposledy online")
+        compose.onNodeWithText("Prejsť offline").assertDoesNotExist()
+        capture("online-offline")
+        click("Obnoviť stav")
+        compose.onNodeWithText("Obnoviť stav").assertIsEnabled()
+
+        api.phase = "ARRIVED"
+        api.activeReadFailure = null
+        click("Obnoviť stav")
+        waitText("Čakáte na zákazníka")
+        api.activeReadFailure = Failure.UNAVAILABLE
+        resume()
+        waitText("Služba je dočasne nedostupná. Stav skúsime overiť znova.")
+        compose.onNodeWithText("Začať jazdu").assertIsNotEnabled()
+        compose.onNodeWithText("Posledné overené údaje jazdy").assertExists()
+        capture("ride-server-unavailable")
+
+        api.phase = "IN_PROGRESS"
+        api.activeReadFailure = null
+        compose.onNodeWithText("Obnoviť stav").reveal().performClick()
+        waitText("Prebieha jazda")
+        compose.onNodeWithText("Začať jazdu").assertDoesNotExist()
+        api.phase = ""
+        resume()
+        waitText("Jazda už nie je aktívna")
+        compose.onNodeWithText("Jazda dokončená").assertDoesNotExist()
+        compose.onNodeWithTag("completion-earning").assertDoesNotExist()
+        assertNull(api.pending)
+        assertTrue(api.calls.isEmpty())
+    }
+
     internal open class ScriptedApi:AuthApi {
         val account=UUID.randomUUID();val driver=UUID.randomUUID();val vehicle=UUID.randomUUID()
         @Volatile var offer=UUID.randomUUID()
@@ -560,10 +876,14 @@ class DriverWorkspaceDeviceTest {
         @Volatile var meGate: CompletableDeferred<Unit>? = null
         @Volatile var meFailure: Failure? = null
         @Volatile var losePresence = false
+        @Volatile var presenceGate: CompletableDeferred<Unit>? = null
+        @Volatile var earningsSummary: String? = null
+        @Volatile var completionPaymentStatus: String? = null
         @Volatile var pending: PendingCommand? = null
         val meReads = AtomicInteger()
         val profileReads = AtomicInteger()
         @Volatile var profileGate: CompletableDeferred<Unit>? = null
+        @Volatile var declineGate: CompletableDeferred<Unit>? = null
         fun tokens()=Tokens("a".repeat(43),time.plusSeconds(900),"r".repeat(43),time.plusSeconds(86400))
         override suspend fun login(email:String,password:String,epoch:Long)=tokens()
         override suspend fun refresh(token:String,epoch:Long)=tokens()
@@ -588,15 +908,29 @@ class DriverWorkspaceDeviceTest {
             activeReadFailure?.let { throw AuthException(it) }
             return if(phase in setOf("ASSIGNED","ARRIVED","IN_PROGRESS")) ride() else null
         }
+        private fun offerDetailBody(): String {
+            val closed = closedOffer
+            if (closed == "NOT_FOUND") throw AuthException(Failure.NOT_FOUND)
+            return if (closed == null) offered() else offered()
+                .replace(Regex("\"status\":\"(ACCEPTED|OFFERED)\""), "\"status\":\"$closed\"")
+                .replace(Regex("\"effectiveStatus\":\"(ACCEPTED|OFFERED)\""), "\"effectiveStatus\":\"$closed\"")
+                .replace("\"actionable\":true", "\"actionable\":false")
+                .replace("\"respondedAt\":${if(phase.isEmpty()) "null" else "\"$time\""}",
+                    "\"respondedAt\":${if (closed == "DECLINED") "\"$time\"" else "null"}")
+                .replace("\"reasonCode\":null", "\"reasonCode\":\"${if(closed == "EXPIRED") "OFFER_TTL_ELAPSED" else "BOOKING_NOT_READY"}\"")
+        }
+
         override suspend fun request(method:String,path:String,body:String?,access:String,epoch:Long,query:OfferQuery?):String {
             val op=path.substringAfterLast('/')
             if(method!="GET") calls.add("$method $op")
             if(method=="PATCH") {
+                presenceGate?.await()
                 if (losePresence) throw AuthException(Failure.NETWORK)
                 online=body!!.contains("true");return profile()
             }
             if(method=="POST") return when(op) {
                 "accept" -> {phase="ASSIGNED";"""{"bookingId":"$booking","acceptedOfferId":"$offer","status":"ASSIGNED","driverId":"$driver","vehicleId":"$vehicle","confirmedAt":"$time"}"""}
+                "decline" -> { declineGate?.await(); closedOffer = "DECLINED"; offerDetailBody() }
                 "arrive" -> {
                     arrivalBodies.add(requireNotNull(body))
                     phase="ARRIVED"
@@ -608,6 +942,7 @@ class DriverWorkspaceDeviceTest {
                 else -> error("Unexpected test command")
             }
             return when {
+                path.endsWith("/earnings/sandbox/summary") -> earningsSummary ?: throw AuthException(Failure.NOT_FOUND)
                 path.endsWith("/readiness") -> {
                     profileReads.incrementAndGet()
                     profileGate?.await()
@@ -623,19 +958,18 @@ class DriverWorkspaceDeviceTest {
                 path.endsWith("/active-vehicle") -> car()
                 path.endsWith("/active-booking") -> activeBooking() ?: throw AuthException(Failure.NOT_FOUND)
                 path.endsWith("/customer-contact") -> """{"bookingId":"$booking","customer":{"name":"Test customer","phoneNumber":"+421900000000"}}"""
-                path.endsWith("/bookings/history/$booking") || path.endsWith("/earnings/sandbox/$booking") ->
-                    throw AuthException(Failure.NOT_FOUND)
-                path.endsWith("/offers") -> """{"items":[${if(offerVisible) offered() else ""}],"page":0,"size":20,"hasNext":false}"""
+                path.endsWith("/bookings/history/$booking") -> {
+                    val status = completionPaymentStatus ?: throw AuthException(Failure.NOT_FOUND)
+                    """{"ride":{"bookingId":"$booking","status":"COMPLETED","createdAt":"$time","arrivedAt":"$time","startedAt":"$time","endedAt":"$time","vehicleCategory":"ECONOMY","grossTotal":2.46,"currency":"EUR","paymentMethod":"CARD"},"vehicle":null,"payment":{"status":"$status","mode":"GOPAY","environment":"SANDBOX","reconciliation":null}}"""
+                }
+                path.endsWith("/earnings/sandbox/$booking") -> {
+                    if (completionPaymentStatus != "CAPTURED") throw AuthException(Failure.NOT_FOUND)
+                    """{"bookingId":"$booking","completedAt":"$time","grossAmount":2.46,"platformCommission":0.25,"driverEarning":2.21,"adjustment":0.00,"netDriverEarning":2.21,"currency":"EUR","paymentMethod":"CARD","environment":"SANDBOX","policyVersion":1,"commissionRate":0.10000000,"commissionBasis":"GROSS_TOTAL","rounding":"HALF_UP","paymentStatus":"CAPTURED","status":"CONFIRMED"}"""
+                }
+                path.endsWith("/offers") -> """{"items":[${if (offerVisible && closedOffer != "NOT_FOUND") offerDetailBody() else ""}],"page":0,"size":20,"hasNext":false}"""
                 path.endsWith("/$offer") -> {
                     calls.add("GET offer")
-                    val closed = closedOffer
-                    if (closed == "NOT_FOUND") throw AuthException(Failure.NOT_FOUND)
-                    if (closed == null) offered() else offered()
-                        .replace(Regex("\"status\":\"(ACCEPTED|OFFERED)\""), "\"status\":\"$closed\"")
-                        .replace(Regex("\"effectiveStatus\":\"(ACCEPTED|OFFERED)\""), "\"effectiveStatus\":\"$closed\"")
-                        .replace("\"actionable\":true", "\"actionable\":false")
-                        .replace("\"respondedAt\":\"$time\"", "\"respondedAt\":null")
-                        .replace("\"reasonCode\":null", "\"reasonCode\":\"${if(closed == "EXPIRED") "OFFER_TTL_ELAPSED" else "BOOKING_NOT_READY"}\"")
+                    offerDetailBody()
                 }
                 else -> error("Unexpected test read")
             }

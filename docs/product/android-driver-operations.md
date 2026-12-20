@@ -52,6 +52,24 @@ Server na presence endpointe vyžaduje schválený profil. ONLINE samo neznamen�
 a GPS freshness rozhoduje server. OFFLINE neukončí prijatú jazdu. Po strate PATCH odpovede sa číta
 DriverView; požadovaný stav sa neprepne optimisticky. Nové mutácie vyžadujú dostupné pending úložisko.
 
+<a id="driver-experience-02"></a>
+### Domovská mapa a dostupnosť vodiča
+
+Mapa je hlavná plocha v stavoch OFFLINE aj ONLINE. Spodný panel zobrazuje stav potvrdený serverom.
+Offline vodič môže prejsť online alebo vyriešiť aktuálny blokátor. Online vodič môže prejsť offline.
+Ak treba obnoviť polohu počas ONLINE, panel ponúkne aj príslušnú nápravu. Zmena dostupnosti počas
+odosielania zablokuje akciu a zobrazí načítavanie. Nejasný výsledok odkazuje na overenie pôvodného príkazu.
+
+Vozidlo a kapacita ostávajú v účte. Zoznam ponúk je dostupný na domovskej obrazovke počas ONLINE a platná prichádzajúca ponuka
+sa otvorí aj priamo z mapy cez existujúci tok ponúk. Presné povolenie a zapnutá poloha sú podmienkou
+začatia služby, spolu so schváleným vodičom a aktívnym schváleným vozidlom. Samostatná oprava
+povolenia vodiča nepripojí online. Prvé vedomé spustenie služby zachováva právne oznámenie a potvrdenie.
+
+Offline panel môže zobraziť potvrdený súčet dnešnej sandbox evidencie z existujúceho
+`GET /drivers/me/earnings/sandbox/summary` pre deň v `Europe/Bratislava`. Súčet je označený ako
+sandbox a pri chýbajúcom alebo neplatnom dennom súhrne sa celý údaj skryje.
+[Overenie DRIVER-EXPERIENCE-02](../STATUS.md#driver-experience-02).
+
 <a id="driver-readiness-rt-00"></a>
 ### Readiness kontrakt RT-00
 
@@ -133,7 +151,7 @@ session transportu patrí do #49. [Overenie](../STATUS.md#client-fix-05).
   pôvodného účinku dostane vlastný výsledok. Chýbajúci endpoint, nepriradená jazda,
   neplatný scope alebo chyba ponechajú intent uložený. Jazda B ostáva v živej projekcii.
 - **Journal a opakovanie.** Obrazovka Obnova príkazu ponúka `Overiť výsledok` aj bez GPS
-  alebo platného readiness lease. Pri ACCEPT má používateľ iba čítanie. Nový ACCEPT
+  alebo platného readiness lease. Pri ACCEPT a DECLINE má používateľ iba čítanie. Nový ACCEPT
   potrebuje pôvodnú 15 s ponuku, readiness, čerstvú polohu a serverovú admission.
   Pri podporovanom explicitnom retry iného príkazu klient viaže potvrdenie na uložený
   intent. COMPLETE používa existujúci replay voči rovnakému bookingu a jeho receipt.
@@ -144,6 +162,37 @@ session transportu patrí do #49. [Overenie](../STATUS.md#client-fix-05).
 
 [Serverový kontrakt](../architecture/backend.md#driver-arrival-start-recovery) ·
 [Overenie a fyzická brána](../STATUS.md#client-fix-09).
+
+<a id="driver-experience-08"></a>
+### Chyby a obnova v pracovnej obrazovke vodiča
+
+Pri neoverenom stave dostupnosti alebo jazdy klient označí posledné známe údaje a zablokuje akcie,
+ktoré potrebujú aktuálnu serverovú autoritu. Výpadok zoznamu ponúk má vlastnú hlášku v tejto sekcii.
+Obnova pôvodného príkazu zobrazuje slovenský názov operácie a čas vytvorenia. Identifikátory a
+technické stavy ostávajú v existujúcich dátových kontraktoch, zabezpečenom zázname príkazu a
+interných diagnostikách podľa ich pôvodného rozsahu.
+
+| Situácia | Pokračovanie a krok vodiča | Automatická obnova a autorita |
+|---|---|---|
+| Neaktuálna alebo nepresná poloha pri nástupe | Obnoviť GPS polohu. Keď je vodič na mieste, môže použiť existujúci manuálny príchod podľa serverových pravidiel. | Klient čaká na aktuálnu vzorku v časovom limite a obnoví stav nástupu. |
+| Zamietnuté povolenie alebo približná poloha | Povoliť presnú polohu. Ak je fáza overená, ostávajú dostupné podporované manuálne akcie jazdy. | Systémové povolenie vyžaduje súhlas vodiča. Návrat z Androidu obnoví readiness. |
+| Vypnutá poloha zariadenia | Zapnúť polohu v Androide. Manuálne akcie naďalej závisia od serverovej fázy. | Klient pri návrate overí povolenie a dostupnosť polohy. |
+| Vypršaná alebo stiahnutá ponuka | Pokračovať zo zoznamu ponúk. Uzavretú ponuku už nemožno prijať. | Klient odlíši stiahnutie potvrdené serverom od uplynutia lehoty. Pri stratenej odpovedi rozhodnutia má autoritu uložený stav pôvodnej ponuky. |
+| Zrušená alebo inak ukončená aktívna jazda | Po potvrdení, že jazda už nie je aktívna, sa možno vrátiť na mapu. | Readiness potvrdí neprítomnosť aktívneho priradenia. Dôvod ukončenia, dokončenie a úhrada potrebujú vlastný serverový údaj. |
+| Výpadok siete počas ONLINE | Obnoviť stav po návrate spojenia. UI zobrazuje poslednú známu dostupnosť a čaká s novými akciami. | REST koordinátor obnovuje čítanie s odstupom. |
+| Výpadok siete počas jazdy | Obnoviť stav. Posledné overené údaje jazdy zostanú označené a stavové akcie čakajú na overenie. | Readiness obnoví pôvodnú alebo novú fázu podľa servera. |
+| HTTP 503 alebo obmedzenie požiadaviek | Obnoviť stav neskôr. Hláška označí dočasne nedostupnú službu. | Čítanie rešpektuje existujúci odstup a dostupný čas ďalšieho pokusu. Stratený výsledok mutácie patrí do Obnovy príkazu. |
+| Odpojenie a návrat SSE | Pri čerstvom REST stave môže vodič pokračovať. Pri zlyhaní čítania použije Obnoviť stav. | Koordinátor obnoví stream z poslednej použitej pozície alebo použije existujúci REST fallback. |
+| Oneskorená, duplicitná alebo chýbajúca udalosť | Vodič pokračuje podľa overeného stavu bez samostatného hlásenia jednotlivých udalostí. | Staré a duplicitné udalosti nepridajú účinok. Pri medzere sa overí nový snapshot. |
+| Stratená odpoveď príkazu | Overiť pôvodný príkaz. Ďalšie mutácie čakajú na jeho výsledok. | Overenie číta pôvodnú ponuku, jazdu alebo potvrdenie. Podporované zopakovanie zostáva viazané na pôvodný príkaz a výslovné potvrdenie vodiča. |
+| Opätovné otvorenie aplikácie v rôznych fázach jazdy | Počkať na overenie prihlásenia a jazdy. Pri otvorenom príkaze overiť jeho výsledok. | Obnoví sa serverová fáza, úhrada vyžaduje samostatný potvrdený údaj. Navigáciu vodič spustí vedome. |
+| Vypršané prihlásenie | Prihlásiť sa znova. Chránené údaje sa skryjú. | Existujúci vlastník relácie najprv vykoná povolenú rotáciu. Po vypršaní relácie potrebuje nové prihlásenie. |
+| Zmena z druhého autorizovaného zariadenia | Pokračovať v serverom potvrdenej fáze, prípadne znovu overiť stav. | REST alebo overená realtime projekcia nahradí staršiu fázu. Rozpracovaný príkaz sa overuje voči svojej pôvodnej identite. |
+| Nedostupná navigácia | Podľa príčiny upraviť polohu alebo vedome spustiť navigáciu znova pri bezpečnom státí. Overená jazda sa dá ovládať v paneli jazdy. | Čakanie na štart a trasu má časový limit. Navigačné udalosti neurčujú fázu jazdy. |
+| Čakajúca úhrada | Obnoviť úhradu a zárobok. Jazdu možno po potvrdení dokončenia opustiť. | Obnova číta stav platby a evidenciu. Finančný výsledok a korekciu určuje server. |
+| Nedostupné zárobky alebo história | Skúsiť znova na dotknutej obrazovke. Pri strate prístupu sa prihlásiť znova alebo overiť oprávnenie účtu. | Čítania sú ohraničené a používajú existujúce stránkovanie. |
+
+[Overenie DRIVER-EXPERIENCE-08](../STATUS.md#driver-experience-08).
 
 ### Vlastný profil DEMO-06
 
@@ -159,6 +208,95 @@ odpoveď majú svoj pôvodný tvar.
 vlastné PNG s no-store alebo 404 pri chýbajúcej fotografii. Android drží fotografiu v pamäti
 viditeľného aktuálneho profilu. Pri odchode a zmene účtu sa zobrazenie zruší. Chýbajúca
 fotografia používa existujúci avatar. [Overenie](../STATUS.md#demo-06).
+
+<a id="driver-gps-readiness-01"></a>
+
+## GPS pripravenosť pred ponukou (DRIVER-GPS-READINESS-01)
+
+AS-IS (pred zmenou):
+
+```mermaid
+stateDiagram-v2
+    [*] --> CONFIRMED: PUT prijatý serverom
+    CONFIRMED --> BEZ_RECEIPTU: provider nedostupný, neplatná vzorka alebo chyba uploadu
+    CONFIRMED --> BEZ_RECEIPTU: nový upload práve beží
+    BEZ_RECEIPTU --> BLOKOVANY_ACCEPT: klient ACCEPT odmietne
+    note right of BEZ_RECEIPTU
+      Server má v tom čase stále platnú polohu (30 s).
+      Server naopak pri zastaranej polohe ponuku ihneď zrušil.
+    end note
+```
+
+TO-BE:
+
+```mermaid
+stateDiagram-v2
+    [*] --> PRIPRAVENY: serverom potvrdený receipt
+    PRIPRAVENY --> PRIPRAVENY: výpadok GPS, siete alebo 429 (receipt platí do expirácie)
+    PRIPRAVENY --> NESPOSOBILY: receipt expiroval (vodič zostáva ONLINE)
+    NESPOSOBILY --> PRIPRAVENY: nová platná potvrdená vzorka
+    PRIPRAVENY --> BEZ_AUTORIZACIE: strata povolenia, logout, iná identita, zastavenie služby
+    NESPOSOBILY --> BEZ_AUTORIZACIE
+```
+
+Rozlišované stavy a ich vlastník:
+
+| Stav | Autorita |
+|---|---|
+| ONLINE presence | server; výpadok GPS ju nemení |
+| Potvrdená poloha | server (`received_at`, `observed_at`, 30 s) |
+| Spôsobilosť na novú ponuku | server pri discovery a znova pod zámkami pri vydaní |
+| ACCEPT | server, z poslednej uloženej polohy; klient posiela jeden POST bez súradníc |
+| Aktívna jazda, tracking grant, Navigation SDK | nezmenené |
+
+Pravidlá:
+
+- Klient drží potvrdený receipt do jeho expirácie aj počas uploadu, `UNAVAILABLE`, chyby siete
+  alebo 429. Stratu oprávnenia, `UNAUTHORIZED`, `FORBIDDEN`, `CONFLICT` a zmenu relácie
+  ho ruší ihneď. ACCEPT už nevyžaduje stav služby `RUNNING`.
+- Pri otvorenej ponuke s expirovanou polohou klient najviac 6 s obnovuje polohu tým istým
+  `DriverLocationOwner`. Po kliknutí ACCEPT sa na nový fix ani PUT nečaká.
+- Server pri zastaranej polohe otvorenú ponuku nezruší. Vráti `actionable=false`
+  s `GPS_UNAVAILABLE`, ACCEPT odmietne a DECLINE povolí. Ponuka skončí odpoveďou alebo
+  po 15 s, takže ďalší kandidát môže dostať ponuku najviac o zvyšok okna neskôr.
+- Experiment `taxido.dispatch.automatic.gps-freshness-reserve-seconds`: `-1` (default, vypnuté),
+  `0`, `2`, `5`. Pri zapnutí platí `gpsExpiresAt >= offerExpiresAt + rezerva` v PostGIS
+  dotaze pred `LIMIT` a znova pod zámkami pri vydaní ponuky.
+
+Overenie a otvorené brány: [STATUS](../STATUS.md#driver-gps-readiness-01).
+
+<a id="driver-state-recovery-01"></a>
+
+## Obnova stavu (DRIVER-STATE-RECOVERY-01)
+
+Spring a PostgreSQL ostávajú jedinou obchodnou autoritou. Klient pri obnove nevytvára
+vlastný stav jazdy.
+
+| Udalosť | Služba polohy | Upload | Potvrdený receipt |
+|---|---|---|---|
+| Opätovné čítanie bez chyby (po príkaze, hinte alebo invalidácii) | beží, provider ostáva najviac do konca existujúceho read lease | pozastavený | ostáva do expirácie pri rovnakej credential revision |
+| Command store zaneprázdnený obnovou | bez reštartu providera | podľa read lease | bez zmeny |
+| Nepotvrdený ARRIVE, START, COMPLETE alebo ABORT | ostáva spustená, pokračuje sama po vyriešení príkazu | pozastavený | zahodený |
+| Nepotvrdený ONLINE/OFFLINE, ACCEPT alebo DECLINE | ukončí sa (nezmenené) | nie | zahodený |
+| Výpadok siete alebo neúspešný read (dočasná chyba) | ostáva spustená, stav „čaká sa na spojenie“ | pozastavený | dispatch receipt ostáva do pôvodnej expirácie, potom sa provider uvoľní |
+| Strata povolenia, logout, iná identita, 403 | ukončí sa alebo sa odpojí ihneď | nie | zahodený |
+| Výmena procesu | zdieľanie sa samo neobnoví, vodič ho obnoví vedome | nie | zahodený |
+
+Platnosť receiptu, dostupnosť siete, platnosť relácie, povolenie na nový upload
+a dispatch spôsobilosť sú samostatné veci. Zachovaný receipt nepovoľuje upload ani
+obchodný príkaz počas výpadku a nepredlžuje expiráciu. Strata povolenia, logout,
+zmena účtu, 403 alebo definitívna strata scope ho zahodia ihneď. Pravidlo platí pre
+dispatch receipt; receipt zdieľania polohy počas jazdy sa riadi grant lease a nezmenil sa.
+
+Keď systém ohlási novú overenú sieť a posledné čítanie zlyhalo na dočasnej chybe,
+`DriverSessionCoordinator` preruší backoff a načíta stav ihneď (najviac raz za 5 s,
+`Retry-After` platí). Výpadok samotného servera bez zmeny siete Android neohlási,
+vtedy ostáva backoff 10/20/40/60 s. Obchodné príkazy sa automaticky neopakujú.
+Nečinné HTTP spojenia klient zatvára po 20 s, aby ďalší GET nepoužil spojenie,
+ktoré server alebo proxy už zavreli.
+
+Stratená odpoveď COMPLETE sa nevyrieši automaticky. Vodič overí stav a príkaz
+výslovne zopakuje; server neprepíše `completedAt`.
 
 ## Foreground GPS
 

@@ -36,7 +36,7 @@ fun SessionStatusScreen(title: String, message: String, primary: String? = null,
 @Composable
 fun DriverAccessGate(identity: Identity, onLogout: () -> Unit, onRevalidate: () -> Unit, driverContent: @Composable () -> Unit = {}) {
     if (Role.DRIVER in identity.roles) driverContent()
-    else eu.taxido.mobile.feature.session.SessionStatusScreen("Účet nemá vodičské oprávnenie", "Pre túto aplikáciu potrebujete serverom overenú rolu DRIVER.",
+    else eu.taxido.mobile.feature.session.SessionStatusScreen("Účet nemá vodičské oprávnenie", "Prístup pre tento účet overte znova.",
         "Overiť prístup", onRevalidate, "Odhlásiť sa", onLogout)
 }
 

@@ -148,6 +148,17 @@ public class BookingService {
     public Optional<DispatchContext> dispatchContext(UUID id) {
         return repository.forDispatch(id).map(this::dispatchContext);
     }
+
+    /** Coarse trip totals for Dispatch after it has verified a live offer and its owner. */
+    public Optional<OfferTripEstimate> offerTripEstimate(UUID bookingId) {
+        return repository.offerQuoteMetrics(bookingId)
+                .filter(metrics->metrics.distanceMeters()!=null && metrics.durationSeconds()!=null)
+                .map(metrics->new OfferTripEstimate(
+                        Math.max(1,metrics.durationSeconds().divide(java.math.BigDecimal.valueOf(60),0,java.math.RoundingMode.HALF_UP).intValueExact()),
+                        Math.max(1,metrics.distanceMeters().movePointLeft(3).setScale(0,java.math.RoundingMode.HALF_UP).intValueExact())));
+    }
+
+    public record OfferTripEstimate(int durationMinutes,int distanceKilometers) { }
     /** Trusted minimal matching read. Pickup comes exclusively from the persisted booking stops. */
     public Optional<DispatchPickup> pickupForDispatch(UUID id) {
         return dispatchContext(id).filter(DispatchContext::ready).flatMap(c->pickupSnapshot(id));

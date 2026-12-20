@@ -20,7 +20,8 @@ Neexistuje voľná URL alebo mapa query názvov. GET-only replay zachová rovnak
 | GET `/drivers/me/active-booking` | Read-only reconciliation; 404 ani iná jazda nepotvrdia pôvodný accept |
 
 OfferView: offerId, bookingId, vehicleId, status, effectiveStatus, actionable, createdAt, expiresAt,
-respondedAt?, reasonCode?, unavailabilityReason?, vehicleCategory, routePrecision, routePreview.
+respondedAt?, reasonCode?, unavailabilityReason?, vehicleCategory, routePrecision, routePreview,
+serverNow, tripEstimate?.
 Stavy sú OFFERED/ACCEPTED/DECLINED/EXPIRED/REVOKED; unknown status je protocol failure. Dôvody sú
 bounded enum-like kódy, nie voľné serverové HTML. RoutePreview má 2–10 zoradených PICKUP/VIA/DROPOFF
 bodov, finite geografické rozsahy a presnosť 0,01°. Vyžaduje APPROXIMATE_0_01_DEGREE. Nepredstavuje
@@ -40,13 +41,13 @@ one-shot mutácie, vypnuté redirects/connection retries, cancellation a epoch k
 Jeden sekvenčný read loop na DRIVER ownera, predvolene 5 s **po dokončení** predchádzajúceho čítania.
 Constructor `OfferPollingPolicy` povoľuje interval 2–15 s. Obnovuje profil/assignment/vozidlo/active,
 aktuálnu offer stránku a prípadný vybraný detail. Network/503/429: 10/20/40/60 s, maximum 60;
-úspech obnoví základ. Nejde o garantované doručenie v 20 s response window. Bez siete sa ponuka
+úspech obnoví základ. Nejde o garantované doručenie v 15 s okne na odpoveď. Bez siete sa ponuka
 môže zmeškať; aplikácia nemení response window ani nevytvára background poll.
 
 PAUSE/STOP, logout, role/epoch zmena a disposal rušia loop aj command job. Návrat spúšťa nové čítanie.
 Mutácie/reconciliation pozastavia read loop; návrat revaliduje zoznam/detail/active. Aktuálny offerId,
 page, foreground generácia a session epoch bránia oneskorenému výsledku znovu povoliť akciu.
-Prvý read failure zneplatní fresh detail a confirmation. DRIVER 403 zastaví GPS a overí `/me`.
+Prvý read failure zneplatní fresh detail a zablokuje akcie. DRIVER 403 zastaví GPS a overí `/me`.
 
 Domov otvára zoznam ponúk s reálnym stránkovaním, dostupnosťou, expiráciou a stavmi načítania,
 chyby a prázdnej stránky. Otvorenie dostupnej ponuky vyžiada samostatný GET detailu. Detail sa
@@ -82,10 +83,86 @@ nevytvára ďalší read loop. Vlastníci zostávajú [Workspace](../../mobile/d
 a [ViewModel](../../mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/driver/DriverViewModel.kt).
 Unikátnosť ponuky platí pre dvojicu booking a vodič. Rôzne objednávky môžu vytvoriť viac
 ponúk pre toho istého vodiča. Prijatie naďalej podlieha serverovej kontrole kapacity.
-Countdown nič neautorizuje. Príprava ACCEPT/DECLINE načíta detail; samostatný pomenovaný confirmation
-panel uvádza konkrétnu ponuku aj booking. Potvrdenie znovu číta tú istú ponuku a vyžaduje actionable.
-Double tap alebo opačné rozhodnutie nemôže obísť process-wide command mutex. Počas neistoty je
-možný iba read reconciliation alebo výslovný retry pôvodného intentu.
+Jedno stlačenie „Prijať jazdu“ alebo „Odmietnuť“ vyberá rozhodnutie pre zobrazené ID
+ponuky. Prvý pokus má jeden business POST. Klient použije overenú projekciu a jej
+pôvodný deadline, trvalo uloží zámer a tesne pred odoslaním skontroluje reláciu,
+identitu a lokálny kontext ponuky. Otvorenie ponuky z neovereného push podnetu
+naďalej vyžaduje autorizovaný detail. Počas spracovania sú obe rozhodnutia
+zablokované. Pri neistote obnova číta výsledok pôvodnej ponuky.
+
+ACCEPT vyžaduje potvrdenú aktuálnu polohu podľa existujúcich klientskych pravidiel.
+Spring ju overuje aj po čakaní na zámky a pred dokončením transakcie. Android
+prechádza do aktívnej jazdy na základe korelovaného potvrdenia alebo autoritatívnej
+obnovy. Po potvrdenom DECLINE sa vráti k čakaniu na objednávky.
+
+Spring pri DECLINE dovolí odmietnuť stále otvorenú, časovo platnú a vlastnenú
+ponuku aj pri expirovanej alebo chýbajúcej dispatch polohe. Uplatní stav rezervácie,
+schválenie, ONLINE, priradenie vozidla, zónu aj kapacitu. Duplicitná požiadavka
+vráti pôvodný DECLINED s rovnakým časom. Pravidlá projekcie ponúk a ich
+reconciliation zostávajú v platnosti. [Overenie](../STATUS.md#driver-offer-architecture-01).
+
+### Sekvencia rozhodnutia pred DRIVER-OFFER-ARCHITECTURE-01
+
+```mermaid
+sequenceDiagram
+    participant UI as Driver Android
+    participant Store as Trvalé úložisko
+    participant Spring
+    UI->>Spring: GET readiness po geste
+    Spring-->>UI: Stav vodiča a vozidla
+    UI->>Spring: GET detail tej istej ponuky
+    Spring-->>UI: Stav a údaje ponuky
+    UI->>Store: Uložiť zámer
+    UI->>Spring: POST ACCEPT alebo DECLINE
+    Spring-->>UI: Výsledok príkazu
+```
+
+### Sekvencia priameho rozhodnutia
+
+```mermaid
+sequenceDiagram
+    participant UI as Driver Android
+    participant Store as Trvalé úložisko
+    participant Spring
+    UI->>UI: Gesto a korelácia overenej ponuky s pôvodnou lehotou
+    UI->>Store: Uložiť pôvodný zámer
+    UI->>UI: Skontrolovať reláciu a kontext tesne pred odoslaním
+    UI->>Spring: POST ACCEPT alebo DECLINE
+    Spring->>Spring: Autoritatívna validácia a transakcia
+    alt Potvrdená odpoveď
+        Spring-->>UI: Korelovaný výsledok
+    else Neistá odpoveď
+        UI->>Spring: Existujúce čítania na obnovu pôvodného zámeru
+    end
+```
+
+<a id="driver-experience-04"></a>
+### Údaje zobrazené pred rozhodnutím
+
+| Údaj | Zdroj a hranica |
+|---|---|
+| Kategória a platnosť | Existujúci kontrakt ponuky. Klient používa existujúcu monotónnu lehotu a serverové okno 15 s. |
+| Čas a vzdialenosť jazdy | Voliteľný `tripEstimate` s celými jednotkami `durationMinutes` a `distanceKilometers`. Server použije iba obe platné, už uložené súhrnné metriky z cenovej ponuky vyhľadávanej objednávky. Zaokrúhli ich na najbližšiu minútu a kilometer (HALF_UP, minimum 1). Hodnoty sprístupní iba pri vlastnej dostupnej ponuke a bez trasy alebo geometrie. Klient funguje aj so starším kontraktom. |
+| Čas a vzdialenosť jazdy z Google Routes | NEEDS_PRODUCT_DECISION pre schválený prenos čerstvých údajov. Produkčná Google trasa sa v cenovom snapshote neuchováva. Táto zmena nemení retenciu a neposiela žiadnu ďalšiu požiadavku. |
+| Čas a vzdialenosť k nástupu | NEEDS_PRODUCT_DECISION. Čerstvé ETA z Matrix patrí do interného radenia kandidátov a dnešný kontrakt ho nezverejňuje. |
+| Čitateľné názvy oblastí | NEEDS_PRODUCT_DECISION pre schválený zdroj oblasti nad zaokrúhlenými bodmi. Klient neukazuje súradnice ako adresu. Presné zastávky, meno a kontakt sú dostupné až cez autorizáciu pridelenej jazdy. |
+| Odhad zárobku | NEEDS_PRODUCT_DECISION. Cenový snapshot nesie cenu zákazníka. Existujúci ledger účtuje dokončené jazdy podľa samostatných DEMO a sandbox pravidiel. Chýba schválený predjazdový odhad vrátane jeho významu a použiteľnej politiky. Android sumu nedopočítava ani neformátuje, kým server neposkytne zmluvný údaj. |
+
+<a id="driver-experience-03"></a>
+### Obnova polohy a uzavretie aktívnej ponuky
+
+Pri neaktuálnej potvrdenej polohe použije otvorená ponuka jeden pokus cez existujúceho
+vlastníka polohy. Pokus čaká najviac 6 s a končí najneskôr s ponukou. Platné serverové
+potvrdenie polohy zostáva použiteľné počas priebežného uploadu až do konca svojej platnosti.
+Pri zlyhaní možno obnoviť polohu alebo povoliť presné oprávnenie. Po obnove nasleduje iba
+autorizované čítanie ponuky. Samotná obnova nikdy neodošle ACCEPT.
+
+Pri uloženom REVOKED alebo EXPIRED, serverovej nedostupnosti objednávky, potvrdenej absencii
+v úplnej aktívnej SSE projekcii alebo uplynutí serverovej lehoty sa detail bezpečne zavrie.
+REST a SSE dodržiavajú pozorované uzavretie aj pri oneskorenej odpovedi. Dočasný odvodený
+`CANDIDATE_NOT_ELIGIBLE` pri uloženej `OFFERED` môže súvisieť s GPS. Prijatie zostáva
+zakázané, kým detail nepotvrdí dostupnosť. Rozhodnutie a kapacitu aj po obnove určuje server.
+[Overenie DRIVER-EXPERIENCE-03](../STATUS.md#driver-experience-03).
 
 ASSIGNED receipt opisuje prijatie v konkrétnom serverovom čase. Aktuálny stav jazdy sa číta osobitne;
 žiadny customer kontakt, presné stops alebo GPS iných vodičov sa v ponuke nezobrazujú.
@@ -115,9 +192,9 @@ Nezmeniteľný uložený stav `EXPIRED` alebo `REVOKED` so zhodným `effectiveSt
 `actionable=false` a prázdnym `respondedAt` potvrdí, že rozhodnutie neprebehlo. Klient uvoľní pôvodný
 zámer bez potvrdenia prijatia či odmietnutia. Samotný odvodený stav, 404, iná aktívna jazda alebo
 neúplný dôkaz ponechajú výsledok neistý. Výber inej ponuky nemení uložený zámer.
-Výslovný retry posiela rovnakú operáciu a offerId z pôvodného `PendingCommand`.
-Prvé definitívne HTTP odmietnutie môže intent uvoľniť; odmietnutie retry už neistého intentu ho
-neprehlási za úspech. NETWORK/503/PROTOCOL sa automaticky nereplayujú, iba čítajú.
+ACCEPT a DECLINE sa z neistoty obnovujú výhradne čítaním pôvodnej ponuky, aj po reštarte.
+Prvé definitívne HTTP odmietnutie môže intent uvoľniť. NETWORK/503/PROTOCOL ponechávajú
+nepotvrdený zámer na ďalšie čítanie.
 V tomto WIP odvodzuje [RecoveryPresentation](../../mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/recovery/RecoveryPresentation.kt)
 protokolové varovanie aj z `decisionOutcome=INCONSISTENT`, pokiaľ zostáva pending intent.
 Úspešné všeobecné čítanie ho preto nezmení na bežné STILL_PENDING. Prechodný sieťový/serverový,

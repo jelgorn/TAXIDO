@@ -38,6 +38,63 @@ class DriverCommandsTest {
             assertEquals(1, api.calls.count { it.method == "POST" })
         }
     }
+    @Test fun stoppingAfterSaveBeforeSendLeavesTheOriginalForReadOnlyRecovery() = runTest {
+        for (operation in listOf(DriverOperation.ACCEPT, DriverOperation.DECLINE)) {
+            val (repo, api) = f.repository()
+            val intent = f.intent(operation)
+            val durable = DriverFixtures.Store()
+            lateinit var sender: Deferred<CommandResult>
+            val store = object : PendingCommandStore by durable {
+                override fun save(value: PendingCommand) {
+                    durable.save(value)
+                    sender.cancel()
+                }
+            }
+            sender = async(start = CoroutineStart.LAZY) {
+                DriverCommands(store).execute(repo, intent)
+            }
+            sender.join()
+            assertTrue(sender.isCancelled)
+            assertEquals(intent, durable.value)
+
+            val recovered = DriverCommands(durable).restore(repo)
+            assertEquals(intent, recovered.pending)
+            assertEquals(DecisionOutcome.UNKNOWN, recovered.decisionOutcome)
+            assertTrue(api.calls.all { it.method == "GET" })
+        }
+    }
+
+    @Test fun rotatedSessionReconcilesOriginalDecisionWithoutProjectingTheOldResponse() = runTest {
+        for (operation in listOf(DriverOperation.ACCEPT, DriverOperation.DECLINE)) {
+            val (repo, api) = f.repository()
+            val revision = repo.auth.state.value.revision
+            val intent = f.intent(operation)
+            val store = DriverFixtures.Store()
+            val commands = DriverCommands(store)
+            api.onMutation = {
+                api.onRequest = { call ->
+                    if (call.method == "GET") {
+                        api.onRequest = null
+                        throw AuthException(Failure.UNAUTHORIZED)
+                    }
+                }
+                repo.profile()
+                assertNotEquals(revision, repo.auth.state.value.revision)
+            }
+            val result = commands.execute(repo, intent)
+            assertEquals(DecisionOutcome.UNKNOWN, result.decisionOutcome)
+            assertEquals(intent, result.pending)
+            assertEquals(intent, store.value)
+            assertNull(result.accepted)
+            assertNull(result.declined)
+
+            val recovered = commands.restore(repo)
+            assertEquals(DecisionOutcome.CONFIRMED_COMMITTED, recovered.decisionOutcome)
+            assertNull(store.value)
+            assertEquals(1, api.calls.count { it.method == "POST" })
+        }
+    }
+
     @Test fun maskedNegativeReadCanPrecedeTheOriginalCommitAndNeverClearsTheIntent() = runTest {
         for (operation in listOf(DriverOperation.ACCEPT, DriverOperation.DECLINE)) for (masked in listOf("EXPIRED", "REVOKED")) {
             val (repo, api) = f.repository(); val intent = f.intent(operation); val store = DriverFixtures.Store().apply { value = intent }
@@ -53,7 +110,7 @@ class DriverCommandsTest {
             assertTrue(api.calls.all { it.method == "GET" })
         }
     }
-    @Test fun rejectedExplicitRetryResolvesOnlyWithImmutableOriginalOfferEvidence() = runTest {
+    @Test fun offerRecoveryResolvesOnlyWithImmutableEvidenceAndNeverReplaysTheMutation() = runTest {
         for (operation in listOf(DriverOperation.ACCEPT, DriverOperation.DECLINE)) for (closed in listOf(false, true)) {
             val (repo, api) = f.repository(); val intent = f.intent(operation); val store = DriverFixtures.Store().apply { value = intent }
             api.onRequest = { if (it.method == "POST") throw AuthException(Failure.CONFLICT) }
@@ -62,9 +119,8 @@ class DriverCommandsTest {
             assertEquals(if (closed) DecisionOutcome.CONFIRMED_NOT_COMMITTED else DecisionOutcome.UNKNOWN, result.decisionOutcome)
             if (closed) assertNull(store.value) else assertEquals(intent, store.value)
             assertNull(result.accepted); assertNull(result.declined)
-            val posts = api.calls.filter { it.method == "POST" }
-            if (operation == DriverOperation.ACCEPT) assertTrue(posts.isEmpty())
-            else assertTrue(posts.single().path.endsWith("/${f.offer}/decline"))
+            assertTrue(api.calls.all { it.method == "GET" })
+            assertTrue(api.calls.any { it.path.endsWith("/offers/${f.offer}") })
         }
     }
     @Test fun immutableOppositeDecisionExcludesTheOriginalWithoutClaimingItsSuccess() = runTest {
@@ -335,6 +391,17 @@ class DriverCommandsTest {
         assertEquals(0, api.calls.count { it.method == "POST" })
         assertEquals(f.intent(), restarted.execute(repo, f.intent(), retryOriginal = true).pending)
         assertEquals(f.intent(), store.value)
+        assertTrue(api.calls.all { it.method == "GET" })
+        assertEquals(2, api.calls.count { it.path.endsWith("/offers/${f.offer}") })
+    }
+    @Test fun restartedDeclineOnlyReadsAndRetainsAnUnconfirmedIntent() = runTest {
+        val (repo, api) = f.repository()
+        val intent = f.intent(DriverOperation.DECLINE)
+        val store = DriverFixtures.Store().apply { value = intent }
+        val restarted = DriverCommands(store)
+        assertEquals(intent, restarted.restore(repo).pending)
+        assertEquals(intent, restarted.execute(repo, intent, retryOriginal = true).pending)
+        assertEquals(intent, store.value)
         assertTrue(api.calls.all { it.method == "GET" })
         assertEquals(2, api.calls.count { it.path.endsWith("/offers/${f.offer}") })
     }

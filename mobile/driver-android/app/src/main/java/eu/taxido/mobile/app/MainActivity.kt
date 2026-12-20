@@ -10,9 +10,11 @@ import android.content.Intent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
@@ -54,11 +56,6 @@ class MainActivity : ComponentActivity() {
                 .withEndAction { provider.remove() }.start()
         }
         pushIntent = intent
-        window.decorView.systemUiVisibility = 0
-        @Suppress("DEPRECATION")
-        window.statusBarColor = DriverStyle.background.toArgb()
-        @Suppress("DEPRECATION")
-        window.navigationBarColor = DriverStyle.background.toArgb()
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         // Compose owns system-bar and IME insets, including on Android versions before enforced edge-to-edge.
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -71,10 +68,21 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             TaxidoTheme {
-                Surface(Modifier.fillMaxSize()) {
+                val backdrop = DriverStyle.background
+                val light = !isSystemInDarkTheme()
+                SideEffect {
+                    val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                    controller.isAppearanceLightStatusBars = light
+                    controller.isAppearanceLightNavigationBars = light
+                    @Suppress("DEPRECATION")
+                    window.statusBarColor = backdrop.toArgb()
+                    @Suppress("DEPRECATION")
+                    window.navigationBarColor = backdrop.toArgb()
+                }
+                Surface(Modifier.fillMaxSize(), color = backdrop, contentColor = DriverStyle.text) {
                     Column(Modifier.fillMaxSize()) {
                         if (model == null) {
-                            SessionStatusScreen("Pripojenie nie je nakonfigurované", "Nastavte lokálnu build konfiguráciu podľa android-foundation.md.")
+                            SessionStatusScreen("Pripojenie k službe nie je nastavené", "Obráťte sa na správcu aplikácie.")
                         } else {
                             val state by model.state.collectAsStateWithLifecycle()
                             (application as TaxidoApplication).push?.let { push ->
@@ -108,8 +116,8 @@ class MainActivity : ComponentActivity() {
                                     DriverSessionPresentation.BOOTSTRAPPING, DriverSessionPresentation.REFRESHING, DriverSessionPresentation.LOGGING_OUT -> {
                                         SessionStatusScreen(when (state.status) {
                                             SessionStatus.LOGGING_OUT -> "Odhlasovanie…"
-                                            SessionStatus.REFRESHING -> "Overovanie session…"
-                                            else -> "Obnovovanie session…"
+                                            SessionStatus.REFRESHING -> "Overujeme prihlásenie…"
+                                            else -> "Obnovujeme prihlásenie…"
                                         }, "Chránený obsah čaká na bezpečné overenie.", loading = true)
                                     }
                                     DriverSessionPresentation.AUTHENTICATED, DriverSessionPresentation.ROLE_DENIED -> DriverAccessGate(requireNotNull(state.identity), model::logout, model::revalidate) {

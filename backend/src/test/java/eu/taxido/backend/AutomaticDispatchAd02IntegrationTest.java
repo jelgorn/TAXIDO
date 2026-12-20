@@ -46,7 +46,7 @@ class AutomaticDispatchAd02IntegrationTest {
         public ZoneId getZone() {return ZoneOffset.UTC;}public Clock withZone(ZoneId zone) {return this;}public Instant instant() {return now;}
     }
     @BeforeAll void start() throws Exception {
-        startWith();
+        startWith("--taxido.dispatch.automatic.gps-freshness-reserve-seconds="+Integer.getInteger("taxido.test.gps-reserve",-1));
     }
     void startWith(String... extra) throws Exception {
         startWith(TimeConfiguration.class,extra);
@@ -117,6 +117,35 @@ class AutomaticDispatchAd02IntegrationTest {
         UUID booking=booking();matrix.beforeResponse=()->{try {clock.now=clock.now.plusSeconds(3);gps(near,48.124,17.124,10);gps(far,48.131,17.131,10);} catch(Exception failure) {throw new IllegalStateException(failure);}};
         var result=evaluateClaimed(booking);assertThat(result.status()).isEqualTo(AutomaticDispatchEvaluation.Status.STALE_SNAPSHOT);
         assertThat(count("dispatch_offer",booking,"true")).isZero();assertThat(count("dispatch_capacity_reservation",booking,"true")).isZero();
+    }
+    @Test void gpsCanPassDiscoveryAndLoseReserveWhileWaitingForLocationLock() throws Exception {
+        int reserve=env.app.getBean(AutomaticDispatchSettings.class).gpsFreshnessReserveSeconds();
+        var time=useFixtureOfferClock();
+        var locations=org.springframework.test.util.AopTestUtils.<DriverLocationService>getUltimateTargetObject(env.app.getBean(DriverLocationService.class));
+        try {
+            UUID booking=booking();
+            clock.now=clock.now.plusSeconds(14-Math.max(reserve,0));
+            var decision=decision(booking,near);
+            org.mockito.Mockito.doAnswer(invocation->{
+                Object locked=invocation.callRealMethod();
+                clock.now=clock.now.plusSeconds(2);
+                return locked;
+            }).when(locations).lockForDispatch(near.id());
+            if(reserve<0) {
+                assertThat(dispatch.createAutomaticOffer(decision).created()).isTrue();
+                // The offer carries the advanced fixture time, so close it before the database clock returns.
+                customer.call("POST","/bookings/"+booking+"/cancel",null,200);
+                dispatch.reconcileBatch();
+                assertThat(count("dispatch_offer",booking,"status='OFFERED'")).isZero();
+            } else {
+                assertThatThrownBy(()->dispatch.createAutomaticOffer(decision)).isInstanceOf(DispatchException.class)
+                        .extracting(failure->((DispatchException)failure).code()).isEqualTo("STALE_SNAPSHOT");
+                assertThat(count("dispatch_offer",booking,"true")).isZero();
+            }
+        } finally {
+            org.mockito.Mockito.doCallRealMethod().when(locations).lockForDispatch(near.id());
+            org.mockito.Mockito.doCallRealMethod().when(time).now();
+        }
     }
     @ParameterizedTest @ValueSource(strings={"OFFLINE","SUSPEND","VEHICLE","ASSIGNMENT","REASSIGNED","EXPIRED_GPS","EXPIRED_ETA","BOOKING_CANCELLED","SEARCH_DEADLINE"})
     void changedEligibilityCannotCommitOldRanking(String change) throws Exception {
