@@ -42,7 +42,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         if (!tracking && !rideHistory) current(id, status)
         else waitText(when (status) {
             "ASSIGNED" -> "Na ceste k zákazníkovi"
-            "ARRIVED" -> "Ste na mieste"
+            "ARRIVED" -> "Čakáte na zákazníka"
             else -> "Prebieha jazda"
         })
     }
@@ -60,8 +60,8 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         val info = control(c, "/c/push"); val data = info.getJSONObject("payload").let { json -> json.keys().asSequence().associateWith { json.getString(it) } }
         if (!notification) {
             val offerId = data.getValue("offerId")
-            if (compose.onAllNodesWithText("Nová ponuka jazdy").fetchSemanticsNodes().isEmpty()) click("Ponuky jázd")
-            openOffer(offerId); click("Prijať jazdu"); waitText("Prijať jazdu?")
+            if (compose.onAllNodesWithText("Nová ponuka jazdy").fetchSemanticsNodes().isEmpty()) compose.openDriverOffersMenu()
+            openOffer(offerId); waitText("Prijať jazdu")
             return info.getString("bookingId")
         }
         val app = context.applicationContext as TaxidoApplication
@@ -71,7 +71,6 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         withTimeout(10000) { while (manager.activeNotifications.none { it.tag == data.getValue("eventId") }) delay(20) }
         val notification = manager.activeNotifications.single { it.tag == data.getValue("eventId") }
         notification.notification.contentIntent.send(); waitText("Prijať jazdu")
-        click("Prijať jazdu"); waitText("Prijať jazdu?")
         return info.getString("bookingId")
     }
     private fun confirmRideAction(action: String, dialog: String, confirmation: String = "Potvrdiť") {
@@ -90,8 +89,14 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         compose.onNodeWithTag("driver-history").performScrollToIndex(0)
         clickHistoryIcon("Späť")
     }
+    private fun returnHomeFromHistoryDetail() {
+        backFromHistory()
+        backFromHistory()
+        clickHistoryIcon("Späť")
+    }
     private fun openHistory() {
         clickHistoryIcon("Otvoriť menu")
+        click("Zárobky")
         click("História jázd")
         waitText("História jázd")
     }
@@ -101,7 +106,8 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         compose.onNodeWithTag(tag).reveal().performClick()
         waitText("Detail jazdy")
         compose.waitUntil(20_000) { compose.onAllNodesWithTag("history-payment-status").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("history-booking-id").reveal().assertTextEquals(booking)
+        compose.onNodeWithTag("driver-history").performScrollToNode(hasTestTag("history-detail-$booking"))
+        compose.onNodeWithTag("history-detail-$booking").assertIsDisplayed()
         compose.onNodeWithTag("history-fare").reveal().assertTextEquals("Cena jazdy · ${formatEarnings(BigDecimal("2.46"))}")
         compose.onNodeWithTag("history-payment-status").reveal().assertTextEquals(payment)
     }
@@ -119,9 +125,9 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
     }
     private fun acceptTerminationOffer(c: JSONObject): String {
         val offer = control(c, "/c/termination/offer")
-        if (compose.onAllNodesWithText("Nová ponuka jazdy").fetchSemanticsNodes().isEmpty()) click("Ponuky jázd")
+        if (compose.onAllNodesWithText("Nová ponuka jazdy").fetchSemanticsNodes().isEmpty()) compose.openDriverOffersMenu()
         openOffer(offer.getString("offerId"))
-        confirmRideAction("Prijať jazdu", "Prijať jazdu?")
+        click("Prijať jazdu", false)
         waitText("Na ceste k zákazníkovi")
         return offer.getString("bookingId")
     }
@@ -159,7 +165,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         privacy.stage = "demo07-arrived-abort"
         val id = acceptTerminationOffer(c)
         compose.confirmArrival()
-        waitText("Ste na mieste")
+        waitText("Čakáte na zákazníka")
         privacy.stage = "demo07-ride-tracking-owner"
         assertSingleTrackingOwner(TrackingPurpose.ACTIVE_RIDE)
         awaitTermination(c) { it.getBoolean("trackingObserved") }
@@ -194,11 +200,11 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         val next = acceptTerminationOffer(c)
         assertNotEquals(saved.getString("bookingId"), next)
         compose.confirmArrival()
-        waitText("Ste na mieste")
-        confirmRideAction("Začať jazdu", "Začať jazdu?")
+        waitText("Čakáte na zákazníka")
+        compose.confirmStart()
         waitText("Prebieha jazda")
         absent("Zrušiť jazdu")
-        confirmRideAction("Dokončiť jazdu", "Dokončiť jazdu?", "Potvrdiť dokončenie")
+        compose.confirmCompletion()
         waitText("Jazda dokončená")
         File(context.noBackupFilesDir, "demo07-driver-pending.json").delete()
         File(context.noBackupFilesDir, "i25-c-driver-results.json").writeText(
@@ -207,7 +213,9 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
     @Test fun realCustomerAndroidToDriverAndroidLifecycleAndCancelRace() = runBlocking<Unit> {
         check(InstrumentationRegistry.getArguments().getString("i25C") == "yes")
         val c = fixture(); privacy.stage = "i25-c-wait-customer-booking"
-        awaitState(c) { it.getBoolean("booked") }
+        val gpsOutage = InstrumentationRegistry.getArguments().getString("taxidoGpsOutage") == "yes"
+        // The outage scenario books only after GPS recovered: an offer expiring in the gap is not repeated.
+        if (!gpsOutage) awaitState(c) { it.getBoolean("booked") }
         privacy.stage = "i25-c-driver-login"
         waitText("Prihlásenie vodiča")
         compose.onNode(hasSetTextAction() and hasContentDescription("E-mail")).performTextReplacement(c.getString("email"))
@@ -216,7 +224,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         assertEquals(c.getString("email"), auth.state.value.identity?.email)
         if (customerRoutes) {
             privacy.stage = "demo06-driver-own-profile"
-            clickHistoryIcon("Otvoriť menu"); click("Môj profil")
+            clickHistoryIcon("Otvoriť menu"); click("Môj účet")
             waitText("Testovací vodič A")
             waitText("Hodnotení 0")
             compose.waitUntil(20_000) {
@@ -234,15 +242,55 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         registry.synchronize("c" + "d".repeat(21), true)
         if (tracking) assertTrue(BuildConfig.RIDE_TRACKING_ENABLED)
         consent(shareWithCustomer = tracking || customerDetail); waitText("Ste online"); awaitFreshLocation()
+        var gpsExpiredAfterMillis = 0L
+        if (gpsOutage) {
+            // Longer than the server's 30 s freshness: the Driver stays online and recovers by itself.
+            val shift = (context.applicationContext as TaxidoApplication).currentShift!!
+            val paused = android.os.SystemClock.elapsedRealtime()
+            val hadReceipt = shift.location.state.value.receipt != null
+            control(c, "/c/gps/pause")
+            compose.waitUntil(45_000) { shift.location.state.value.receipt == null }
+            gpsExpiredAfterMillis = android.os.SystemClock.elapsedRealtime() - paused
+            // Written before the checks and kept apart from the results file, which the restarted run overwrites.
+            File(context.noBackupFilesDir, "gps-outage.json").writeText(JSONObject()
+                .put("hadReceipt", hadReceipt).put("expiredAfterMillis", gpsExpiredAfterMillis)
+                .put("locationStatus", shift.location.state.value.status.name)
+                .put("shiftStatus", shift.state.value.status.name).put("shiftActive", shift.state.value.active).toString())
+            assertTrue("receipt must survive a short gap", gpsExpiredAfterMillis >= 15_000)
+            assertTrue(shift.state.value.active)
+            control(c, "/c/gps/resume"); awaitFreshLocation()
+        }
         control(c, "/assert-location"); control(c, "/c/ready")
         awaitState(c) { it.getBoolean("booked") }; observed(c, "SEARCHING")
         privacy.stage = "i25-c-driver-accept"
         val booking = offer(c)
+        val offerExit = InstrumentationRegistry.getArguments().getString("i25COfferExit")
+        if (offerExit != null) {
+            require(offerExit in setOf("decline", "expiry"))
+            control(c, "/c/offer-exit/next")
+            if (offerExit == "decline") click("Odmietnuť", false)
+            control(c, "/c/offer-exit/$offerExit")
+            compose.waitUntil(25_000) {
+                compose.onAllNodes(hasText("Prijať jazdu") and isEnabled()).fetchSemanticsNodes().isEmpty() &&
+                    compose.onAllNodes(hasText("Odmietnuť") and isEnabled()).fetchSemanticsNodes().isEmpty()
+            }
+            assertNull(pendingStore().load())
+            absent("Na ceste k zákazníkovi")
+            File(context.noBackupFilesDir, "i25-c-driver-results.json").writeText(
+                JSONObject().put("status", "PASS").put("offerExit", offerExit).toString())
+            return@runBlocking
+        }
         if (customerRoutes) {
             compose.onNodeWithText("Testovacia ulica", substring = true).assertDoesNotExist()
             compose.onNodeWithText("Cena zákazníka", substring = true).assertDoesNotExist()
         }
-        click("Potvrdiť", false); currentPhase(booking, "ASSIGNED")
+        if (gpsOutage) {
+            // A short gap during the open offer keeps the confirmed position usable for ACCEPT.
+            control(c, "/c/gps/pause")
+            delay(5_000)
+        }
+        click("Prijať jazdu", false); currentPhase(booking, "ASSIGNED")
+        if (gpsOutage) control(c, "/c/gps/resume")
         observed(c, "ASSIGNED")
         val app = context.applicationContext as TaxidoApplication
         assertTrue(app.currentShift!!.state.value.active)
@@ -256,7 +304,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         compose.confirmArrival(); currentPhase(booking, "ARRIVED"); observed(c, "ARRIVED")
         if (tracking) tracked(c, "RECOVERED")
         privacy.stage = "i25-c-driver-start"
-        confirmRideAction("Začať jazdu", "Začať jazdu?"); currentPhase(booking, "IN_PROGRESS"); observed(c, "IN_PROGRESS")
+        compose.confirmStart(); currentPhase(booking, "IN_PROGRESS"); observed(c, "IN_PROGRESS")
         if (customerRoutes) {
             privacy.stage = "demo06-driver-addresses-and-trip"
             waitText("Testovacia ulica cieľa")
@@ -268,7 +316,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         }
         if (tracking) tracked(c, "SWITCHED")
         privacy.stage = "i25-c-driver-complete"
-        confirmRideAction("Dokončiť jazdu", "Dokončiť jazdu?", "Potvrdiť dokončenie"); waitText("Jazda dokončená"); observed(c, "COMPLETED")
+        compose.confirmCompletion(); waitText("Jazda dokončená"); observed(c, "COMPLETED")
         if (InstrumentationRegistry.getArguments().getString("demo08Push") == "yes") {
             val payload = control(c, "/c/demo08/payload/DRIVER_RIDE_COMPLETED/$booking").getJSONObject("payload")
             val manager = context.getSystemService(NotificationManager::class.java)
@@ -281,11 +329,12 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         if (rideHistory) {
             if (earnings) {
                 compose.waitUntil(15_000) { compose.onAllNodesWithTag("completion-earning").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithTag("completion-earning").reveal().assertTextEquals("Demo zárobok · ${formatEarnings(BigDecimal("2.21"))}")
-                compose.onNodeWithTag("completion-commission").reveal().assert(hasText(formatEarnings(BigDecimal("0.25")), substring = true))
+                compose.onNodeWithTag("completion-earning").reveal().assertTextEquals("Evidovaný demo zárobok · ${formatEarnings(BigDecimal("2.21"))}")
+                compose.onNodeWithTag("completion-commission").assertDoesNotExist()
             }
             privacy.stage = "demo04-pending-history"
-            click("Späť na mapu", false); openHistory()
+            val shortcut = compose.onAllNodesWithText("História jázd").fetchSemanticsNodes()
+            if (shortcut.isNotEmpty()) click("História jázd") else openHistory()
             privacy.stage = "demo04-pending-history-detail"
             historyDetail(booking, "Autorizovaná · úhrada nepotvrdená")
             if (earnings) {
@@ -310,11 +359,11 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         privacy.stage = "i25-c-driver-race-accept"
         if (tracking) {
             val second = offer(c, notification = false)
-            click("Potvrdiť", false); currentPhase(second, "ASSIGNED")
+            click("Prijať jazdu", false); currentPhase(second, "ASSIGNED")
             tracked(c, "SECOND"); assertSingleTrackingOwner(TrackingPurpose.ACTIVE_RIDE)
             compose.confirmArrival(); currentPhase(second, "ARRIVED")
-            confirmRideAction("Začať jazdu", "Začať jazdu?"); currentPhase(second, "IN_PROGRESS")
-            confirmRideAction("Dokončiť jazdu", "Dokončiť jazdu?", "Potvrdiť dokončenie"); waitText("Jazda dokončená")
+            compose.confirmStart(); currentPhase(second, "IN_PROGRESS")
+            compose.confirmCompletion(); waitText("Jazda dokončená")
             tracked(c, "TERMINAL")
             click("Späť na mapu", false); awaitFreshLocation(); assertSingleTrackingOwner(TrackingPurpose.DISPATCH)
             val shift = requireNotNull(app.currentShift)
@@ -336,7 +385,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
             return@runBlocking
         }
         val raceBooking = offer(c, notification = false); control(c, "/c/race-driver-ready")
-        awaitState(c) { it.getBoolean("raceCustomerReady") }; click("Potvrdiť", false)
+        awaitState(c) { it.getBoolean("raceCustomerReady") }; click("Prijať jazdu", false)
         var outcome: JSONObject
         withTimeout(45000) { do { delay(200); outcome = control(c, "/c/race-result") } while (!outcome.getBoolean("done")) }
         control(c, "/c/assert-race")
@@ -346,8 +395,8 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
             // Let Customer verify the race result before releasing its real reservation through Driver UI.
             awaitState(c) { it.optBoolean("raceCustomerObserved", false) }
             compose.confirmArrival(); current(raceBooking, "ARRIVED")
-            confirmRideAction("Začať jazdu", "Začať jazdu?"); current(raceBooking, "IN_PROGRESS")
-            confirmRideAction("Dokončiť jazdu", "Dokončiť jazdu?", "Potvrdiť dokončenie"); waitText("Jazda dokončená")
+            compose.confirmStart(); current(raceBooking, "IN_PROGRESS")
+            compose.confirmCompletion(); waitText("Jazda dokončená")
         } else if (InstrumentationRegistry.getArguments().getString("demo08Push") == "yes") {
             privacy.stage = "demo08-driver-withdrawal"
             val event = control(c, "/c/demo08/withdrawal")
@@ -358,7 +407,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
             app.push!!.receive(before.keys().asSequence().associateWith(before::getString))
             assertTrue(manager.activeNotifications.none { it.tag == before.getString("eventId") })
         }
-        File(context.noBackupFilesDir, "i25-c-driver-results.json").writeText("{\"status\":\"PASS\",\"realDriverUiAcceptArriveStartComplete\":true,\"realMd02Gps\":true,\"localPushContract\":true,\"realAndroidCancelAcceptRace\":true,\"googleInitialized\":false}")
+        File(context.noBackupFilesDir, "i25-c-driver-results.json").writeText("{\"status\":\"PASS\",\"realDriverUiAcceptArriveStartComplete\":true,\"realMd02Gps\":true,\"localPushContract\":true,\"realAndroidCancelAcceptRace\":true,\"googleInitialized\":false,\"gpsOutage\":$gpsOutage,\"gpsExpiredAfterMillis\":$gpsExpiredAfterMillis}")
     }
     @Test fun historySurvivesDriverProcessDeathAndShowsTheSecondRide() = runBlocking<Unit> {
         org.junit.Assume.assumeTrue(rideHistory)
@@ -378,7 +427,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         if (earnings) assertEarning("Potvrdené v Sandboxe")
         control(c, "/c/driver-history/reloaded")
         privacy.stage = "demo04-driver-return-from-history"
-        backFromHistory(); backFromHistory()
+        returnHomeFromHistoryDetail()
         awaitState(c) { it.getBoolean("history") }
         if (customerDetail) {
             privacy.stage = "demo05-driver-read-reassignment"
@@ -390,11 +439,11 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         consent(); waitText("Ste online"); awaitFreshLocation()
         control(c, "/c/race-shift-ready"); awaitState(c) { it.getBoolean("raceBooked") }
         privacy.stage = "demo04-second-driver-ride"
-        val second = offer(c, notification = false); click("Potvrdiť", false)
+        val second = offer(c, notification = false); click("Prijať jazdu", false)
         currentPhase(second, "ASSIGNED")
         compose.confirmArrival(); currentPhase(second, "ARRIVED")
-        confirmRideAction("Začať jazdu", "Začať jazdu?"); currentPhase(second, "IN_PROGRESS")
-        confirmRideAction("Dokončiť jazdu", "Dokončiť jazdu?", "Potvrdiť dokončenie"); waitText("Jazda dokončená")
+        compose.confirmStart(); currentPhase(second, "IN_PROGRESS")
+        compose.confirmCompletion(); waitText("Jazda dokončená")
         privacy.stage = "demo04-second-history"
         click("Späť na mapu", false); openHistory()
         historyDetail(second, "Autorizovaná · úhrada nepotvrdená")
@@ -404,8 +453,8 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         historyDetail(second, "Úhrada potvrdená")
         if (earnings) assertEarning("Potvrdené v Sandboxe")
         privacy.stage = "demo04-driver-owner-switch"
-        backFromHistory(); backFromHistory()
-        clickHistoryIcon("Otvoriť menu"); click("Odhlásiť sa")
+        returnHomeFromHistoryDetail()
+        clickHistoryIcon("Otvoriť menu"); click("Môj účet"); click("Odhlásiť sa")
         waitText("Prihlásenie vodiča")
         compose.onNode(hasSetTextAction() and hasContentDescription("E-mail")).performTextReplacement(c.getString("otherEmail"))
         compose.onNode(hasSetTextAction() and hasContentDescription("Heslo")).performTextReplacement(c.getString("password"))
@@ -415,7 +464,6 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         compose.onNodeWithTag("history-ride-$second").assertDoesNotExist()
         if (earnings) {
             backFromHistory()
-            clickHistoryIcon("Otvoriť menu"); click("Zárobky")
             waitText("Zatiaľ bez evidovaného zárobku")
         }
         File(context.noBackupFilesDir, "i25-c-driver-results.json").writeText(

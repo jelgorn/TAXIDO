@@ -1,11 +1,11 @@
 """Two dedicated API37 AVDs, two real APKs and an isolated Spring/AD03 fixture. No business seeding."""
-import argparse, hashlib, json, pathlib, re, subprocess, threading, time, urllib.request
+import argparse, hashlib, json, os, pathlib, re, subprocess, threading, time, urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 FOLDER = ROOT / '.cache/demo-13-i/c'
 OUT = ROOT / '.cache/demo-13-i/results'
 
-def main(customer, driver, customer_avd, driver_avd, customer_apk_root, driver_apk_root, tracking=False, history=False, earnings=False, detail=False, routes=False, termination=False, push=False, recovery=False):
+def main(customer, driver, customer_avd, driver_avd, customer_apk_root, driver_apk_root, tracking=False, history=False, earnings=False, detail=False, routes=False, termination=False, push=False, recovery=False, offer_exit=None, gps_outage=False, series=False):
     assert customer != driver
     fixture = json.loads((FOLDER / 'device-fixture.json').read_text(encoding='utf-8-sig'))
     assert all(fixture[key].endswith('@example.test') for key in ('email', 'otherEmail', 'customerEmail'))
@@ -48,7 +48,8 @@ def main(customer, driver, customer_avd, driver_avd, customer_apk_root, driver_a
             adb(serial, 'logcat', '-c')
         for serial, local, host in [(customer, 18140, 18140), (customer, 18141, 18131), (driver, 18130, 18130), (driver, 18131, 18131)]:
             adb(serial, 'reverse', f'tcp:{local}', f'tcp:{host}')
-        if tracking:
+        controlled_gps = tracking or gps_outage or series
+        if controlled_gps:
             # The emulator's GNSS simulator can repeat its last fix indefinitely. Use
             # Android's test provider on this disposable AVD to stop samples on demand.
             mode = adb(driver, 'shell', 'appops', 'get', 'com.android.shell', 'android:mock_location').decode()
@@ -65,7 +66,7 @@ def main(customer, driver, customer_avd, driver_avd, customer_apk_root, driver_a
                       'SECOND': ('17.1295', '48.1295')}
             locked = False
             while not stop.is_set():
-                stage = control('/c/tracking/feed')['feed'] if tracking else 'BASE'
+                stage = control('/c/gps/feed')['feed'] if controlled_gps else 'BASE'
                 if stage == 'PAUSE' and not locked:
                     adb(driver, 'shell', 'input', 'keyevent', '223', timeout=10)
                     locked = True
@@ -75,7 +76,7 @@ def main(customer, driver, customer_avd, driver_avd, customer_apk_root, driver_a
                         adb(driver, 'shell', 'input', 'keyevent', '82', timeout=10)
                         locked = False
                     longitude, latitude = points[stage]
-                    if tracking:
+                    if controlled_gps:
                         adb(driver, 'shell', 'cmd', 'location', 'providers', 'set-test-provider-location', 'gps',
                             '--location', f'{latitude},{longitude}', '--accuracy', '10', timeout=10)
                     else:
@@ -90,10 +91,14 @@ def main(customer, driver, customer_avd, driver_avd, customer_apk_root, driver_a
         if routes: mode += ['-e', 'demo06Routes', 'yes']
         if push: mode += ['-e', 'demo08Push', 'yes']
         if recovery: mode += ['-e', 'demo09Recovery', 'yes']
-        def start_driver(method, log):
+        if offer_exit: mode += ['-e', 'i25COfferExit', offer_exit]
+        if gps_outage: mode += ['-e', 'taxidoGpsOutage', 'yes']
+        if series: mode += ['-e', 'taxidoSeries', 'yes']
+        if series and os.environ.get('TAXIDO_SERIES_GALLERY') == 'yes': mode += ['-e', 'seriesGallery', 'yes']
+        def start_driver(method, log, suite='CustomerCrossAppDeviceTest'):
             stream = (FOLDER / log).open('wb')
             process = subprocess.Popen(['adb', '-s', driver, 'shell', 'am', 'instrument', '-w', '-r', *mode, '-e', 'class',
-                'eu.taxido.mobile.CustomerCrossAppDeviceTest#' + method,
+                'eu.taxido.mobile.' + suite + '#' + method,
                 'eu.taxido.mobile.debug.test/androidx.test.runner.AndroidJUnitRunner'], stdout=stream, stderr=subprocess.STDOUT)
             return process, stream
         def check_driver(process, stream, log):
@@ -103,12 +108,38 @@ def main(customer, driver, customer_avd, driver_avd, customer_apk_root, driver_a
             assert 'OK (1 test)' in raw and 'FAILURES!!!' not in raw, 'Driver I25-C instrumentation failed; private diagnostics available'
         driver_log_name = 'driver-instrumentation.log'
         first_driver = 'driverAbortsAssignedAndLosesArrivedResponse' if termination else 'realCustomerAndroidToDriverAndroidLifecycleAndCancelRace'
-        driver_process, driver_log = start_driver(first_driver, driver_log_name)
+        series_suite = 'RecoverySeriesDeviceTest'
+        if series:
+            first_driver = 'completesConsecutiveRidesWithoutRestart'
+        driver_process, driver_log = start_driver(first_driver, driver_log_name, series_suite if series else 'CustomerCrossAppDeviceTest')
         if termination:
             methods = ['customerCancelsAndObservesBothDriverAborts', 'customerBooksIndependentRideAfterAbortRecovery']
         else:
             methods = ['customerCreatesCardAndObservesEveryDriverAndroidTransition', 'completedHistoryAfterHostDeathAndRealCancelAcceptRace']
             if tracking: methods.insert(1, 'finishesActiveTrackingAfterProcessDeath')
+        if offer_exit: methods = methods[:1]
+        if series:
+            methods = []
+            def customer_ride(ride):
+                return ['adb', '-s', customer, 'shell', 'am', 'instrument', '-w', '-r', *mode, '-e', 'seriesRide', str(ride), '-e', 'class',
+                    'eu.taxido.customer.CrossAppE2eDeviceTest#booksOneRideOfTheDriverSeries', 'eu.taxido.customer.debug.test/androidx.test.runner.AndroidJUnitRunner']
+            def check_customer(ride, result):
+                (FOLDER / f'series-customer-{ride}.log').write_bytes(result)
+                assert b'OK (1 test)' in result and b'FAILURES!!!' not in result, f'Customer series ride {ride} failed'
+                print('SERIES ride', ride, 'PASS', flush=True)
+                adb(customer, 'shell', 'am', 'force-stop', 'eu.taxido.customer.debug')
+            for ride in range(1, 10):
+                assert driver_process.poll() is None, 'Driver process ended before ride ' + str(ride)
+                check_customer(ride, subprocess.run(customer_ride(ride), capture_output=True, timeout=600).stdout)
+            waiting = subprocess.Popen(customer_ride(10), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            check_driver(driver_process, driver_log, driver_log_name)
+            old = adb(driver, 'shell', 'run-as', 'eu.taxido.mobile.debug', 'cat', 'no_backup/series-replacement.json')
+            adb(driver, 'shell', 'am', 'force-stop', 'eu.taxido.mobile.debug')
+            print('SERIES driver process replaced during ride 10, previous pid', json.loads(old)['pid'], flush=True)
+            driver_log_name = 'driver-restart-instrumentation.log'
+            driver_process, driver_log = start_driver('restoresTheRideAfterProcessReplacementAndTakesTheNext', driver_log_name, series_suite)
+            check_customer(10, waiting.communicate(timeout=600)[0])
+            check_customer(11, subprocess.run(customer_ride(11), capture_output=True, timeout=600).stdout)
         for method in methods:
             result = adb(customer, 'shell', 'am', 'instrument', '-w', '-r', *mode, '-e', 'class',
                 'eu.taxido.customer.CrossAppE2eDeviceTest#' + method, 'eu.taxido.customer.debug.test/androidx.test.runner.AndroidJUnitRunner', timeout=300)
@@ -160,8 +191,11 @@ def main(customer, driver, customer_avd, driver_avd, customer_apk_root, driver_a
                 driver_process, driver_log = start_driver(next_driver, driver_log_name)
         check_driver(driver_process, driver_log, driver_log_name)
         driver_log = None
-        control('/c/termination/final' if termination else '/c/assert-final')
-        for serial, app, name in [(customer, 'eu.taxido.customer.debug', 'customer'), (driver, 'eu.taxido.mobile.debug', 'driver')]:
+        if series:
+            control('/c/series/final')
+        elif not offer_exit:
+            control('/c/termination/final' if termination else '/c/assert-final')
+        for serial, app, name in ([] if series else [(customer, 'eu.taxido.customer.debug', 'customer')]) + [(driver, 'eu.taxido.mobile.debug', 'driver')]:
             result = json.loads(adb(serial, 'exec-out', 'run-as', app, 'cat', 'no_backup/i25-c-' + name + '-results.json'))
             assert result['status'] == 'PASS'
             logs = adb(serial, 'logcat', '-d').decode('utf-8', errors='replace')
@@ -231,9 +265,12 @@ if __name__ == '__main__':
     scenario.add_argument('--termination', action='store_true', help='Exercise DEC-04 cancellation, abort and process recovery on V56')
     scenario.add_argument('--push', action='store_true', help='Exercise DEMO-08 with the local HTTP v1 adapter and controlled Android delivery')
     scenario.add_argument('--recovery', action='store_true', help='Exercise DEMO-09 outages over the full paired tracking lifecycle')
+    scenario.add_argument('--offer-exit', choices=['decline', 'expiry'], help='Verify the next dispatch offer and Customer cancellation in isolation')
+    parser.add_argument('--gps-outage', action='store_true', help='Stop the Driver GPS feed before and during the first offer')
+    scenario.add_argument('--series', action='store_true', help='Consecutive rides of one Driver process with outages and one process replacement')
     args = parser.parse_args(); assert args.disposable_emulators
     FOLDER, OUT = args.work_directory, args.output_directory
     main(args.customer, args.driver, args.customer_avd, args.driver_avd, args.customer_apk_root, args.driver_apk_root,
          tracking=args.tracking or args.termination or args.recovery, history=args.history or args.earnings or args.detail or args.routes,
          earnings=args.earnings or args.detail or args.routes, detail=args.detail or args.routes, routes=args.routes,
-         termination=args.termination, push=args.push, recovery=args.recovery)
+         termination=args.termination, push=args.push, recovery=args.recovery, offer_exit=args.offer_exit, gps_outage=args.gps_outage, series=args.series)

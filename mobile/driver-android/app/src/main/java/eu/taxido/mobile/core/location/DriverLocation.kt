@@ -122,6 +122,23 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
     private var dispatchUpload: Job? = null
     internal fun hasFreshDispatchFix() = purpose == TrackingPurpose.DISPATCH &&
         state.value.receipt != null && clock.elapsedNanos() < confirmedUntil
+
+    internal suspend fun recoverDispatchFix(timeoutMillis: Long): Boolean {
+        if (hasFreshDispatchFix()) return canUpload()
+        if (timeoutMillis <= 0 || !permission || job?.isActive != true || !canUpload() ||
+            purpose != TrackingPurpose.DISPATCH) return false
+        // The same pipeline owns the provider and uploads. The fence rejects cached callbacks and
+        // the existing rate limiter/backoff survives re-registration.
+        if (dispatchUpload?.isActive != true && state.value.status != LocationStatus.SEARCHING) restart()
+        return withTimeoutOrNull(timeoutMillis) {
+            state.first {
+                hasFreshDispatchFix() || it.status in setOf(LocationStatus.OFF, LocationStatus.DENIED,
+                    LocationStatus.DISABLED, LocationStatus.UNAVAILABLE, LocationStatus.REJECTED, LocationStatus.NETWORK) ||
+                    !canUpload()
+            }
+            hasFreshDispatchFix() && canUpload()
+        } ?: false
+    }
     private var failures = 0
     private var retryAfter = 0L
     fun configure(visible: Boolean, driver: UUID?, granted: Boolean, approximate: Boolean) {
@@ -146,11 +163,14 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
         dispatchFreshAfter = clock.elapsedNanos()
         pendingDispatchFix = null
     }
-    internal fun pauseConfirmation() {
+    /** Rejects fixes acquired before this call. A receipt confirmed for the same credentials may stay. */
+    internal fun pauseConfirmation(keepReceipt: Boolean = false) {
         dispatchUpload?.cancel()
         fenceDispatchFixes()
-        confirmedUntil = 0; showFix(null)
-        mutable.value = mutable.value.copy(status = LocationStatus.NOT_READY, receipt = null)
+        if (!keepReceipt) confirmedUntil = 0
+        showFix(null)
+        mutable.value = mutable.value.copy(status = LocationStatus.NOT_READY,
+            receipt = mutable.value.receipt.takeIf { hasFreshDispatchFix() })
     }
     private fun restart() {
         job?.cancel(); job = null; confirmedUntil = 0
@@ -193,7 +213,9 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
                 pendingDispatchFix = null
                 trace?.invoke("event=DROP fixNs=${sample.elapsedRealtimeNanos} reason=NOT_READY")
                 showFix(null)
-                mutable.value = mutable.value.copy(status = LocationStatus.NOT_READY, receipt = null)
+                // Missing authority drops the sample, not what the server already confirmed.
+                mutable.value = mutable.value.copy(status = LocationStatus.NOT_READY,
+                    receipt = mutable.value.receipt.takeIf { hasFreshDispatchFix() })
                 return
             }
             if (dispatchUpload?.isCompleted == false) {
@@ -208,7 +230,7 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
             if (invalid != null) {
                 pendingDispatchFix = null
                 trace?.invoke("event=DROP fixNs=${sample.elapsedRealtimeNanos} reason=$invalid")
-                if (motion == null || mutable.value.receipt == null)
+                if (!hasFreshDispatchFix())
                     mutable.value = mutable.value.copy(status = invalid, receipt = null)
                 return
             }
@@ -222,7 +244,8 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
             }
             pendingDispatchFix = null
             validation.attempted(sample, elapsed)
-            mutable.value = mutable.value.copy(status = LocationStatus.UPLOADING, receipt = null)
+            mutable.value = mutable.value.copy(status = LocationStatus.UPLOADING,
+                receipt = mutable.value.receipt.takeIf { hasFreshDispatchFix() })
             val credentialRevision = repository.auth.state.value.revision
             fun currentCredential() = repository.auth.state.value.let {
                 it.authorizes(repository.epoch, credentialRevision) && it.identity == repository.identity
@@ -272,8 +295,10 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
                             if (canUpload()) LocationStatus.STALE else LocationStatus.NOT_READY
                         else -> LocationStatus.REJECTED
                     }
-                    mutable.value = mutable.value.copy(status = status, receipt = null)
-                    if (error.failure in setOf(Failure.STALE, Failure.UNAUTHORIZED, Failure.FORBIDDEN, Failure.CONFLICT)) {
+                    val authorizationLost = error.failure in setOf(Failure.STALE, Failure.UNAUTHORIZED, Failure.FORBIDDEN, Failure.CONFLICT)
+                    mutable.value = mutable.value.copy(status = status,
+                        receipt = mutable.value.receipt.takeIf { !authorizationLost && hasFreshDispatchFix() })
+                    if (authorizationLost) {
                         mutable.value = mutable.value.copy(consent = false)
                         job?.cancel(); job = null; pendingDispatchFix = null
                     }
@@ -284,7 +309,7 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
             while (isActive) {
                 delay(1000)
                 val elapsed = clock.elapsedNanos()
-                if (mutable.value.status == LocationStatus.CONFIRMED && elapsed >= confirmedUntil)
+                if (mutable.value.receipt != null && elapsed >= confirmedUntil)
                     mutable.value = mutable.value.copy(status = LocationStatus.STALE, receipt = null)
                 if (motion != null && sampling != null) {
                     motion.expireStationary(elapsed)
@@ -302,7 +327,8 @@ class DriverLocationOwner(private val source: ForegroundLocationSource, private 
                     motion?.interruptConfirmation()
                     showFix(null)
                     dispatchUpload?.cancelAndJoin()
-                    mutable.value = mutable.value.copy(status = event.value, receipt = null)
+                    mutable.value = mutable.value.copy(status = event.value,
+                        receipt = mutable.value.receipt.takeIf { event.value != LocationStatus.DENIED && hasFreshDispatchFix() })
                     if (event.value == LocationStatus.DENIED) { permission = false; throw CancellationException() }
                 }
                 is LocationEvent.Sample -> {

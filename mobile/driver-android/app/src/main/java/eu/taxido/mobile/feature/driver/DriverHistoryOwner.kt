@@ -66,6 +66,10 @@ class DriverHistoryOwner(
 
     fun open(booking: UUID) {
         val previous = mutable.value
+        if (previous.selected == booking && previous.page == null && previous.failure != null) {
+            invalidate()
+            return
+        }
         if (publishedGeneration != generation() || previous.page?.items?.none { it.bookingId == booking } != false) return
         val selected = previous.copy(selected = booking, detail = null)
         load(selected) { selected.copy(detail = detail(booking), loading = false, failure = null) }
@@ -74,7 +78,7 @@ class DriverHistoryOwner(
     fun closeDetail() {
         work?.cancel()
         mutable.value = DriverHistoryState(page = mutable.value.page)
-        if (mutable.value.page == null && recovery?.isActive == true) invalidate()
+        if (mutable.value.page == null) refresh()
     }
 
     fun clear() {

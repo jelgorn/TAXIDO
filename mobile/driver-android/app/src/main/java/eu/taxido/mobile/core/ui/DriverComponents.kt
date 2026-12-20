@@ -15,6 +15,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -30,20 +32,29 @@ import androidx.compose.ui.unit.*
 import eu.taxido.mobile.R
 
 object DriverStyle {
-    val background = Color(0xFF14151A)
-    val surface = Color(0xFF202128)
-    val raised = Color(0xFF2A2B33)
-    val text = Color(0xFFF7F7F9)
-    val muted = Color(0xFFADB0BB)
-    val brand = Color(0xFF664B68)
-    val accent = Color(0xFFC8AFD3)
-    val border = Color(0xFF3A3B44)
+    internal val palette @Composable get() = driverPalette(isSystemInDarkTheme())
+    val background @Composable get() = palette.scheme.background
+    val surface @Composable get() = palette.scheme.surface
+    val raised @Composable get() = palette.scheme.surfaceVariant
+    val text @Composable get() = palette.scheme.onSurface
+    val muted @Composable get() = palette.scheme.onSurfaceVariant
+    val accent @Composable get() = palette.scheme.primary
+    val border @Composable get() = palette.scheme.outlineVariant
+    internal val neutralArtwork = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
     val font = FontFamily(Font(R.font.lato_regular, FontWeight.Normal), Font(R.font.lato_bold, FontWeight.Bold), Font(R.font.lato_black, FontWeight.Black))
-    fun style(size: Int, bold: Boolean = false, color: Color = text, height: Float = 1.4f) = TextStyle(
+    fun style(size: Int, bold: Boolean = false, color: Color = Color.Unspecified, height: Float = 1.4f) = TextStyle(
         fontFamily = font, fontSize = size.sp, lineHeight = (size * height).sp,
         fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, color = color,
         platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
         lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None))
+}
+
+@Composable
+internal fun DriverSectionHeader(title: String, back: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        DriverIconButton("back", "Späť", back)
+        DriverHeading(title, 22, Modifier.weight(1f).semantics { heading() }, heavy = true)
+    }
 }
 
 @Composable
@@ -60,8 +71,9 @@ fun DriverText(text: String, size: Int = 16, bold: Boolean = false, color: Color
 }
 
 @Composable
-fun DriverHeading(text: String, size: Int = 22, modifier: Modifier = Modifier, heavy: Boolean = false, bold: Boolean = false, tracking: Float = if(heavy) -.3f else 0f) {
-    Text(text, modifier.semantics { heading() }, style = DriverStyle.style(size, true, height = 1.25f)
+fun DriverHeading(text: String, size: Int = 22, modifier: Modifier = Modifier, heavy: Boolean = false, bold: Boolean = false, tracking: Float = if(heavy) -.3f else 0f,
+    color: Color = DriverStyle.text) {
+    Text(text, modifier.semantics { heading() }, style = DriverStyle.style(size, true, color, height = 1.25f)
         .copy(fontWeight = if (heavy) FontWeight.Black else if(bold) FontWeight.Bold else FontWeight.Normal, letterSpacing = tracking.sp))
 }
 
@@ -81,36 +93,75 @@ fun DriverIcon(name: String, size: Int = 24, color: Color = DriverStyle.text) {
 
 @Composable
 fun DriverIconButton(name: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
-    filled: Boolean = false, enabled: Boolean = true, size: Int = 24) {
+    filled: Boolean = false, enabled: Boolean = true, size: Int = 24, color: Color = DriverStyle.text) {
     val shape = RoundedCornerShape(12.dp)
-    Box(modifier.size(48.dp).then(if (filled) Modifier.background(DriverStyle.raised, shape).border(1.dp, DriverStyle.border, shape) else Modifier)
-        .clip(shape).clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
-        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) { DriverIcon(name, size) }
+    val palette = DriverStyle.palette
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusedAsState()
+    Box(modifier.size(48.dp).then(if (filled) Modifier.background(
+        if (enabled) palette.scheme.secondary else palette.disabled, shape) else Modifier)
+        .border(if (focused) 2.dp else 1.dp, when {
+            focused -> palette.focus
+            filled && enabled -> palette.scheme.outline
+            else -> Color.Transparent
+        }, shape)
+        .clip(shape).clickable(interactionSource = interactions, indication = ripple(),
+            enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
+        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        DriverIcon(name, size, if (enabled) color else palette.onDisabled)
+    }
 }
 
 @Composable
 fun DriverButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
-    secondary: Boolean = false, enabled: Boolean = true, loading: Boolean = false) {
+    secondary: Boolean = false, enabled: Boolean = true, loading: Boolean = false, destructive: Boolean = false) {
     val shape = RoundedCornerShape(12.dp)
+    val palette = DriverStyle.palette
+    val colors = palette.scheme
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
-    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).alpha(if (enabled || loading) 1f else .48f)
-        .background(if(pressed) Color(0xFF765779) else if (secondary) DriverStyle.raised else DriverStyle.brand, shape)
-        .border(1.dp, if (secondary) Color(0xFF50515C) else Color.Transparent, shape)
-        .clip(shape).clickable(interactionSource = interactions, indication = null, enabled = enabled && !loading, role = Role.Button, onClick = onClick)
+    val focused by interactions.collectIsFocusedAsState()
+    val disabled = !enabled && !loading
+    val container = when {
+        disabled -> palette.disabled
+        destructive -> if (pressed) palette.destructivePressed else palette.destructive
+        secondary -> if (pressed) palette.secondaryPressed else colors.secondary
+        pressed -> palette.primaryPressed
+        else -> colors.primary
+    }
+    val foreground = when {
+        disabled -> palette.onDisabled
+        destructive -> Color.White
+        secondary -> colors.onSecondary
+        else -> colors.onPrimary
+    }
+    Row(modifier.fillMaxWidth().heightIn(min = 56.dp)
+        .background(container, shape)
+        .border(if (focused) 2.dp else 1.dp, when {
+            focused -> if (secondary) palette.focus else foreground
+            secondary && !disabled -> colors.outline
+            else -> Color.Transparent
+        }, shape)
+        .clip(shape).clickable(interactionSource = interactions, indication = null,
+            enabled = enabled && !loading, role = Role.Button, onClick = onClick)
         .semantics { if (loading) stateDescription = "Načítava sa" }
         .padding(14.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        if (loading) { CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp); Spacer(Modifier.width(10.dp)) }
-        DriverText(label, 17, true, Color.White, height = 1.4f)
+        if (loading) { CircularProgressIndicator(Modifier.size(16.dp), color = foreground, strokeWidth = 2.dp); Spacer(Modifier.width(10.dp)) }
+        DriverText(label, 17, true, foreground, height = 1.4f)
     }
 }
 
 @Composable
 fun DriverTextButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     color: Color = DriverStyle.text, enabled: Boolean = true, size: Int = 16) {
-    Box(modifier.heightIn(min = 48.dp).alpha(if (enabled) 1f else .48f)
-        .clickable(enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center) { DriverText(label, size, true, color) }
+    val palette = DriverStyle.palette
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusedAsState()
+    Box(modifier.heightIn(min = 48.dp)
+        .then(if (focused) Modifier.border(2.dp, palette.focus, RoundedCornerShape(8.dp)) else Modifier)
+        .clickable(interactionSource = interactions, indication = ripple(), enabled = enabled, role = Role.Button, onClick = onClick)
+        .padding(horizontal = 12.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center) { DriverText(label, size, true, if (enabled) color else palette.onDisabled) }
 }
 
 @Composable
@@ -125,11 +176,12 @@ fun DriverTextField(label: String, value: String, onValue: (String) -> Unit, mod
     val focused by interactions.collectIsFocusedAsState()
     val bringIntoView = remember { BringIntoViewRequester() }
     val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
+    val palette = DriverStyle.palette
     val borderColor = when {
         !enabled -> DriverStyle.border
-        error != null -> MaterialTheme.colorScheme.error
-        focused -> MaterialTheme.colorScheme.primary
-        else -> Color(0xFF50515C)
+        focused -> palette.focus
+        error != null -> palette.scheme.error
+        else -> palette.scheme.outline
     }
     LaunchedEffect(focused, imeBottom, error) {
         if (focused) bringIntoView.bringIntoView()
@@ -143,12 +195,12 @@ fun DriverTextField(label: String, value: String, onValue: (String) -> Unit, mod
         }.show()
     }
     Column(modifier.fillMaxWidth().bringIntoViewRequester(bringIntoView)) {
-        DriverText(label, 14, !profile, if (profile) Color(0xFFD8D6DF) else DriverStyle.text,
+        DriverText(label, 14, !profile, if (enabled) DriverStyle.text else palette.onDisabled,
             Modifier.clickable(enabled = enabled) { if(date) pickDate() else requester.requestFocus() })
         Spacer(Modifier.height(8.dp))
         val shape = RoundedCornerShape(10.dp)
         Row(Modifier.fillMaxWidth().heightIn(min = if (profile) 52.dp else 56.dp)
-            .background(DriverStyle.surface, shape).border(if (focused && enabled) 2.dp else 1.dp, borderColor, shape).padding(start = 14.dp, end = if (!password && !date) 14.dp else 4.dp),
+            .background(if (enabled) DriverStyle.surface else palette.disabled, shape).border(if (focused && enabled) 2.dp else 1.dp, borderColor, shape).padding(start = 14.dp, end = if (!password && !date) 14.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             BasicTextField(value, onValue, Modifier.weight(1f).focusRequester(requester).padding(vertical = 14.dp).semantics { contentDescription = label; error?.let { error(it) }; if(password) contentType = ContentType.Password else if(keyboardType == KeyboardType.Email) contentType = ContentType.EmailAddress },
                 enabled = enabled, readOnly = date, singleLine = true, textStyle = DriverStyle.style(14, color = if (enabled) DriverStyle.text else DriverStyle.muted),
@@ -157,7 +209,7 @@ fun DriverTextField(label: String, value: String, onValue: (String) -> Unit, mod
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
                 keyboardActions = keyboardActions,
                 visualTransformation = if (password && !visible) PasswordVisualTransformation() else VisualTransformation.None,
-                decorationBox = { inner -> Box { if (value.isEmpty()) DriverText(if(date) "dd. mm. rrrr" else placeholder, 14, color = if(date) DriverStyle.text else Color(0xFF989BA6)); inner() } })
+                decorationBox = { inner -> Box { if (value.isEmpty()) DriverText(if(date) "dd. mm. rrrr" else placeholder, 14, color = DriverStyle.muted); inner() } })
             if (date) DriverIconButton("date", "Vybrať dátum", { pickDate() }, Modifier.width(36.dp), enabled = enabled, size = 16)
             if (password) PasswordVisibilityToggle(visible, enabled) { visible = !visible }
         }
@@ -167,22 +219,24 @@ fun DriverTextField(label: String, value: String, onValue: (String) -> Unit, mod
 @Composable
 fun VehicleIllustration(category: String = "Economy", width: Int = 56, height: Int = 34) {
     Image(painterResource(when (category) { "Business", "First Class" -> R.drawable.vehicle_business; "XX7" -> R.drawable.vehicle_xxl; else -> R.drawable.vehicle_economy }),
-        null, Modifier.size(width.dp, height.dp))
+        null, Modifier.size(width.dp, height.dp), colorFilter = DriverStyle.neutralArtwork)
 }
 
 @Composable
 fun StopMarker(destination: Boolean, size: Int = 28) {
+    val palette = DriverStyle.palette
+    val pickup = palette.scheme.primary
     Canvas(Modifier.size(size.dp)) {
         val s = this.size.width / 32f
         if (!destination) {
-            drawCircle(DriverStyle.accent.copy(alpha = .13f), 12*s)
-            drawCircle(DriverStyle.accent, 8*s, style = androidx.compose.ui.graphics.drawscope.Stroke(2*s))
-            drawCircle(DriverStyle.accent, 3*s)
+            drawCircle(palette.scheme.primaryContainer, 12*s)
+            drawCircle(pickup, 8*s, style = androidx.compose.ui.graphics.drawscope.Stroke(2*s))
+            drawCircle(pickup, 3*s)
         } else {
             val path = androidx.compose.ui.graphics.Path().apply { moveTo(16*s,29*s); cubicTo(7*s,19*s,7*s,16*s,7*s,12*s); cubicTo(7*s,0f,25*s,0f,25*s,12*s); cubicTo(25*s,19*s,16*s,29*s,16*s,29*s); close() }
-            drawPath(path, Color(0xFFD6C9DD))
+            drawPath(path, palette.scheme.onSurface)
             val flag = androidx.compose.ui.graphics.Path().apply { moveTo(12*s,8*s); lineTo(12*s,19*s); moveTo(12*s,9*s); lineTo(20*s,9*s); lineTo(18*s,12*s); lineTo(20*s,15*s); lineTo(12*s,15*s) }
-            drawPath(flag, Color(0xFF2C2331), style = androidx.compose.ui.graphics.drawscope.Stroke(1.7f*s))
+            drawPath(flag, palette.scheme.surface, style = androidx.compose.ui.graphics.drawscope.Stroke(1.7f*s))
         }
     }
 }
@@ -192,10 +246,10 @@ fun RouteStopRow(label: String, value: String, destination: Boolean = false, met
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if(compact) 10.dp else 12.dp)) {
         Box(Modifier.padding(top=if(compact) 2.dp else 0.dp)) { StopMarker(destination,if(compact) 24 else 28) }
         Column(Modifier.weight(1f)) {
-            DriverText(label, 13, color = if(compact) DriverStyle.muted else Color(0xFFB8B4C0)); Spacer(Modifier.height(if(compact) 2.dp else 4.dp)); DriverText(value, 16, true, height = 1.4f)
+            DriverText(label, 13, color = DriverStyle.muted); Spacer(Modifier.height(if(compact) 2.dp else 4.dp)); DriverText(value, 16, true, height = 1.4f)
             if (metric != null) { Spacer(Modifier.height(6.dp)); Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                DriverText(metric.substringBefore(" · "),16,true,color=Color(0xFFD9C4E3),modifier = Modifier.alignByBaseline(),height = 1.3f)
-                if(metric.contains(" · ")) DriverText("· "+metric.substringAfter(" · "),14,color = Color(0xFFC1BDC9),modifier = Modifier.alignByBaseline(),height = 1.3f)
+                DriverText(metric.substringBefore(" · "),16,true,modifier = Modifier.alignByBaseline(),height = 1.3f)
+                if(metric.contains(" · ")) DriverText("· "+metric.substringAfter(" · "),14,color = DriverStyle.muted,modifier = Modifier.alignByBaseline(),height = 1.3f)
             } }
         }
     }
@@ -203,10 +257,23 @@ fun RouteStopRow(label: String, value: String, destination: Boolean = false, met
 
 @Composable
 fun DriverFeedback(kind: String, message: String? = null) {
-    val label = message ?: when (kind) { "connection" -> "Bez pripojenia"; "server" -> "Server nedostupný"; "gps" -> "Poloha nedostupná"; "pending" -> "Overujeme stav jazdy…"; else -> kind }
-    Row(Modifier.fillMaxWidth().heightIn(min=40.dp).background(DriverStyle.raised, RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 10.dp)
+    val label = message ?: when (kind) {
+        "connection" -> "Bez pripojenia"
+        "server" -> "Služba je dočasne nedostupná."
+        "gps" -> "Poloha nie je dostupná."
+        "pending" -> "Výsledok príkazu čaká na potvrdenie."
+        "expired" -> "Čas na prijatie ponuky uplynul."
+        else -> "Overujeme stav jazdy…"
+    }
+    val palette = DriverStyle.palette
+    val (surface, text) = when (kind) {
+        "server" -> palette.scheme.errorContainer to palette.scheme.onErrorContainer
+        "connection", "gps", "expired" -> palette.warningSurface to palette.warning
+        else -> palette.scheme.surfaceVariant to palette.scheme.onSurfaceVariant
+    }
+    Row(Modifier.fillMaxWidth().heightIn(min=40.dp).background(surface, RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 10.dp)
         .semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        DriverIcon(if (kind == "connection") "wifi" else "info", 16, DriverStyle.muted); DriverText(label, 13, color = DriverStyle.muted)
+        DriverIcon(if (kind == "connection") "wifi" else "info", 16, text); DriverText(label, 13, color = text)
     }
 }
 
@@ -221,26 +288,30 @@ fun RideDetailsButton(expanded: Boolean, click: () -> Unit) {
 }
 
 @Composable
-fun RetryAction(kind: String, retry: () -> Unit, gps: () -> Unit) {
+fun RetryAction(kind: String, retry: () -> Unit, gps: () -> Unit, enabled: Boolean = true) {
     if(kind in setOf("connection","server","gps","pending")) Box(Modifier.fillMaxWidth().heightIn(min=48.dp)
-        .clickable(role=Role.Button,onClick=if(kind=="gps") gps else retry),contentAlignment=Alignment.CenterStart) {
-        DriverText(when(kind) { "connection" -> "Obnoviť pripojenie"; "gps" -> "Zapnúť polohu"; "pending" -> "Overiť pôvodný príkaz"; else -> "Skúsiť znova" },14,true,DriverStyle.accent)
+        .clickable(enabled = enabled, role=Role.Button,onClick=if(kind=="gps") gps else retry),contentAlignment=Alignment.CenterStart) {
+        DriverText(when(kind) { "connection", "server" -> "Obnoviť stav"; "gps" -> "Zapnúť polohu"; else -> "Overiť pôvodný príkaz" },14,true,
+            if (enabled) DriverStyle.accent else DriverStyle.muted)
     }
 }
 
 @Composable
 fun DriverBrand(size: Int = 29) {
-    Row {
-        Text("TAXIDO",style=DriverStyle.style(size,true,height=1.1f).copy(fontWeight=androidx.compose.ui.text.font.FontWeight.Black,letterSpacing=(-.8).sp))
-        Text(".",style=DriverStyle.style(size,true,Color(0xFFC2A8CA),height=1.1f).copy(fontWeight=androidx.compose.ui.text.font.FontWeight.Black,letterSpacing=(-.8).sp))
-    }
+    DriverWordmark(size)
     DriverText("DRIVER", if(size==29) 11 else 10, color = DriverStyle.muted, height = 1.1f)
 }
 
+@Composable
+internal fun DriverWordmark(size: Int, modifier: Modifier = Modifier) {
+    val asset = if (isSystemInDarkTheme()) R.drawable.taxido_wordmark_dark else R.drawable.taxido_wordmark_light
+    val height = with(LocalDensity.current) { (size * 1.1f).sp.toDp() }
+    Image(painterResource(asset), "TAXIDO", modifier.height(height).aspectRatio(923f / 232f))
+}
 
 @Composable
 fun DriverAvatar(name: String, size: Int = 52) {
-    Box(Modifier.size(size.dp).background(Color(0xFF39303F),RoundedCornerShape(size.dp)),contentAlignment = Alignment.Center) {
-        DriverText(if (name == "—") "—" else name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() },if(size==40) 16 else 20,color = Color(0xFFDAC5E3))
+    Box(Modifier.size(size.dp).background(DriverStyle.raised,RoundedCornerShape(size.dp)),contentAlignment = Alignment.Center) {
+        DriverText(if (name == "—") "—" else name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() },if(size==40) 16 else 20)
     }
 }

@@ -70,7 +70,7 @@ class UxPolishDeviceTest {
     @Test fun offersEmptyIsShownOnlyAfterSuccessfulRead() {
         val state=mutableStateOf(DriverState(fresh=true,offers=OfferPage(emptyList(),0,20,false)))
         compose.setContent { TaxidoTheme { Surface(Modifier.fillMaxSize(), color = DriverStyle.background) {
-            Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) { DriverOfferList(state.value,Instant.now(),0L,{},{},{},{}) }
+            Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) { DriverOfferList(state.value,Instant.now(),0L,{},{},{},open={}) }
         } } }
         compose.onNodeWithText("Žiadne ponuky").assertIsDisplayed(); capture("offers-empty")
         compose.runOnIdle { state.value=DriverState(failure=Failure.NETWORK) }

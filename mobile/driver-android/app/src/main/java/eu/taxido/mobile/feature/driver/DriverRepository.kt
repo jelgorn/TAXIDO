@@ -42,7 +42,11 @@ class DriverRepository(val auth: AuthRepository, val identity: Identity, val epo
     }
     private suspend fun <T> absent(read: suspend () -> T): T? = try { read() }
         catch (error: AuthException) { if (error.failure == Failure.NOT_FOUND) null else throw error }
-    suspend fun readiness(): DriverReadiness = DriverJson.readiness(readOnce("$root/readiness"), identity.accountId)
+    suspend fun readiness(retryNetwork: Boolean = false): DriverReadiness {
+        val path = "$root/readiness"
+        val response = if (retryNetwork) request("GET", path) else readOnce(path)
+        return DriverJson.readiness(response, identity.accountId)
+    }
     suspend fun profile(): DriverView? = absent { DriverJson.driver(request("GET", root), identity.accountId) }
     suspend fun earningsSummary() = EarningsJson.summary(readOnce("$root/earnings/summary"))
     suspend fun earnings(page: Int, size: Int) =

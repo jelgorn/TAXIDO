@@ -2,17 +2,13 @@ package eu.taxido.mobile.feature.account
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import eu.taxido.mobile.core.ui.*
 import eu.taxido.mobile.feature.driver.*
 import eu.taxido.mobile.feature.vehicle.DriverVehicleScreen
@@ -20,13 +16,17 @@ import eu.taxido.mobile.feature.vehicle.DriverVehicleScreen
 @Composable
 fun DriverAccountScreen(ui: DriverUiState, a: DriverActions) {
     Column(Modifier.fillMaxSize().background(DriverStyle.background).verticalScroll(rememberScrollState()).padding(start = 20.dp,end = 20.dp,top = 12.dp,bottom = 20.dp)) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 20.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DriverIconButton("back","Späť",a.back)
-            DriverHeading(when(ui.page) { DriverPage.PROFILE -> "Môj profil"; DriverPage.VEHICLE -> "Moje vozidlo"; else -> "História jázd" },22,heavy = true)
-        }
+        DriverSectionHeader(when (ui.page) {
+            DriverPage.PROFILE -> "Môj účet"
+            DriverPage.VEHICLE -> "Moje vozidlo"
+            else -> "História jázd"
+        }, a.back)
+        Spacer(Modifier.height(16.dp))
         when(ui.page) {
             DriverPage.PROFILE -> {
-                Row(Modifier.fillMaxWidth().padding(bottom = 28.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                DriverHeading("Profil vodiča", 18, Modifier.semantics { heading() }, bold = true)
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (ui.profilePhoto == null) DriverAvatar(ui.name)
                     else Image(ui.profilePhoto.asImageBitmap(), "Profilová fotografia vodiča",
                         Modifier.size(52.dp).clip(androidx.compose.foundation.shape.CircleShape),
@@ -36,23 +36,56 @@ fun DriverAccountScreen(ui: DriverUiState, a: DriverActions) {
                         ui.driverRating?.let { DriverText(it, 13, color = DriverStyle.muted) }
                         Spacer(Modifier.height(6.dp))
                         Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            DriverIcon(if(ui.approval=="Schválený vodič") "check" else "info",16,Color(0xFFA8D2BA))
-                            DriverText(ui.approval,13,color = Color(0xFFA8D2BA))
+                            val approved = ui.approval == "Schválený vodič"
+                            val statusColor = if (approved) DriverStyle.palette.success else DriverStyle.palette.warning
+                            DriverIcon(if (approved) "check" else "info", 16, statusColor)
+                            DriverText(ui.approval, 13, color = statusColor)
                         }
                     }
                 }
-                Column(Modifier.padding(top = 12.dp,bottom = 24.dp)) { DriverText("E-mail",13,color = DriverStyle.muted); Spacer(Modifier.height(4.dp)); DriverText(ui.email,16); Spacer(Modifier.height(12.dp)); HorizontalDivider(color = Color(0xFF30313A)) }
+                Column(Modifier.padding(top = 12.dp,bottom = 24.dp)) { DriverText("E-mail",13,color = DriverStyle.muted); Spacer(Modifier.height(4.dp)); DriverText(ui.email,16); Spacer(Modifier.height(12.dp)); HorizontalDivider(color = DriverStyle.border) }
                 DriverText("Osobné údaje a doklady spravuje správca.",14,color = DriverStyle.muted)
                 Spacer(Modifier.height(20.dp))
                 Row(Modifier.fillMaxWidth().heightIn(min = 80.dp).clickable(role = Role.Button) { a.navigate(DriverPage.VEHICLE) },verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    VehicleIllustration(ui.vehicle.category,52,34); Column(Modifier.weight(1f)) { DriverText("Moje vozidlo",16,true); DriverText("${ui.vehicle.name} · ${ui.vehicle.plate}",13,color = DriverStyle.muted) }; DriverIcon("chevron")
+                    VehicleIllustration(ui.vehicle.category, 52, 34)
+                    Column(Modifier.weight(1f)) {
+                        DriverText("Moje vozidlo", 16, true)
+                        if (ui.vehicle.name != "—") DriverText("${ui.vehicle.name} · ${ui.vehicle.plate}", 13, color = DriverStyle.muted)
+                        DriverText(ui.vehicle.approvalLabel, 13, color = DriverStyle.muted)
+                    }
+                    DriverIcon("chevron")
                 }
                 HorizontalDivider(color = DriverStyle.border)
-                a.settings?.let { DriverTextButton("Poloha a upozornenia",it,Modifier.fillMaxWidth(),DriverStyle.accent) }
-                Spacer(Modifier.height(28.dp)); DriverButton("Odhlásiť sa",a.logout,secondary = true)
+                Spacer(Modifier.height(16.dp))
+                DriverHeading("Nastavenia", 18, Modifier.semantics { heading() }, bold = true)
+                a.settings?.let { DriverTextButton("Poloha a upozornenia", it) }
+                a.permissions?.let { DriverTextButton("Oprávnenia aplikácie v Androide", it) }
+                Spacer(Modifier.height(12.dp))
+                DriverText("Vzhľad", 16, true)
+                DriverText(if (isSystemInDarkTheme()) "Tmavý · podľa systému" else "Svetlý · podľa systému",
+                    14, color = DriverStyle.muted)
+                Spacer(Modifier.height(24.dp))
+                DriverButton("Odhlásiť sa", a.logout, secondary = true, enabled = a.canLogout)
             }
             DriverPage.VEHICLE -> DriverVehicleScreen(ui)
             else -> DriverEmptyState(eu.taxido.mobile.R.drawable.empty_rides, "História jázd zatiaľ nie je dostupná")
+        }
+    }
+}
+
+@Composable
+internal fun DriverHelpScreen(back: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(DriverStyle.background).verticalScroll(rememberScrollState())
+        .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        DriverSectionHeader("Pomoc", back)
+        DriverPanel {
+            DriverHeading("Profil a vozidlo", 18, bold = true)
+            DriverText("Osobné údaje, doklady a priradené vozidlo spravuje správca.", 15)
+        }
+        DriverPanel {
+            DriverHeading("Kontakt pri jazde", 18, bold = true)
+            DriverText("Zákazníkovi môžete zavolať z obrazovky pridelenej jazdy, keď je kontakt dostupný.", 15)
         }
     }
 }

@@ -2,7 +2,7 @@ package eu.taxido.mobile.feature.offers
 
 import eu.taxido.mobile.feature.driver.*
 
-fun DriverState.canDecideOffer(): Boolean = fresh && !busy && pending == null && decision == null &&
+fun DriverState.canDecideOffer(): Boolean = active == null && fresh && !busy && pending == null &&
     selectedId != null && detail?.offerId == selectedId && detail.actionable
 
 fun offerCategory(category: VehicleCategory): String = when (category) {

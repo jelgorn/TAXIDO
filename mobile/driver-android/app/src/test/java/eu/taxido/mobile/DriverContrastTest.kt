@@ -16,10 +16,33 @@ class DriverContrastTest {
         return (maxOf(x, y) + 0.05) / (minOf(x, y) + 0.05)
     }
     @Test fun enabledDriverTextAndPrimaryActionsHaveReadableContrast() {
-        for(host in listOf(DriverStyle.background,DriverStyle.surface,DriverStyle.raised)) {
-            for(text in listOf(DriverStyle.text,DriverStyle.muted,DriverStyle.accent))
-                assertTrue("Text/host contrast",contrast(text,host)>=4.5)
+        for (dark in listOf(false, true)) {
+            val palette = driverPalette(dark)
+            val scheme = palette.scheme
+            fun check(role: String, foreground: Color, background: Color, minimum: Double = 4.5) {
+                val ratio = contrast(foreground, background)
+                assertTrue("$role dark=$dark: $ratio must reach $minimum", ratio >= minimum)
+            }
+            for (host in listOf(scheme.background, scheme.surface, scheme.surfaceVariant)) {
+                check("Text", scheme.onSurface, host)
+                check("Muted text", scheme.onSurfaceVariant, host)
+                check("Accent text", scheme.primary, host)
+                check("Focus", palette.focus, host, 3.0)
+                check("Input outline", scheme.outline, host, 3.0)
+                check("Selected outline", scheme.primary, host, 3.0)
+            }
+            check("Primary and loading", scheme.onPrimary, scheme.primary)
+            check("Primary pressed", scheme.onPrimary, palette.primaryPressed)
+            check("Secondary", scheme.onSecondary, scheme.secondary)
+            check("Secondary pressed", scheme.onSecondary, palette.secondaryPressed)
+            check("Secondary pressed outline", scheme.outline, palette.secondaryPressed, 3.0)
+            check("Disabled", palette.onDisabled, palette.disabled)
+            check("Success", palette.success, palette.successSurface)
+            check("Warning", palette.warning, palette.warningSurface)
+            check("Error", scheme.onErrorContainer, scheme.errorContainer)
+            check("Destructive", Color.White, palette.destructive)
+            check("Destructive pressed", Color.White, palette.destructivePressed)
+            check("Selection mark", TaxidoBlack, TaxidoYellow)
         }
-        assertTrue("Primary action contrast",contrast(Color.White,DriverStyle.brand)>=4.5)
     }
 }

@@ -65,7 +65,7 @@ class PushDeviceTest {
     }
     private fun settings() {
         compose.onNodeWithContentDescription("Otvoriť menu").performClick()
-        click("Môj profil"); click("Poloha a upozornenia")
+        click("Môj účet"); click("Poloha a upozornenia")
     }
     private fun home() {
         compose.onNodeWithContentDescription("Späť").performClick()
@@ -162,9 +162,8 @@ class PushDeviceTest {
         assertArrayEquals(admittedLedger, File(context.noBackupFilesDir, "push-open.v1").readBytes())
         assertNull(push.tap.value)
         control(c, "/push/no-post")
-        privacy.stage = "explicit-accept-confirmation"
-        click("Prijať jazdu"); text("Prijať jazdu?")
-        click("Potvrdiť"); text("Na ceste k zákazníkovi")
+        privacy.stage = "explicit-single-tap-accept"
+        click("Prijať jazdu"); text("Na ceste k zákazníkovi")
         privacy.stage = "single-reservation-sql"
         control(c, "/push/accepted")
         privacy.stage = "expired-offer"

@@ -35,7 +35,7 @@ class LiveEarningsDeviceTest {
         reveal("Hotovosť").assertIsDisplayed()
         assertTrue(control(fixture, "/earnings-settle").getBoolean("confirmed"))
         reveal("Obnoviť zárobky").performClick()
-        await("Celé obdobie")
+        await("Evidovaný zárobok za celé obdobie")
         assertAmount("earnings-confirmed", amount)
         val confirmed = hasText("Potvrdené v DEMO") and hasAnyAncestor(hasTestTag("earnings-entry"))
         compose.onNodeWithTag("earnings-list").performScrollToNode(confirmed)
@@ -81,7 +81,7 @@ class LiveEarningsDeviceTest {
         assertEquals(SessionStatus.AUTHENTICATED, auth.state.value.status)
         compose.onNodeWithContentDescription("Otvoriť menu").performClick()
         compose.onNodeWithText("Zárobky").performClick()
-        await("Celé obdobie")
+        await("Evidovaný zárobok za celé obdobie")
     }
 
     private fun await(text: String) = compose.waitUntil(30_000) {

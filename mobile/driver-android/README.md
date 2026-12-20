@@ -66,9 +66,19 @@ diagnostika sú v nastaveniach, Stop aj v notifikácii. Nastavenie možno upravi
 najprv zastaví službu. Ride gate zostáva existujúci explicitný debug/UAT opt-in, release OFF.
 [Kontrakt](../../docs/product/android-driver-shift-service.md), [testy](../../docs/STATUS.md#drv-location-ux01).
 
+## Menu vodiča
+
+Menu má štyri vstupy **Jazdiť**, **Zárobky**, **Môj účet** a **Pomoc**. Zoznam ponúk je na obrazovke
+Jazdiť počas ONLINE. Pridelená jazda má prednosť a dostupný kontakt na zákazníka ostáva pri jazde.
+Môj účet združuje profil, schválenie vodiča a vozidla, vozidlo, nastavenia polohy a upozornení,
+oprávnenia Androidu a odhlásenie. Vzhľad sa riadi motívom Androidu. Správca naďalej
+spravuje doklady a priradenie vozidla. Pomoc vysvetľuje tieto dostupné možnosti.
+
 ## História jázd
 
-Side menu otvára `DriverDestination.HISTORY` aj pri OFFLINE stave. `DriverHistoryRoute` viaže
+**Zárobky → História jázd** otvára `DriverDestination.HISTORY` aj pri OFFLINE stave. Skratka
+po dokončení jazdy vedie do rovnakého zoznamu. Z detailu sa vodič vráti do zoznamu a odtiaľ
+do zárobkov. `DriverHistoryRoute` viaže
 `DriverHistoryOwner` na aktuálny `DriverRepository`, identitu a epochu. Pri otvorení a ON_RESUME
 načíta prvú stránku. Odchod, ON_PAUSE, logout a zmena účtu rušia požiadavku a čistia pamäťový
 stav. Po novom procese sekcia načíta serverové dáta. Zoznam podporuje loading, empty, error,
@@ -86,12 +96,13 @@ História má vlastný lifecycle čítania a nepoužíva GPS, foreground service
 ## Zárobky
 
 Sandbox je predvolený pohľad v existujúcej sekcii Zárobky. Číta serverový denný súhrn
-Europe/Bratislava, celé obdobie a stránkovanú históriu. Rozpis jazdy ukazuje cenu s DPH,
+Europe/Bratislava, celé obdobie a stránkovanú evidenciu. Rozpis oddeľuje čakajúce a potvrdené
+sumy za deň a celé obdobie. Rozpis jazdy ukazuje cenu s DPH,
 províziu podľa uloženého snapshotu, evidovaný zárobok a payment/reconciliation stav.
 Plný refund ukáže korekciu a nulový čistý zárobok. Prehľad a detail sú označené
 ako nevyplatiteľná demo evidencia. Completion a história čítajú ten istý owner earning
 detail. Pri chýbajúcom receipte zobrazia nedostupnosť. Klient prenáša a formátuje serverové sumy.
-Prepínač **Historická DEMO evidencia** používa pôvodné V31 API.
+Prepínač **Historická DEMO evidencia** používa pôvodné V31 API so súhrnom za celé obdobie.
 [Sandbox kontrakt](../../docs/architecture/backend.md#sandbox-driver-earnings).
 
 Obrazovka číta EARN-01 súhrn a históriu cez existujúci bearer transport. Oba GET používajú aktuálnu identitu a epochu. Sumu uchováva `BigDecimal` a zobrazuje ju v EUR na dve desatinné miesta. Súhrn a história sú dva samostatné serverové čítania.

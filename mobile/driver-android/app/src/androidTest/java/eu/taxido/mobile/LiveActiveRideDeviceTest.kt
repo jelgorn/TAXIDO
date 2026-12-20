@@ -49,7 +49,8 @@ class LiveActiveRideDeviceTest : ActiveRideDeviceSupport() {
         privacy.stage = "complete_loss_recovery_panel"
         recovery()
         privacy.stage = "complete_loss_uncertainty"
-        waitText("Výsledok dokončenia nie je potvrdený.", true)
+        waitText("Výsledok posledného príkazu zatiaľ nevieme potvrdiť.")
+        waitText("Dokončenie a stav úhrady vyžadujú potvrdenie servera.")
         noActive(); absent("Jazda dokončená"); absent("Synthetic I22A")
         val pending = pendingStore().load()!!
         assertEquals(DriverOperation.COMPLETE, pending.operation); assertEquals(UUID.fromString(original), pending.bookingId)

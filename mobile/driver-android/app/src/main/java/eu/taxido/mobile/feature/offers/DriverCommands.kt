@@ -39,12 +39,15 @@ class DriverCommands(private val store: PendingCommandStore,
     private val lock = Mutex()
     suspend fun hasPending(repository: DriverRepository): Boolean = pendingIfIdle(repository) != false
 
-    suspend fun pendingIfIdle(repository: DriverRepository): Boolean? = withContext(storageContext) {
+    suspend fun pendingIfIdle(repository: DriverRepository, found: (PendingCommand) -> Unit = {}): Boolean? = withContext(storageContext) {
         repository.checkSession()
         if (operations.isLocked || !lock.tryLock()) return@withContext null
         try {
             if (operations.isLocked) return@withContext null
-            (store.load() != null).also { repository.checkSession() }
+            val intent = store.load()
+            repository.checkSession()
+            intent?.let(found)
+            intent != null
         } finally { lock.unlock() }
     }
     private suspend fun locked(block: suspend () -> CommandResult): CommandResult = withContext(storageContext) {
@@ -76,7 +79,7 @@ class DriverCommands(private val store: PendingCommandStore,
         if (previous != null && (!retryOriginal || previous != intent)) return@locked CommandResult(pending = previous,
             decisionOutcome = previous.outcome(DecisionOutcome.UNKNOWN))
         if (retryOriginal && previous != intent) throw AuthException(Failure.STALE)
-        if (retryOriginal && intent.operation == DriverOperation.ACCEPT)
+        if (retryOriginal && intent.operation.isOfferDecision)
             return@locked reconcile(repository, intent, beginRideObservation)
         // Mandatory durable preflight; even an exception/cancellation after this point keeps the original intent.
         store.save(intent)
@@ -88,6 +91,7 @@ class DriverCommands(private val store: PendingCommandStore,
             if (!retryOriginal) store.clear()
             throw error
         }
+        val revision = repository.auth.state.value.revision
         val result = try {
             when (intent.operation) {
                 DriverOperation.PRESENCE -> CommandResult(profile = repository.presence(intent, checkAuthority))
@@ -125,6 +129,11 @@ class DriverCommands(private val store: PendingCommandStore,
                     decisionOutcome = intent.outcome(if (read.failure == Failure.PROTOCOL) DecisionOutcome.INCONSISTENT else DecisionOutcome.UNKNOWN)) }
         }
         repository.checkSession()
+        if (intent.operation.isOfferDecision) {
+            currentCoroutineContext().ensureActive()
+            if (!repository.auth.state.value.authorizes(repository.epoch, revision))
+                return@locked CommandResult(pending = intent, failure = Failure.STALE, decisionOutcome = DecisionOutcome.UNKNOWN)
+        }
         store.clear()
         result
     }
@@ -215,7 +224,7 @@ class DriverCommands(private val store: PendingCommandStore,
             }
             currentCoroutineContext().ensureActive()
             repository.checkSession()
-            if (intent.usesRecoveryProof && !repository.auth.state.value.authorizes(repository.epoch, revision))
+            if ((intent.usesRecoveryProof || intent.operation.isOfferDecision) && !repository.auth.state.value.authorizes(repository.epoch, revision))
                 throw AuthException(Failure.STALE)
             if (result.pending == null) store.clear()
             result.copy(activeRideObservation = observation)

@@ -71,7 +71,8 @@ class LiveDriverDeviceTest {
         waitText("Ste offline")
         control(c, "/suspend")
         waitText("Účet je pozastavený.")
-        compose.onNodeWithText("Prejsť online").assertIsNotEnabled()
+        compose.onNodeWithText("Prejsť online").assertDoesNotExist()
+        compose.onNodeWithTag("driver-availability-action").assertTextEquals("Môj profil").assertIsEnabled()
         control(c, "/approve")
         compose.waitUntil(15000) { compose.onAllNodes(hasText("Prejsť online") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         activateTestShift(compose) { press("Prejsť online") }
@@ -79,7 +80,7 @@ class LiveDriverDeviceTest {
         control(c, "/assert-location")
 
         compose.onNodeWithContentDescription("Otvoriť menu").performClick()
-        press("Môj profil")
+        press("Môj účet")
         press("Poloha a upozornenia")
         press("Zastaviť zdieľanie")
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
@@ -91,7 +92,7 @@ class LiveDriverDeviceTest {
         compose.onNodeWithContentDescription("Späť").performClick()
         compose.onNodeWithContentDescription("Späť").performClick()
 
-        press("Ponuky jázd")
+        compose.openDriverOffersMenu()
         control(c, "/book")
         val expiredOffer = control(c, "/offer").getString("offerId")
         control(c, "/assert-offer-expired")
@@ -105,7 +106,7 @@ class LiveDriverDeviceTest {
         val snapshot = eu.taxido.mobile.feature.driver.DriverRepository(auth, auth.state.value.identity!!, auth.state.value.epoch).offers(0)
         assertTrue(snapshot.items.any { it.offerId.toString() == declinedOffer })
         openOffer(declinedOffer)
-        confirm("Odmietnuť", "Odmietnuť ponuku?")
+        press("Odmietnuť")
         waitText("Overiť pôvodný príkaz")
         val pendingStore = EncryptedCommandStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "driver-command.v1")),
             AndroidSecretKeyProvider("taxido.driver-command.v1"))
@@ -117,13 +118,13 @@ class LiveDriverDeviceTest {
         assertNull(pendingStore.load())
         control(c, "/assert-decline")
         press("Späť")
-        press("Ponuky jázd")
+        compose.openDriverOffersMenu()
 
         control(c, "/book")
         val acceptedOffer = control(c, "/offer").getString("offerId")
         control(c, "/lose-accept")
         openOffer(acceptedOffer)
-        confirm("Prijať jazdu", "Prijať jazdu?")
+        press("Prijať jazdu")
         waitText("Overiť pôvodný príkaz")
         compose.onNodeWithText("Na ceste k zákazníkovi").assertDoesNotExist()
         assertEquals(UUID.fromString(acceptedOffer), pendingStore.load()!!.offerId)
@@ -162,13 +163,13 @@ class LiveDriverDeviceTest {
         activateTestShift(compose) { press("Prejsť online") }
         waitText("Ste online")
         control(c, "/assert-location")
-        press("Ponuky jázd")
+        compose.openDriverOffersMenu()
         control(c, "/book")
         val offer = UUID.fromString(control(c, "/offer").getString("offerId"))
         if (mode == "lose-accept") control(c, "/lose-accept")
         press("Otvoriť ponuku")
         waitText("Nová ponuka jazdy")
-        confirm("Prijať jazdu", "Prijať jazdu?")
+        press("Prijať jazdu")
         if (mode == "lose-accept") {
             waitText("Overiť pôvodný príkaz")
             val pending = EncryptedCommandStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "driver-command.v1")),
@@ -215,11 +216,11 @@ class LiveDriverDeviceTest {
         compose.onAllNodes(hasSetTextAction())[1].reveal().performTextReplacement(c.getString("password"))
         press("Prihlásiť sa"); waitText("Ste offline")
         activateTestShift(compose) { press("Prejsť online") }; waitText("Ste online")
-        control(c, "/assert-location"); press("Ponuky jázd"); control(c, "/fullapp/driver-ready")
+        control(c, "/assert-location"); compose.openDriverOffersMenu(); control(c, "/fullapp/driver-ready")
         awaitFullAppPhase(c, "BOOKING_SEEN")
         val offer = UUID.fromString(control(c, "/offer").getString("offerId"))
         control(c, "/lose-accept"); press("Otvoriť ponuku"); waitText("Nová ponuka jazdy")
-        confirm("Prijať jazdu", "Prijať jazdu?"); waitText("Overiť pôvodný príkaz")
+        press("Prijať jazdu"); waitText("Overiť pôvodný príkaz")
         val pending = EncryptedCommandStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "driver-command.v1")), AndroidSecretKeyProvider("taxido.driver-command.v1")).load()
         assertEquals(offer, pending?.offerId); assertEquals(DriverOperation.ACCEPT, pending?.operation)
         File(context.noBackupFilesDir, "full-app-first-pid").writeText(android.os.Process.myPid().toString())
@@ -236,15 +237,15 @@ class LiveDriverDeviceTest {
         if (fullApp) { awaitFullAppPhase(c, "ASSIGNED_SEEN"); control(c, "/assert-accepted") }
         control(c, "/assert-invalid-start")
         compose.confirmArrival()
-        waitText("Ste na mieste")
+        waitText("Čakáte na zákazníka")
         control(c, "/assert-arrived")
         if (fullApp) awaitFullAppPhase(c, "ARRIVED_SEEN")
-        confirm("Začať jazdu", "Začať jazdu?")
+        compose.confirmStart()
         waitText("Prebieha jazda")
         control(c, "/assert-started")
         if (fullApp) awaitFullAppPhase(c, "STARTED_SEEN")
         if (fullApp && c.has("route")) awaitFullAppPhase(c, "SIMULATED_MOTION_DONE")
-        confirm("Dokončiť jazdu", "Dokončiť jazdu?", "Potvrdiť dokončenie")
+        compose.confirmCompletion()
         waitText("Jazda dokončená")
         control(c, "/assert-completed")
         if (fullApp) awaitFullAppPhase(c, "HISTORY_SEEN")
@@ -287,7 +288,7 @@ class LiveDriverDeviceTest {
         waitText("Ste offline")
         compose.onNodeWithContentDescription("Otvoriť menu").performClick()
         press("Zárobky")
-        waitText("Celé obdobie")
+        waitText("Evidovaný zárobok za celé obdobie")
     }
 
     private fun demoAmount(tag: String, value: java.math.BigDecimal) {
@@ -313,7 +314,7 @@ class LiveDriverDeviceTest {
     private fun refreshDemoEarnings() {
         compose.onNodeWithTag("earnings-list").performScrollToNode(hasText("Obnoviť zárobky"))
         press("Obnoviť zárobky")
-        waitText("Celé obdobie")
+        waitText("Evidovaný zárobok za celé obdobie")
     }
 
     @Test fun browserBookingsCompleteAndSettleInActualDriverWorkspace() = runBlocking<Unit> {
@@ -338,19 +339,19 @@ class LiveDriverDeviceTest {
             assertTrue(DriverRepository(auth, requireNotNull(auth.state.value.identity), auth.state.value.epoch).profile()?.online == true)
             val offer = demoPhase(fixture, method, "offer")
             if (compose.onAllNodesWithText("Nová ponuka jazdy").fetchSemanticsNodes().isEmpty()) {
-                press("Ponuky jázd")
+                compose.openDriverOffersMenu()
                 openOffer(offer)
             }
-            confirm("Prijať jazdu", "Prijať jazdu?")
+            press("Prijať jazdu")
             waitText("Na ceste k zákazníkovi")
             assertEquals(booking, demoPhase(fixture, method, "assigned"))
             compose.confirmArrival()
-            waitText("Ste na mieste")
+            waitText("Čakáte na zákazníka")
             assertEquals(booking, demoPhase(fixture, method, "arrived"))
-            confirm("Začať jazdu", "Začať jazdu?")
+            compose.confirmStart()
             waitText("Prebieha jazda")
             assertEquals(booking, demoPhase(fixture, method, "started"))
-            confirm("Dokončiť jazdu", "Dokončiť jazdu?", "Potvrdiť dokončenie")
+            compose.confirmCompletion()
             if (method == "CARD") {
                 val store = EncryptedCommandStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "driver-command.v1")),
                     AndroidSecretKeyProvider("taxido.driver-command.v1"))

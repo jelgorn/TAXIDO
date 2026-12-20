@@ -24,7 +24,8 @@ class ShiftUiDeviceTest {
         }}
         compose.onNodeWithText("Zastaviť zdieľanie").performScrollTo().assertIsEnabled().performClick()
         assertEquals(1,stopped);assertEquals(0,starts)
-        compose.onNodeWithText("Stop zastaví lokálny zber",substring=true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Zastavenie zdieľania ukončí zber aj odosielanie polohy", substring = true)
+            .performScrollTo().assertIsDisplayed()
     }
 
     @Test fun automaticRideHidesAvailabilityAndStopButKeepsAndroidPermissionControl() {

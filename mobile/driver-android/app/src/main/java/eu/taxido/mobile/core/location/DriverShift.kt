@@ -92,8 +92,13 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
         if (state.value.active) {
             val session = repository.auth.state.value
             val driver = checked?.takeIf { read ->
-                read.snapshot.dispatchReady && (coordinator.authority() === read ||
-                    keepProviderWarm() && !session.authorizes(repository.epoch, read.credentialRevision))
+                // A newer read may reach the UI before applyRead adopts it; an equivalent one must not drop GPS.
+                val current = coordinator.authority()
+                read.snapshot.dispatchReady && (current != null && current.snapshot.dispatchReady &&
+                    current.credentialRevision == read.credentialRevision &&
+                    current.snapshot.profile.driverId == read.snapshot.profile.driverId ||
+                    keepProviderWarm() && (!session.authorizes(repository.epoch, read.credentialRevision) ||
+                        current == null && rereading()) || cutOff())
             }?.snapshot?.profile?.driverId
             location.configure(serviceStarted && driver != null, driver, granted, approximate)
         } else location.configure(visible, uiDriver(), granted, approximate)
@@ -105,16 +110,46 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
 
     private fun environmentAllows() = !closed && granted && !approximate && environment() == null
     internal fun canAcceptOffer(): Boolean = !automaticTracking ||
-        serviceStarted && state.value.status == ShiftStatus.RUNNING && environmentAllows() &&
+        serviceStarted && environmentAllows() &&
             coordinator.authority()?.snapshot?.dispatchReady == true && checked?.let { read ->
                 repository.auth.state.value.authorizes(repository.epoch, read.credentialRevision)
             } == true &&
             location.hasFreshDispatchFix()
+
+    internal suspend fun recoverOfferLocation(remainingMillis: Long): Boolean {
+        if (location.hasFreshDispatchFix() && canAcceptOffer()) return true
+        if (!visible || !serviceStarted || !continuousShift || rideRequested || !environmentAllows() || !uploadAllowed()) return false
+        return location.recoverDispatchFix(minOf(6_000, remainingMillis)) && canAcceptOffer()
+    }
     private fun keepProviderWarm() = continuousShift && serviceStarted && !rideRequested && environmentAllows() &&
         repository.auth.state.value.let { session ->
             session.epoch == repository.epoch && (session.status == SessionStatus.REFRESHING ||
                 session.status == SessionStatus.AUTHENTICATED && session.identity == repository.identity)
         } && checked?.let { clock.elapsedNanos() - it.startedNanos in 0 until 15_000_000_000L } == true
+
+    /** Authority is only being read again: no failure and no known change of profile, vehicle or ride. */
+    private fun rereading() = keepProviderWarm() && coordinator.state.value.let { read ->
+        read.failure == null && read.display == checked?.snapshot
+    }
+
+    /**
+     * Only the transport is missing. The position the server already confirmed keeps its own expiry, while
+     * uploads and decisions stay blocked for lack of authority. Denial, sign-out or a known change of
+     * profile, vehicle or ride is not an outage.
+     */
+    private fun cutOff(): Boolean {
+        if (!continuousShift || !serviceStarted || rideRequested || !environmentAllows() || !location.hasFreshDispatchFix())
+            return false
+        val read = checked ?: return false
+        val reads = coordinator.state.value
+        val session = repository.auth.state.value
+        return session.authorizes(repository.epoch, read.credentialRevision) && session.identity == repository.identity &&
+            reads.failure?.retryableRead == true && reads.display == read.snapshot
+    }
+
+    private fun awaitConnection() {
+        mutable.value = ShiftState(ShiftStatus.NETWORK, "Čaká sa na obnovenie spojenia.")
+    }
 
     private fun refreshRecoveryAllowed(): Boolean {
         if (!serviceStarted || !continuousShift || !environmentAllows()) return false
@@ -200,7 +235,10 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
             stop(ShiftStatus.ACTIVE_RIDE)
         }
         val known = coordinator.state.value.display
-        if (known?.profile != profile || known?.ride?.summary() != active) coordinator.invalidate()
+        if (known?.profile != profile || known?.ride?.summary() != active) {
+            coordinator.invalidate()
+            unavailable() // A different booking or profile ends collection at once, not at the lease.
+        }
     }
 
     /** Only a live in-memory start ticket permits collection, including null-intent/process recreation. */
@@ -216,11 +254,14 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
                     if (failure?.deniedRead == true || failure == Failure.NOT_FOUND) {
                         stop(ShiftStatus.SESSION_INVALID, "Server nepotvrdil oprávnenie služby.")
                     } else if (read == null) {
-                        if (failure != null) unavailable()
+                        if (failure != null) { if (cutOff()) awaitConnection() else unavailable() }
                         else if (checked != null) {
-                            if (keepProviderWarm() && checked?.credentialRevision != repository.auth.state.value.revision)
+                            // A re-read without a failure blocks uploads, but keeps the provider
+                            // and the server-confirmed position until the existing read lease ends.
+                            if (!keepProviderWarm()) unavailable()
+                            else if (checked?.credentialRevision != repository.auth.state.value.revision)
                                 pauseDispatchConfirmation()
-                            else unavailable()
+                            else if (!rereading()) unavailable()
                         }
                     } else if (coordinator.authority() == read) {
                         applyRead(read)
@@ -231,9 +272,6 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
                 location.state.collect { value ->
                     if (value.status in setOf(LocationStatus.DENIED, LocationStatus.REJECTED)) {
                         stop(ShiftStatus.SERVICE_INTERRUPTED, "Zdieľanie polohy bolo prerušené.")
-                    } else if (value.status == LocationStatus.NETWORK && checked != null) {
-                        coordinator.invalidate()
-                        unavailable()
                     }
                 }
             }
@@ -251,7 +289,9 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
                     if (!environmentAllows()) {
                         stop(ShiftStatus.SERVICE_INTERRUPTED, "Poloha zariadenia nie je dostupná."); return@launch
                     }
-                    if (checked != null && coordinator.authority() == null && !keepProviderWarm()) unavailable()
+                    if (checked != null && coordinator.authority() == null && !keepProviderWarm()) {
+                        if (cutOff()) awaitConnection() else unavailable()
+                    }
                 }
             }
         }
@@ -270,25 +310,30 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
             return
         }
         if (automaticTracking && boundBooking != active?.bookingId) endRideSharing()
-        val pending = try { if (continuousShift) commands.pendingIfIdle(repository) else false }
+        var rideCommand = false
+        val pending = try { if (continuousShift) commands.pendingIfIdle(repository) { rideCommand = it.operation.isLifecycle } else false }
             catch (error: AuthException) {
                 if (coordinator.gpsAuthority() === read && !error.failure.deniedRead) stop(ShiftStatus.SERVICE_INTERRUPTED)
                 return
             }
         if (coordinator.gpsAuthority() !== read || !serviceStarted) return
-        if (pending == null) { unavailable(); return }
+        // The command store is busy with recovery. Unknown is not a reason to restart the provider.
+        if (pending == null) { if (!keepProviderWarm()) unavailable(); return }
         val activeService = active != null && active.driverId == profile.driverId
-        if (profile.approvalStatus != Approval.APPROVED || pending ||
+        if (profile.approvalStatus != Approval.APPROVED || pending && !rideCommand ||
             boundDriver?.let { it != profile.driverId } == true ||
             continuousShift && active == null && !snapshot.dispatchReady ||
             !continuousShift && (active == null || active.bookingId != boundBooking || active.driverId != boundDriver)) {
             stop(ShiftStatus.SERVICE_INTERRUPTED, "Server nepotvrdil podmienky služby alebo čaká pôvodný príkaz.")
             return
         }
+        // An unconfirmed ride command blocks uploads, but must not end the shift the driver already started.
+        if (rideCommand) { unavailable(); return }
         // A warm provider may deliver a fix acquired during the gap after authority returns.
         if (snapshot.dispatchReady && (checked?.let { it.credentialRevision != read.credentialRevision } == true ||
                 adaptiveGpsEnabled && (state.value.status != ShiftStatus.RUNNING || !keepProviderWarm() ||
-                    checked?.invalidation != read.invalidation))) location.pauseConfirmation()
+                    checked?.invalidation != read.invalidation)))
+            location.pauseConfirmation(keepReceipt = checked?.credentialRevision == read.credentialRevision)
         checked = read
         boundDriver = profile.driverId
         val sharesRide = !continuousShift || if (automaticTracking) {

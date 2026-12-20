@@ -16,6 +16,8 @@ Active-booking HTTP + strict I22 parser
 
 `DriverWorkspace` má explicitnú konštruktorovú injekciu rozhrania a viewportu pre testy. Produkčný composition
 root vždy zostavuje Google adaptér; neexistuje runtime fake prepínač, reflection selector ani provider fallback.
+Ovládanie v DriverScreen aj jeho mapový slot odoberajú stav toho istého ownera. Zmena rozmerov
+alebo odpojenie náhľadu trasy neautorizujú štart ani nový route request.
 JVM boundary test zakazuje Google nav/maps imports mimo adaptéra a command/contact/GPS upload závislosti
 v navigačnom core. Samotný Google SDK obsahuje mapovú vrstvu; samostatný play-services-maps sa nepridáva.
 

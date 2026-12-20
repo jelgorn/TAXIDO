@@ -76,9 +76,14 @@ public class GeographicDriverDiscovery {
         var now=clock.instant();var cutoff=Timestamp.from(now.minus(locations.freshness()));
         var arguments=new ArrayList<Object>(List.of(lng,lat,cutoff,cutoff,Timestamp.from(now),
                 Timestamp.from(now.plus(locations.futureSkew())),locations.maxAccuracyMeters(),
-                radius+locations.maxAccuracyMeters(),pickup.vehicleCategory(),pickup.bookingId()));
+                radius+locations.maxAccuracyMeters()));
+        if(settings.gpsFreshnessReserveEnabled()) {
+            var minimum=Timestamp.from(settings.minimumGpsExpiry(now.plus(DispatchPolicy.AUTOMATIC_RESPONSE_WINDOW)).minus(locations.freshness()));
+            arguments.add(minimum);arguments.add(minimum);
+        }
+        arguments.add(pickup.vehicleCategory());arguments.add(pickup.bookingId());
         arguments.addAll(evaluated);arguments.add(radius);arguments.add(settings.candidates());
-        String query=DispatchDiscoveryRepository.geographicSql(evaluated.size(),geography.zonesEnabled());
+        String query=DispatchDiscoveryRepository.geographicSql(evaluated.size(),geography.zonesEnabled(),settings.gpsFreshnessReserveEnabled());
         var rows=jdbc.query(connection->{var statement=connection.prepareStatement(query);statement.setQueryTimeout((int)Math.max(1,(settings.roundDeadline().toMillis()+999)/1000));
             for(int i=0;i<arguments.size();i++) {
                 Object value=arguments.get(i);
@@ -90,7 +95,8 @@ public class GeographicDriverDiscovery {
                 rs.getTimestamp("received_at").toInstant(),locations.expiresAt(rs.getTimestamp("observed_at").toInstant(),rs.getTimestamp("received_at").toInstant())));
         var returned=clock.instant();
         return rows.stream().filter(c->returned.isBefore(c.expiresAt()) && !c.receivedAt().isAfter(returned)
-                && !c.observedAt().isAfter(returned.plus(locations.futureSkew()))).toList();
+                && !c.observedAt().isAfter(returned.plus(locations.futureSkew()))
+                && settings.gpsCoversOffer(c.expiresAt(),returned.plus(DispatchPolicy.AUTOMATIC_RESPONSE_WINDOW))).toList();
     }
     public boolean zonesAllow(UUID driver,double latitude,double longitude,boolean placesPoint) {
         return !geography.zonesEnabled() || !placesPoint && repository.zonesAllow(driver,latitude,longitude);

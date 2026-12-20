@@ -24,19 +24,18 @@ class DriverOffersRecoveryDeviceTest : ActiveRideDeviceSupport() {
         privacy.stage = "drv02a-prepare-${operation.name}"
         login(c); online()
         consent(); control(c, "/assert-location")
-        click("Ponuky jázd")
+        compose.openDriverOffersMenu()
         val booking = control(c, "/book").getString("bookingId")
         val offer = control(c, "/offer").getString("offerId")
         if (operation == DriverOperation.DECLINE) control(c, "/enable-next")
         control(c, if (operation == DriverOperation.ACCEPT) "/lose-accept" else "/lose-decline")
         openOffer(offer)
         click(if (operation == DriverOperation.ACCEPT) "Prijať jazdu" else "Odmietnuť")
-        click("Potvrdiť")
-        waitText("Overiť pôvodný príkaz")
+        recovery()
         val pending = requireNotNull(pendingStore().load())
         assertEquals(operation, pending.operation); assertEquals(offer, pending.offerId.toString())
         assertEquals(booking, pending.bookingId.toString())
-        absent("Na ceste k zákazníkovi"); absent("Server potvrdil odmietnutie ponuky $offer.")
+        absent("Na ceste k zákazníkovi"); absent("Server potvrdil odmietnutie ponuky.")
         // The original next-driver gate requires B's OFFERED state within its unchanged 20-second window.
         // Assert it before spending time replacing processes; A's committed DECLINED remains reconcilable afterwards.
         privacy.stage = "drv02a-prepare-${operation.name}-sql"
@@ -61,7 +60,7 @@ class DriverOffersRecoveryDeviceTest : ActiveRideDeviceSupport() {
         // Release reads only after this Activity's owner is mounted, so an earlier owner cannot consume the receipt.
         control(c, "/recover"); click("Overiť výsledok")
         privacy.stage = "drv02a-recover-${operation.name}-receipt"
-        val receipt = if (operation == DriverOperation.ACCEPT) "Server potvrdil prijatie ponuky ${original.getString("offerId")}. Jazda: ${original.getString("bookingId")}." else "Server potvrdil odmietnutie ponuky ${original.getString("offerId")}."
+        val receipt = if (operation == DriverOperation.ACCEPT) "Server potvrdil prijatie ponuky." else "Server potvrdil odmietnutie ponuky."
         if (operation == DriverOperation.ACCEPT) {
             // Authoritative ACCEPT activates the ride automatically; the original references remain server-correlated.
             current(original.getString("bookingId"), "ASSIGNED")

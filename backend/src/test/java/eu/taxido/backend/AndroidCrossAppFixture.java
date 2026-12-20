@@ -5,6 +5,7 @@ import java.net.*;
 import java.net.http.*;
 import java.nio.file.*;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
@@ -56,6 +57,18 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
     final AtomicBoolean abortReplyDropped = new AtomicBoolean(), abortReceiptRevealed = new AtomicBoolean();
     final AtomicBoolean terminalTrackingObserved = new AtomicBoolean(), abortProcessRecovered = new AtomicBoolean();
     volatile boolean ratingVerified, vehicleChanged;
+    // --series: consecutive rides of one Driver with transport faults injected only in this test relay.
+    final boolean series = series();
+    final List<UUID> seriesBookings = new CopyOnWriteArrayList<>();
+    final Map<UUID,String> seriesTimestamps = new ConcurrentHashMap<>();
+    final AtomicBoolean driverOffline = new AtomicBoolean(), loseComplete = new AtomicBoolean();
+    final AtomicInteger refusedWhileOffline = new AtomicInteger(), lostCompleteReplies = new AtomicInteger();
+    // Status of every series COMPLETE the backend answered, for telling a dropped retry from a rejected one.
+    final Queue<Integer> completeStatuses = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    volatile int seriesReady, seriesVerified;
+    // Time from the relay coming back to the first readiness read it answered; -1 until then.
+    volatile long onlineAtNanos, firstReadAfterOnlineMillis=-1;
+    private static boolean series() {return "yes".equals(System.getenv("TAXIDO_STATE_RECOVERY_SERIES"));}
     final Set<String> trackingMarks = ConcurrentHashMap.newKeySet();
     final AtomicInteger ridePuts = new AtomicInteger(), acceptedRidePuts = new AtomicInteger(), locationGets = new AtomicInteger();
     final AtomicInteger dispatchPuts = new AtomicInteger(), acceptedDispatchPuts = new AtomicInteger();
@@ -66,6 +79,7 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
     volatile boolean ready, history, raceDriverReady, raceCustomerReady, raceShiftReady, raceCustomerObserved;
     volatile boolean historyPending, historyCaptured, historyReloaded, historySecond;
     volatile UUID raceBooking;
+    volatile String verifiedOfferExit;
     String quoteSnapshot;
     private static boolean recoveryDemo() {return "yes".equals(System.getenv("TAXIDO_DEMO09_RECOVERY"));}
     private static boolean pushDemo() {return recoveryDemo() || "yes".equals(System.getenv("TAXIDO_DEMO08_PUSH"));}
@@ -81,13 +95,13 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
             "--taxido.notifications.push.customer-registration-enabled="+pushDemo(),
             "--taxido.notifications.push.customer-project-id="+(pushDemo()?FcmHttpStub.CUSTOMER_PROJECT:""),
             "--d1.provider.customer-endpoint="+(pushDemo()?provider.customerEndpoint():""),
-            "--taxido.earnings.sandbox.enabled="+(recoveryDemo() || "yes".equals(System.getenv("TAXIDO_DEMO04_EARNINGS"))),
+            "--taxido.earnings.sandbox.enabled="+(series() || recoveryDemo() || "yes".equals(System.getenv("TAXIDO_DEMO04_EARNINGS"))),
             "--taxido.earnings.sandbox.activation-at=2026-01-01T00:00:00Z",
             "--taxido.earnings.sandbox.policy-version=1","--taxido.earnings.sandbox.activation-reference=CONTROLLED_DUAL_APK_ONLY");
         this.provider=provider;
         customerEmail="i25-c-customer-"+env.suffix+"@example.test";
         owner=env.client();customerAccount=owner.register(customerEmail);
-        int intentCount=termination?4:2;
+        int intentCount=series?12:termination?4:2;
         GoPayTestConfiguration.admit(env,List.of(customerAccount),10000,intentCount,intentCount,10000L*intentCount,"CONTROLLED_DUAL_APK_ONLY");
         owner.call("POST","/customers/me",Map.of("firstName","Žofia","lastName","Testová","phoneNumber","+421900000025","preferredLanguage","sk"),201);
         require(env.sql.queryForObject("SELECT count(*) FROM taxido.identity_role_grant_audit WHERE source='LOCAL_BOOTSTRAP'",Integer.class)==1);
@@ -133,6 +147,7 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
             boolean locationRead=false;
             try {
                 String path=exchange.getRequestURI().getPath(),method=exchange.getRequestMethod();
+                if(series && port==18130 && driverOffline.get()) {refusedWhileOffline.incrementAndGet();return;}
                 if(recovery && port==18140 && method.equals("GET") && path.equals("/api/v1/auth/me")) {
                     int outage=offlineMe.getAndSet(0);
                     if(outage!=0) {
@@ -185,6 +200,14 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
                 if(lostAbort && method.equals("POST") && response.statusCode()==200 && abortReplyDropped.compareAndSet(false,true)) {
                     return; // Close the downstream socket without forwarding the committed receipt.
                 }
+                if(series && port==18130 && method.equals("POST") && path.endsWith("/complete"))completeStatuses.add(response.statusCode());
+                if(series && port==18130 && method.equals("POST") && path.endsWith("/complete") &&
+                        response.statusCode()==200 && loseComplete.compareAndSet(true,false)) {
+                    lostCompleteReplies.incrementAndGet();return; // Committed, but the Driver never learns it.
+                }
+                if(series && port==18130 && onlineAtNanos>0 && firstReadAfterOnlineMillis<0 && response.statusCode()==200 &&
+                        method.equals("GET") && path.equals("/api/v1/drivers/me/readiness"))
+                    firstReadAfterOnlineMillis=(System.nanoTime()-onlineAtNanos)/1_000_000;
                 if(ridePut && response.statusCode()==200)acceptedRidePuts.incrementAndGet();
                 if(dispatchPut && response.statusCode()==200)acceptedDispatchPuts.incrementAndGet();
                 if(pushDemo && port==18140 && method.equals("GET") && response.statusCode()==404 &&
@@ -256,6 +279,7 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
             evidence.put("demo08ProviderAccepted"+type.name(),true);
             return Map.of("payload",payload);
         }
+        if(series && path.startsWith("/c/series/"))return seriesOperation(path.substring("/c/series/".length()));
         if(termination && path.startsWith("/c/termination/"))return terminationOperation(path.substring("/c/termination/".length()));
         if(tracking && path.startsWith("/c/tracking/"))return trackingOperation(path.substring("/c/tracking/".length()));
         if(rideHistory && path.startsWith("/c/driver-history/"))return historyOperation(path.substring("/c/driver-history/".length()));
@@ -296,10 +320,50 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
             case "/c/state" -> Map.ofEntries(Map.entry("ready",ready),Map.entry("booked",first!=null),Map.entry("history",history),Map.entry("raceShiftReady",raceShiftReady),
                 Map.entry("raceBooked",raceBooking!=null),Map.entry("raceDriverReady",raceDriverReady),Map.entry("raceCustomerReady",raceCustomerReady),
                 Map.entry("raceCustomerObserved",raceCustomerObserved),Map.entry("observed",new ArrayList<>(observed)),Map.entry("trackingMarks",new ArrayList<>(trackingMarks)),
-                Map.entry("historyPending",historyPending),Map.entry("historyCaptured",historyCaptured),Map.entry("historySecond",historySecond));
+                Map.entry("historyPending",historyPending),Map.entry("historyCaptured",historyCaptured),Map.entry("historySecond",historySecond),
+                Map.entry("offerExitVerified",verifiedOfferExit!=null));
             case "/c/ready" -> {
                 require(locationUploads.get()>0 && count("mobile_device_registration","driver_id=? AND revoked_at IS NULL AND notifications_enabled",driver.id())==1);
                 ready=true;evidence.put("realMd02GpsAndRegistration",true);yield Map.of("verified",true);
+            }
+            case "/c/gps/feed" -> Map.of("feed",gpsFeed);
+            case "/c/gps/pause" -> {gpsFeed="HOLD";yield Map.of("paused",true);}
+            case "/c/gps/resume" -> {gpsFeed="BASE";yield Map.of("resumed",true);}
+            case "/c/offer-exit/next" -> {
+                require(first!=null && verifiedOfferExit==null && count("dispatch_offer",
+                    "booking_id=? AND driver_id=? AND status='OFFERED'",first,driver.id())==1);
+                other.client().call("PATCH","/drivers/me/presence",Map.of("online",true),200);
+                nextDriverLocation();
+                yield Map.of("ready",true);
+            }
+            case "/c/offer-exit/decline","/c/offer-exit/expiry" -> {
+                String terminal=path.endsWith("decline")?"DECLINED":"EXPIRED";
+                var nextUpdate=new java.util.concurrent.atomic.AtomicLong(System.nanoTime()+Duration.ofSeconds(5).toNanos());
+                AutomaticOrchestrationIntegrationTest.until(25,()->{
+                    long now=System.nanoTime();
+                    if(now>=nextUpdate.get()) {
+                        nextDriverLocation();
+                        nextUpdate.set(now+Duration.ofSeconds(5).toNanos());
+                    }
+                    return count("dispatch_offer","booking_id=? AND driver_id=? AND status='OFFERED'",first,other.id())==1;
+                });
+                require(count("dispatch_offer","booking_id=?",first)==2);
+                require(count("dispatch_offer","booking_id=? AND driver_id=? AND status=?",first,driver.id(),terminal)==1);
+                require(count("dispatch_offer_audit","offer_id IN (SELECT id FROM taxido.dispatch_offer WHERE booking_id=?) AND previous_state='OFFERED' AND new_state=?",first,terminal)==1);
+                require(count("booking","id=? AND status='SEARCHING'",first)==1);
+                require(count("dispatch_capacity_reservation","booking_id=?",first)==0);
+                verifiedOfferExit=terminal;
+                yield Map.of("verified",true);
+            }
+            case "/c/offer-exit/final" -> {
+                require(verifiedOfferExit!=null);
+                require(count("booking","id=? AND status='CANCELLED'",first)==1);
+                await(()->count("dispatch_offer","booking_id=? AND driver_id=? AND status='REVOKED'",first,other.id())==1);
+                require(count("dispatch_offer_audit","offer_id IN (SELECT id FROM taxido.dispatch_offer WHERE booking_id=?) AND previous_state='OFFERED'",first)==2);
+                require(count("dispatch_capacity_reservation","booking_id=?",first)==0);
+                evidence.put("pairedOfferExit",Map.of("first",verifiedOfferExit,"nextDriverOffered",true,
+                    "customerCancelled",true,"terminalExits",2,"reservations",0));
+                yield Map.of("verified",true);
             }
             case "/c/push" -> {
                 UUID offer=offered(current);
@@ -531,6 +595,73 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
         }
         throw new IllegalArgumentException("Unknown termination test step");
     }
+    private String lifecycle(UUID booking) {
+        return env.sql.queryForObject("SELECT string_agg(operation||'@'||occurred_at::text,',' ORDER BY operation) FROM taxido.booking_transition_audit WHERE booking_id=?",String.class,booking);
+    }
+    private Object seriesOperation(String step) throws Exception {
+        if(step.equals("state")) return Map.of("completePosts",completeStatuses.toString(),"ready",seriesReady,"booked",seriesBookings.size(),"verified",seriesVerified,
+                "firstReadAfterOnlineMillis",firstReadAfterOnlineMillis);
+        if(step.startsWith("ready/")) {
+            int ride=Integer.parseInt(step.substring("ready/".length()));
+            require(ride==seriesVerified+1);
+            await(()->count("driver_current_location","driver_id=? AND received_at>=CURRENT_TIMESTAMP-interval '30 seconds'",driver.id())==1);
+            require(count("dispatch_capacity_reservation","status='ACTIVE' AND (driver_id=? OR vehicle_id=?)",driver.id(),driver.vehicle())==0);
+            driver.client().call("GET","/drivers/me/active-booking",null,404);
+            seriesReady=ride;return Map.of("verified",true);
+        }
+        if(step.startsWith("adopt/")) {
+            UUID id=UUID.fromString(step.substring("adopt/".length()));
+            require(seriesBookings.size()+1==seriesReady);
+            require(count("booking","id=? AND payment_method='CARD'",id)==1);
+            seriesBookings.add(id);current=id;return Map.of("adopted",true);
+        }
+        if(step.equals("offer")) {
+            UUID id=seriesBookings.getLast();
+            return Map.of("offerId",offered(id),"bookingId",id);
+        }
+        if(step.startsWith("fault/")) {
+            switch(step.substring("fault/".length())) {
+                case "offline" -> driverOffline.set(true);
+                case "online" -> {firstReadAfterOnlineMillis=-1;onlineAtNanos=System.nanoTime();driverOffline.set(false);}
+                case "lose-complete" -> loseComplete.set(true);
+                default -> throw new AssertionError("Unknown series fault");
+            }
+            return Map.of("armed",true);
+        }
+        if(step.startsWith("verify/")) {
+            int ride=Integer.parseInt(step.substring("verify/".length()));
+            require(ride==seriesVerified+1 && ride==seriesBookings.size());
+            UUID id=seriesBookings.get(ride-1);
+            assertCompleted(id,owner);
+            verifyPayment(id,"CAPTURED","CAPTURE");
+            sandboxEarning(id,"CONFIRMED");
+            require(count("sandbox_driver_earning","booking_id=?",id)==1 && count("driver_earning","booking_id=?",id)==0);
+            require(count("dispatch_offer","booking_id=?",id)==1 && count("dispatch_offer","booking_id=? AND driver_id=? AND status='ACCEPTED'",id,driver.id())==1);
+            require(count("booking_transition_audit","booking_id=? AND operation='ASSIGN'",id)==1);
+            require(env.sql.queryForObject("SELECT taxido.booking_lifecycle_violation(?) IS NULL",Boolean.class,id));
+            require(driver.client().call("GET","/drivers/me/bookings/history/"+id,null,200).get("ride").get("status").asString().equals("COMPLETED"));
+            seriesTimestamps.put(id,lifecycle(id));
+            seriesVerified=ride;System.out.println("SERIES_RIDE_VERIFIED_"+ride);
+            return Map.of("verified",true);
+        }
+        if(step.equals("final")) {
+            require(seriesVerified==11 && seriesBookings.size()==11 && lostCompleteReplies.get()==1 && refusedWhileOffline.get()>0);
+            require(count("booking","true")==11 && count("booking","status='COMPLETED'")==11);
+            require(count("dispatch_capacity_reservation","status='ACTIVE'")==0 && count("dispatch_capacity_reservation","true")==11);
+            require(count("sandbox_driver_earning","true")==11 && count("gopay_operation","kind='CAPTURE'")==11);
+            require(env.sql.queryForObject("SELECT bool_and(taxido.booking_lifecycle_violation(id) IS NULL) FROM taxido.booking",Boolean.class));
+            // Later rides and replayed commands changed no earlier lifecycle timestamp.
+            for(UUID id:seriesBookings)require(seriesTimestamps.get(id).equals(lifecycle(id)));
+            List<Map<String,Object>> posted=new ArrayList<>();
+            for(UUID id:seriesBookings)posted.add(Map.of("arrive",posted(id,"arrive"),"start",posted(id,"start"),"complete",posted(id,"complete")));
+            require(posted(seriesBookings.get(7),"complete")==2);
+            evidence.put("stateRecoverySeries",Map.of("rides",11,"postsPerRide",posted,"refusedWhileOffline",refusedWhileOffline.get(),
+                    "lostCompleteReplies",lostCompleteReplies.get(),"captures",11,"earnings",11,"activeReservations",0,
+                    "onePerRideAssignStartComplete",true,"lifecycleTimestampsUnchanged",true));
+            return Map.of("verified",true);
+        }
+        throw new IllegalArgumentException("Unknown series step");
+    }
     private Object historyOperation(String phase) throws Exception {
         String root="/drivers/me/bookings/history";
         switch(phase) {
@@ -651,11 +782,16 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
         else org.mockito.Mockito.verify(gateway,org.mockito.Mockito.times(1)).voidAuthorization(payment);
         evidence.put("controlled"+status,true);
     }
+    private void nextDriverLocation() throws Exception {
+        other.client().call("PUT","/drivers/me/location",Map.of("latitude",48.13,"longitude",17.13,
+                "accuracyMeters",10,"observedAt",Instant.now()),200);
+    }
     @Override public void close() {customerRelay.stop(0);driverRelay.stop(0);super.close();provider.close();}
     public static void main(String[] args) throws Exception {
         if(!"yes".equals(System.getenv("TAXIDO_I25_C_FIXTURE")) || !"yes".equals(System.getenv("TAXIDO_D1_TECH")))throw new IllegalStateException("Explicit isolated I25-C opt-in required");
         require(!("yes".equals(System.getenv("TAXIDO_I25_C_ACCEPT_FIRST")) && "yes".equals(System.getenv("TAXIDO_I25_C_CANCEL_FIRST"))));
         require(!"yes".equals(System.getenv("TAXIDO_DEMO04_EARNINGS")) || "yes".equals(System.getenv("TAXIDO_DEMO04_HISTORY")));
+        require(!series() || !recoveryDemo() && !"yes".equals(System.getenv("TAXIDO_DEMO03_TRACKING")));
         require(!"yes".equals(System.getenv("TAXIDO_DEMO05_DETAIL")) || "yes".equals(System.getenv("TAXIDO_DEMO04_EARNINGS")));
         Path folder=Path.of(System.getProperty("taxido.test.cross-app.directory","../.cache/demo-13-i/c")),manifest=folder.resolve("device-fixture.json");Files.createDirectories(folder);
         require(!Files.exists(manifest));

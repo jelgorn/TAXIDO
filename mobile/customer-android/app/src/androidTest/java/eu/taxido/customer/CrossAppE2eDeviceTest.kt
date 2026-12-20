@@ -287,7 +287,23 @@ class CrossAppE2eDeviceTest {
             click("Späť")
             waitText("Kam to bude?")
         }
+        // The Driver first lets its GPS expire and recover, then signals ready.
+        if (InstrumentationRegistry.getArguments().getString("taxidoGpsOutage") == "yes") awaitState { it.getBoolean("ready") }
         val id = create(); control("/c/adopt/$id"); control("/c/observed/SEARCHING")
+        val offerExit = InstrumentationRegistry.getArguments().getString("i25COfferExit")
+        if (offerExit != null) {
+            require(offerExit in setOf("decline", "expiry"))
+            awaitState { it.getBoolean("offerExitVerified") }
+            waitText("Hľadáme dostupného vodiča.")
+            click("Zrušiť jazdu")
+            waitText("Zrušiť hľadanie vodiča?")
+            click("Potvrdiť zrušenie")
+            waitText("Jazda zrušená")
+            control("/c/offer-exit/final")
+            File(context.noBackupFilesDir, "i25-c-customer-results.json").writeText(
+                JSONObject().put("status", "PASS").put("offerExit", offerExit).toString())
+            return@runBlocking
+        }
         if (tracking) {
             assertTrue(BuildConfig.RIDE_TRACKING_ENABLED)
             waitText("Vodič prijal jazdu."); control("/c/observed/ASSIGNED")
@@ -367,6 +383,32 @@ class CrossAppE2eDeviceTest {
             injectRidePush(capture)
             File(context.noBackupFilesDir, "demo08-tap.json").writeText(JSONObject(capture).toString())
         }
+    }
+    /** One Customer process per ride of the paired --series run. */
+    @Test fun booksOneRideOfTheDriverSeries() = runBlocking<Unit> {
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("taxidoSeries") == "yes")
+        val ride = InstrumentationRegistry.getArguments().getString("seriesRide")!!.toInt()
+        val c = config()
+        if (ride == 1) {
+            waitText("Prihlásenie"); fill("E-mail", c.getString("customerEmail")); fill("Heslo", c.getString("password"))
+            click("Prihlásiť sa")
+        }
+        try { waitText("Kam to bude?") } catch (failure: Throwable) {
+            // Only enum names, so that a failed start can be told apart without leaking data.
+            val session = customerApp.auth?.state?.value
+            File(context.noBackupFilesDir, "series-customer-state.json").writeText(JSONObject().put("ride", ride)
+                .put("session", session?.status?.name).put("failure", session?.failure?.name)
+                .put("destination", ViewModelProvider(compose.activity)[eu.taxido.customer.app.CustomerShellViewModel::class.java]
+                    .navigation.value.destination.name).toString())
+            throw failure
+        }
+        withTimeout(240_000) { while (control("/c/series/state").getInt("ready") < ride) delay(250) }
+        val id = create(); control("/c/series/adopt/$id")
+        withTimeout(240_000) { while (control("/c/series/state").getInt("verified") < ride) delay(500) }
+        if (compose.onAllNodesWithText("Jazda dokončená").fetchSemanticsNodes().isEmpty()) click("Načítať aktuálny stav")
+        waitText("Jazda dokončená")
+        if (compose.onAllNodesWithText("Platba bola potvrdená.").fetchSemanticsNodes().isEmpty()) click("Načítať aktuálny stav")
+        waitText("Platba bola potvrdená.")
     }
     @Test fun finishesActiveTrackingAfterProcessDeath() = runBlocking<Unit> {
         org.junit.Assume.assumeTrue(tracking)

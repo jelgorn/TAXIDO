@@ -180,11 +180,16 @@ Doze-pozastavený watchdog preto nemôže povoliť ďalší upload cez expirovan
 Pri chybe sa lease zruší hneď a uploads sa pozastavia; sekvenčný backoff 10/20/40/60 s, úspech ho resetuje.
 Tieto reads sú obmedzené na vedome spustenú FGS, nejde o background ponukový poll.
 
+Pri dočasnej chybe čítania sa autorita zruší a uploady sa pozastavia, ale platný
+dispatch receipt ostáva do pôvodnej expirácie ([obnova stavu](android-driver-operations.md#driver-state-recovery-01)).
+
 `AuthRepository.verifyIdentity` používa rovnakú session a koordinovaný I20 refresh; prechodný výpadok
 samotného read-only `/me` nevymaže použiteľnú session. 401 využije pôvodný single-use ROTATING marker;
 neistý refresh zostáva fail-closed. Epoch/identity mismatch, logout a bezpečné lokálne vymazanie session
 odpoja uploads. REFRESHING zneplatní lease; pokračovanie vyžaduje nový úspešný read.
-403, OFFLINE, suspension, chýbajúce vozidlo/assignment alebo pending command službu ukončia.
+403, OFFLINE, suspension, chýbajúce vozidlo/assignment alebo pending ONLINE/OFFLINE, ACCEPT či DECLINE
+službu ukončia. Pending ARRIVE, START, COMPLETE alebo ABORT iba pozastaví uploads; služba ostáva spustená
+([obnova stavu](android-driver-operations.md#driver-state-recovery-01)).
 Externá revokácia sa prejaví pri najbližšom reade/requeste; backend vždy samostatne overuje živé oprávnenie.
 Už začaté sieťové bajty/committed PUT nemožno spätne odvolať lokálnym cancel.
 

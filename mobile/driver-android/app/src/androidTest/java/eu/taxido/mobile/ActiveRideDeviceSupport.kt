@@ -100,7 +100,7 @@ abstract class ActiveRideDeviceSupport {
     }
     protected fun pendingStore() = EncryptedCommandStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "driver-command.v1")), AndroidSecretKeyProvider("taxido.driver-command.v1"))
     protected fun current(id: String, status: String) {
-        waitText(when (status) { "ASSIGNED" -> "Na ceste k zákazníkovi"; "ARRIVED" -> "Ste na mieste"; else -> "Prebieha jazda" })
+        waitText(when (status) { "ASSIGNED" -> "Na ceste k zákazníkovi"; "ARRIVED" -> "Čakáte na zákazníka"; else -> "Prebieha jazda" })
         val active = runBlocking { JSONObject(auth.request("GET", "/api/v1/drivers/me/active-booking")) }
         assertEquals(id, active.getString("bookingId")); assertEquals(status, active.getString("status"))
     }
@@ -121,9 +121,9 @@ abstract class ActiveRideDeviceSupport {
         compose.onNodeWithText("Rozumiem, pokračovať ONLINE").assertDoesNotExist()
     }
     protected fun accept(c: JSONObject, bookOperation: String): String {
-        click("Ponuky jázd")
+        compose.openDriverOffersMenu()
         val booking = control(c, bookOperation).getString("bookingId"); val offer = control(c, "/offer").getString("offerId")
-        openOffer(offer); action("Prijať jazdu", "Potvrdiť")
+        openOffer(offer); click("Prijať jazdu")
         privacy.stage = "accepted_receipt"
         current(booking, "ASSIGNED")
         val accepted = runBlocking { JSONObject(auth.request("GET", "/api/v1/drivers/me/offers/$offer")) }
@@ -133,6 +133,10 @@ abstract class ActiveRideDeviceSupport {
         return booking
     }
     protected fun action(action: String, confirmation: String, backFirst: Boolean = false) {
+        when (action) {
+            "Začať jazdu" -> { compose.confirmStart(); return }
+            "Dokončiť jazdu" -> { compose.confirmCompletion(); return }
+        }
         click(action)
         if (backFirst) { click("Späť", false); click(action) }
         click(confirmation, false)
@@ -155,7 +159,7 @@ abstract class ActiveRideDeviceSupport {
     protected fun noActive() {
         try { runBlocking { auth.request("GET", "/api/v1/drivers/me/active-booking") }; fail("Unexpected active ride") }
         catch (error: eu.taxido.mobile.core.network.AuthException) { assertEquals(eu.taxido.mobile.core.network.Failure.NOT_FOUND, error.failure) }
-        val actions = listOf("Potvrdiť príchod", "Začať jazdu", "Dokončiť jazdu")
+        val actions = listOf("Som na mieste", "Potvrdiť manuálny príchod", "Začať jazdu", "Dokončiť jazdu")
         compose.waitUntil(25000) { actions.all { compose.onAllNodes(hasText(it) and hasClickAction()).fetchSemanticsNodes().isEmpty() } }
         for (action in actions) compose.onAllNodes(hasText(action) and hasClickAction()).assertCountEquals(0)
     }

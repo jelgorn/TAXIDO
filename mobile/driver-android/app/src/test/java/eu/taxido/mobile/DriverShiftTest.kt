@@ -8,6 +8,7 @@ import eu.taxido.mobile.core.network.MobileHttpApi
 import eu.taxido.mobile.core.network.TrackingConflict
 import eu.taxido.mobile.feature.driver.*
 import eu.taxido.mobile.feature.offers.DriverCommands
+import eu.taxido.mobile.feature.offers.DriverOperation
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.*
@@ -43,7 +44,8 @@ class DriverShiftTest {
             override fun now() = DriverFixtures.time.plusMillis(test.testScheduler.currentTime + clockOffsetMillis)
             override fun elapsedNanos() = 100_000_000_000L + (test.testScheduler.currentTime + clockOffsetMillis) * 1_000_000L
         }
-        val shift = DriverShift(repo, source, clock, DriverCommands(store, StandardTestDispatcher(test.testScheduler)),
+        val commands = DriverCommands(store, StandardTestDispatcher(test.testScheduler))
+        val shift = DriverShift(repo, source, clock, commands,
             if (immediate) CoroutineScope(test.backgroundScope.coroutineContext + UnconfinedTestDispatcher(test.testScheduler)) else test.backgroundScope,
             { problem }, revalidationMillis = revalidationMillis, rideTrackingEnabled = rideEnabled,
             trackingGrantEnabled = grantEnabled, adaptiveGpsEnabled = adaptiveGps)
@@ -61,6 +63,95 @@ class DriverShiftTest {
     }
     private suspend fun TestScope.harness(): Harness {
         val (repo, api) = f.repository(); return Harness(this, repo, api)
+    }
+    @Test fun dispatchReceiptSurvivesShortGapsAndRecoversWithOneOwner() = runTest {
+        for (seconds in listOf(5L, 10L, 15L, 30L, 60L)) {
+            val (repo, api) = f.repository()
+            val h = Harness(this, repo, api, rideEnabled = true, grantEnabled = true, adaptiveGps = true)
+            try {
+                h.start()
+                h.sample()
+                assertTrue(h.shift.canAcceptOffer())
+                advanceTimeBy(seconds * 1000)
+                runCurrent()
+                assertEquals(seconds < 30, h.shift.canAcceptOffer())
+                assertEquals(1, h.uploads())
+                assertEquals(ShiftStatus.RUNNING, h.shift.state.value.status)
+                if (seconds < 10) { advanceTimeBy(10_000); runCurrent() }
+                h.sample()
+                assertEquals(2, h.uploads())
+                assertTrue(h.shift.canAcceptOffer())
+                assertEquals(1, h.source.maximum)
+                assertEquals(1, h.source.starts)
+            } finally { h.shift.stop(); runCurrent() }
+        }
+    }
+    @Test fun rereadAfterInvalidationKeepsTheProviderAndTheConfirmedPosition() = runTest {
+        for (adaptive in listOf(false, true)) {
+            val (repo, api) = f.repository()
+            val h = Harness(this, repo, api, rideEnabled = true, grantEnabled = true, adaptiveGps = adaptive)
+            val release = CompletableDeferred<Unit>()
+            try {
+                h.start(); h.sample()
+                api.onRequest = { if (it.path.endsWith("/readiness")) release.await() }
+                h.shift.coordinator.invalidate(); runCurrent()
+                h.ui()
+                assertEquals(1, h.source.listeners)
+                h.sample()
+                assertEquals("no upload without current authority", 1, h.uploads())
+                assertNotNull(h.shift.location.state.value.receipt)
+                assertFalse("ACCEPT still needs authority", h.shift.canAcceptOffer())
+                release.complete(Unit); runCurrent()
+                assertTrue(h.shift.canAcceptOffer())
+                assertEquals(ShiftStatus.RUNNING, h.shift.state.value.status)
+                assertEquals(1, h.source.starts)
+            } finally { release.complete(Unit); h.shift.stop(); runCurrent() }
+        }
+    }
+    @Test fun invalidationThatIsNeverAnsweredStillReleasesTheProviderAtTheLease() = runTest {
+        val h = harness()
+        try {
+            h.start(); h.sample()
+            h.api.onRequest = { if (it.method == "GET") awaitCancellation() }
+            h.shift.coordinator.invalidate(); runCurrent()
+            advanceTimeBy(15_001); runCurrent()
+            // An unanswered read is an outage: nothing may act on the position, which lives to its own expiry.
+            assertEquals(ShiftStatus.NETWORK, h.shift.state.value.status)
+            assertNull(h.shift.coordinator.authority()); assertNotNull(h.shift.location.state.value.receipt)
+            advanceTimeBy(16_000); runCurrent()
+            assertEquals(0, h.source.listeners); assertNull(h.shift.location.state.value.receipt)
+        } finally { h.shift.stop(); runCurrent() }
+    }
+    @Test fun commandStoreBusyWithRecoveryDoesNotRestartTheProvider() = runTest {
+        val (repo, api) = f.repository()
+        val h = Harness(this, repo, api)
+        val release = CompletableDeferred<Unit>()
+        try {
+            h.start(); h.sample()
+            h.store.value = f.intent()
+            api.onRequest = { if (it.path.endsWith("/drivers/me")) release.await() }
+            val restore = async { h.commands.restore(repo) }
+            runCurrent()
+            advanceTimeBy(10_001); runCurrent()
+            assertEquals(1, h.source.listeners)
+            assertNotNull(h.shift.location.state.value.receipt)
+            restore.cancel()
+        } finally { release.complete(Unit); h.shift.stop(); runCurrent() }
+    }
+    @Test fun newReadinessSeenByTheUiFirstKeepsTheConfirmedPosition() = runTest {
+        val h = harness()
+        try {
+            h.start()
+            h.sample()
+            // The UI observes each new readiness read before the shift has applied it.
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { h.shift.coordinator.state.collect { h.ui() } }
+            repeat(3) {
+                advanceTimeBy(5_001); runCurrent()
+                assertTrue(h.shift.canAcceptOffer())
+            }
+            assertEquals(1, h.uploads())
+            assertEquals(1, h.source.starts)
+        } finally { h.shift.stop(); runCurrent() }
     }
     @Test fun sessionCoordinatorRenewsRideLeaseWithExactlyOneReadEachTick() = runTest {
         val (repo, api) = f.repository(); val h = Harness(this, repo, api, rideEnabled = true)
@@ -1117,13 +1208,53 @@ class DriverShiftTest {
         assertFalse(h.shift.activate()); assertEquals(0, h.source.maximum)
     }
     @Test fun networkOutagePausesUploadAndFreshReadsRecoverWithoutQueue() = runTest {
-        val h = harness(); h.start(); h.sample(); assertEquals(1, h.uploads())
-        h.api.failure = Failure.UNAVAILABLE
-        advanceTimeBy(10_001); runCurrent(); assertEquals(ShiftStatus.NETWORK, h.shift.state.value.status)
-        assertEquals(0, h.source.listeners); assertNull(h.shift.location.state.value.receipt)
-        assertEquals(SessionStatus.AUTHENTICATED, h.repo.auth.state.value.status)
-        h.api.failure = null; advanceTimeBy(10_001); runCurrent()
-        assertEquals(ShiftStatus.RUNNING, h.shift.state.value.status); assertEquals(1, h.uploads()); h.shift.stop()
+        for (failure in listOf(Failure.UNAVAILABLE, Failure.NETWORK)) {
+            val h = harness(); h.start(); h.sample(); assertEquals(1, h.uploads())
+            h.api.failure = failure
+            advanceTimeBy(10_001); runCurrent(); assertEquals(ShiftStatus.NETWORK, h.shift.state.value.status)
+            // The server-confirmed position keeps its own expiry; nothing may be decided or uploaded with it.
+            assertNotNull(h.shift.location.state.value.receipt)
+            assertNull(h.shift.coordinator.authority())
+            h.sample(); assertEquals(1, h.uploads())
+            assertEquals(SessionStatus.AUTHENTICATED, h.repo.auth.state.value.status)
+            h.api.failure = null; advanceTimeBy(10_001); runCurrent()
+            assertEquals(ShiftStatus.RUNNING, h.shift.state.value.status); assertEquals(1, h.uploads())
+            h.shift.stop(); runCurrent()
+        }
+    }
+    @Test fun receiptExpiresAtItsOriginalTimeDuringAnOutageAndThenReleasesTheProvider() = runTest {
+        val h = harness()
+        try {
+            h.start(); h.sample()
+            h.api.failure = Failure.NETWORK
+            advanceTimeBy(29_000); runCurrent()
+            assertNotNull("valid until the original expiry", h.shift.location.state.value.receipt)
+            advanceTimeBy(3_000); runCurrent()
+            assertNull(h.shift.location.state.value.receipt)
+            assertEquals(0, h.source.listeners); assertEquals(ShiftStatus.NETWORK, h.shift.state.value.status)
+            assertEquals(1, h.uploads())
+        } finally { h.shift.stop(); runCurrent() }
+    }
+    @Test fun denialOrSignOutDuringAnOutageDropsTheReceiptImmediately() = runTest {
+        for (denial in listOf(Failure.FORBIDDEN, Failure.NOT_FOUND)) {
+            val h = harness()
+            h.start(); h.sample()
+            h.api.failure = Failure.NETWORK
+            advanceTimeBy(10_001); runCurrent(); assertNotNull(h.shift.location.state.value.receipt)
+            h.api.failure = denial
+            h.shift.coordinator.requestRefresh(manual = true); runCurrent()
+            assertNull(denial.name, h.shift.location.state.value.receipt)
+            assertEquals(0, h.source.listeners)
+            h.shift.stop(); runCurrent()
+        }
+        val h = harness()
+        h.start(); h.sample()
+        h.api.failure = Failure.NETWORK
+        advanceTimeBy(10_001); runCurrent()
+        h.api.failure = null
+        h.repo.auth.logout(); runCurrent()
+        assertNull(h.shift.location.state.value.receipt); assertEquals(0, h.source.listeners)
+        assertEquals(ShiftStatus.SESSION_INVALID, h.shift.state.value.status)
     }
     @Test fun credentialRefreshKeepsProviderWithinLeaseButBlocksUploadsUntilFreshReads() = runTest {
         val h = harness(); h.start(); h.sample(); assertEquals(1, h.uploads())
@@ -1198,6 +1329,20 @@ class DriverShiftTest {
                 else -> h.store.value = f.intent()
             }
             advanceTimeBy(10_001); runCurrent(); assertFalse(h.shift.state.value.active); assertEquals(0, h.source.listeners)
+        }
+    }
+    @Test fun unconfirmedRideCommandPausesUploadsAndResumesWithoutANewActivation() = runTest {
+        for (operation in DriverOperation.entries.filter { it.isLifecycle }) {
+            val h = harness(); h.start()
+            h.store.value = f.intent(operation)
+            advanceTimeBy(10_001); runCurrent()
+            assertTrue("$operation", h.shift.state.value.active)
+            assertEquals("$operation", 0, h.source.listeners)
+            h.store.value = null
+            advanceTimeBy(60_000); runCurrent()
+            assertEquals("$operation", ShiftStatus.RUNNING, h.shift.state.value.status)
+            assertEquals("$operation", 1, h.source.listeners); assertEquals(1, h.source.maximum)
+            h.shift.stop()
         }
     }
     @Test fun activeRideWithoutCustomerOptInPausesDispatchAndCompletionRestoresShift() = runTest {

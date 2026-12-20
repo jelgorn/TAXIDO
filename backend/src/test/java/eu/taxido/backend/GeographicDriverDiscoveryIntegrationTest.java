@@ -54,6 +54,29 @@ class GeographicDriverDiscoveryIntegrationTest {
         assertThat(runtime.queryForObject("SELECT current_user",String.class)).isEqualTo("taxido_app");
         assertThat(runtime.queryForObject("SELECT count(*) FROM pg_extension WHERE extname='postgis'",Integer.class)).isEqualTo(1);
     }
+    @ParameterizedTest @ValueSource(ints={-1,0,2,5})
+    void freshnessCutoffIsInclusiveForReserveAndAppliesBeforeLimit(int reserve) {
+        geo=new GeographicDriverDiscovery(runtime,LOCATION,Ad02Settings.settings(Map.of(
+                "gps-freshness-reserve-seconds",Integer.toString(reserve))),clock,
+                new eu.taxido.backend.dispatch.application.GeographicDiscoverySettings(false),
+                new eu.taxido.backend.dispatch.application.ArrivalSettings(100,30,50),null);
+        owner.execute("DELETE FROM taxido.driver_current_location");
+        int[] ages={30,29,25,20,15,10,5,0};
+        for(int i=0;i<ages.length;i++) insertLocation(i+1,48.123456+i*.00001,17.123456,10,NOW.minusSeconds(ages[i]));
+        var pickup=pickup(48.123456,17.123456);
+        int maximumAge=reserve<0?29:15-reserve;
+        var expected=java.util.stream.IntStream.range(0,ages.length).filter(i->ages[i]<=maximumAge)
+                .limit(5).mapToObj(i->id(i+1)).toList();
+        assertThat(geo.nearest(pickup,5000,List.of())).extracting(LocationSnapshot::driverId).containsExactlyElementsOf(expected);
+        owner.execute("DELETE FROM taxido.driver_current_location");
+        insertLocation(1,48.123456,17.123456,10,NOW.minusSeconds(maximumAge));
+        for(int i=2;i<=7;i++) insertLocation(i,48.123456+i*.00001,17.123456,10,NOW);
+        var rows=geo.nearest(pickup,5000,List.of());
+        assertThat(rows).hasSize(5);
+        assertThat(rows.getFirst().driverId()).isEqualTo(id(1));
+        clock.now=NOW.plusSeconds(reserve<0?1:0).plusNanos(1000);
+        assertThat(geo.nearest(pickup,5000,List.of())).hasSize(5).noneMatch(row->row.driverId().equals(id(1)));
+    }
     @ParameterizedTest @ValueSource(ints={5000,10000,20000})
     void radiusIncludesAccuracyEnvelopeAndRejectsOutsideBoundary(int radius) {
         owner.execute("DELETE FROM taxido.driver_current_location");

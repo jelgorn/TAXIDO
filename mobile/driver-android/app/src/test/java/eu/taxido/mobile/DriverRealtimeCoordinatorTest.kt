@@ -26,7 +26,7 @@ class DriverRealtimeCoordinatorTest {
     private fun frame(revision: Long = 10, id: UUID = event) = DriverFrame("readiness.changed", "position-$revision",
         """{"eventId":"$id","eventType":"readiness.changed","aggregateType":"DRIVER_READINESS","aggregateId":"${f.driver}","schemaVersion":1,"aggregateRevision":$revision,"cursor":"position-$revision","occurredAt":"${f.time}","expiresAt":"${f.time.plusSeconds(60)}","payload":{"snapshotId":"${f.driver}"}}""")
 
-    private fun offerFrame(): DriverFrame = frame().let {
+    private fun offerFrame(revision: Long = 10, id: UUID = event): DriverFrame = frame(revision, id).let {
         DriverFrame("offer.changed", it.cursor, it.data.replace("readiness.changed", "offer.changed")
             .replace("DRIVER_READINESS", "OFFER").replace(f.driver.toString(), f.offer.toString()))
     }
@@ -41,6 +41,8 @@ class DriverRealtimeCoordinatorTest {
         var activeStreams = 0
         var maximumStreams = 0
         var offer: String? = null
+        var offerProof = false
+        var proofRevision = 10L
         var proofFailure: Failure? = null
         var receiptLoss = false
         var onProof: suspend () -> Unit = {}
@@ -80,9 +82,48 @@ class DriverRealtimeCoordinatorTest {
             }
             onProof()
             proofFailure?.let { throw AuthException(it) }
-            val key = if (offer == null) "DRIVER_READINESS" to f.driver else "OFFER" to f.offer
-            return """{"value":{"aggregateType":"${key.first}","aggregateId":"${key.second}","present":true,"active":$projection,"historyAction":"INVALIDATE_ALL"},"aggregateRevision":10}"""
+            val key = if (offer == null && !offerProof) "DRIVER_READINESS" to f.driver else "OFFER" to f.offer
+            return """{"value":{"aggregateType":"${key.first}","aggregateId":"${key.second}","present":true,"active":$projection,"historyAction":"INVALIDATE_ALL"},"aggregateRevision":$proofRevision}"""
         }
+    }
+
+    @Test fun verifiedRemovalFencesDelayedDetailAndReplayedOfferAfterReconnect() = runTest {
+        val open = f.offer(expires = f.time.plusSeconds(15)).dropLast(1) + ""","serverNow":"${f.time}"}"""
+        val api = Api().apply { offer = open }
+        val coordinator = start(api)
+        assertTrue(coordinator.state.value.offers!!.items.single().actionable)
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        api.responseFor = { request ->
+            if (request.path.endsWith("/${f.offer}")) {
+                entered.complete(Unit)
+                release.await()
+                open
+            } else null
+        }
+        val delayed = async { runCatching { coordinator.offerDetail(f.offer) } }
+        runCurrent()
+        entered.await()
+        api.offer = null
+        api.offerProof = true
+        api.frames.send(offerFrame())
+        runCurrent()
+        assertTrue(coordinator.endedOffer(f.offer))
+        assertTrue(coordinator.state.value.offers!!.items.isEmpty())
+        release.complete(Unit)
+        runCurrent()
+        assertTrue(delayed.await().isFailure)
+        api.frames.send(null)
+        advanceTimeBy(1800)
+        runCurrent()
+        assertTrue(api.cursors.size > 1)
+        api.offer = open
+        api.proofRevision = 11
+        api.frames.send(offerFrame(11, UUID.randomUUID()))
+        runCurrent()
+        assertTrue(coordinator.endedOffer(f.offer))
+        assertNotEquals("position-11", coordinator.state.value.checkpoint?.cursor)
+        assertTrue(coordinator.state.value.offers?.items.orEmpty().none { it.actionable })
     }
 
     private suspend fun TestScope.start(api: Api, supplied: DriverRepository? = null): DriverSessionCoordinator {
@@ -316,7 +357,7 @@ class DriverRealtimeCoordinatorTest {
         }
     }
 
-    @Test fun appliedOfferReachesConfirmedAcceptWithinOriginalTtlWithoutPrepareGet() = runTest {
+    @Test fun appliedOfferReachesConfirmedAcceptWithinOriginalTtlWithoutDecisionGet() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val api = Api()
         val repo = f.repository(api).first
@@ -353,30 +394,33 @@ class DriverRealtimeCoordinatorTest {
             val displayed = testScheduler.currentTime
             val detail = "/api/v1/drivers/me/offers/${f.offer}"
             var postAt = -1L
+            val initialReadiness = api.calls.count { it.path.endsWith("/readiness") }
             api.onRequest = {
                 if (it.path.endsWith("/readiness")) delay(180)
                 if (it.path == detail) {
                     delay(220)
                     api.offerResponse = api.offer?.replace(f.time.plusMillis(received).toString(), clock.now().toString())
                 }
-                if (it.method == "POST" && it.path == "$detail/accept") { postAt = testScheduler.currentTime; delay(200) }
+                if (it.method == "POST" && it.path == "$detail/accept") {
+                    assertEquals(initialReadiness, api.calls.count { call -> call.path.endsWith("/readiness") })
+                    assertTrue(api.calls.none { call -> call.path == detail })
+                    postAt = testScheduler.currentTime
+                    delay(200)
+                }
             }
-            advanceTimeBy(1800) // Controlled driver reaction time before preparing and confirming.
-            model.prepare(DriverOperation.ACCEPT)
-            runCurrent()
-            assertNotNull(model.state.value.decision)
+            advanceTimeBy(1800) // Controlled driver reaction time before the single decision.
             assertEquals(0, api.calls.count { it.path == detail })
-            model.confirm()
-            advanceTimeBy(600)
+            model.decideOffer(f.offer, DriverOperation.ACCEPT)
+            advanceTimeBy(200)
             runCurrent()
             assertEquals(f.booking, model.state.value.accepted?.bookingId)
-            assertEquals(1, api.calls.count { it.path == detail })
+            assertEquals(0, api.calls.count { it.path == detail })
             assertEquals(1, api.calls.count { it.path == "$detail/accept" })
             assertEquals(0L, coordinator.realtimeCounters.fallbackPages)
             assertEquals(1L, coordinator.realtimeCounters.proofs)
             val accepted = testScheduler.currentTime
             assertTrue(accepted - commit < 15_000)
-            assertEquals(listOf(250L, 300L, 0L, 2200L, 200L),
+            assertEquals(listOf(250L, 300L, 0L, 1800L, 200L),
                 listOf(received - commit, applied - received, displayed - applied, postAt - displayed, accepted - postAt))
             println("RT03 fixture milliseconds commit-to-event=${received - commit} event-to-proof=${applied - received} proof-to-display=${displayed - applied} display-to-post=${postAt - displayed} post-to-ack=${accepted - postAt}")
         } finally {

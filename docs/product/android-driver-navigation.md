@@ -16,19 +16,19 @@ a monotónnu generáciu overeného readu. Nezapisuje sa na disk; log reprezentá
 Validuje 2–10 bodov, poradie/position, PICKUP/VIA/DROPOFF, finite/range coordinates a identitu.
 Po sebe rovnaké navigované súradnice sú odmietnuté pred SDK, nie potichu premiestnené alebo odstránené.
 
-Navigácia je samostatná prezentácia, nie booking state machine. I22 confirmation, command mutex, encrypted
+Navigácia je samostatná oblasť pracovnej obrazovky. I22 confirmation, command mutex, encrypted
 pending v1 a serverové receipts zostávajú jedinou cestou ARRIVE/START/COMPLETE. SDK arrival nie je audit jazdy.
 Nevzniká endpoint, migrácia, customer tracking, GPS história ani zmena pricing/Dispatch.
 
 ## Používateľský tok
 
-1. Po explicitnom ACCEPT vodič otvorí aktívnu jazdu a „Otvoriť navigáciu“. Samotné otvorenie ani bootstrap
-   nevolajú Google. ASSIGNED ponúkne „Navigovať k zákazníkovi“.
+1. Po explicitnom ACCEPT ponúkne pracovná obrazovka v ASSIGNED akciu „Navigovať k zákazníkovi“.
+   Otvorenie jazdy ani bootstrap nepožiadajú o navigačnú trasu.
 2. Tento štart znova načíta profil a presnú jazdu cez HTTP, overí pôvodnú identitu/status/body/session,
    až potom inicializuje SDK s jeho štandardným Terms dialógom a vypočíta iba PICKUP.
 3. Po úspešnom callback route status sa spustí guidance. Native NavigationView poskytuje mapu, trasu,
-   manévre, lane guidance a ETA kartu; panel pomenúva Google ETA oddelene od backend quote ETA.
-4. Pickup arrival zastaví guidance, zobrazí navigačný príchod. Vodič sa vráti do I22 a explicitne potvrdí ARRIVE.
+   manévre, lane guidance, bezpečnostné prvky, ETA a atribúciu vo vlastnej oblasti.
+4. Pickup arrival zastaví guidance a zobrazí navigačný príchod. Vodič explicitne potvrdí ARRIVE v paneli jazdy.
    Serverovo ARRIVED nemá navigovateľný plán a ukončí pickup ownera aj pri zmene z druhého zariadenia.
 5. START zostáva I22 potvrdenie. Po novom IN_PROGRESS reade vodič vedome spustí VIA v serverovom poradí
    a DROPOFF. SDK `setDestinations` sa vykoná raz pre tento plán.
@@ -46,7 +46,7 @@ kontrakt: po STOP, strate ownera alebo process death sa preskočenie VIA **nepre
 `INITIALIZING → TERMS_REQUIRED/READY → ROUTE_LOADING → ROUTE_READY → GUIDING → ARRIVED_AT_WAYPOINT`.
 Explicitné VIA pokračovanie vracia GUIDING. STOP/nový serverový kontext odstránia plán a ETA.
 NOT_CONFIGURED, UNAVAILABLE, PAUSED (Terms odmietnuté), NO_ROUTE, LOCATION_UNAVAILABLE,
-NETWORK_UNAVAILABLE, QUOTA_EXCEEDED a FAILED sú odlíšiteľné; chyba nemá úspešné ETA.
+NETWORK_UNAVAILABLE, QUOTA_EXCEEDED, TIMEOUT a FAILED sú odlíšiteľné; chyba nemá úspešné ETA.
 READY/GUIDING neznamenajú business IN_PROGRESS. Rerouting je príznak SDK guidance, nie nový booking/request.
 
 Jeden main-thread `DriverNavigationOwner` deduplikuje route podľa identity, epochu, statusu a bodov,
@@ -69,8 +69,21 @@ navigation service podľa svojho manifestu, ale TAXIDO pri PAUSE zastaví guidan
 QUIT_SERVICE. Audio na zamknutej obrazovke **nie je schválená ani overená schopnosť tohto rezu**.
 Nepoužíva sa ACCESS_BACKGROUND_LOCATION, FCM štart navigácie ani druhý MD02 upload owner.
 
-Compose obsahuje samostatný plnoobrazovkový panel. Ovládanie je mimo native mapového viewportu;
-neprekrýva turn/lane karty ani Google attribution. Back/STOP nemenia Booking. Audio mute je lokálne.
+<a id="driver-experience-05"></a>
+### DRIVER-EXPERIENCE-05 — navigácia v pracovnej obrazovke jazdy
+
+V PICKUP a ACTIVE je mapový viewport nad panelom jazdy pri zvislom zobrazení a vedľa neho
+pri vodorovnom. Pri dostatočnej výške je hlavná akcia jazdy stále viditeľná a podrobnosti sa posúvajú
+samostatne. Pri malej výške alebo zväčšenom písme sa dá posúvať celý panel.
+SDK vykresľuje svoje prvky a atribúciu v oddelenom priestore. Viewport počas guidance dostáva nulový
+TAXIDO overlay padding. Existujúci výpočet paddingu mapy pod prekrývaným panelom zostáva pre
+ostatné režimy. Jediný mapový slot zobrazuje prehliadanie alebo navigačný režim podľa stavu ownera.
+Medzi nimi sa používa existujúci lifecycle most a aktívny je vždy najviac jeden `NavigationView`.
+ARRIVED nemá guidance. Navigačná chyba ponechá panel jazdy dostupný. Guidance s presnou polohou
+pri vypnutom tracking režime nezobrazuje hlásenie o vypnutej dispatch službe. Zastavenie navigácie aj systémové
+Späť počas plánu ukončujú guidance bez zmeny Bookingu. Stíšenie je lokálne.
+[Overenie DRIVER-EXPERIENCE-05](../STATUS.md#driver-experience-05).
+
 NavigationView bridge odovzdáva create/start/resume/pause/stop/destroy/configuration/save/trim-memory,
 vrátane neskorého pripojenia a ručného odpojenia. Provider saved UI sa neobnovuje/persistuje s jazdou.
 Listeners sa odregistrujú, destinations sa vymažú a Navigator.cleanup sa volá pri každom konci ownera.

@@ -273,4 +273,30 @@ class DriverHistoryTest {
         assertNull(owner.state.value.page)
         assertEquals(Failure.STALE, owner.state.value.failure)
     }
+
+    @Test fun retryRestoresDetailWhenInvalidationCouldNotReloadThePage() = runTest {
+        var generation = 0L
+        var unavailable = false
+        val owner = DriverHistoryOwner(this, { _, _ ->
+            if (unavailable) throw AuthException(Failure.NETWORK)
+            page(ride(first), 0, false)
+        }, { DriverHistoryJson.detail(detail(ride(it)), it) }, {}, { generation })
+        owner.refresh()
+        runCurrent()
+        owner.open(first)
+        runCurrent()
+        unavailable = true
+        generation++
+        owner.invalidate()
+        runCurrent()
+        assertNull(owner.state.value.page)
+        assertEquals(first, owner.state.value.selected)
+        assertEquals(Failure.NETWORK, owner.state.value.failure)
+        unavailable = false
+        owner.open(first)
+        advanceUntilIdle()
+        assertEquals(first, owner.state.value.detail?.ride?.bookingId)
+        owner.closeDetail()
+        assertEquals(first, owner.state.value.page?.items?.single()?.bookingId)
+    }
 }
