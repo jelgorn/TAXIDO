@@ -184,6 +184,31 @@ class DispatchOffersIntegrationTest {
         var o=offer();var response=getOffer(o.offerId(),driver);assertThat(response.statusCode()).isEqualTo(200);assertThat(response.body()).doesNotContain(customer.email(),customer.token(),"Test Customer","+421900123456","grossTotal","commission","accountId","sessionId","driverId");
         assertThat(tree(response).get("routePrecision").asString()).isEqualTo("APPROXIMATE_0_01_DEGREE");assertThat(tree(response).get("routePreview").size()).isEqualTo(2);
     }
+    @Test void eligibleOwnOfferHasOnlyCoarseTripTotalsFromStoredQuote() throws Exception {
+        var booking=UUID.fromString(bookingId);
+        var offer=offer();
+        migration.update("DELETE FROM taxido.pricing_quote_route WHERE quote_id=(SELECT quote_id FROM taxido.booking WHERE id=?)",booking);
+        var withoutStoredRoute=getOffer(offer.offerId(),driver);
+        assertThat(withoutStoredRoute.statusCode()).isEqualTo(200);
+        assertThat(tree(withoutStoredRoute).has("tripEstimate")).isFalse();
+        migration.update("""
+                INSERT INTO taxido.pricing_quote_route(quote_id,provider,route,acquired_at)
+                SELECT quote_id,'synthetic_route',CAST(? AS jsonb),now() FROM taxido.booking WHERE id=?
+                ""","""
+                {"provider":"synthetic_route","distanceMeters":2550,"durationSeconds":449,
+                "encodedPolyline":"PRIVATE_GEOMETRY","pickupMunicipalityCode":"PRIVATE_CODE"}
+                """,booking);
+        var detail=getOffer(offer.offerId(),driver);
+        assertThat(detail.statusCode()).isEqualTo(200);
+        assertThat(tree(detail).get("tripEstimate").size()).isEqualTo(2);
+        assertThat(tree(detail).get("tripEstimate").get("durationMinutes").asInt()).isEqualTo(7);
+        assertThat(tree(detail).get("tripEstimate").get("distanceKilometers").asInt()).isEqualTo(3);
+        assertThat(detail.body()).doesNotContain("PRIVATE_GEOMETRY","PRIVATE_CODE","distanceMeters","durationSeconds","grossTotal");
+        assertThat(tree(getPath(OFFERS,driver)).get("items").get(0).get("tripEstimate"))
+                .isEqualTo(tree(detail).get("tripEstimate"));
+        assertThat(tree(decline(offer.offerId(),driver)).has("tripEstimate")).isFalse();
+        assertThat(tree(getOffer(offer.offerId(),driver)).has("tripEstimate")).isFalse();
+    }
     @Test void routePreviewRoundsCoordinatesAndKeepsViaOrder() throws Exception {
         var input=Map.of("pickup",Map.of("latitude",48.1234567,"longitude",17.1234567),"dropoff",Map.of("latitude",48.4567891,"longitude",17.4567891),"stops",List.of(Map.of("latitude",48.2345678,"longitude",17.2345678)),"serviceType","TAXI","vehicleCategory","ECONOMY");
         var q=post("/api/v1/quotes",input,customer,null);String id=tree(create(tree(q).get("quoteId").asString(),key(),customer)).get("bookingId").asString();var o=eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(app,UUID.fromString(id),driverId);

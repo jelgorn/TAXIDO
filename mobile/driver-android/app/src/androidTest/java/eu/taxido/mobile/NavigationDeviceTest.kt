@@ -40,8 +40,7 @@ class NavigationDeviceTest : ActiveRideDeviceSupport() {
         assertFalse(app.currentShift!!.location.state.value.consent)
         privacy.stage = "mn01-real-ui-not-configured"
         privacy.stage = "mn01-open-native-panel"
-        click("Otvoriť navigáciu"); waitText("Navigácia nie je nakonfigurovaná")
-        click("Zastaviť navigáciu a späť")
+        waitText("Navigácia nie je nakonfigurovaná")
         val fake = FakeDriverNavigationEngine()
         // Explicit constructor injection; this fake and viewport are compiled only into the test APK.
         instrumentation.runOnMainSync {
@@ -61,25 +60,25 @@ class NavigationDeviceTest : ActiveRideDeviceSupport() {
             }
         }
         privacy.stage = "mn01-open-fake-active"
-        click("Aktívna jazda"); current(booking, "ASSIGNED")
+        current(booking, "ASSIGNED")
         privacy.stage = "mn01-start-pickup"
-        click("Otvoriť navigáciu"); click("Navigovať k zákazníkovi")
+        click("Navigovať k zákazníkovi")
         waitText("Navigácia prebieha")
         assertEquals(listOf("PICKUP"), fake.plan!!.stops.map { it.kind })
         assertEquals(48.123456, fake.plan!!.stops.single().latitude, 0.0)
         instrumentation.runOnMainSync { fake.progress!!(123, 45); fake.arrival!!(0) }
         waitText("Navigačná zastávka dosiahnutá"); control(c, "/mn01/assigned")
         val delayedArrival = fake.arrival!!
-        click("Zastaviť navigáciu a späť")
+        click("Zastaviť navigáciu")
         privacy.stage = "mn01-explicit-arrive"
-        action("Potvrdiť príchod", "Áno, potvrdiť príchod"); current(booking, "ARRIVED"); control(c, "/mn01/arrived")
+        compose.confirmArrival(); current(booking, "ARRIVED"); control(c, "/mn01/arrived")
         assertNull(fake.plan)
         privacy.stage = "mn01-arrived-has-no-navigation-plan"
-        compose.onNodeWithText("Otvoriť navigáciu").assertIsNotEnabled()
+        compose.onNodeWithTag("navigation-viewport").assertDoesNotExist()
         assertEquals(1, fake.requests)
         privacy.stage = "mn01-explicit-start"
-        action("Začať jazdu", "Áno, začať jazdu"); current(booking, "IN_PROGRESS")
-        click("Otvoriť navigáciu"); click("Navigovať do cieľa"); waitText("Navigácia prebieha")
+        action("Začať jazdu", "Potvrdiť"); current(booking, "IN_PROGRESS")
+        click("Navigovať do cieľa"); waitText("Navigácia prebieha")
         assertEquals(listOf("VIA", "DROPOFF"), fake.plan!!.stops.map { it.kind })
         instrumentation.runOnMainSync { delayedArrival(0); fake.arrival!!(1) }
         waitText("Navigačná zastávka dosiahnutá")
@@ -98,8 +97,8 @@ class NavigationDeviceTest : ActiveRideDeviceSupport() {
             compose.waitUntil(10000) { compose.activity.resources.configuration.orientation == expectedOrientation }
             waitText("DRIVER ·", true); assertNull(fake.plan); assertEquals(2, fake.requests)
         }
-        click("Aktívna jazda"); current(booking, "IN_PROGRESS")
-        action("Dokončiť jazdu", "Áno, dokončiť jazdu")
+        current(booking, "IN_PROGRESS")
+        action("Dokončiť jazdu", "Potvrdiť dokončenie")
         waitText("Dokončenie potvrdil server."); control(c, "/mn01/completed")
         assertNull(fake.plan)
         val late = fake.routeCallback!!

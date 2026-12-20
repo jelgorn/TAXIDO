@@ -39,6 +39,41 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HttpTransportDeadlineTest {
+    @Test fun anIdleConnectionIsDroppedBeforeThePeerClosesItSoTheNextReadDoesNotFail() = runBlocking {
+        java.net.ServerSocket(0).use { server ->
+            val accepted = AtomicInteger()
+            val both = CountDownLatch(2)
+            // Like a relay or proxy: answers keep-alive requests and closes a connection that stays idle.
+            Thread {
+                while (!server.isClosed) {
+                    val socket = runCatching { server.accept() }.getOrNull() ?: break
+                    accepted.incrementAndGet()
+                    Thread { runCatching { socket.use {
+                        it.soTimeout = 1_000
+                        val input = it.getInputStream()
+                        while (true) {
+                            val head = StringBuilder()
+                            while (!head.endsWith("\r\n\r\n")) {
+                                val next = input.read(); if (next < 0) return@use
+                                head.append(next.toChar())
+                            }
+                            both.countDown(); both.await(2, TimeUnit.SECONDS)
+                            it.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" +
+                                "Content-Length: 2\r\n\r\n{}").toByteArray())
+                        }
+                    } } }.start()
+                }
+            }.apply { isDaemon = true }.start()
+            val api = MobileHttpApi("http://127.0.0.1:${server.localPort}/", true, idleConnectionMillis = 200)
+            suspend fun read() = api.request("GET", "/api/v1/drivers/me/readiness", null, "synthetic", 1, null)
+            (1..2).map { async(Dispatchers.IO) { read() } }.awaitAll()
+            // Beyond the peer's idle limit and OkHttp's ten-second window without a health check for GET.
+            delay(11_000)
+            assertEquals("{}", read())
+            assertEquals(3, accepted.get())
+        }
+    }
+
     private fun configure(api: MobileHttpApi, change: (OkHttpClient) -> OkHttpClient): OkHttpClient {
         val field = MobileHttpApi::class.java.getDeclaredField("client").apply { isAccessible = true }
         return change(field.get(api) as OkHttpClient).also { field.set(api, it) }

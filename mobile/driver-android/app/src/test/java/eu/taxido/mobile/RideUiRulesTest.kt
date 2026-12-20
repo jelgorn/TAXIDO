@@ -19,10 +19,10 @@ class RideUiRulesTest {
             RideStatus.entries.map { it.nextRideOperation() })
         RideStatus.entries.forEach {
             val r = ActiveRideJson.ride(RideFixtures.ride(it.name), f.driver)
-            val s = ready.copy(ride = r, rideDecision = RideDecision(r, it.nextRideOperation()))
-            assertTrue(s.canConfirmRide())
+            val s = ready.copy(ride = r)
+            assertTrue(s.canSubmitRide(r, it.nextRideOperation()))
             DriverOperation.entries.filter { op -> op != it.nextRideOperation() }.forEach { wrong ->
-                assertFalse(s.copy(rideDecision = RideDecision(r, wrong)).canConfirmRide())
+                assertFalse(s.canSubmitRide(r, wrong))
             }
         }
     }
@@ -40,13 +40,13 @@ class RideUiRulesTest {
         assertNull(ready.copy(contact = CustomerContact(RideFixtures.nextBooking, "Synthetic", "+421900000000")).visibleRideContact())
     }
     @Test fun confirmationRequiresExactOriginalRideAndFreshApprovedIdentity() {
-        val s = ready.copy(rideDecision = RideDecision(ride, DriverOperation.ARRIVE))
-        assertTrue(s.canConfirmRide())
+        val s = ready
+        assertTrue(s.canSubmitRide(ride, DriverOperation.ARRIVE))
         for (blocked in listOf(s.copy(busy = true), s.copy(fresh = false), s.copy(rideFresh = false),
             s.copy(pending = RideFixtures.intent()),
             s.copy(ride = ride.copy(bookingId = RideFixtures.nextBooking)), s.copy(ride = ride.copy(vehicleId = f.booking)),
             s.copy(section = DriverSection.OFFERS), s.copy(profile = profile.copy(approvalStatus = Approval.SUSPENDED))))
-            assertFalse(blocked.canConfirmRide())
+            assertFalse(blocked.canSubmitRide(ride, DriverOperation.ARRIVE))
     }
     @Test fun contactFailuresOnlyAffectContact() {
         for (failure in listOf(Failure.NETWORK, Failure.UNAVAILABLE, Failure.NOT_FOUND)) {
@@ -57,7 +57,7 @@ class RideUiRulesTest {
             assertNull(ui.customer)
             assertEquals("Kontakt je nedostupný.", ui.contactStatus)
             assertEquals("", ui.feedback)
-            assertTrue(state.copy(rideDecision = RideDecision(ride, DriverOperation.ARRIVE)).canConfirmRide())
+            assertTrue(state.canSubmitRide(ride, DriverOperation.ARRIVE))
         }
     }
     @Test fun originalCompletionADoesNotReplaceCurrentBOrAuthorizePendingActions() {

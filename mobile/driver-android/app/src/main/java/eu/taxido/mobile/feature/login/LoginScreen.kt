@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.semantics.*
@@ -54,15 +53,19 @@ fun LoginScreen(state: SessionState, onLogin: (String,String) -> Unit,
                 Spacer(Modifier.height(20.dp))
                 DriverTextField("Heslo",password,{password=it;validation=""},placeholder = "Zadajte heslo",password = true,enabled = !state.busy,keyboardType = KeyboardType.Password,
                     imeAction = ImeAction.Done, keyboardActions = KeyboardActions(onDone = { submit() }), error = fieldError, focusRequester = passwordFocus)
-                if(validation.isNotEmpty()) { Spacer(Modifier.height(20.dp)); DriverText(validation,14,color = Color(0xFFF2B7B1),modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+                if(validation.isNotEmpty()) { Spacer(Modifier.height(20.dp)); DriverText(validation,14,color = DriverStyle.palette.scheme.error,modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                 state.logoutResult?.let { result ->
                     Spacer(Modifier.height(20.dp))
-                    DriverText(when(result) { LogoutResult.CONFIRMED -> "Server potvrdil odhlásenie."; LogoutResult.CREDENTIAL_REJECTED -> "Server prihlasovací údaj už neakceptuje. Lokálna session bola vymazaná."; LogoutResult.LOCAL_ONLY -> "Lokálne prihlásenie bolo vymazané. Serverová revokácia nebola potvrdená." },14,color=DriverStyle.muted)
+                    DriverText(when (result) {
+                        LogoutResult.CONFIRMED -> "Server potvrdil odhlásenie."
+                        LogoutResult.CREDENTIAL_REJECTED -> "Prihlásenie už neplatí. Účet bol z tohto zariadenia odhlásený."
+                        LogoutResult.LOCAL_ONLY -> "Účet bol z tohto zariadenia odhlásený. Potvrdenie zo servera nie je dostupné."
+                    }, 14, color = DriverStyle.muted)
                 }
-                state.failure?.let { failure -> Spacer(Modifier.height(20.dp)); DriverText(when(failure) { Failure.UNAUTHORIZED -> "Nesprávny e-mail alebo heslo."; Failure.NETWORK -> "Pripojenie zlyhalo. Skontrolujte sieť a skúste to znova."; Failure.UNAVAILABLE -> "Server je dočasne nedostupný."; Failure.STORAGE -> "Zabezpečené úložisko nie je dostupné. Prihláste sa znova."; Failure.RATE_LIMITED -> "Príliš veľa pokusov. Skúste to neskôr."; else -> "Požiadavku sa nepodarilo bezpečne dokončiť." },14,color = Color(0xFFF2B7B1)) }
+                state.failure?.let { failure -> Spacer(Modifier.height(20.dp)); DriverText(when(failure) { Failure.UNAUTHORIZED -> "Nesprávny e-mail alebo heslo."; Failure.NETWORK -> "Pripojenie zlyhalo. Skontrolujte sieť a skúste to znova."; Failure.UNAVAILABLE -> "Server je dočasne nedostupný."; Failure.STORAGE -> "Zabezpečené úložisko nie je dostupné. Prihláste sa znova."; Failure.RATE_LIMITED -> "Príliš veľa pokusov. Skúste to neskôr."; else -> "Požiadavku sa nepodarilo bezpečne dokončiť." },14,color = DriverStyle.palette.scheme.error) }
                 Spacer(Modifier.height(28.dp))
                 DriverButton(if(state.busy) "Overujeme účet…" else "Prihlásiť sa",submit,enabled = !state.busy,loading = state.busy)
-                if(state.status != SessionStatus.SESSION_EXPIRED) { Spacer(Modifier.height(12.dp)); DriverTextButton("Zaregistrovať sa",{registration=true;password=""},Modifier.fillMaxWidth(),Color(0xFFD7C0DF)) }
+                if(state.status != SessionStatus.SESSION_EXPIRED) { Spacer(Modifier.height(12.dp)); DriverTextButton("Zaregistrovať sa",{registration=true;password=""},Modifier.fillMaxWidth(),DriverStyle.accent) }
             }
 
         }
@@ -72,11 +75,11 @@ fun LoginScreen(state: SessionState, onLogin: (String,String) -> Unit,
 @Composable
 fun RegistrationResultScreen(back: () -> Unit) {
     Column(Modifier.fillMaxSize().background(DriverStyle.background).padding(start=20.dp,end=20.dp,top=24.dp,bottom=24.dp)) {
-        Row(verticalAlignment=Alignment.CenterVertically) { DriverIconButton("back","Späť na prihlásenie",back); DriverText("TAXIDO Driver",15,color=Color(0xFFC9BECF)) }
+        Row(verticalAlignment=Alignment.CenterVertically) { DriverIconButton("back","Späť na prihlásenie",back); DriverText("TAXIDO Driver",15,color=DriverStyle.muted) }
         Spacer(Modifier.height(28.dp))
         Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
             Column(Modifier.fillMaxWidth().padding(top=48.dp,bottom=24.dp)) {
-                Box(Modifier.size(48.dp).background(Color(0xFF352C3B),androidx.compose.foundation.shape.CircleShape),contentAlignment=Alignment.Center) { DriverIcon("check",28,Color(0xFFD7C0DF)) }
+                Box(Modifier.size(48.dp).background(DriverStyle.palette.warningSurface,androidx.compose.foundation.shape.CircleShape),contentAlignment=Alignment.Center) { DriverIcon("check",28,DriverStyle.palette.warning) }
                 Spacer(Modifier.height(20.dp)); DriverHeading("Účet čaká na schválenie",24,heavy=true)
                 Spacer(Modifier.height(12.dp)); DriverText("Po schválení účtu budete môcť prijímať jazdy.",16,color=DriverStyle.muted,height=1.5f)
                 Spacer(Modifier.height(28.dp)); DriverButton("Späť na prihlásenie",back)

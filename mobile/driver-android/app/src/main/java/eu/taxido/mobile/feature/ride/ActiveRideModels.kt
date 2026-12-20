@@ -13,12 +13,13 @@ enum class ArrivalOutcome {
     val mode get() = if (this == INSIDE_ZONE) ArrivalMode.STANDARD else ArrivalMode.MANUAL
     val warning get() = when (this) {
         INSIDE_ZONE -> null
-        OUTSIDE_ZONE -> "Nachádzate sa mimo miesta vyzdvihnutia. Príchod potvrďte iba vtedy, ak ste na dohodnutom mieste."
-        GPS_INACCURATE -> "GPS poloha nie je dostatočne presná. Príchod môžete potvrdiť manuálne."
-        GPS_STALE -> "GPS poloha už nie je aktuálna. Príchod môžete potvrdiť manuálne."
-        GPS_UNAVAILABLE -> "GPS poloha nie je dostupná. Príchod môžete potvrdiť manuálne."
-        PICKUP_UNAVAILABLE -> "Poloha nástupu nie je dostupná. Príchod môžete potvrdiť manuálne."
+        OUTSIDE_ZONE -> "Podľa GPS ste ešte nedorazili na miesto nástupu."
+        GPS_INACCURATE -> "GPS poloha nie je dostatočne presná."
+        GPS_STALE -> "GPS poloha už nie je aktuálna."
+        GPS_UNAVAILABLE -> "GPS poloha nie je dostupná."
+        PICKUP_UNAVAILABLE -> "Poloha nástupu nie je dostupná."
     }
+    val canRecheckLocation get() = this == GPS_STALE || this == GPS_INACCURATE || this == GPS_UNAVAILABLE
 
     companion object {
         fun rejection(code: String?): ArrivalOutcome? = entries.firstOrNull { it != INSIDE_ZONE && "ARRIVAL_${it.name}" == code }

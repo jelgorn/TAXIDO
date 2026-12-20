@@ -41,6 +41,10 @@ class EarningsUiDeviceTest {
         compose.onNodeWithText("Skúsiť znova").performClick()
         compose.onNodeWithTag("earnings-total").assertTextEquals(formatEarnings(zero))
         reveal("Zatiaľ bez záznamov").assertIsDisplayed()
+        compose.runOnIdle { state.value = EarningsState.Failed(Failure.STALE) }
+        compose.onNodeWithTag("earnings-total").assertDoesNotExist()
+        reveal("Na zobrazenie zárobkov sa znova prihláste.").assertIsDisplayed()
+        compose.onNodeWithText("Skúsiť znova").assertDoesNotExist()
     }
 
     @Test fun compactLandscapeAtLargeFontScrollsCashAndCardPagesAndRefreshes() {

@@ -12,8 +12,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -24,6 +22,7 @@ import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.core.ui.*
 import eu.taxido.mobile.feature.earnings.formatEarnings
 import eu.taxido.mobile.feature.earnings.SandboxBookingEarning
+import eu.taxido.mobile.feature.offers.offerCategory
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -84,13 +83,7 @@ internal fun DriverHistoryScreen(state: DriverHistoryState, back: () -> Unit, re
     LazyColumn(Modifier.fillMaxSize().testTag("driver-history"), state = scroll,
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DriverIconButton("back", "Späť", goBack)
-                DriverHeading(if (selected == null) "História jázd" else "Detail jazdy", 22,
-                    Modifier.weight(1f).semantics { heading() }, heavy = true)
-            }
-        }
+        item { DriverSectionHeader(if (selected == null) "História jázd" else "Detail jazdy", goBack) }
         val page = state.page
         val failure = state.failure
         when {
@@ -133,13 +126,9 @@ internal fun DriverHistoryScreen(state: DriverHistoryState, back: () -> Unit, re
 @Composable private fun HistoryDetails(detail: DriverHistoryDetail) {
     val ride = detail.ride
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        DriverPanel {
+        DriverPanel(Modifier.testTag("history-detail-${ride.bookingId}")) {
             RideHeader(ride)
-            DriverText("ID objednávky", 14, color = DriverStyle.muted)
-            DriverText(ride.bookingId.toString(), 14, modifier = Modifier.testTag("history-booking-id"))
-            DriverText("Kategória · ${when(ride.vehicleCategory) {
-                "ECONOMY" -> "Economy"; "BUSINESS" -> "Business"; "FIRST_CLASS" -> "First Class"; else -> ride.vehicleCategory
-            }}", 16)
+            DriverText("Kategória · ${offerCategory(VehicleCategory.valueOf(ride.vehicleCategory))}", 16)
             DriverText(detail.vehicle?.let { "${it.description} · ${it.registrationNumber}" }
                 ?: "Historické vozidlo nie je dostupné.", 14)
             HistoryTime("Vytvorenie", ride.createdAt)
@@ -194,8 +183,12 @@ internal fun paymentLabel(payment: DriverHistoryPayment): String = when (payment
 
 @Composable private fun HistoryError(failure: Failure, retry: () -> Unit) {
     val accessLost = failure in setOf(Failure.STALE, Failure.UNAUTHORIZED, Failure.FORBIDDEN)
-    DriverEmptyState(R.drawable.empty_rides, "História sa nenačítala",
-        if (accessLost) "Aktuálna relácia nemá prístup k histórii." else "Skúste načítať údaje znova.") {
+    val message = when (failure) {
+        Failure.STALE, Failure.UNAUTHORIZED -> "Prihláste sa znova a otvorte históriu."
+        Failure.FORBIDDEN -> "Aktuálny účet nemá prístup k histórii."
+        else -> driverFailure(failure)
+    }
+    DriverEmptyState(R.drawable.empty_rides, "História sa nenačítala", message) {
         if (!accessLost) DriverButton("Skúsiť znova", retry, secondary = true)
     }
 }

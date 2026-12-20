@@ -62,7 +62,11 @@ class AutomaticOrchestrationIntegrationTest {
         UUID second=offer(id);assertThat(driver(second).id()).isNotEqualTo(firstDriver.id());
         f.clock.now=f.clock.now.plusSeconds(31);
         driver(second).client().call("POST","/drivers/me/offers/"+second+"/accept",null,409);
-        until(()->{orchestration.process(id);return f.count("dispatch_offer",id,"status='REVOKED'")==2;});
+        // A GPS gap alone keeps the offer open until its own deadline, so a new fix can still accept it.
+        orchestration.process(id);
+        assertThat(offer(id)).isEqualTo(second);
+        until(20,()->{orchestration.process(id);return f.count("dispatch_offer",id,"status='EXPIRED'")==1;});
+        assertThat(f.count("dispatch_offer",id,"status='REVOKED'")).isEqualTo(1);
         assertThat(f.count("dispatch_capacity_reservation",id,"true")).isZero();
     }
     @Test void emptySearchRetriesWhenNewLocationArrives() throws Exception {

@@ -74,7 +74,7 @@ class GoogleDriverNavigationEngine(activity: Activity, override val configured: 
                 Navigator.RouteStatus.QUOTA_CHECK_FAILED -> NavigationStatus.QUOTA_EXCEEDED
                 Navigator.RouteStatus.LOCATION_DISABLED, Navigator.RouteStatus.LOCATION_UNKNOWN -> NavigationStatus.LOCATION_UNAVAILABLE
                 Navigator.RouteStatus.ROUTE_CANCELED -> NavigationStatus.STOPPED
-                Navigator.RouteStatus.ROUTING_TIMEOUT -> NavigationStatus.FAILED
+                Navigator.RouteStatus.ROUTING_TIMEOUT -> NavigationStatus.TIMEOUT
                 else -> NavigationStatus.FAILED
             })
         } }

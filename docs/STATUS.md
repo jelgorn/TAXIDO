@@ -8166,3 +8166,479 @@ na `codex/local-dev-simplification-01` so zachovanými rozpracovanými zmenami a
   nástupu zostáva manuálna výnimka a chýbajúci bod má vlastný výsledok. Retenčná obnova
   navigácie a použitie súradníc z Google na živom účte ostávajú v rozsahu
   [#69](https://github.com/jelgorn/TAXIDO/issues/69). Vizuálne schválenie je **PENDING**.
+
+<a id="driver-experience-02"></a>
+## DRIVER-EXPERIENCE-02 — domovská mapa a dostupnosť
+
+19. 12. 2026, lokálny dirty kandidát `codex/driver-experience-02` nad
+`e51a0ccbc61b73bd4d9af083a708014564868790`. SHA-256 binárneho diffu pod
+`mobile/driver-android` je `a8ea242a79b2253cea8d35a4e209ab409175eee1d347899deea2b3a4661fdfbe`.
+[Opis toku](product/android-driver-operations.md#driver-experience-02).
+
+- **JVM PASS 543/543**, bez zlyhaní a preskočení, vrátane Driver realtime/SSE, REST fallbacku,
+  polohy, recovery a session testov. JDK 21, Gradle wrapper, Windows ASCII alias rovnakého
+  checkoutu. Prvý pokus v Unicode ceste skončil pri štarte Gradle workera.
+  S `-Ptaxido.synthetic=true` prešli aj `:app:lintDebug` (0 chýb, 11 upozornení),
+  `:app:assembleDebug` a `:app:assembleDebugAndroidTest`.
+- **Android UI, synteticky na TAXIDO_API_37.** Regresná sada 34/36. Prešiel scenár oneskoreného
+  potvrdenia ONLINE/OFFLINE, opakovaného dotyku počas zápisu, automatickej ponuky z mapy a
+  čítania potvrdeného denného sandbox súčtu. Prešli aj 2 testy pri systémovom písme 200 %,
+  1 test landscape a 1 test platformových oprávnení s emulovanou GPS polohou.
+  V širšej sade zlyhali `unavailableAndExpiredOffersReturnToTheListAfterVerification` a
+  `syntheticNotificationTapsKeepEveryActiveRideControlAndDeferAnUnfinishedRead`. Obe zlyhania
+  sa zopakovali v samostatnom behu nezmenených APK z CI na rovnakom type emulátora s čistými dátami.
+  Baseline CI checkout `fffb8e9292c5dec11c724a0323e3c3aad5dae86f` má identický Git strom
+  so squash commitom `e51a0ccbc61b73bd4d9af083a708014564868790`.
+  [Driver Android CI a artefakty základu](https://github.com/jelgorn/TAXIDO/actions/runs/50379857125/job/155429453638).
+- **Vizuál PENDING.** Osem lokálnych snímok zachytáva OFFLINE, ONLINE, neschválené vozidlo a
+  približnú polohu v oboch témach so schematickou testovacou mapou.
+- **NOT_RUN.** Fyzické zariadenie a GNSS, reálne Google SDK, GoPay, živé FCM/SSE,
+  staging a release overenie.
+
+<a id="driver-experience-01"></a>
+## DRIVER-EXPERIENCE-01 — identita a téma Driver Android
+
+19. 12. 2026, spoločný lokálny kandidát úloh 01 a 02 na vetve
+`codex/driver-experience-02` nad `e51a0ccbc61b73bd4d9af083a708014564868790`.
+SHA-256 sledovaného diffu pod `mobile/driver-android` je
+`660b4cbfb181652eea5adbea29f8e444c454272e66ac66c04d6ee7a6c946c1e6`.
+Nové Android WebP sú bajtovo identické so [schválenými svetlým a tmavým webovým podkladom](branding/web-color.md#wordmark-taxido).
+
+- **JVM PASS 543/543**, JDK 21 a Gradle wrapper s `-Ptaxido.synthetic=true`. Prešli
+  `:app:testDebugUnitTest`, `:app:lintDebug` (0 chýb, 11 upozornení),
+  `:app:assembleDebug` a `:app:assembleDebugAndroidTest`. Kontrast primárnej akcie
+  je 18,88 : 1 vo svetlej a 13,01 : 1 v tmavej palete. Rozšírený kontrastný test
+  overuje aj stlačenie, načítavanie, zakázanie, výber, focus a stavové farby.
+- **Android UI PASS 35/35 v každej systémovej téme** na TAXIDO_API_37. Zahrnuté sú
+  prihlásenie a heslo, menu, ponuka, aktívna jazda, zárobky, launcher zdroje, klávesnicová
+  aktivácia aj ochrana pred duplicitným vstupom. Test používa lokálne syntetické stavy.
+  Samostatný test workspace prešiel oboma serverovo potvrdenými prechodmi dostupnosti
+  aj príchodom ponuky priamo z mapy.
+- **Vizuál PENDING.** Šesť párov syntetických snímok zachytáva prihlásenie, ponuku
+  a aktívnu jazdu v oboch témach. Porovnanie vychádza z kandidáta úlohy 02 pred úpravou témy.
+- **NOT_RUN.** Fyzické zariadenie, živý mapový podklad Google, GoPay, staging a release.
+
+<a id="driver-experience-03"></a>
+## DRIVER-EXPERIENCE-03 — pripravenosť GPS a spoľahlivosť ponuky
+
+19. 12. 2026, spoločný lokálny kandidát úloh 01–03 na vetve
+`codex/driver-experience-02` nad `e51a0ccbc61b73bd4d9af083a708014564868790`.
+SHA-256 sledovaného diffu pod `mobile/driver-android` je
+`73bc71c935de17c3a052204e18d5dc26820542c92af656739e75d03e6a480248`.
+[Klientsky kontrakt a náprava D‑036/D‑059](product/android-driver-offers.md#driver-experience-03).
+
+- **Backend PASS 6/6**, Spring/PostGIS a syntetické provider fixtures, JDK 21, Maven wrapper.
+  `DispatchAcceptanceIntegrationTest` overil súbeh ACCEPT s CANCEL, DECLINE a expiráciou
+  ponuky aj bookingu, vrátane kontroly čerstvosti GPS po čakaní na serverový zámok.
+  Zdroj backendu bol na revízii `e51a0ccbc61b73bd4d9af083a708014564868790`.
+- **Android JVM PASS 548/548**, syntetický debug build, JDK 21, Gradle wrapper, Windows ASCII alias
+  rovnakého checkoutu. Prešli aj `:app:lintDebug` (0 chýb, 11 upozornení),
+  `:app:assembleDebug` a `:app:assembleDebugAndroidTest`. Pokrytie zahŕňa čerstvú GPS, obnovu s novým potvrdeným fixom,
+  koniec okna počas obnovy, odmietnuté povolenie, oneskorený polling/SSE, stratený ACCEPT/DECLINE
+  a čítanie pôvodného zámeru po obnove ownera.
+- **Android UI PASS 10/10** na `TAXIDO_API_37` s finálnymi syntetickými APK. Osem testov
+  overilo ponuku, jej odstránenie po zrušení, nápravu GPS a read-only obnovu. Samostatne prešlo
+  overenie pri 200 % veľkosti písma a systémové povolenie s emulovaným GPS fixom.
+- Pred finálnou UI úpravou širšia emulátorová sada znovu reprodukovala dva známe scenáre push
+  z [úlohy 02](#driver-experience-02). Staré očakávanie ručného replay DECLINE v tej istej sade
+  nahradila kontrola dostupnosti read-only overenia.
+- **NOT_RUN.** Fyzická GNSS, OEM správanie, živé FCM/SSE, živé Google a GoPay a overenie
+  opätovného štartu procesu cez samostatný host fixture. Stav reštartu bol pokrytý
+  syntetickou rekonštrukciou ownera a čítaním pôvodného uloženého zámeru.
+
+<a id="driver-experience-04"></a>
+## DRIVER-EXPERIENCE-04 — ponuka a rozhodnutie jedným stlačením
+
+19. 12. 2026, spoločný lokálny kandidát úloh 01–04 na vetve
+`codex/driver-experience-02` nad `e51a0ccbc61b73bd4d9af083a708014564868790`.
+SHA-256 sledovaného diffu pod `backend` a `mobile/driver-android` je
+`d64ca94f29a81b878c86fcbffc7a6e5457e71c0a28956ef116649b8dfe98d2a2`.
+Svetlý a tmavý wordmark z úlohy 01 zostávajú súčasťou lokálneho zdroja mimo sledovaného diffu.
+[Kontrakt, zdroje údajov a otvorené produktové rozhodnutia](product/android-driver-offers.md#driver-experience-04).
+
+- **Backend PASS 95/95** v `DispatchAcceptanceIntegrationTest`, JDK 21, Spring/PostGIS a syntetické
+  zdroje. Pokryté sú súbehy prijatia, odmietnutia, zrušenia a expirácie na rovnakej implementácii backendu.
+- **Backend PASS 86/86** v samostatnom behu `DispatchOffersIntegrationTest` a
+  `ModuleBoundaryTest`. Overil kompatibilné vynechanie odhadu, zaokrúhľovanie, autorizačnú
+  izoláciu, neprezradenie súkromných údajov a vynechanie odhadu po ukončení ponuky.
+- **Android JVM PASS 549/549** s `taxido.synthetic=true`. Prešli `:app:assembleDebug`,
+  `:app:assembleDebugAndroidTest` a `:app:lintDebug` (0 chýb, 11 upozornení).
+  Pokryté sú starší JSON, voliteľné údaje, monotónna lehota, preflight, duplicitný dotyk
+  a čítanie uloženého zámeru. Existujúci test EUR zárobkov prešiel. Ponuka neobsahuje peňažný údaj.
+- **Android UI PASS 12/12** na `TAXIDO_API_37` s finálnymi syntetickými APK. Prešlo
+  prijatie do aktívnej jazdy, odmietnutie s čakaním na potvrdenie a návratom do online workspace,
+  blokovanie konfliktnej akcie, obnova GPS, expirácia, zrušenie, read-only recovery a väčšie písmo.
+- **Vizuál PENDING.** Štyri syntetické snímky svetlého panelu mimo Git
+  (`C:/Android/Temp/driver-experience-02/offer-04-screenshots`) zachytávajú štandardnú
+  ponuku, chýbajúce údaje, spracovanie a expiráciu.
+- **NOT_RUN.** Fyzické zariadenie, živé GPS/Google/FCM/SSE/GoPay a release. Dva širšie
+  push scenáre z úlohy 03 zostávajú otvorené. Zárobok pred jazdou, údaje k nástupu,
+  názvy oblastí a prenos čerstvých Google metrík majú stav NEEDS_PRODUCT_DECISION.
+
+<a id="driver-experience-05"></a>
+## DRIVER-EXPERIENCE-05 — integrovaná navigácia a panel jazdy
+
+19. 12. 2026, spoločný lokálny kandidát úloh 01–05 na vetve
+`codex/driver-experience-02` nad `e51a0ccbc61b73bd4d9af083a708014564868790`.
+SHA-256 sledovaného diffu pod `mobile/driver-android` je
+`de32abf0531334bb0b9de1fc97bdeb5501ba52d3920e9fc52e52689c4563c0a4`.
+Nový nesledovaný syntetický `UnifiedNavigationWorkspaceDeviceTest.kt` má SHA-256
+`4f73516c3383922ca458ebede1b0ca80f86d2fdf20402153e469578acdc600fa`. Dva wordmark zdroje
+z úlohy 01 zostávajú v lokálnom checkoute mimo sledovaného diffu.
+[Kontrakt pracovnej obrazovky](product/android-driver-navigation.md#driver-experience-05).
+
+- **Android JVM PASS 550/550**, syntetický build cez Gradle a JDK 21. Prešli zostavenia debug a
+  androidTest APK a lint (0 chýb, 11 upozornení). Pokryté sú serverové preflight, VIA,
+  Terms, timeout, GPS loss, strata lease, cleanup, deduplikácia, oneskorené callbacky
+  a hranica bez zápisu lifecycle z navigačných udalostí.
+- **Android UI PASS 8/8** na `TAXIDO_API_37` s finálnymi syntetickými APK. Prešlo
+  načítanie PICKUP a ACTIVE cez skutočný Driver Workspace s FakeDriverNavigationEngine,
+  odmietnutie Terms, serverové ARRIVED bez viewportu guidance, explicitný START a ďalší
+  vedomý štart, okamihy pozadia, zhasnutie a odomknutie obrazovky, otočenie aj rekonštrukcia
+  Activity bez automatickej požiadavky o trasu. Matica overila samostatné plochy pri malej
+  šírke a 200 % písme, dostupnosť VIA a ručných akcií jazdy aj po chybe.
+- **Vizuál PENDING.** Snímky syntetického PICKUP a ACTIVE sú mimo Git v
+  `C:/Android/Temp/driver-experience-05/screenshots`. Vo viewportoch je testovací povrch.
+- **NOT_RUN.** Živá Google navigácia na fyzickom zariadení, reálne natívne karty a atribúcia
+  pri minime rozmerov, fyzické GNSS/OEM gate, samostatný host fixture MN01/D1, ukončenie procesu
+  Androidu a release. Obnovu bez automatickej požiadavky pokrýva syntetická rekonštrukcia Activity a ownera.
+  Táto úloha nemení serverové zdroje.
+
+<a id="driver-experience-06"></a>
+## DRIVER-EXPERIENCE-06 — nástup až dokončenie jazdy
+
+19. 12. 2026, spoločný lokálny kandidát úloh 01–06 na vetve
+`codex/driver-experience-02` nad `e51a0ccbc61b73bd4d9af083a708014564868790`.
+SHA-256 sledovaného diffu pod `mobile/driver-android` je
+`3c5de40e68fce2888518fe8a8e52526ce2aaf0d17a0b61b321a1462f71441463`.
+Nesledovaný syntetický `UnifiedNavigationWorkspaceDeviceTest.kt` má SHA-256
+`aeed75cbdb3785938061b49e42f00e3574872c6cf781e1977a3c74d27462f60a`. Dva wordmarky z úlohy
+01 zostávajú v lokálnom checkoute mimo sledovaného diffu.
+[Kontrakt aktívnej jazdy](product/android-driver-active-ride.md#driver-experience-06).
+
+- **Backend PASS 116/116** v dvoch syntetických Maven behoch s JDK 21 a PostGIS.
+  113 prípadov overilo geofence, auditovaný MANUAL, štart a offline lifecycle.
+  Tri integračné prípady overili dispatch až po COMPLETE, jeden CAPTURE aj pri opakovaní,
+  výstup CAPTURED s účtenkou a jediný potvrdený sandbox zárobok.
+- **Android JVM PASS 551/551** s `taxido.synthetic=true`. Prešli debug a androidTest APK
+  aj lint (0 chýb, 11 upozornení). Pokryté sú serverové preflight, korelácia jazdy,
+  duplicitná aktivácia a obnova pôvodného zámeru po strate odpovede.
+- **Android UI PASS 16/16** na `TAXIDO_API_37` v dvoch behoch. Pätnásť testov pokrylo
+  štandardný a manuálny príchod, obnovu serverového geofence, chránený štart a dokončenie,
+  autoritatívnu úhradu a zárobok, zachovaný recovery COMPLETE a integrovanú navigáciu.
+  Samostatný test prešiel so systémovým písmom 200 % a aktiváciou cez prístupnú akciu.
+- **Vizuál PENDING.** Syntetické porovnania štyroch fáz sú mimo Git v
+  `C:/Android/Temp/driver-experience-06/screenshots`. Východiská PICKUP a ACTIVE sú z
+  úlohy 05. ARRIVED a COMPLETE používajú staršie syntetické podklady Driver UX Polish
+  s odlišnou témou. Finálne snímky sú z kandidáta 06, s fixture stavom CAPTURED na COMPLETE.
+- **NOT_RUN.** Fyzické GNSS, živé Google a GoPay a release. CANCELLED ostáva v existujúcom
+  serverovom lifecycle. Samotný 404 z aktívnej jazdy nie je dôkaz zrušenia.
+
+<a id="driver-experience-07"></a>
+## DRIVER-EXPERIENCE-07 — menu, zárobky, história a účet
+
+19. 12. 2026, vetva `codex/driver-experience-02`, HEAD
+`e51a0ccbc61b73bd4d9af083a708014564868790` s lokálnymi zmenami predchádzajúcich úloh aj 07.
+SHA-256 manifestu 293 súborov mimo Markdown je
+`8f1a0c6fb70e7a7f3be59d8b1b373a21c37a288a8976929d88402f403617bd95`.
+Manifest obsahuje SHA-256 pracovných bajtov a cesty zoradené podľa názvu zo sledovaných a
+neignorovaných nesledovaných súborov v `mobile/driver-android` a `contracts/fixtures/rest`.
+[Navigácia a používateľský kontrakt](../mobile/driver-android/README.md#menu-vodiča).
+
+- **Android JVM PASS 552/552.** JDK 21, `-Ptaxido.synthetic=true`. Prešli `:app:testDebugUnitTest`,
+  `:app:assembleDebug`, `:app:assembleDebugAndroidTest` a `:app:lintDebug` (0 chýb, 22 upozornení).
+  Testy pokryli stránkovanie, opakovanie detailu po výpadku a hranice relácie.
+- **Android UI PASS 21/21** v dvoch behoch na `TAXIDO_API_37` so syntetickými odpoveďami.
+  Overené boli štyri vstupy menu, denný a celkový súhrn, prázdna história, stránkovanie, detail,
+  opakovanie po chybe siete, skrytie súm po strate relácie, ovládanie oprávnení, oba systémové
+  motívy a prednosť novo pridelenej jazdy. Výsledok relácie v UI vychádza zo simulovaného stavu
+  `STALE`. Syntetický beh pracovnej obrazovky použil existujúci ViewModel a dátové vrstvy.
+- **Vizuál PENDING.** Štyri snímky so syntetickými údajmi sú pripojené v konverzácii.
+- **NOT_RUN.** Živý backend a GoPay, fyzické zariadenie, párový cross-app beh a release.
+
+<a id="driver-experience-08"></a>
+## DRIVER-EXPERIENCE-08 — chyby a obnova vodiča
+
+19. 12. 2026, vetva `codex/driver-experience-02`, HEAD
+`e51a0ccbc61b73bd4d9af083a708014564868790` s lokálnymi úpravami vrátane úlohy 08.
+SHA-256 pracovného manifestu 293 súborov mimo Markdown je
+`9325e2900867f53b1d5333e55b656a51aac3eba1efa622d01122394987368f6f`.
+Rozsah a spôsob výpočtu manifestu sú rovnaké ako pri 07.
+Zostavenie aplikácie, JVM a lint použili
+`33b9dc0ae98ae2b79149da17ae932e5a53123c58f8c6c62d683bd1dcf9214dd7` pred zosúladením jednej
+UI asercie s novým textom v nastaveniach. Produkčné zdroje sú v oboch manifestoch rovnaké.
+[Kontrakt chýb a obnovy](product/android-driver-operations.md#driver-experience-08).
+
+- **Android JVM PASS 554/554.** JDK 21, `-Ptaxido.synthetic=true`. Sada pokryla HTTP 503,
+  výpadok SSE a návrat od potvrdenej pozície, duplicitné a oneskorené udalosti, odopretie
+  polohy, neaktuálne vzorky, vypršanie prihlásenia, zachovanie histórie pri chybe čítania a
+  čítanie potvrdenia namiesto automatického opakovania príkazu.
+- **APK a lint PASS.** Debug a testovacie APK sa zostavili v čistom výstupnom adresári.
+  `:app:lintDebug` prešiel s 0 chybami a 22 upozorneniami. Prvý pokus na inkrementálnom
+  APK zastavila binárna nezhoda Compose metódy. Opakované overenie použilo čerstvé APK.
+- **Android UI PASS 37 rôznych scenárov** na `TAXIDO_API_37` v hlavnom a cielenom behu.
+  V hlavnom behu prešlo 36 scenárov. Sada nastavení po zosúladení očakávaného slovenského
+  textu prešla na rovnakom produkčnom APK. Pri simulovanom výpadku siete a odpovedi
+  nedostupnej služby sa po obnove čítania zobrazila správna fáza bez novej mutácie alebo
+  vymysleného potvrdenia úhrady. Obnova po vytvorení nového vlastníka obrazovky pokryla
+  jazdu pred nástupom, po príchode, počas jazdy a pri stratenej odpovedi dokončenia.
+- **Vizuál PENDING.** Tri snímky so syntetickými údajmi sú pripojené v konverzácii.
+- **NOT_RUN.** Ukončenie procesu Androidu, fyzické zariadenie, párový beh s dvoma zariadeniami,
+  živý backend, GoPay, Google navigácia a release.
+
+<a id="driver-command-simplification-01"></a>
+## DRIVER-COMMAND-SIMPLIFICATION-01 — priamy START a COMPLETE
+
+20. 12. 2026, lokálny kandidát na `codex/driver-experience-02` nad
+`e51a0ccbc61b73bd4d9af083a708014564868790`. SHA-256 manifestu súborov `backend`,
+`mobile` a `contracts` je `5922c31455d4136a064cad479c856496ab6efdbb61cfdb9335cf9a1bac39e460`.
+Finálny Driver debug APK má SHA-256
+`b8ddd5e6deb330a727eaade545d07a83f58ce6ab08e245f9c58bdf479f8635b1`.
+[Schválený audit](audits/DRIVER-COMMAND-AND-OFFER-ARCHITECTURE-AUDIT-01.md) ·
+[Kontrakt aktívnej jazdy](product/android-driver-active-ride.md#driver-experience-06).
+
+Prvý START a COMPLETE použijú platnú projekciu konkrétnej jazdy. Existujúci príkazový
+vlastník uloží pôvodný zámer a overí lokálnu autoritu aj po uložení a tesne pred odoslaním.
+Normálna cesta má jeden POST bez povinného GET. Postup pri neistom výsledku ostáva podľa
+pôvodného recovery kontraktu. Server spracuje pôvodné autorizačné a transakčné kontroly.
+Transportná oprava EOF zostáva pre operácie s vynúteným readiness.
+
+- **Driver JVM 559/559, backend 147/147 a Web 45/45.** JVM overil trvalé uloženie pred POST,
+  priamy POST pri nedostupnom readiness a zamietnutie po invalidácii autority počas ukladania.
+  Backend pokryl integračné triedy START, COMPLETE a celý HTTP lifecycle na Spring/PostGIS.
+  Web overil detail a realtime synchronizáciu cielenými testami.
+- **Samostatný START kandidát a finálny pár PASS.** Dve APK a syntetický backend dokončili
+  jazdu, kontrolované CAPTURED, históriu, zárobok a návrat ONLINE. Finálny relé záznam mal
+  požiadavku–odpoveď START 32 ms a COMPLETE 51 ms. Od prijatia POST na relé do potvrdenia
+  v Customer teste uplynulo 4 805 ms a 4 886 ms. Ide o konkrétny párový beh s REST pollingom.
+  Predchádzajúci párový záznam mal readiness preflight 21 ms pri START. Medzistupeň s
+  priamym START a pôvodným COMPLETE nameral 17 ms pre readiness COMPLETE. Finálny beh
+  odstránil oba povinné GET. Tieto záznamy nemerajú čas od gesta na zariadení.
+- **Reštart START a Customer SSE fallback PASS.** Reštart bol po commite a pred prijatím
+  odpovede. Obe APK videli IN_PROGRESS a PostgreSQL zachoval jediný START audit a pôvodný
+  `started_at`. Pri výpadku SSE Customer získal IN_PROGRESS z REST.
+- **Súbeh s GPS a strata odpovede START PASS.** Pri kontrolovanom súbehu PostgreSQL
+  zaznamenal čakanie START na GPS zapisovača. Súbežný PUT skončil 429 a START uspel.
+  Pri strate odpovede po commite obnovil Driver potvrdenie a obe APK videli IN_PROGRESS.
+  Oba behy potvrdili jeden audit a pôvodný `started_at`. Compose ActiveRide 8/8.
+- **Opakovanie s trackingom.** Desať čistých párových behov z dvanástich pokusov na finálnom
+  APK a dvoch emulátoroch API 37. Jeden pokus zastavilo ADB pred jazdou. V druhom obe APK aj
+  PostgreSQL potvrdili START, no ADB zlyhalo pri obnove nastavení. Každý čistý beh potvrdil
+  autorizovanú GPS vzorku, IN_PROGRESS v oboch aplikáciách a jeden audit s pôvodným časom.
+  Driver test APK pre zameraný variant má SHA-256
+  `8211bf6ba3e885aaf3476f9dd968de01d8be3710ba4f1ed74f9ae67f94d2fc92`.
+- **I22 príprava obnovy COMPLETE PASS.** Aktuálna sada má 16 testov. Predchádzajúca
+  asercia používala starý text obrazovky. Aktualizovaný test vyžaduje titulok neistého
+  výsledku aj text špecifický pre COMPLETE. Zachováva asercie na pôvodný uložený zámer,
+  výpadok odpovede po commite a oddelenie novej jazdy od predchádzajúcej. Tento beh
+  používa rovnaké aplikačné APK a manifest zdrojov po zmene testovacích textov
+  `4c5197a7244280d5c0fedada997e82f40bbf36ea2461ca8c856eb0c962c6b6e5`.
+- **I22 obnova COMPLETE po reštarte PASS.** Dve cielené inštrumentácie na API 37
+  overili stratu odpovede po commite a obnovu pôvodného zámeru. Po odobratí povolení
+  polohy a výmene procesu ostal zašifrovaný zámer zhodný a štart aplikácie nevykonal
+  mutáciu. Explicitný replay vrátil pôvodné potvrdenie COMPLETE a zachoval novšiu
+  aktívnu jazdu. Prešli aj následný lifecycle novej jazdy, oddelenie kontaktov a zmena
+  účtu. Lokálna testovacia obsluha zohľadnila aktuálny banner a overila identitu
+  pôvodného a nového procesu. Inštrumentačné APK má SHA-256
+  `1bbe9cc073859dea5e119a2b63f53ffd2efddcacda4a61e046c26a4140f7a4d1`.
+- **Otvorené brány.** Fyzické zariadenia, živý tracking grant a Navigation SDK,
+  živé platby, staging a schválenie DEMO.
+
+
+<a id="driver-offer-architecture-01"></a>
+<a id="driver-gps-readiness-01"></a>
+
+## DRIVER-GPS-READINESS-01 — GPS pripravenosť pred ponukou
+
+**IMPLEMENTED_WITH_OPEN_GATES** (2026-12-20). Lokálny dirty checkout `codex/driver-experience-02` na
+`e51a0ccbc61b73bd4d9af083a708014564868790` s predchádzajúcimi necommitnutými zmenami.
+[Lifecycle a pravidlá](product/android-driver-operations.md#driver-gps-readiness-01).
+
+**Potvrdené príčiny rozdielu klient/server.**
+
+- Server mohol vydať 15 s ponuku s polohou, ktorá expirovala skôr.
+- Klient zahodil potvrdený receipt pri uploade, `UNAVAILABLE` alebo chybe siete, hoci ho server
+  ešte považoval za platný.
+- `DriverShift.configure` pri novom, ešte neaplikovanom čítaní pripravenosti na okamih nevidel
+  vodiča, reštartoval GPS a zahodil receipt. Podmienka bola už v `e51a0ccb`; párový scenár nameral
+  stratu 4,2 s po začiatku výpadku, po oprave 30,2 s.
+
+**Záťaž, 200 ONLINE vodičov, 24 ponúk na beh.** Windows 11 notebook, Testcontainers PostgreSQL 17 /
+PostGIS, syntetický ETA provider, bez platených API a platieb, dva nečinné emulátory na stroji.
+10 % vodičov po prvom kole prestalo nahrávať (náhrada za výpadok spojenia). Jeden beh na hodnotu;
+nejde o produkčný benchmark.
+
+| Rezerva | ACCEPT | GPS odmietnutia | Prvá ponuka P50/P95/P99 ms | Booking P95 ms | GPS vek pri vydaní (priemer) ms | Zostávajúca platnosť ms |
+|---|---|---|---|---|---|---|
+| vypnutá | 22/24 | 2 | 1270 / 2630 / 2830 | 598 | 11059 | 18941 |
+| 0 s | 23/23 | 0 | 1675 / 3287 / 4505 | 722 | 6147 | 23853 |
+| 2 s | 24/24 | 0 | 1049 / 2794 / 2845 | 572 | 4778 | 25222 |
+| 5 s | 24/24 | 0 | 2297 / 4834 / 4890 | 1114 | 3649 | 26351 |
+
+Vo všetkých behoch: GPS PUT 31,3/s, GET 32,0/s, SSE 200 spojení a 0 reconnectov, 0 vzoriek čakania na
+zámok, špička DB poolu 16 z 16, 0 deadlockov, priemerne 5 kandidátov, CPU procesu 44–62 s za 35 s okno,
+heap 133–215 MiB. ETA priemer 1–5 ms, transakcia vydania 53–100 ms. Skorší beh s rovnakým kódom:
+vypnutá 23/24 (1 odmietnutie), 0 s 24/24. Pôvodný kód pred zmenou: booking P50/P95/P99
+399 / 1011 / 1228 ms (bez GPS metrík).
+
+**Nezmerané.** GPS vek presne pri doručení (čítanie prebieha ≥10 s po vydaní, P50 2,6–10,3 s),
+počet kandidátov vyradených filtrom pred `LIMIT`, dostupnosť pri riedkej ponuke vodičov.
+
+**Odporúčanie rezervy: 2 s, default ostáva vypnutý do schválenia.** Zapnutá rezerva odstránila
+odmietnutia; merania 0, 2 a 5 s medzi sebou nerozlišujú. Voľba 2 s je inžiniersky úsudok:
+stojaci vodič nahráva približne každých 10 s (pohybujúci 8 s); pri 2 s smie mať poloha vek 13 s,
+pri 5 s už len 10 s.
+
+**Zmena správania, schválená vlastníkom 2026-12-20.** Zastaraná GPS už neruší otvorenú ponuku (`REVOKED`); ponuka
+skončí odpoveďou alebo po 15 s. Ďalší kandidát ju môže dostať o zvyšok okna neskôr. Test
+`offlineDriverIsSkippedAndStaleGpsCannotAccept` bol upravený na tento kontrakt.
+
+**Overenie.**
+
+- Driver JVM 566 PASS, `lintDebug` PASS. Customer JVM PASS.
+- Priamy ACCEPT bez nového fixu, PUT a GET: JVM testy a PostGIS `DispatchAcceptance` (97 PASS
+  v samostatnom behu), vrátane expirácie GPS počas čakania na zámok a DECLINE bez GPS.
+- `AutomaticDispatchAd02` 27/27 s rezervou vypnutou aj 2 s; test čakania na zámok prešiel pre
+  vypnutú, 0, 2 a 5 s. `AutomaticOrchestration` 14/14.
+- Celá backendová sada 2262 testov: 0 zlyhaní, 0 chýb, 5 vynechaných. Zahŕňa START, COMPLETE
+  a ARRIVE (100 m a MANUAL).
+- Párové behy Android–Android (dva emulátory API 37, adaptívne GPS UAT zapnuté, rezerva vypnutá):
+  výpadok GPS >30 s pred objednávkou so samočinnou obnovou a krátky výpadok počas ponuky až po
+  syntetické CAPTURED, históriu, zárobky a súbeh s CANCEL; DECLINE; EXPIRED; beh bez výpadku.
+
+**Otvorené brány.** Fyzické zariadenie a reálny GNSS/Doze, živé providery a platby, vizuálny
+súhlas, schválenie defaultu rezervy, záťaž s riedkou ponukou vodičov.
+Dočasný test port exhaustion (`BindException`) sa môže na Windows objaviť v celej backendovej sade.
+
+## DRIVER-OFFER-ARCHITECTURE-01 — priame rozhodnutie o ponuke
+
+**IMPLEMENTED_AND_PAIRED_VERIFIED.** Syntetická integračná brána.
+
+**Zdroj.** Lokálny dirty checkout `codex/driver-experience-02` na
+`e51a0ccbc61b73bd4d9af083a708014564868790` s rozpracovaným Driver redizajnom,
+EOF opravou a priamym START/COMPLETE.
+
+**Kontrakt.** Úspešný prvý pokus po geste vykoná 0 povinných GET a 1 business POST.
+Pri neoverenom push podnete sa detail kontroluje pri otváraní ponuky. Po geste
+sa používa overená ponuka s pôvodnou lehotou, trvalý zápis a posledná lokálna
+kontrola relácie, vodiča, vozidla a kontextu obrazovky. Pri neistej odpovedi
+sa zosúladí pôvodný zámer čítaním. Serverová metóda ACCEPT sa zhoduje
+so vstupným pracovným stromom. DECLINE pri otvorenej ponuke vynechá GPS
+freshness. Zachová kontrolu deadline, integrity rezervácie, spôsobilosti vodiča
+a vozidla, zóny, kapacity a existujúci nemenný výsledok. [Kontrakt ponuky](product/android-driver-offers.md).
+
+**Overenie.** Cielené Android testy kontrolujú uloženie pred POST, korelované
+potvrdenie, blokovanie duplicitného gesta, súbežné readiness, transportnú chybu,
+zmenu session revision a obnovu čítaním.
+
+
+**Syntetická evidencia.**
+
+- Driver JVM 563 PASS s nulovým počtom zlyhaní a vynechaní. Úspešne zostavené obe
+  testovacie APK pre párové scenáre. SSE test s virtuálnym časom zaznamenal POST
+  v tom istom tiknutí po geste, po modelovaných 1 800 ms reakcie vodiča.
+- Spring/PostGIS 328 PASS v DispatchAcceptance, DispatchOffers, AutomaticOrchestration,
+  CustomerDispatchDriverHttpLifecycle, RideStart a RideCompletion. Pokrytie zahŕňa
+  ACCEPT po čakaní na zámok pri expirácii GPS, ACCEPT/DECLINE súbeh, CANCEL,
+  duplicitné príkazy, kapacitu, rollback a prevzatie ponuky nasledujúcim kandidátom.
+- Päť čistých párových spustení na API 37 potvrdilo desať ACCEPT, dokončenie jázd,
+  syntetické CAPTURED, históriu a zárobky. V troch spusteniach dodatočné SQL asercie
+  potvrdili pri každej z dvoch jázd jeden ACCEPT exit, jedno pridelenie a jednu
+  uvoľnenú rezerváciu. Všetkých päť spustení kontrolovalo nulový počet aktívnych
+  rezervácií na konci a invarianty lifecycle.
+- Relé pre 10 čistých ACCEPT nameralo medián 114 ms (81–219 ms) od prevzatia POST
+  po odpoveď Springu. Na vstupe do relé zostávalo 11,34–13,59 s lehoty. Pri šiestich
+  vzorkách bola GPS stará 0,65–8,56 s. Ide o údaje pri relé. Skutočná latencia od
+  gesta a do vykreslenia oboch UI, ani GPS pri issue a delivery sa nemerali.
+- Samostatný PostGIS test potvrdil nový GPS fix počas otvorenej ponuky bez
+  zmeny jej deadline. Obe APK tiež prešli scenárom, v ktorom relé zadržalo 200
+  po prvom commite ACCEPT. Driver obnovil potvrdenie čítaním, obe jazdy sa
+  dokončili a SQL potvrdilo dve pridelenia, dva ACCEPT exity a nulovú zadržanú
+  kapacitu na konci.
+
+
+| Párové spustenie API 37 | Výsledok |
+|---|---|
+| earnings-01 až earnings-05 | 5/5 čistých spustení, 10/10 ACCEPT, priame START a COMPLETE, CAPTURED, história a zárobky. |
+| lost-accept-01 | PASS. Prvý serverový receipt zadržaný po commite. Obidve aplikácie dokončili lifecycle. |
+| cancel-first-01 | PASS. Customer CANCEL vyhral nad ACCEPT. Jediný výsledok, VOIDED a nulová aktívna kapacita. |
+| paired-decline-01 | PASS. A odmietol z APK, B získal ponuku, Customer zrušil. Jeden DECLINED exit a jeden REVOKED exit, žiadna rezervácia. |
+| paired-expiry-01 | PASS. A expiroval bez mutácie vodiča, B získal ponuku, Customer zrušil. Jeden EXPIRED exit a jeden REVOKED exit, žiadna rezervácia. |
+
+Reprodukcia používa izolovaný `AndroidCrossAppFixture` a
+`run_cust03_cross_app.py --offer-exit decline` alebo `--offer-exit expiry` s
+disposable API 37 emulátormi. Zachytenie obrazovky ostalo vypnuté. Driver debug
+APK mal SHA-256 `84ad83e9a4beef0312ec84b7fe85b7e4e43e42e321a7aca44b00d342b7665990`.
+Manifest syntetického zdrojového stromu `backend`, `mobile` a `contracts`
+má SHA-256 `610fed0b6a976b887a616497cb6449cd079722d897b558372a3a73d7b6e08ea9`.
+
+
+**Procesná obnova.** Izolované Driver inštrumentácie API 37 po commite ACCEPT aj
+DECLINE prešli. Overili výmenu procesu, identický zašifrovaný zámer, korelovaný
+výsledok a nulový replay mutácie pri štarte aj obnove. Prvé samostatné pokusy
+skončili v hostiteľskom runneri bez odovzdania `recovery-host.json` do druhej fázy.
+Príprava a serverový commit prešli pri oboch. Opravený hostiteľský beh odovzdal
+overené identity procesov a kontrolný súčet. Ukončenie pred odoslaním pokryl JVM
+test ukončením vykonávania hneď po trvalom zápise.
+
+**Otvorené brány.** Fyzické zariadenia, živí provideri, Navigation SDK, staging,
+produkčné platby a vizuálne schválenie. Dve APK a všetky syntetické fixture používali
+lokálnych poskytovateľov.
+
+<a id="driver-state-recovery-01"></a>
+
+## DRIVER-STATE-RECOVERY-01 — obnova stavu vodiča
+
+Stav: `IMPLEMENTED_WITH_OPEN_DEFECT`, nie je produkčne pripravené. Vrátane
+nadväzujúcej úlohy DRIVER-STATE-RECOVERY-FINAL-01, 20. 12. 2026, vetva
+`codex/driver-experience-02` nad `e51a0ccb`. Integrácia do `main` je schválená so
+známym defektom; rieši sa pri novom Driver UI/UX. Vizuálne schválenie: PENDING.
+[Správanie](product/android-driver-operations.md#driver-state-recovery-01).
+
+**Opravené.**
+
+- Opätovné čítanie stavu a zaneprázdnený command store nereštartujú GPS provider.
+  Nepotvrdený príkaz jazdy neukončí službu polohy.
+- ARRIVE v kroku 7 série zlyhával, lebo GET použil nečinné HTTP spojenie, ktoré
+  relay už zavrel. Reprodukované izolovane; pôvodná výnimka z harnessu sa nezachytila.
+  Klient zatvára nečinné spojenia po 20 s a prvý ARRIVE odosiela POST bez preflight GET.
+- Dočasný výpadok siete nezahodí potvrdený dispatch receipt pred jeho expiráciou.
+  Receipt zdieľania polohy počas jazdy sa riadi grant lease a nezmenil sa.
+- Po ohlásení overenej siete Androidom sa preruší backoff čítaní. V sérii bolo prvé
+  čítanie 417 ms po obnove; pri výpadku iba relay, ktorý Android neohlási, 39,8 s.
+- Dialóg licencií navigácie skladal celý 2,8 MB text naraz; teraz je `LazyColumn`.
+
+**Otvorený defekt: opakovanie COMPLETE sa môže potichu stratiť.** Po stratenej
+odpovedi COMPLETE vodič potvrdí „Zopakovať pôvodný príkaz“, dialóg sa zatvorí,
+server nedostane ďalší POST, UI neukáže chybu a príkaz ostane uložený. Miesto je
+medzi `DriverViewModel.retryPending()` a POSTom; presná príčina nie je potvrdená.
+Potvrdené `completedAt` sa nemení a druhý finančný efekt nevzniká.
+
+**Párové série** (`run_cust03_cross_app.py --series`, dva API 37 emulátory, Spring a
+PostgreSQL, syntetickí provideri), štyri dokončené pokusy na rovnakých produkčných
+zdrojoch: **1 úspešný (11/11), 3 neúspešné v obnove jazdy 8**. Pri dvoch z troch
+diagnostika potvrdila, že opakovaný POST neodišiel; pri prvom sa nezaznamenala.
+Požiadavka troch po sebe úspešných sérií nie je splnená. Úspešný beh: jeden
+ARRIVE a START na jazdu, COMPLETE jazdy 8 dvakrát s jedným efektom, 11 CAPTURE,
+11 sandbox earnings, nula aktívnych rezervácií, nezmenené lifecycle timestampy.
+
+**Overenie** (lokálny strom pred commitom; CI je samostatný dôkaz).
+
+| Kontrola | Výsledok |
+|---|---|
+| Backend `mvnw verify` | PASS, 2262 testov, 0 zlyhaní, 5 preskočených |
+| Driver JVM, lint, debug a androidTest build | PASS, 578 testov |
+| Customer JVM, lint, debug a androidTest build | PASS, 303 testov |
+| Web na Node 24.15.0: typecheck, lint, build, unit | PASS, 322 testov |
+| Driver Compose, API 37, 15 tried | PASS, 69/69; `NavigationUiDeviceTest` 5× po sebe |
+| Customer Compose, API 37 | 2 zlyhania v nezmenenom kóde: `CustomerRedesignDeviceTest.staleOrTerminalRideNeverPassesLocationToRenderer`, `CustomerRouteDeviceTest.deniedLocationAndEightStableStopsHaveTextRecoveryAtLargeFont`; 10 testov vyžaduje backend fixture a samostatne sa nespustili |
+| Web browser testy | v tomto cykle nespustené lokálne |
+
+**Otvorené brány.**
+
+- Oprava a overenie opakovania COMPLETE v novom Driver UI.
+- Nepotvrdený ONLINE/OFFLINE, ACCEPT alebo DECLINE službu polohy stále ukončí.
+- Párový harness nedoručuje SSE; jazdy išli cez REST.
+- Fyzické zariadenia, živí provideri, staging, platby a vizuálne schválenie.
+
+Kandidát: `PR_CANDIDATE_NOT_READY` pre nasadenie.

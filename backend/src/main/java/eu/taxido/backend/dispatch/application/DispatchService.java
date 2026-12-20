@@ -102,6 +102,10 @@ public class DispatchService {
         if(repository.pendingAutomaticCapacity(driverId,candidate.vehicleId())) throw conflict("CAPACITY_UNAVAILABLE","Driver or vehicle already has a pending automatic offer.");
         Instant now=coordination.now();
         Instant expiresAt=now.plus(DispatchPolicy.AUTOMATIC_RESPONSE_WINDOW);
+        if(!automatic.gpsCoversOffer(eta.origin().expiresAt(),expiresAt)) {
+            metrics.counter("taxido.dispatch.gps.reserve.rejected","stage","issue").increment();
+            throw stale();
+        }
         if(context.searchDeadline()==null || expiresAt.isAfter(context.searchDeadline())) throw conflict("BOOKING_NOT_READY","Insufficient response window.");
         var offer=new DispatchOffer(UUID.randomUUID(),bookingId,driverId,candidate.vehicleId(),candidate.assignmentId(),"OFFERED",now,expiresAt,null,null,null,context.vehicleCategory(),true);
         repository.insert(offer);
@@ -125,7 +129,7 @@ public class DispatchService {
         var state=claims.requireClaim(claim);var all=repository.lockBookingOffers(claim.bookingId());
         for(var offer:all) if(offer.status().equals("OFFERED")) {
             Instant time=offerNow(offer);
-            String reason=validity(offer,time);
+            String reason=validity(offer,time,false);
             if(reason!=null) close(offer,reason.equals("OFFER_TTL_ELAPSED")?"EXPIRED":"REVOKED",reason,time);
         }
         if(!booking.ready() || booking.searchDeadline()==null || !coordination.now().isBefore(booking.searchDeadline())) {
@@ -195,7 +199,7 @@ public class DispatchService {
         if(!accounts.isActiveDriver(accountId)) return false;
         var candidate=drivers.dispatchCandidate(driverId);
         return accountId.equals(candidate.accountId()) && repository.own(offerId,driverId)
-                .filter(o->o.status().equals("OFFERED") && validity(o,offerNow(o))==null).isPresent();
+                .filter(o->o.status().equals("OFFERED") && validity(o,offerNow(o),true)==null).isPresent();
     }
     public boolean pushUnavailable(UUID offer,UUID driver,UUID account) {
         return account.equals(drivers.dispatchCandidate(driver).accountId()) && repository.own(offer,driver)
@@ -389,7 +393,8 @@ public class DispatchService {
         var offer=repository.lockOwn(id,driver).orElseThrow(this::missing);
         if(offer.status().equals("DECLINED")) return view(offer);
         Instant time=offerNow(offer);
-        var validity=validity(offer,time);
+        // A driver can release an open offer even after dispatch GPS becomes stale.
+        var validity=validity(offer,time,false);
         if(!offer.status().equals("OFFERED") || validity!=null) throw conflict("OFFER_NOT_ACTIONABLE","Offer can no longer be declined as active.");
         close(offer,"DECLINED","DRIVER_DECLINED",time);
         var result=view(repository.own(id,driver).orElseThrow());
@@ -406,7 +411,7 @@ public class DispatchService {
     public int reconcileBatch() {
         int changed=0;
         for(var offer:repository.lockBatch(now(),policy.batchSize())) {
-            Instant now=offerNow(offer);String reason=validity(offer,now);
+            Instant now=offerNow(offer);String reason=validity(offer,now,false);
             if(reason!=null) {close(offer,reason.equals("OFFER_TTL_ELAPSED")?"EXPIRED":"REVOKED",reason,now);changed++;}
             else repository.checked(offer.id(),now);
         }
@@ -418,7 +423,7 @@ public class DispatchService {
         if(target.equals("REVOKED") || target.equals("EXPIRED")) pushEvents.offerUnavailable(offer.id(),offer.driverId(),now);
     }
     private UUID currentDriver() {return drivers.me(accounts.requireAuthenticatedAccount()).driverId();}
-    private String validity(DispatchOffer offer,Instant time) {
+    private String validity(DispatchOffer offer,Instant time,boolean requireFreshGps) {
         if(!offer.automatic()) return "BOOKING_NOT_READY";
         if(!time.isBefore(offer.expiresAt())) return "OFFER_TTL_ELAPSED";
         var booking=bookings.dispatchContext(offer.bookingId());
@@ -426,7 +431,7 @@ public class DispatchService {
         var candidate=drivers.dispatchCandidate(offer.driverId());
         if(!candidate.eligible() || !offer.vehicleId().equals(candidate.vehicleId()) || !offer.assignmentId().equals(candidate.assignmentId())
                 || !offer.vehicleCategory().equals(candidate.category())) return "CANDIDATE_NOT_ELIGIBLE";
-        if(offer.automatic() && !locations.hasMatchableLocation(offer.driverId(),false)) return "CANDIDATE_NOT_ELIGIBLE";
+        if(requireFreshGps && !locations.hasMatchableLocation(offer.driverId(),false)) return "CANDIDATE_NOT_ELIGIBLE";
         if(offer.automatic()) {
             var pickup=booking.get().stops().getFirst();
             if(!geography.zonesAllow(offer.driverId(),pickup.latitude().doubleValue(),pickup.longitude().doubleValue(),"PLACES".equals(pickup.source()))) return "CANDIDATE_NOT_ELIGIBLE";
@@ -436,13 +441,17 @@ public class DispatchService {
     }
     private OfferView view(DispatchOffer o) {return view(o,offerNow(o));}
     private OfferView view(DispatchOffer o,Instant serverNow) {
-        String reason=o.status().equals("OFFERED")?validity(o,serverNow):null;
+        String reason=o.status().equals("OFFERED")?validity(o,serverNow,false):null;
         String effective=reason==null?o.status():reason.equals("OFFER_TTL_ELAPSED")?"EXPIRED":"REVOKED";
-        var preview=effective.equals("OFFERED")
+        // GPS loss can clear while the offer is open. Keep DECLINE available and require live GPS on ACCEPT.
+        if(effective.equals("OFFERED") && !locations.hasMatchableLocation(o.driverId(),false)) reason="GPS_UNAVAILABLE";
+        boolean actionable=effective.equals("OFFERED") && reason==null;
+        var preview=actionable
                 ? bookings.dispatchContext(o.bookingId()).filter(BookingService.DispatchContext::ready)
                     .map(context->approximate(context.stops())).orElse(List.of())
                 : List.<DispatchOffer.AreaPoint>of();
-        return new OfferView(o.id(),o.bookingId(),o.vehicleId(),o.status(),effective,effective.equals("OFFERED"),o.createdAt(),o.expiresAt(),o.respondedAt(),o.reasonCode(),reason,o.vehicleCategory(),"APPROXIMATE_0_01_DEGREE",preview,serverNow);
+        var tripEstimate=preview.isEmpty()?null:bookings.offerTripEstimate(o.bookingId()).orElse(null);
+        return new OfferView(o.id(),o.bookingId(),o.vehicleId(),o.status(),effective,actionable,o.createdAt(),o.expiresAt(),o.respondedAt(),o.reasonCode(),reason,o.vehicleCategory(),"APPROXIMATE_0_01_DEGREE",preview,serverNow,tripEstimate);
     }
     private List<DispatchOffer.AreaPoint> approximate(List<eu.taxido.backend.bookings.application.BookingView.Stop> stops) {
         return stops.stream().map(s->new DispatchOffer.AreaPoint(s.position(),s.kind(),

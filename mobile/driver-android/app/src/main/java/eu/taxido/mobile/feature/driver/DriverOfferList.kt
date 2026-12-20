@@ -8,7 +8,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.core.ui.*
 import eu.taxido.mobile.feature.offers.OfferStatus
 import eu.taxido.mobile.feature.offers.offerCategory
@@ -22,16 +26,19 @@ private val offerExpiry = DateTimeFormatter.ofPattern("d. M. HH:mm:ss").withZone
 
 @Composable
 internal fun DriverOfferList(state: DriverState, now: Instant, elapsedNanos: Long, back: () -> Unit,
-    refresh: () -> Unit, page: (Int) -> Unit, open: (UUID) -> Unit) {
+    refresh: () -> Unit, page: (Int) -> Unit, notice: String? = null, open: (UUID) -> Unit) {
     val result = state.offers
-    val enabled = state.fresh && !state.busy && state.pending == null
+    val failure = state.failure ?: state.offerFailure
+    val enabled = state.fresh && !state.busy && state.pending == null && failure == null
     LazyColumn(Modifier.fillMaxSize().background(DriverStyle.background).safeDrawingPadding(),
         contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { DriverTextButton("Späť na mapu", back); DriverHeading("Ponuky jázd") }
         item {
+            notice?.let { DriverText(it, 15, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
             when {
-                state.pending != null -> DriverText("Najprv overte pôvodný príkaz.", 15)
-                state.failure != null -> DriverText(driverFailure(state.failure), 15)
+                state.pending != null -> DriverFeedback("pending", PENDING_COMMAND_MESSAGE)
+                failure != null -> DriverFeedback(if (failure == Failure.NETWORK) "connection" else "server",
+                    readinessFailure(failure))
                 !state.fresh || result == null -> DriverText("Overujeme ponuky…", 15)
                 result.items.isEmpty() -> DriverEmptyState(eu.taxido.mobile.R.drawable.empty_inbox, "Žiadne ponuky", "Nové ponuky sa zobrazia tu.")
             }
@@ -47,7 +54,7 @@ internal fun DriverOfferList(state: DriverState, now: Instant, elapsedNanos: Lon
                 OfferStatus.REVOKED -> "Stiahnutá"
                 OfferStatus.OFFERED -> when {
                     remaining <= Duration.ZERO -> "Čas na prijatie uplynul"
-                    !state.fresh -> "Dostupnosť neoverená"
+                    !state.fresh || failure != null -> "Dostupnosť neoverená"
                     offer.actionable -> "Dostupná"
                     else -> "Nedostupná"
                 }

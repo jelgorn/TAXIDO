@@ -77,7 +77,13 @@ object DriverJson {
             OfferStatus.valueOf(v.text("effectiveStatus")), v.bool("actionable"), v.time("createdAt"), v.time("expiresAt"),
             v.nullTime("respondedAt"), v.code("reasonCode"), v.code("unavailabilityReason"), VehicleCategory.valueOf(v.text("vehicleCategory")),
             v.text("routePrecision").also { require(it == "APPROXIMATE_0_01_DEGREE") }, points,
-            v["serverNow"]?.let { v.time("serverNow") }, requestStartedNanos).also {
+            v["serverNow"]?.let { v.time("serverNow") }, requestStartedNanos,
+            tripEstimate = (v["tripEstimate"] as? JsonObject)?.let { estimate ->
+                val minutes = (estimate["durationMinutes"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+                val kilometers = (estimate["distanceKilometers"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+                if (minutes != null && minutes in 1..10_080 && kilometers != null && kilometers in 1..10_000)
+                    OfferTripEstimate(minutes, kilometers) else null
+            }).also {
             require(it.expiresAt > it.createdAt)
             require(!it.actionable || (it.status == OfferStatus.OFFERED && it.effectiveStatus == OfferStatus.OFFERED))
         }

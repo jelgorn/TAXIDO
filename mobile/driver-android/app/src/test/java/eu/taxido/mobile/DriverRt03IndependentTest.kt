@@ -723,6 +723,8 @@ class DriverRt03IndependentTest {
         assertEquals(3L, coordinator.realtimeCounters.receiptsDropped)
         assertEquals("offer-position-20", coordinator.state.value.checkpoint?.cursor)
         assertEquals(0L, coordinator.realtimeCounters.receiptsConfirmed)
+        // The offer remains live across rotation, so the complete active snapshot still includes it.
+        api.snapshotOffers = offer()
         var expired = true
         api.onRequest = {
             if (expired) {

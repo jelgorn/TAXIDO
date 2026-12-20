@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun PasswordVisibilityToggle(visible: Boolean, enabled: Boolean, toggle: () -> Unit) {
     val slash by animateFloatAsState(if (visible) 0f else 1f, tween(200), label = "passwordSlash")
-    val color = DriverStyle.text
+    val tint = if (enabled) DriverStyle.text else DriverStyle.palette.onDisabled
     IconButton(onClick = toggle, enabled = enabled, modifier = Modifier.size(48.dp).semantics {
         contentDescription = if (visible) "Skryť heslo" else "Zobraziť heslo"
     }) {
@@ -31,7 +31,6 @@ fun PasswordVisibilityToggle(visible: Boolean, enabled: Boolean, toggle: () -> U
                 cubicTo(18*unit,21.33f*unit,6*unit,21.33f*unit,2*unit,12*unit)
                 close()
             }
-            val tint = color.copy(alpha = if (enabled) color.alpha else color.alpha * .38f)
             drawPath(eye,tint,style = Stroke(1.8f*unit,cap = StrokeCap.Round))
             drawCircle(tint,3*unit,Offset(12*unit,12*unit),style = Stroke(1.8f*unit))
             if (slash > 0f) drawLine(tint,Offset(3*unit,3*unit),Offset((3+18*slash)*unit,(3+18*slash)*unit),1.8f*unit,StrokeCap.Round)

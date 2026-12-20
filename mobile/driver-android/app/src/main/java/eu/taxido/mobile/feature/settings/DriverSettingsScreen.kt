@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 import eu.taxido.mobile.core.location.*
 import eu.taxido.mobile.feature.driver.canStartShift
 
-/** Existing service controls, reached from Profile; no availability or consent is inferred here. */
+/** Service controls reached from the driver account. */
 @Composable
 fun DriverSettingsScreen(state: DriverState, location: LocationState, service: ShiftState,
     permission: Boolean, approximate: Boolean, serviceAvailable: Boolean,
@@ -22,9 +22,7 @@ fun DriverSettingsScreen(state: DriverState, location: LocationState, service: S
     val automaticRideTracking = onLocationSettings != null
     Column(Modifier.fillMaxSize().background(DriverStyle.background).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement=Arrangement.spacedBy(16.dp)) {
-        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-            DriverIconButton("back","Späť",onBack); DriverHeading("Poloha a upozornenia",22,heavy=true)
-        }
+        DriverSectionHeader("Poloha a upozornenia", onBack)
         DriverPanel {
             DriverHeading("Poloha počas služby",18)
             DriverText(locationLabel(location.status),14,color=DriverStyle.muted)
@@ -43,12 +41,12 @@ fun DriverSettingsScreen(state: DriverState, location: LocationState, service: S
             } else DriverButton(if(permission && !approximate) "Začať ONLINE službu" else "Nastaviť presnú polohu",onStart,
                 enabled=serviceAvailable && !state.busy && (!permission || approximate || state.canChangePresence() || state.canStartShift()))
             DriverText(if (automaticRideTracking) "Prístup k polohe ovládate v Androide. Android umožňuje zastaviť aj celú aplikáciu."
-                else "Stop zastaví lokálny zber aj rozpracované uploady. Posledná poloha môže platiť do expirácie. OFFLINE zastaví aj dostupnosť pre nové ponuky.",14,color=DriverStyle.muted)
+                else "Zastavenie zdieľania ukončí zber aj odosielanie polohy. Posledná poloha platí do vypršania jej platnosti. Pre nové ponuky sa zneprístupníte prechodom offline.",14,color=DriverStyle.muted)
             onLocationSettings?.let { DriverTextButton("Povolenia aplikácie v Androide", it) }
             onDisclosure?.let { DriverTextButton("Upraviť nastavenie zdieľania", it) }
             if (state.profile?.online == true && state.canChangePresence()) onOffline?.let { DriverTextButton("Prejsť OFFLINE", it) }
         }
         DriverPanel { DriverHeading("Upozornenia na ponuky",18); notifications() }
-        DriverTextButton("Overiť session",onRevalidate,Modifier.fillMaxWidth(),DriverStyle.accent)
+        DriverTextButton("Overiť prihlásenie",onRevalidate,Modifier.fillMaxWidth(),DriverStyle.accent)
     }
 }

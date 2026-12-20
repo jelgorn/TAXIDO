@@ -128,11 +128,12 @@ class CommandIoDispatcherTest {
                 withTimeout(2000) { model.state.first { it.fresh } }
                 withContext(main) { model.selectOffer(DriverFixtures.offer) }
                 withTimeout(2000) { model.state.first { it.detail != null && !it.refreshing } }
-                withContext(main) { model.prepare(DriverOperation.ACCEPT) }
-                withTimeout(2000) { model.state.first { it.decision != null && !it.busy } }
-                withContext(main) { model.confirm() }
+                withContext(main) { model.decideOffer(DriverFixtures.offer, DriverOperation.ACCEPT) }
                 withTimeout(2000) { entered.await() }
-                withTimeout(1000) { withContext(main) { assertTrue(model.state.value.busy); model.confirm() } }
+                withTimeout(1000) { withContext(main) {
+                    assertTrue(model.state.value.busy)
+                    model.decideOffer(DriverFixtures.offer, DriverOperation.ACCEPT)
+                } }
                 assertTrue(api.calls.none { it.method == "POST" })
                 release.countDown()
                 withTimeout(2000) { model.state.first { it.accepted != null && !it.busy } }

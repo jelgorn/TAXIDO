@@ -1,6 +1,9 @@
 package eu.taxido.mobile.app
 
 import android.app.Application
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import eu.taxido.mobile.BuildConfig
 import eu.taxido.mobile.R
 import eu.taxido.mobile.core.auth.AuthRepository
@@ -41,6 +44,21 @@ class TaxidoApplication : Application() {
     val driverCommands by lazy { DriverCommands(EncryptedCommandStore(
         AndroidAtomicBlob(File(noBackupFilesDir, "driver-command.v1")), AndroidSecretKeyProvider("taxido.driver-command.v1")),
         Dispatchers.IO) }
+    /** A hint only: the session coordinator decides whether a failing read is worth retrying now. */
+    private fun observeConnectivity() {
+        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            private var usable: Network? = null
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                    if (usable == network) usable = null
+                } else if (usable != network) {
+                    usable = network
+                    locationScope.launch { currentShift?.coordinator?.connectivityRestored() }
+                }
+            }
+            override fun onLost(network: Network) { if (usable == network) usable = null }
+        })
+    }
     override fun onCreate() {
         super.onCreate()
         // Empty/invalid local configuration shows a setup screen, never a production fallback.
@@ -50,5 +68,6 @@ class TaxidoApplication : Application() {
             push = eu.taxido.mobile.core.push.AndroidPush(this, repository, api)
             scope.launch { repository.bootstrap() }
         }
+        observeConnectivity()
     }
 }

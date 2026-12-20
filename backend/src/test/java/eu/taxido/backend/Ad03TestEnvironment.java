@@ -32,6 +32,9 @@ final class Ad03TestEnvironment implements AutoCloseable {
     }
     Driver driver(String name) throws Exception {
         var client=env.client();String email="ad03-driver-"+name.toLowerCase()+"-"+env.suffix+"@example.test";UUID account=client.register(email);
+        return driver(name,client,email,account);
+    }
+    Driver driver(String name,FullRideTestEnvironment.Client client,String email,UUID account) throws Exception {
         UUID id=UUID.fromString(admin.call("POST","/admin/drivers",Map.of("accountId",account),201).get("driverId").asString());
         admin.call("POST","/admin/drivers/"+id+"/approve",null,200);
         UUID vehicle=UUID.fromString(admin.call("POST","/admin/vehicles",Map.of("registrationNumber","AD03TEST"+name,"brand","Synthetic","model","AD03","passengerCapacity",4,"category","ECONOMY"),201).get("vehicleId").asString());

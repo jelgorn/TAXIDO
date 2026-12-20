@@ -20,8 +20,9 @@ import org.junit.Test
 class DriverViewModelTest {
     private val models = mutableListOf<DriverViewModel>()
     private val f = DriverFixtures
-    private fun model(repo: DriverRepository, store: DriverFixtures.Store = DriverFixtures.Store()) = DriverViewModel(repo, DriverCommands(store, Dispatchers.Main),
-        object : ForegroundLocationSource { override fun events() = emptyFlow<LocationEvent>() }, DriverLocationTest.Clock()).also(models::add)
+    private fun model(repo: DriverRepository, store: DriverFixtures.Store = DriverFixtures.Store(),
+        clock: DriverLocationTest.Clock = DriverLocationTest.Clock()) = DriverViewModel(repo, DriverCommands(store, Dispatchers.Main),
+        object : ForegroundLocationSource { override fun events() = emptyFlow<LocationEvent>() }, clock).also(models::add)
     @Test fun slowAcceptedRecoveryCompletesAcrossReadinessTicksWhileOffline() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
@@ -233,6 +234,49 @@ class DriverViewModelTest {
             assertNull(m.state.value.detail)
         } finally { m.foreground(false, false, false); models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
+    @Test fun failedOfferListPollDoesNotMaskReadinessAndClearsOnItsNextSuccess() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val (repo, api) = f.repository()
+        val m = model(repo)
+        try {
+            var offline = true
+            api.onRequest = { if (offline && it.path.endsWith("/offers")) throw AuthException(Failure.NETWORK) }
+            m.foreground(true, false, false)
+            runCurrent()
+            val failed = m.state.value
+            assertTrue(failed.fresh)
+            assertNull(failed.failure)
+            assertEquals(Failure.NETWORK, failed.offerFailure)
+            assertNull(failed.toDriverUiState(DriverDestination.HOME, f.identity, f.time).homeReadinessIssue)
+            offline = false
+            advanceTimeBy(16_000)
+            runCurrent()
+            assertNull(m.state.value.offerFailure)
+            assertNotNull(m.state.value.offers)
+            assertTrue(api.calls.all { it.method == "GET" })
+        } finally { m.foreground(false, false, false); models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
+    }
+
+    @Test fun repeatedReadFailureDoesNotLeaveManualRefreshInProgress() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val (repo, api) = f.repository()
+        val m = model(repo)
+        try {
+            api.readinessProfileFailure = Failure.UNAVAILABLE
+            m.foreground(true, false, false)
+            runCurrent()
+            assertEquals(Failure.UNAVAILABLE, m.state.value.failure)
+            m.refresh()
+            runCurrent()
+            assertEquals(Failure.UNAVAILABLE, m.state.value.failure)
+            assertFalse(m.state.value.refreshing)
+            api.readinessProfileFailure = null
+            m.refresh()
+            runCurrent()
+            assertTrue(m.state.value.fresh)
+            assertNull(m.state.value.failure)
+        } finally { m.foreground(false, false, false); models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
+    }
     @Test fun activeReadFromThePreviousAccountCannotPublishAfterLogin() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val (repo, api) = f.repository()
@@ -421,30 +465,140 @@ class DriverViewModelTest {
             m.foreground(false, false, false)
         } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
-    @Test fun confirmationRevalidatesDetailAndDoubleTapCannotIssueOppositeCommand() = runTest {
+    @Test fun acceptSavesBeforeItsOnlyRequestAndIgnoresDuplicateGestures() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
-            val (repo, api) = f.repository(); val m = model(repo)
+            val (repo, api) = f.repository(); val store = DriverFixtures.Store(); val m = model(repo, store)
             m.foreground(true, false, false); runCurrent(); m.selectOffer(f.offer); runCurrent()
-            m.prepare(DriverOperation.ACCEPT); runCurrent(); assertNotNull(m.state.value.decision)
+            api.calls.clear()
             val entered = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>()
-            api.onMutation = { entered.complete(Unit); release.await() }
-            m.confirm(); m.confirm(); m.prepare(DriverOperation.DECLINE); runCurrent(); entered.await()
-            assertTrue(m.state.value.busy); assertEquals(1, api.calls.count { it.method == "POST" })
+            api.onMutation = {
+                assertEquals(f.offer, store.value?.offerId)
+                assertEquals(f.booking, store.value?.bookingId)
+                assertEquals(f.driver, store.value?.driverId)
+                assertEquals(f.vehicle, store.value?.vehicleId)
+                entered.complete(Unit)
+                release.await()
+            }
+            m.decideOffer(f.offer, DriverOperation.ACCEPT)
+            m.decideOffer(f.offer, DriverOperation.ACCEPT)
+            m.decideOffer(f.offer, DriverOperation.DECLINE)
+            runCurrent(); entered.await()
+            assertTrue(m.state.value.busy)
+            assertEquals(listOf(DriverFixtures.Api.Call("POST", "/api/v1/drivers/me/offers/${f.offer}/accept", null, null)), api.calls.toList())
             release.complete(Unit); runCurrent(); assertEquals("ASSIGNED", m.state.value.accepted!!.status)
             assertNull(m.state.value.pending); m.foreground(false, false, false)
         } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
-    @Test fun expiryDuringConfirmationCannotSendPost() = runTest {
+    @Test fun offerDecisionsDoNotWaitForOverlappingReadinessOrItsTransportFailure() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
-            val (repo, api) = f.repository(); val m = model(repo)
-            m.foreground(true, false, false); runCurrent(); m.selectOffer(f.offer); runCurrent(); m.prepare(DriverOperation.ACCEPT); runCurrent()
-            api.status = "EXPIRED"; m.confirm(); runCurrent()
+            for (operation in listOf(DriverOperation.ACCEPT, DriverOperation.DECLINE)) {
+                for (eofBeforeSend in listOf(false, true)) {
+                    val readEntered = CompletableDeferred<Unit>()
+                    val readRelease = CompletableDeferred<Unit>()
+                    val readFailed = CompletableDeferred<Unit>()
+                    val atWire = CompletableDeferred<Unit>()
+                    val api = object : DriverFixtures.Api() {
+                        override suspend fun requestChecked(method: String, path: String, body: String?, access: String,
+                            epoch: Long, query: OfferQuery?, admit: () -> Unit): String {
+                            atWire.complete(Unit)
+                            if (eofBeforeSend) {
+                                readRelease.complete(Unit)
+                                readFailed.await()
+                                yield()
+                            }
+                            admit()
+                            return request(method, path, body, access, epoch, query)
+                        }
+                    }
+                    val (repo, _) = f.repository(api)
+                    val store = DriverFixtures.Store()
+                    val clock = DriverLocationTest.Clock()
+                    val coordinator = DriverSessionCoordinator(repo, clock, backgroundScope, realtimeEnabled = false)
+                    val m = DriverViewModel(repo, DriverCommands(store, Dispatchers.Main),
+                        object : ForegroundLocationSource { override fun events() = emptyFlow<LocationEvent>() },
+                        clock, sessionCoordinator = coordinator).also(models::add)
+                    m.foreground(true, false, false); runCurrent(); m.selectOffer(f.offer); runCurrent()
+                    api.calls.clear()
+                    api.onRequest = {
+                        if (it.path.endsWith("/readiness") && !readFailed.isCompleted) {
+                            readEntered.complete(Unit)
+                            readRelease.await()
+                            readFailed.complete(Unit)
+                            throw AuthException(Failure.NETWORK).apply { initCause(java.io.EOFException()) }
+                        }
+                    }
+                    coordinator.requestRefresh()
+                    runCurrent()
+                    assertTrue(readEntered.isCompleted)
+                    api.onMutation = {
+                        assertNotNull(coordinator.authority())
+                        assertEquals(operation, store.value?.operation)
+                        assertEquals(f.offer, store.value?.offerId)
+                        assertEquals(f.booking, store.value?.bookingId)
+                        assertEquals(f.driver, store.value?.driverId)
+                        assertEquals(f.vehicle, store.value?.vehicleId)
+                        assertEquals(listOf("GET", "POST"), api.calls.map { it.method })
+                    }
+                    m.decideOffer(f.offer, operation)
+                    runCurrent()
+                    assertTrue(atWire.isCompleted)
+                    assertEquals(eofBeforeSend, readFailed.isCompleted)
+                    assertEquals(DecisionOutcome.CONFIRMED_COMMITTED, m.state.value.decisionOutcome)
+                    if (operation == DriverOperation.ACCEPT) assertEquals(f.offer, m.state.value.accepted?.acceptedOfferId)
+                    else assertEquals(f.offer, m.state.value.declined?.offerId)
+                    assertEquals(1, api.calls.count { it.method == "POST" })
+                    assertNull(store.value)
+                    readRelease.complete(Unit)
+                    m.foreground(false, false, false)
+                    coordinator.close()
+                    runCurrent()
+                }
+            }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
+    }
+
+    @Test fun expiredProjectionCannotSendAccept() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val (repo, api) = f.repository(); val clock = DriverLocationTest.Clock(); val m = model(repo, clock = clock)
+            m.foreground(true, false, false); runCurrent(); m.selectOffer(f.offer); runCurrent()
+            clock.elapsed += 15_000_000_000L; clock.time = clock.time.plusSeconds(15)
+            m.decideOffer(f.offer, DriverOperation.ACCEPT); runCurrent()
             assertEquals(0, api.calls.count { it.method == "POST" }); assertNull(m.state.value.accepted)
             m.foreground(false, false, false)
         } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
+    @Test fun offerDeadlineIsRecheckedAfterSavingEitherDecision() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            for (operation in listOf(DriverOperation.ACCEPT, DriverOperation.DECLINE)) {
+                val (repo, api) = f.repository()
+                val clock = DriverLocationTest.Clock()
+                val saved = DriverFixtures.Store()
+                val store = object : PendingCommandStore by saved {
+                    override fun save(value: PendingCommand) {
+                        saved.save(value)
+                        clock.elapsed += 15_000_000_000L
+                        clock.time = clock.time.plusSeconds(15)
+                    }
+                }
+                val m = DriverViewModel(repo, DriverCommands(store, Dispatchers.Main),
+                    object : ForegroundLocationSource { override fun events() = emptyFlow<LocationEvent>() },
+                    clock).also(models::add)
+                m.foreground(true, false, false); runCurrent(); m.selectOffer(f.offer); runCurrent()
+                m.decideOffer(f.offer, operation)
+                runCurrent()
+                assertTrue(api.calls.none { it.method == "POST" })
+                assertNull(saved.value)
+                assertNull(m.state.value.accepted)
+                assertNull(m.state.value.declined)
+                m.foreground(false, false, false)
+            }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
+    }
+
     @Test fun staleSuspendedReadCannotRepopulateAfterPauseAndLogout() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
@@ -465,28 +619,29 @@ class DriverViewModelTest {
                 val unrelatedOffer = java.util.UUID.randomUUID()
                 m.selectOffer(unrelatedOffer)
                 assertEquals(DriverSection.PROFILE, m.state.value.section)
-                m.prepare(DriverOperation.ACCEPT); m.confirm(); m.refresh(); runCurrent()
-                assertEquals(operation, store.value!!.operation); assertNull(m.state.value.decision)
+                m.decideOffer(unrelatedOffer, DriverOperation.ACCEPT); m.refresh(); runCurrent()
+                assertEquals(operation, store.value!!.operation)
                 assertNull(m.state.value.selectedId)
                 assertFalse(api.calls.any { it.path.endsWith("/offers/$unrelatedOffer") })
                 assertEquals(0, api.calls.count { it.method == "POST" }); m.foreground(false, false, false)
             }
         } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
-    @Test fun cancelBothDecisionsAndFirstReadFailureNeverMutate() = runTest {
+    @Test fun mismatchedOfferAndFirstReadFailureBlockBothDecisions() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
             val (repo, api) = f.repository(); val m = model(repo)
             m.foreground(true, false, false); runCurrent(); m.selectOffer(f.offer); runCurrent()
             for (operation in listOf(DriverOperation.ACCEPT, DriverOperation.DECLINE)) {
-                m.prepare(operation); runCurrent(); assertEquals(operation, m.state.value.decision!!.operation)
-                m.cancelDecision(); m.confirm(); runCurrent()
+                m.decideOffer(f.booking, operation); runCurrent()
                 assertEquals(0, api.calls.count { it.method == "POST" })
             }
-            m.prepare(DriverOperation.ACCEPT); runCurrent(); api.failure = Failure.UNAVAILABLE
+            api.failure = Failure.UNAVAILABLE
             m.refresh(); runCurrent()
-            assertFalse(m.state.value.fresh); assertNull(m.state.value.detail); assertNull(m.state.value.decision)
-            m.confirm(); runCurrent(); assertEquals(0, api.calls.count { it.method == "POST" })
+            assertFalse(m.state.value.fresh); assertNull(m.state.value.detail)
+            m.decideOffer(f.offer, DriverOperation.ACCEPT)
+            m.decideOffer(f.offer, DriverOperation.DECLINE)
+            runCurrent(); assertEquals(0, api.calls.count { it.method == "POST" })
             m.foreground(false, false, false)
         } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
@@ -495,9 +650,11 @@ class DriverViewModelTest {
         try {
             val (repo, api) = f.repository(); val m = model(repo)
             m.foreground(true, false, false); runCurrent(); m.selectOffer(f.offer); runCurrent()
-            m.prepare(DriverOperation.DECLINE); runCurrent()
             val release = CompletableDeferred<Unit>(); api.onMutation = { release.await() }
-            m.confirm(); m.confirm(); m.prepare(DriverOperation.ACCEPT); runCurrent()
+            m.decideOffer(f.offer, DriverOperation.DECLINE)
+            m.decideOffer(f.offer, DriverOperation.DECLINE)
+            m.decideOffer(f.offer, DriverOperation.ACCEPT)
+            runCurrent()
             assertTrue(m.state.value.busy); assertNull(m.state.value.declined)
             assertEquals(1, api.calls.count { it.method == "POST" })
             release.complete(Unit); runCurrent()
@@ -513,7 +670,7 @@ class DriverViewModelTest {
             m.section(DriverSection.OFFERS); m.selectOffer(f.offer); runCurrent()
             assertEquals(f.offer, m.state.value.detail!!.offerId)
             assertTrue(api.calls.any { it.method == "GET" && it.path.endsWith("/offers/${f.offer}") })
-            assertNull(m.state.value.decision); m.confirm(); runCurrent()
+            runCurrent()
             assertEquals(0, api.calls.count { it.method == "POST" }); m.foreground(false, false, false)
         } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }

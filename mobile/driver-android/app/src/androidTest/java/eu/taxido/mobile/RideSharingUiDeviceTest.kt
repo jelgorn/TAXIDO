@@ -25,7 +25,9 @@ class RideSharingUiDeviceTest {
         compose.onNodeWithText("Zdieľanie polohy počas jazdy").assertDoesNotExist()
         compose.onNodeWithText("Zdieľať polohu počas jazdy").assertDoesNotExist()
         compose.onNodeWithTag("ride-sharing").assertDoesNotExist()
-        compose.onNodeWithText("Začať jazdu").assertIsEnabled().performClick()
+        compose.onNodeWithText("Začať jazdu").assertIsEnabled().performTouchInput { click() }
+        assertEquals(0, starts)
+        compose.confirmStart()
         assertEquals(1, starts)
     }
 

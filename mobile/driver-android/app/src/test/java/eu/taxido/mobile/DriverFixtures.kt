@@ -57,6 +57,7 @@ object DriverFixtures {
         var hasActive = false
         var readinessVehicle: String = car
         var readinessProfileFailure: Failure? = null
+        var readinessRetryAfterMillis = 0L
         var activeBody = RideFixtures.ride()
         var contactBody: String? = null
         var lifecycleBody = "{}"
@@ -88,7 +89,7 @@ object DriverFixtures {
             return when {
                 path.endsWith("/presence") || path.endsWith("/me") -> profile
                 path.endsWith("/readiness") -> {
-                    readinessProfileFailure?.let { throw AuthException(it) }
+                    readinessProfileFailure?.let { throw AuthException(it, retryAfterMillis = readinessRetryAfterMillis) }
                     """{"profile":$profile,"activeVehicle":$readinessVehicle,"activeBooking":${if (hasActive) activeBody else "null"}}"""
                 }
                 path.endsWith("/vehicles") -> assignments

@@ -162,6 +162,8 @@ taxido:
       provider: ${TAXIDO_DISPATCH_AUTOMATIC_PROVIDER:GOOGLE}
       worker-enabled: ${TAXIDO_DISPATCH_AUTOMATIC_WORKERENABLED:false}
       api-key: ${TAXIDO_DISPATCH_AUTOMATIC_APIKEY:}
+      # Experiment: -1 is off; 0, 2 or 5 require GPS to outlive the 15 s offer by that many seconds.
+      gps-freshness-reserve-seconds: ${TAXIDO_DISPATCH_AUTOMATIC_GPS_FRESHNESS_RESERVE_SECONDS:-1}
     geography:
       zones-enabled: ${TAXIDO_DISPATCH_ZONES_ENABLED:false}
     offers:

@@ -32,7 +32,7 @@ fun DriverState.canShowRecoveryIntent(accountId: UUID): Boolean = pending?.accou
     (profile == null || profile.driverId == pending.driverId)
 
 fun DriverState.canRetryRecovery(accountId: UUID): Boolean =
-    pending?.operation != DriverOperation.ACCEPT && canShowRecoveryIntent(accountId) && !busy
+    pending?.operation?.isOfferDecision == false && canShowRecoveryIntent(accountId) && !busy
 
 fun recoveryOperation(intent: PendingCommand): String = when (intent.operation) {
     DriverOperation.PRESENCE -> if (intent.online == true) "Prejsť ONLINE" else "Prejsť OFFLINE"
@@ -47,8 +47,8 @@ fun recoveryOperation(intent: PendingCommand): String = when (intent.operation) 
 fun recoveryMessage(presentation: RecoveryPresentation): String = when (presentation) {
     RecoveryPresentation.PENDING -> "Nové príkazy sú zablokované, kým sa pôvodný zámer bezpečne neoverí."
     RecoveryPresentation.VERIFYING -> "Prebieha spracovanie alebo overovanie pôvodného príkazu. Počkajte na výsledok servera."
-    RecoveryPresentation.NETWORK -> "Sieť nie je dostupná. Výsledok nepredpokladáme. Overenie skúste po obnovení pripojenia."
-    RecoveryPresentation.SERVER_UNAVAILABLE -> "Server je dočasne nedostupný alebo obmedzuje požiadavky. Overte výsledok neskôr."
+    RecoveryPresentation.NETWORK -> "Výsledok príkazu je nepotvrdený. Po obnovení spojenia overte výsledok."
+    RecoveryPresentation.SERVER_UNAVAILABLE -> "Služba je dočasne nedostupná. Overte výsledok neskôr."
     RecoveryPresentation.STORAGE_FAILURE -> "Uložený príkaz sa nepodarilo bezpečne načítať alebo uložiť. Údaje aj opakovanie sú zablokované. Overenie skúsi úložisko znovu načítať."
     RecoveryPresentation.AUTH_INVALID -> "Prihlásenie alebo vodičské oprávnenie už nie je platné. Chránené údaje a opakovanie zostávajú neprístupné."
     RecoveryPresentation.ACCOUNT_MISMATCH -> "Tento uložený príkaz nepatrí aktuálnemu účtu. Jeho údaje ani opakovanie nie sú dostupné."
@@ -57,5 +57,5 @@ fun recoveryMessage(presentation: RecoveryPresentation): String = when (presenta
     RecoveryPresentation.CONFIRMED_RESULT -> "Server poskytol potvrdenie uvedenej operácie. Aktuálny stav jazdy sa overuje samostatne."
     RecoveryPresentation.NOT_COMMITTED -> "Server potvrdil, že pôvodný príkaz nebol vykonaný."
     RecoveryPresentation.RIDE_ENDED -> "Pôvodná jazda je ukončená. Server nepotvrdil vykonanie pôvodného príkazu."
-    RecoveryPresentation.EMPTY -> "Nie je zobrazený žiadny neistý príkaz. Aktuálny stav overte na Domove alebo v aktívnej jazde."
+    RecoveryPresentation.EMPTY -> "Žiadny príkaz nečaká na potvrdenie."
 }

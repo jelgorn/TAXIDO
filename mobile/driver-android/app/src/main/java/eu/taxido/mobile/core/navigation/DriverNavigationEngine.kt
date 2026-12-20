@@ -8,7 +8,7 @@ import java.util.UUID
 enum class NavigationPhase { PICKUP, JOURNEY }
 enum class NavigationStatus { NOT_CONFIGURED, UNAVAILABLE, INITIALIZING, TERMS_REQUIRED, READY, ROUTE_LOADING,
     ROUTE_READY, GUIDING, ARRIVED_AT_WAYPOINT, PAUSED, NO_ROUTE, LOCATION_UNAVAILABLE, NETWORK_UNAVAILABLE,
-    QUOTA_EXCEEDED, FAILED, STOPPED }
+    QUOTA_EXCEEDED, TIMEOUT, FAILED, STOPPED }
 
 /** Memory only. No contact, offer preview, provider route geometry or location history. */
 class NavigationPlan private constructor(val accountId: UUID, val driverId: UUID, val vehicleId: UUID,

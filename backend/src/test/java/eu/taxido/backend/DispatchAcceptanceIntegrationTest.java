@@ -237,6 +237,61 @@ class DispatchAcceptanceIntegrationTest {
         }
     }
 
+    @Test void staleGpsRejectsAcceptButAllowsExactlyOneDeclineBeforeDeadline() throws Exception {
+        org.mockito.Mockito.doCallRealMethod().when(offerClock).now();
+        var offer=offer();
+        var sample=app.getBean(eu.taxido.backend.drivers.repository.DriverLocationRepository.class).current(driverId).orElseThrow();
+        var gpsDeadline=app.getBean(eu.taxido.backend.drivers.application.DriverLocationPolicy.class)
+                .expiresAt(sample.observedAt(),sample.receivedAt());
+        clock.now=gpsDeadline.plusMillis(1);
+        assertThat(databaseNow()).isBefore(offer.expiresAt());
+        var unavailable=tree(getOffer(offer.offerId(),driver));
+        assertThat(unavailable.get("actionable").asBoolean()).isFalse();
+        assertThat(unavailable.get("effectiveStatus").asString()).isEqualTo("OFFERED");
+        assertThat(unavailable.get("unavailabilityReason").asString()).isEqualTo("GPS_UNAVAILABLE");
+        assertThat(dispatch.reconcileBatch()).isZero();
+        var rejected=accept(offer.offerId(),driver);
+        assertThat(rejected.statusCode()).isEqualTo(409);
+        assertThat(tree(rejected).get("code").asString()).isEqualTo("CANDIDATE_NOT_ELIGIBLE");
+        assertOffers(1,1);
+        var declined=decline(offer.offerId(),driver);
+        assertThat(declined.statusCode()).isEqualTo(200);
+        var receipt=tree(declined);
+        assertThat(receipt.get("offerId").asString()).isEqualTo(offer.offerId().toString());
+        assertThat(receipt.get("status").asString()).isEqualTo("DECLINED");
+        assertThat(receipt.get("reasonCode").asString()).isEqualTo("DRIVER_DECLINED");
+        assertThat(tree(decline(offer.offerId(),driver)).get("respondedAt")).isEqualTo(receipt.get("respondedAt"));
+        assertUnassigned();
+        assertOffers(1,2);
+    }
+
+    @Test void newGpsFixRestoresAcceptanceWithoutExtendingTheOffer() throws Exception {
+        clock.now=databaseNow();
+        org.mockito.Mockito.doCallRealMethod().when(offerClock).now();
+        var offer=offer();
+        var freshness=app.getBean(eu.taxido.backend.drivers.application.DriverLocationPolicy.class).freshness();
+        var stale=Timestamp.from(clock.now.minus(freshness).minusSeconds(1));
+        migration.update("DELETE FROM taxido.driver_current_location WHERE driver_id=?",driverId);
+        migration.update("""
+                INSERT INTO taxido.driver_current_location(driver_id,latitude,longitude,accuracy_meters,observed_at,received_at)
+                VALUES (?,48.1,17.1,10,?,?)
+                """,driverId,stale,stale);
+        assertThat(accept(offer.offerId(),driver).statusCode()).isEqualTo(409);
+        assertThat(dispatch.reconcileBatch()).isZero();
+        assertOffers(1,1);
+        assertUnassigned();
+
+        clock.now=databaseNow();
+        var location=request("PUT","/api/v1/drivers/me/location",
+                Map.of("latitude",48.1,"longitude",17.1,"accuracyMeters",10,"observedAt",clock.now.toString()),
+                driver.token(),null,null,new LinkedHashMap<>());
+        assertThat(location.statusCode()).isEqualTo(200);
+        assertThat(Instant.parse(tree(getOffer(offer.offerId(),driver)).get("expiresAt").asString())).isEqualTo(offer.expiresAt());
+        assertThat(accept(offer.offerId(),driver).statusCode()).isEqualTo(200);
+        assertAssigned(offer.offerId());
+        assertOffers(1,2);
+    }
+
     @Test void publicCandidateDisappearsAfterCapacityReservation() throws Exception {
         migration.update("INSERT INTO taxido.driver_current_location(driver_id,latitude,longitude,accuracy_meters,observed_at,received_at) VALUES (?,48.1,17.1,10,?,?)",driverId,
                 java.sql.Timestamp.from(clock.now),java.sql.Timestamp.from(clock.now));

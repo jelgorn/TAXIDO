@@ -7,6 +7,7 @@ import eu.taxido.mobile.feature.session.*
 import eu.taxido.mobile.feature.settings.*
 import eu.taxido.mobile.feature.driver.DriverDestination
 import eu.taxido.mobile.feature.ride.*
+import eu.taxido.mobile.feature.offers.OfferPage
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -67,10 +68,25 @@ class DriverUiMapperTest {
         val oldOffer=DriverJson.offer(f.offer(),f.offer)
         assertEquals("—",s.copy(active=next,selectedId=f.offer,detail=oldOffer).toDriverUiState(DriverDestination.ACTIVE_RIDE,f.identity,f.time,RideFixtures.nextBooking).pickup)
     }
+    @Test fun eligibleOfferInterruptsOnlyTheVerifiedReceiptAndNeverReopensTheCompletedBooking() {
+        val completed = ActiveRideJson.completion(RideFixtures.completion(), RideFixtures.intent())
+        val old = DriverJson.offer(f.offer(), f.offer)
+        val nextId = java.util.UUID.randomUUID()
+        val next = old.copy(offerId = nextId, bookingId = RideFixtures.nextBooking)
+        val ready = state().copy(ride = null, active = null, completion = completed,
+            offers = OfferPage(listOf(old, next), 0, 20, false))
+        fun incoming(s: DriverState, id: java.util.UUID) = s.incomingOfferId(DriverDestination.ACTIVE_RIDE, f.time, 0, id)
+        assertTrue(ready.canReturnAfterCompletion(f.booking))
+        assertEquals(nextId, incoming(ready, f.booking))
+        assertNull(incoming(ready, RideFixtures.nextBooking))
+        assertNull(incoming(ready.copy(fresh = false), f.booking))
+        assertNull(incoming(ready.copy(pending = f.intent()), f.booking))
+    }
     @Test fun approvalAndContactFailureAreNotHiddenByTheNewPresentation() {
         val s=state();val ui=s.copy(profile=s.profile!!.copy(approvalStatus=Approval.SUSPENDED,online=false))
             .toDriverUiState(DriverDestination.HOME,f.identity,f.time)
-        assertFalse(ui.enabled);assertEquals("Účet je pozastavený.",ui.inlineError)
+        assertFalse(ui.enabled);assertEquals("Účet je pozastavený.",ui.homeReadinessIssue?.message)
+        assertEquals(ReadinessAction.PROFILE, ui.homeReadinessIssue?.action)
         val failed=s.copy(contactFailure=eu.taxido.mobile.core.network.Failure.NETWORK)
             .toDriverUiState(DriverDestination.ACTIVE_RIDE,f.identity,f.time)
         assertNull(failed.customer);assertEquals("Kontakt je nedostupný.",failed.contactStatus);assertTrue(failed.enabled)

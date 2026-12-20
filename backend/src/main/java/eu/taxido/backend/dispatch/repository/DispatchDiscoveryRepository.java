@@ -12,10 +12,15 @@ public class DispatchDiscoveryRepository {
     public DispatchDiscoveryRepository(JdbcTemplate jdbc) {this.jdbc=jdbc;}
     /** The ordered spatial stream keeps eligibility lookups incremental. LIMIT applies after all filters. */
     public static String geographicSql(int excluded,boolean zones) {
+        return geographicSql(excluded,zones,false);
+    }
+    public static String geographicSql(int excluded,boolean zones,boolean gpsReserveEnabled) {
         return "WITH pickup AS (SELECT taxido_geo.ST_SetSRID(taxido_geo.ST_MakePoint(?::double precision,?::double precision),4326)::taxido_geo.geography point) "
                 +"SELECT c.*,l.latitude,l.longitude,l.accuracy_meters,l.observed_at,l.received_at,l.aerial_meters "
                 +"FROM pickup p CROSS JOIN LATERAL (SELECT fresh.*,geo_point OPERATOR(taxido_geo.<->) p.point AS aerial_meters FROM ("+DriverLocationDiscovery.freshRelationSql()+") fresh "
-                +"WHERE taxido_geo.ST_DWithin(geo_point,p.point,?,false) ORDER BY geo_point OPERATOR(taxido_geo.<->) p.point,driver_id OFFSET 0) l "
+                +"WHERE taxido_geo.ST_DWithin(geo_point,p.point,?,false) "
+                +(gpsReserveEnabled?"AND observed_at>=? AND received_at>=? ":"")
+                +"ORDER BY geo_point OPERATOR(taxido_geo.<->) p.point,driver_id OFFSET 0) l "
                 +"CROSS JOIN LATERAL (SELECT * FROM ("+availableRelationSql()+") eligible WHERE eligible.driver_id=l.driver_id OFFSET 0) c "
                 +"WHERE NOT EXISTS (SELECT 1 FROM taxido.dispatch_offer o WHERE o.booking_id=? AND o.driver_id=c.driver_id) "
                 +"AND NOT EXISTS (SELECT 1 FROM taxido.dispatch_offer o WHERE o.status='OFFERED' AND (o.driver_id=c.driver_id OR o.vehicle_id=c.vehicle_id)) "

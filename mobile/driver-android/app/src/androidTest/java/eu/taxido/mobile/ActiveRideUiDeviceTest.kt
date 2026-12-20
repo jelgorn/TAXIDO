@@ -1,12 +1,18 @@
 package eu.taxido.mobile
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
 import eu.taxido.mobile.core.model.*
 import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.core.ui.*
@@ -17,32 +23,31 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import java.time.Instant
+import java.io.File
 import java.util.UUID
 
 class ActiveRideUiDeviceTest {
     @get:Rule val compose=createComposeRule()
     private val id=UUID(0,1);private val other=UUID(0,2);private val time=Instant.parse("2026-10-30T12:00:00Z")
     private val identity=Identity(id,"test@example.test",setOf(Role.DRIVER))
-    @Test fun startAndCompleteRequireNamedConfirmationAndBackNeverSubmits() {
+    @Test fun startAndCompleteUseOneProtectedActionAndNeverSubmitOnTouchTapOrBack() {
         var s by mutableStateOf(state())
-        var dialog by mutableStateOf<String?>(null)
         var writes = 0
+        fun submit() { writes++; s = s.copy(busy = true) }
         compose.setContent { TaxidoTheme { DriverScreen(
-            s.toDriverUiState(DriverDestination.ACTIVE_RIDE, identity, time, id).copy(confirmation = dialog),
-            DriverActions(start = { dialog = "Začať jazdu?" },
-                complete = { dialog = "Dokončiť jazdu?" }, confirm = { writes++; dialog = null; s = s.copy(busy = true) }, cancel = { dialog = null })) } }
+            s.toDriverUiState(DriverDestination.ACTIVE_RIDE, identity, time, id),
+            DriverActions(start = ::submit, complete = ::submit)) } }
         for ((index, phase) in listOf(RideStatus.ARRIVED, RideStatus.IN_PROGRESS).withIndex()) {
             compose.runOnIdle { s = state(phase) }
             val action = if (phase == RideStatus.ARRIVED) "Začať jazdu" else "Dokončiť jazdu"
-            compose.onNodeWithText(action).performClick()
-            compose.onNodeWithText("$action?").assertIsDisplayed()
+            val slider = compose.onNodeWithTag(if (phase == RideStatus.ARRIVED) "start-confirmation" else "complete-confirmation")
+            slider.performTouchInput { click(); swipe(Offset(10f, centerY), center) }
             androidx.test.espresso.Espresso.pressBack()
             assertEquals(index, writes)
-            compose.onNodeWithText(action).performClick()
-            compose.onNodeWithText("Späť").performClick(); assertEquals(index, writes)
-            compose.onNodeWithText(action).performClick()
-            compose.onNodeWithText(if (phase == RideStatus.IN_PROGRESS) "Potvrdiť dokončenie" else "Potvrdiť").performTouchInput { doubleClick() }
+            if (phase == RideStatus.ARRIVED) compose.confirmStart()
+            else slider.performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
             assertEquals(index + 1, writes)
+            compose.onNodeWithText("$action?").assertDoesNotExist()
             compose.onNodeWithText("Overujeme stav jazdy…").assertIsNotEnabled()
             compose.onNodeWithText("Jazda dokončená").assertDoesNotExist()
         }
@@ -56,7 +61,7 @@ class ActiveRideUiDeviceTest {
     @Test fun phasesExposeOnlyTheirCorrespondingServerAction() {
         var s by mutableStateOf(state())
         compose.setContent {TaxidoTheme {DriverScreen(s.toDriverUiState(DriverDestination.ACTIVE_RIDE,identity,time,id),DriverActions())}}
-        val phases=listOf(RideStatus.ASSIGNED to "Potvrdiť príchod",RideStatus.ARRIVED to "Začať jazdu",RideStatus.IN_PROGRESS to "Dokončiť jazdu")
+        val phases=listOf(RideStatus.ASSIGNED to "Som na mieste",RideStatus.ARRIVED to "Začať jazdu",RideStatus.IN_PROGRESS to "Dokončiť jazdu")
         for((status,label) in phases) {
             compose.runOnIdle {s=state(status)};compose.onNodeWithText(label).assertIsDisplayed().assertIsEnabled().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
             for(other in phases.map{it.second}-label) compose.onNodeWithText(other).assertDoesNotExist()
@@ -84,6 +89,38 @@ class ActiveRideUiDeviceTest {
         compose.setContent {TaxidoTheme {DriverScreen(next.toDriverUiState(DriverDestination.ACTIVE_RIDE,identity,time,other),DriverActions())}}
         compose.onNodeWithText("Na ceste k zákazníkovi").assertIsDisplayed();compose.onNodeWithText("Jazda dokončená").assertDoesNotExist()
         compose.onNodeWithTag("arrival-confirmation").assertIsEnabled()
+    }
+
+    @Test fun phaseSummaryAndCompletionShortcutUseOnlyCorrelatedServerFacts() {
+        val finished = state(RideStatus.IN_PROGRESS).copy(active = null, ride = null, contact = null,
+            completion = CompletionView(id, "COMPLETED", time, time, time.plusSeconds(600), id, id, true))
+        var s by mutableStateOf(state())
+        var opens = 0
+        val fixtures = listOf(
+            Triple("pickup", state(), "Som na mieste"),
+            Triple("arrived", state(RideStatus.ARRIVED), "Potvrdený príchod o 13:00"),
+            Triple("active", state(RideStatus.IN_PROGRESS), "Dokončiť jazdu"),
+            Triple("completed", finished, "10 min jazdy")
+        )
+        compose.setContent {
+            TaxidoTheme {
+                DriverScreen(s.toDriverUiState(DriverDestination.ACTIVE_RIDE, identity, time, id),
+                    DriverActions(navigate = { if (it == DriverPage.HISTORY) opens++ }), Modifier.safeDrawingPadding())
+            }
+        }
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        for ((name, value, label) in fixtures) {
+            compose.runOnIdle { s = value }
+            compose.onNodeWithText(label, substring = name == "completed").reveal().assertIsDisplayed()
+            if (InstrumentationRegistry.getArguments().getString("captureRide06") == "true") {
+                File(instrumentation.targetContext.noBackupFilesDir, "driver-ride-06-$name.png").outputStream().use {
+                    check(compose.onNodeWithTag("driver-screen").captureToImage().asAndroidBitmap()
+                        .compress(Bitmap.CompressFormat.PNG, 100, it))
+                }
+            }
+        }
+        compose.onNodeWithText("História jázd").reveal().performClick()
+        assertEquals(1, opens)
     }
     @Test fun expandedRoutePreservesAllViaStopsAndAuthorizedCallWithoutAdvancingRide() {
         val stops=(0..9).map{RideStop(it,when(it){0->"PICKUP";9->"DROPOFF";else->"VIA"},48.0+it*.01,17.0+it*.01)}
@@ -130,7 +167,7 @@ class ActiveRideUiDeviceTest {
             ArrivalOutcome.PICKUP_UNAVAILABLE, ArrivalOutcome.INSIDE_ZONE)) {
             show(outcome, radius = 150)
             compose.onAllNodesWithTag("arrival-confirmation").assertCountEquals(1)
-            outcome.warning?.let { compose.onNodeWithText(it).assertIsDisplayed() }
+            outcome.warning?.let { compose.onNodeWithText(it).reveal().assertIsDisplayed() }
             slider.assertIsEnabled()
             assertTrue(writes.isEmpty())
         }
