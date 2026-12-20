@@ -26,6 +26,7 @@ class BookingCreateE2eDeviceTest {
     @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private val auth get() = (context.applicationContext as CustomerApplication).auth!!
+    private fun waitHome() { compose.waitUntil(30000) { compose.onAllNodesWithTag("customer-home-search").fetchSemanticsNodes().isNotEmpty() } }
     private fun fixture(): JSONObject {
         check(InstrumentationRegistry.getArguments().getString("i25A") == "yes")
         return JSONObject(File(context.noBackupFilesDir, "i25-a-fixture.json").readText()).also {
@@ -54,13 +55,13 @@ class BookingCreateE2eDeviceTest {
         }
     }
     private fun login(email: String, password: String) {
-        waitText("Prihlásenie"); fill("E-mail", email); fill("Heslo", password); click("Prihlásiť sa"); waitText("Kam to bude?")
+        waitText("Prihlásenie"); fill("E-mail", email); fill("Heslo", password); click("Prihlásiť sa"); waitHome()
     }
     private fun digest(value: String) = MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
     @Test fun createLostResponseAccountIsolationAndPrepareProcessDeath() = runBlocking<Unit> {
         val c = fixture(); privacy.stage = "i25-a-login"
         login(c.getString("email"), c.getString("password"))
-        click("Vyhľadať cieľ"); click("Zrušiť vyhľadávanie"); click("Miesto nástupu"); fixturePoint("48.1", "17.1"); click("Cieľ jazdy"); fixturePoint("48.2", "17.2")
+        click("Kam cestujete?"); click("Zrušiť vyhľadávanie"); click("Miesto nástupu"); fixturePoint("48.1", "17.1"); click("Cieľ jazdy"); fixturePoint("48.2", "17.2")
         click("Pridať zastávku (0/8)"); fixturePoint("48.15", "17.15")
         click("Pokračovať ku kategórii"); click("Economy"); click("Skontrolovať trasu a cenu"); click("Potvrdiť výpočet ceny")
         waitText("2.46 € s DPH"); click("Pokračovať k objednávke"); waitText("Potvrďte svoju jazdu")
@@ -93,7 +94,7 @@ class BookingCreateE2eDeviceTest {
         assertNotEquals(prepared.getInt("processIdBefore"), android.os.Process.myPid())
         val account = auth.state.value.identity!!.accountId
         assertEquals(prepared.getString("keyHash"), digest(androidBookingStore(context).load(account)!!.key))
-        waitText("Kam to bude?"); click("Overiť objednávku"); waitText("Výsledok pôvodnej objednávky nie je potvrdený.")
+        waitHome(); click("Overiť objednávku"); waitText("Výsledok pôvodnej objednávky nie je potvrdený.")
         assertEquals(1, control(c, "/counts").getInt("posts"))
         privacy.stage = "i25-a-explicit-replay"
         click("Overiť pôvodnú objednávku opätovným odoslaním"); waitText("Overiť pôvodnú objednávku?")

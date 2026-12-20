@@ -144,7 +144,7 @@ fun CustomerSessionPanel(title: String, message: String, busy: Boolean = false, 
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()
             .verticalScroll(rememberScrollState()).padding(TaxidoSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.lg)) {
-            Text("TAXIDO", style = MaterialTheme.typography.titleMedium)
+            TaxidoWordmark(Modifier.width(128.dp))
             Spacer(Modifier.height(TaxidoSpacing.xl))
             TaxidoSurface(Modifier.fillMaxWidth()) {
                 Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite })

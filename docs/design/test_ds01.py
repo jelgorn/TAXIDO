@@ -20,7 +20,7 @@ class Ds01ToolingTest(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         files = [DESIGN / name for name in (
-            "generate_ds01.py", "audit_ds01.py", "05-developer-handoff.md",
+            "generate_ds01.py", "audit_ds01.py", "05-developer-handoff-v1-original.md",
             "design-tokens.reference.json", "design-tokens.implementation.json",
             "ds01-evidence/font-provenance.json", "ds01-evidence/contrast-results.json",
         )]

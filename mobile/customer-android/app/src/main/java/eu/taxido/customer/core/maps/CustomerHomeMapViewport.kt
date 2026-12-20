@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.dp
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
@@ -25,6 +26,9 @@ internal class CustomerHomeMapState {
     val camera = CameraPositionState(CameraPosition.fromLatLngZoom(LatLng(48.7,19.5),6f))
 }
 internal val LocalCustomerHomeMapState = compositionLocalOf<CustomerHomeMapState?> { null }
+
+/** Space the Home wordmark and notification chips occupy above the fallback text. */
+internal val HomeMapChromeHeight = 72.dp
 
 /** One memory-only camera per authenticated shell. */
 @Composable
@@ -53,7 +57,7 @@ internal fun CustomerHomeMapViewport(configured: Boolean, location: HomeLocation
                 }
                 if (!loaded) Text("Načítavame mapu…", Modifier.padding(TaxidoSpacing.base))
             }
-        } else BoxWithConstraints {
+        } else BoxWithConstraints(Modifier.padding(top = HomeMapChromeHeight)) {
             val lineHeight = MaterialTheme.typography.bodyMedium.lineHeight
             // The full fallback includes a heading, wrapped explanation and padding, not just one line.
             val compactThreshold = TaxidoDimensions.touchMin * 4 + with(LocalDensity.current) { lineHeight.toDp() }
@@ -70,7 +74,7 @@ internal fun CustomerHomeMapViewport(configured: Boolean, location: HomeLocation
                     modifier = Modifier.semantics { heading() })
                 Spacer(Modifier.height(TaxidoSpacing.sm))
                 Text(when {
-                    !configured -> "Pokračujte vyhľadaním cieľovej adresy."
+                    !configured -> "Mapa teraz nie je dostupná. Pokračujte vyhľadaním cieľovej adresy."
                     failed -> "Pokračujte zadaním adresy. Mapa teraz nie je dostupná."
                     else -> "Google mapu môžete načítať na požiadanie. Trasu pripravíte aj bez nej."
                 }, style = MaterialTheme.typography.bodyMedium)

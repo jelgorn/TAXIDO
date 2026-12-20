@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.testTag
 import eu.taxido.customer.R
 import eu.taxido.customer.app.HomeSheet
 import eu.taxido.customer.core.maps.CustomerMapAdapter
@@ -25,13 +26,19 @@ fun HomeScreen(map: CustomerMapAdapter, sheet: HomeSheet, changeSheet: (HomeShee
     recovery: (() -> Unit)? = null, rides: (() -> Unit)? = null,
     notifications: () -> Unit = profile, locate: (() -> Unit)? = null,
     active: BookingListItem? = null, openActive: ((UUID) -> Unit)? = null, location: HomeLocation = HomeLocation()) {
-    Column(Modifier.fillMaxSize()) {
-        TaxidoTopBar("TAXIDO", end = { TaxidoIconButton(R.drawable.ui_bell, "Upozornenia", notifications) })
-        val panel: @Composable () -> Unit = {
-            Column(Modifier.fillMaxWidth().padding(TaxidoSpacing.lg), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
-                Text("Kam to bude?", style = TaxidoType.price)
-                Text("Vyberte cieľ. Miesto nástupu potvrdíte potom.", color = LocalTaxidoColors.current.mutedForeground)
-                TaxidoMenuRow(R.drawable.ui_search, "Vyhľadať cieľ", "Adresa alebo miesto", route)
+    val chrome: @Composable BoxScope.() -> Unit = {
+        Surface(Modifier.align(Alignment.TopStart).padding(TaxidoSpacing.base), shape = MaterialTheme.shapes.medium,
+            shadowElevation = TaxidoDimensions.sheetElevation) {
+            TaxidoWordmark(Modifier.padding(TaxidoSpacing.md).width(78.dp))
+        }
+        Surface(Modifier.align(Alignment.TopEnd).padding(TaxidoSpacing.base), shape = MaterialTheme.shapes.medium,
+            shadowElevation = TaxidoDimensions.sheetElevation) {
+            TaxidoIconButton(R.drawable.ui_bell, "Upozornenia", notifications)
+        }
+    }
+    val panel: @Composable () -> Unit = {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.md)) {
+                TaxidoDestinationSearch("Kam cestujete?", Modifier.fillMaxWidth().testTag("customer-home-search"), route)
                 active?.let { trip ->
                     TaxidoSurface(Modifier.fillMaxWidth()) {
                         Text(trip.status.label(), style = TaxidoType.sectionHeading)
@@ -56,30 +63,39 @@ fun HomeScreen(map: CustomerMapAdapter, sheet: HomeSheet, changeSheet: (HomeShee
                     status?.let { message -> eu.taxido.customer.feature.route.RouteStatusPanel(message, warning = location.failure != null) }
                 }
             }
-        }
-        if (!map.configured) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                map.HomeViewport(location, Modifier.fillMaxWidth().heightIn(min = 96.dp, max = 160.dp))
-                panel()
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val viewportHeight = maxHeight
+        val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f || maxHeight < 500.dp
+        if (large) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Box(Modifier.fillMaxWidth().height(240.dp)) {
+                map.HomeViewport(location, Modifier.fillMaxSize())
+                chrome()
             }
-        } else BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val viewportHeight = maxHeight
-            val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f || maxHeight < 500.dp
-            if (large) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                map.HomeViewport(location, Modifier.fillMaxWidth().height(180.dp))
-                panel()
-            } else {
-                val bottom = rememberStandardBottomSheetState()
-                val scaffold = rememberBottomSheetScaffoldState(bottomSheetState = bottom)
-                val peek = (maxHeight * .48f).coerceAtLeast(220.dp)
-                LaunchedEffect(sheet) { if (sheet == HomeSheet.EXPANDED) bottom.expand() else bottom.partialExpand() }
-                BottomSheetScaffold(scaffoldState = scaffold, sheetPeekHeight = peek, sheetMaxWidth = maxWidth,
-                    sheetContainerColor = LocalTaxidoColors.current.surface, sheetSwipeEnabled = false,
-                    sheetDragHandle = { TaxidoButton(if (sheet == HomeSheet.EXPANDED) "Zbaliť panel" else "Rozbaliť panel",
-                        { changeSheet(if (sheet == HomeSheet.EXPANDED) HomeSheet.COLLAPSED else HomeSheet.EXPANDED) }, variant = TaxidoButtonVariant.TEXT) },
-                    sheetContent = { Column(Modifier.heightIn(max = viewportHeight - 48.dp).verticalScroll(rememberScrollState())) { panel() } }) {
-                    // Attribution remains inside the unobscured native SDK viewport.
-                    map.HomeViewport(location, Modifier.fillMaxWidth().height((maxHeight - peek).coerceAtLeast(0.dp)))
+            TaxidoSheet { panel() }
+        } else if (!map.configured) Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                map.HomeViewport(location, Modifier.fillMaxSize())
+                chrome()
+            }
+            TaxidoSheet {
+                Column(Modifier.heightIn(max = viewportHeight * .6f).verticalScroll(rememberScrollState())) { panel() }
+            }
+        } else {
+            val bottom = rememberStandardBottomSheetState()
+            val scaffold = rememberBottomSheetScaffoldState(bottomSheetState = bottom)
+            val peek = (maxHeight * .48f).coerceAtLeast(220.dp)
+            LaunchedEffect(sheet) { if (sheet == HomeSheet.EXPANDED) bottom.expand() else bottom.partialExpand() }
+            BottomSheetScaffold(scaffoldState = scaffold, sheetPeekHeight = peek, sheetMaxWidth = maxWidth,
+                sheetContainerColor = LocalTaxidoColors.current.surface, sheetSwipeEnabled = false,
+                sheetDragHandle = { TaxidoButton(if (sheet == HomeSheet.EXPANDED) "Zbaliť panel" else "Rozbaliť panel",
+                    { changeSheet(if (sheet == HomeSheet.EXPANDED) HomeSheet.COLLAPSED else HomeSheet.EXPANDED) }, variant = TaxidoButtonVariant.TEXT) },
+                sheetContent = { Column(Modifier.heightIn(max = viewportHeight - 48.dp).verticalScroll(rememberScrollState())
+                    .padding(TaxidoSpacing.base)) { panel() } }) {
+                // Attribution remains inside the unobscured native SDK viewport.
+                Box(Modifier.fillMaxWidth().height((viewportHeight - peek).coerceAtLeast(0.dp))) {
+                    map.HomeViewport(location, Modifier.fillMaxSize())
+                    chrome()
                 }
             }
         }

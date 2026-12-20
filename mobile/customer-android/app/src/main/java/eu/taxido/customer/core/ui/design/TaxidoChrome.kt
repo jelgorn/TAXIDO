@@ -1,6 +1,8 @@
 package eu.taxido.customer.core.ui.design
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -11,6 +13,14 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import eu.taxido.customer.R
+
+/** Approved wordmark, matched to the active Taxido theme rather than the system setting. */
+@Composable
+fun TaxidoWordmark(modifier: Modifier = Modifier) {
+    val logo = if (LocalTaxidoColors.current.background.luminance() < .5f) R.drawable.taxido_wordmark_dark
+        else R.drawable.taxido_wordmark_light
+    Image(painterResource(logo), "TAXIDO", modifier)
+}
 
 @Composable
 fun TaxidoGlyph(@DrawableRes icon: Int, modifier: Modifier = Modifier, description: String? = null) {

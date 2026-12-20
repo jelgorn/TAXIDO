@@ -34,6 +34,7 @@ class CrossAppE2eDeviceTest {
     private val pushDemo get() = InstrumentationRegistry.getArguments().getString("demo08Push") == "yes"
     private var lastRouteQuote = ""
     private val rides get() = ViewModelProvider(compose.activity)[RideViewModel::class.java]
+    private fun waitHome() { compose.waitUntil(30000) { compose.onAllNodesWithTag("customer-home-search").fetchSemanticsNodes().isNotEmpty() } }
     private fun config(): JSONObject {
         check(InstrumentationRegistry.getArguments().getString("i25C") == "yes")
         return JSONObject(File(context.noBackupFilesDir, "i25-c-fixture.json").readText())
@@ -93,7 +94,7 @@ class CrossAppE2eDeviceTest {
         pushBinding { !it.optBoolean("active") }
         assertTrue(notifications.activeNotifications.none { it.notification.channelId == eu.taxido.customer.core.push.AndroidPush.CHANNEL })
         withContext(Dispatchers.IO) { auth.login(config().getString("foreignCustomerEmail"), config().getString("password")) }
-        waitText("Kam to bude?")
+        waitHome()
         appPush.registered(fid)
         pushBinding { it.optBoolean("allowed") && !it.optBoolean("original", true) }
         withTimeout(10_000) { appPush.state.first { it == eu.taxido.customer.core.push.PushRegistration.REGISTERED } }
@@ -169,7 +170,7 @@ class CrossAppE2eDeviceTest {
         }
     }
     private fun create(second: Boolean = false, pickupLatitude: String? = null): String {
-        click("Vyhľadať cieľ"); click("Zrušiť vyhľadávanie", invokeSemantics = true)
+        click("Kam cestujete?"); click("Zrušiť vyhľadávanie", invokeSemantics = true)
         click("Miesto nástupu", invokeSemantics = true)
         fixturePoint("pickup", pickupLatitude ?: if (customerRoutes && second) "48.145678" else "48.123456", "17.123456")
         click("Cieľ jazdy", invokeSemantics = true); fixturePoint("dropoff", "48.4", "17.4")
@@ -271,7 +272,7 @@ class CrossAppE2eDeviceTest {
     }
     @Test fun customerCreatesCardAndObservesEveryDriverAndroidTransition() = runBlocking<Unit> {
         val c = config(); waitText("Prihlásenie"); fill("E-mail", c.getString("customerEmail")); fill("Heslo", c.getString("password"))
-        click("Prihlásiť sa"); waitText("Kam to bude?")
+        click("Prihlásiť sa"); waitHome()
         if (pushDemo || recovery) {
             assertTrue(BuildConfig.CONTROLLED_PUSH)
             click("Upozornenia")
@@ -285,7 +286,7 @@ class CrossAppE2eDeviceTest {
             push.registered("c" + "p".repeat(21))
             control("/c/demo08/customer-ready")
             click("Späť")
-            waitText("Kam to bude?")
+            waitHome()
         }
         // The Driver first lets its GPS expire and recover, then signals ready.
         if (InstrumentationRegistry.getArguments().getString("taxidoGpsOutage") == "yes") awaitState { it.getBoolean("ready") }
@@ -393,7 +394,7 @@ class CrossAppE2eDeviceTest {
             waitText("Prihlásenie"); fill("E-mail", c.getString("customerEmail")); fill("Heslo", c.getString("password"))
             click("Prihlásiť sa")
         }
-        try { waitText("Kam to bude?") } catch (failure: Throwable) {
+        try { waitHome() } catch (failure: Throwable) {
             // Only enum names, so that a failed start can be told apart without leaking data.
             val session = customerApp.auth?.state?.value
             File(context.noBackupFilesDir, "series-customer-state.json").writeText(JSONObject().put("ride", ride)
@@ -416,20 +417,20 @@ class CrossAppE2eDeviceTest {
         val before = JSONObject(File(context.noBackupFilesDir, "i25-c-prepared.json").readText())
         assertNotEquals(before.getInt("pid"), android.os.Process.myPid())
         val id = before.getString("bookingId")
-        waitText("Kam to bude?"); assertNull(rides.driverLocation.value.point)
+        waitHome(); assertNull(rides.driverLocation.value.point)
         openRide(id); waitText("Jazda prebieha."); waitPoint(id, 48.1280)
         control("/c/tracking/RESTARTED")
         val auth = (context.applicationContext as CustomerApplication).auth!!
         withContext(Dispatchers.IO) { auth.logout() }
         waitText("Prihlásenie"); assertNull(rides.driverLocation.value.point)
         withContext(Dispatchers.IO) { auth.login(c.getString("foreignCustomerEmail"), c.getString("password")) }
-        waitText("Kam to bude?"); assertNull(rides.driverLocation.value.point)
+        waitHome(); assertNull(rides.driverLocation.value.point)
         click("Moje jazdy"); compose.onNodeWithTag("booking-$id").assertDoesNotExist()
         withContext(Dispatchers.IO) {
             auth.logout()
             auth.login(c.getString("customerEmail"), c.getString("password"))
         }
-        waitText("Kam to bude?"); assertNull(rides.driverLocation.value.point)
+        waitHome(); assertNull(rides.driverLocation.value.point)
         if (recovery) {
             privacy.stage = "demo09-register-original-owner-again"
             requireNotNull(customerApp.push).registered("c" + "p".repeat(21))
@@ -442,7 +443,7 @@ class CrossAppE2eDeviceTest {
         val c = config(); val before = JSONObject(File(context.noBackupFilesDir, "i25-c-prepared.json").readText())
         assertNotEquals(before.getInt("pid"), android.os.Process.myPid())
         val first = before.getString("bookingId")
-        waitText("Kam to bude?")
+        waitHome()
         if (pushDemo) {
             val unknown = pushPayload("CAPTURED", first) + mapOf("bookingId" to java.util.UUID.randomUUID().toString(),
                 "eventId" to java.util.UUID.randomUUID().toString())
@@ -457,7 +458,7 @@ class CrossAppE2eDeviceTest {
             }
             compose.waitUntil(20_000) { ownerRead.isCompleted }
             ownerRead.await().getOrThrow()
-            waitText("Kam to bude?")
+            waitHome()
             assertEquals(eu.taxido.customer.app.CustomerDestination.HOME, navigation.navigation.value.destination)
         }
         click("Moje jazdy"); waitText("Dokončená")
@@ -489,13 +490,13 @@ class CrossAppE2eDeviceTest {
             assertNull(rides.state.value.detail)
             assertNull(rides.state.value.photo)
             withContext(Dispatchers.IO) { auth.login(c.getString("foreignCustomerEmail"), c.getString("password")) }
-            waitText("Kam to bude?"); click("Moje jazdy")
+            waitHome(); click("Moje jazdy")
             compose.onNodeWithTag("booking-$first").assertDoesNotExist()
             withContext(Dispatchers.IO) {
                 auth.logout()
                 auth.login(c.getString("customerEmail"), c.getString("password"))
             }
-            waitText("Kam to bude?")
+            waitHome()
             openRide(first)
             waitText("Uložené hodnotenie · 4 z 5")
         }
@@ -547,7 +548,7 @@ class CrossAppE2eDeviceTest {
         fill("E-mail", c.getString("customerEmail"))
         fill("Heslo", c.getString("password"))
         click("Prihlásiť sa")
-        waitText("Kam to bude?")
+        waitHome()
         for (index in 0..2) {
             privacy.stage = "demo07-customer-checkout-$index"
             val id = create(pickupLatitude = listOf("48.123456", "48.124567", "48.125678")[index])
@@ -572,12 +573,12 @@ class CrossAppE2eDeviceTest {
             click("Načítať aktuálny stav")
             waitText("Rezervácia sumy bola uvoľnená")
             click("Späť na úvod")
-            waitText("Kam to bude?")
+            waitHome()
         }
     }
     @Test fun customerBooksIndependentRideAfterAbortRecovery() = runBlocking<Unit> {
         config()
-        waitText("Kam to bude?")
+        waitHome()
         withTimeout(150_000) {
             while (!control("/c/termination/state").getBoolean("recovered")) delay(250)
         }

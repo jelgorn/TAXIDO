@@ -25,6 +25,7 @@ class CustomerE2eDeviceTest {
     @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private val auth get() = (context.applicationContext as CustomerApplication).auth!!
+    private fun waitHome() { compose.waitUntil(30000) { compose.onAllNodesWithTag("customer-home-search").fetchSemanticsNodes().isNotEmpty() } }
     private fun fixture(): JSONObject {
         val file = File(context.noBackupFilesDir, "i23-test-fixture.json")
         if (InstrumentationRegistry.getArguments().getString("i23Live") == "yes") check(file.isFile) { "I23 private fixture missing" }
@@ -50,13 +51,13 @@ class CustomerE2eDeviceTest {
         compose.waitUntil(10000) { compose.onAllNodes(hasText(text) and hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode((hasText(text) or hasContentDescription(text)) and hasClickAction()).apply { if (text !in listOf("Účet", "Domov", "Moje jazdy", "Späť na úvod", "Späť")) performScrollTo() }.performClick()
     }
-    private fun fill(label: String, value: String) { compose.onNode(hasSetTextAction() and hasText(label)).performScrollTo().performTextReplacement(value) }
+    private fun fill(label: String, value: String) { compose.onNode(hasSetTextAction() and (hasText(label) or hasContentDescription(label))).performScrollTo().performTextReplacement(value) }
     private fun restoredProfile() {
         compose.waitUntil(30000) {
-            compose.onAllNodesWithText("Kam to bude?").fetchSemanticsNodes().isNotEmpty() ||
+            compose.onAllNodesWithTag("customer-home-search").fetchSemanticsNodes().isNotEmpty() ||
                 compose.onAllNodesWithText("Zuzana Šťastná").fetchSemanticsNodes().isNotEmpty()
         }
-        if (compose.onAllNodesWithText("Kam to bude?").fetchSemanticsNodes().isNotEmpty()) { click("Účet"); click("Osobné údaje") }
+        if (compose.onAllNodesWithTag("customer-home-search").fetchSemanticsNodes().isNotEmpty()) { click("Účet"); click("Osobné údaje") }
         waitText("Zuzana Šťastná")
     }
     @Test fun registerDeliveredCodeLoginCreateUpdateAndPrepareRealProcessDeath() = runBlocking<Unit> {
@@ -67,8 +68,9 @@ class CustomerE2eDeviceTest {
         waitText("Overte svoj e-mail")
         fill("Overovací kód", control(c, "/code").getString("code")); click("Overiť e-mail")
         waitText("E-mail bol overený. Teraz sa prihláste.")
+        click("Prihlásiť sa"); waitText("Prihlásenie"); fill("E-mail", c.getString("email"))
         privacy.stage = "login"
-        fill("Heslo", c.getString("password")); click("Prihlásiť sa"); waitText("Kam to bude?")
+        fill("Heslo", c.getString("password")); click("Prihlásiť sa"); waitHome()
         assertEquals(SessionStatus.AUTHENTICATED, auth.state.value.status)
         assertTrue(auth.state.value.identity!!.roles.any { it.name == "CUSTOMER" })
         control(c, "/assert-onboarding")
@@ -100,14 +102,14 @@ class CustomerE2eDeviceTest {
         withTimeout(20000) { while (auth.state.value.status in setOf(SessionStatus.BOOTSTRAPPING, SessionStatus.REFRESHING)) delay(20) }
         assertEquals(SessionStatus.AUTHENTICATED, auth.state.value.status)
         assertEquals(c.getString("email"), auth.state.value.identity!!.email)
-        waitText("Kam to bude?"); click("Účet"); click("Osobné údaje"); waitText("Zuzana Šťastná")
+        waitHome(); click("Účet"); click("Osobné údaje"); waitText("Zuzana Šťastná")
         control(c, "/assert-restored")
         privacy.stage = "logout"
         click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
         assertNull(androidSessionStore(context).load()); control(c, "/assert-logout")
         privacy.stage = "account-switch"
         fill("E-mail", c.getString("otherEmail")); fill("Heslo", c.getString("password")); click("Prihlásiť sa")
-        waitText("Kam to bude?"); click("Účet"); click("Osobné údaje"); waitText("Doplňte svoj profil")
+        waitHome(); click("Účet"); click("Osobné údaje"); waitText("Doplňte svoj profil")
         assertTrue(compose.onAllNodesWithText("Zuzana", substring = true).fetchSemanticsNodes().isEmpty())
         assertEquals(c.getString("otherEmail"), auth.state.value.identity!!.email)
         click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
@@ -122,7 +124,7 @@ class CustomerE2eDeviceTest {
         compose.waitUntil(30000) { auth.state.value.failure != null && !auth.state.value.busy }
         assertEquals(SessionStatus.ANONYMOUS, auth.state.value.status)
         waitText("Prihlásenie alebo overenie sa nepodarilo.", true)
-        fill("Heslo", c.getString("password")); click("Prihlásiť sa"); waitText("Kam to bude?"); click("Účet"); click("Osobné údaje"); waitText("Zuzana Šťastná")
+        fill("Heslo", c.getString("password")); click("Prihlásiť sa"); waitHome(); click("Účet"); click("Osobné údaje"); waitText("Zuzana Šťastná")
         privacy.stage = "ap01-patch-loss"
         val beforePatch = control(c, "/counts").optInt("PATCH /api/v1/customers/me")
         click("Upraviť profil"); fill("Telefón", "+421900000024"); click("English"); control(c, "/loss-patch")
@@ -145,7 +147,7 @@ class CustomerE2eDeviceTest {
         assertNull(androidSessionStore(context).load())
         privacy.stage = "ap01-create-loss"
         fill("E-mail", c.getString("otherEmail")); fill("Heslo", c.getString("password")); click("Prihlásiť sa")
-        waitText("Kam to bude?"); click("Účet"); click("Osobné údaje"); waitText("Doplňte svoj profil")
+        waitHome(); click("Účet"); click("Osobné údaje"); waitText("Doplňte svoj profil")
         val beforeCreate = control(c, "/counts").optInt("POST /api/v1/customers/me")
         fill("Meno", "Jana"); fill("Priezvisko", "Testová"); fill("Telefón", "+421900000025"); control(c, "/loss-create")
         click("Uložiť profil"); waitText("Uloženie nebolo potvrdené.", true); waitText("Jana Testová")
@@ -160,7 +162,7 @@ class CustomerE2eDeviceTest {
         waitText("Skontrolujte zadané údaje. Server ich neprijal.")
         fill("Token z e-mailu", token); fill("Nové heslo", newPassword); click("Zmeniť heslo")
         waitText("Heslo bolo zmenené. Prihláste sa novým heslom.")
-        fill("Heslo", newPassword); click("Prihlásiť sa"); waitText("Kam to bude?"); click("Účet"); click("Osobné údaje"); waitText("Zuzana Šťastná")
+        fill("Heslo", newPassword); click("Prihlásiť sa"); waitHome(); click("Účet"); click("Osobné údaje"); waitText("Zuzana Šťastná")
         click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
         privacy.stage = "ap01-verification-rate-limit"
         click("Mám overovací kód"); fill("E-mail", "ap01-rate-" + c.getString("email"))
@@ -176,7 +178,7 @@ class CustomerE2eDeviceTest {
     @Test fun prepareRealProcessDeathDuringRefresh() = runBlocking<Unit> {
         val c = fixture(); privacy.stage = "ap01-prepare-interrupted-refresh"
         waitText("Prihlásenie"); fill("E-mail", c.getString("email")); fill("Heslo", c.getString("password") + "-renewed")
-        click("Prihlásiť sa"); waitText("Kam to bude?")
+        click("Prihlásiť sa"); waitHome()
         assertEquals(eu.taxido.customer.core.security.Recovery.READY, androidSessionStore(context).load()!!.recovery)
         val before = control(c, "/counts").optInt("POST /api/v1/auth/refresh")
         File(context.noBackupFilesDir, "i23-ap01-refresh-before.json").writeText("{\"refreshPosts\":$before,\"processIdBefore\":" + android.os.Process.myPid() + "}")
@@ -187,7 +189,7 @@ class CustomerE2eDeviceTest {
         compose.waitUntil(20000) { auth.state.value.status == SessionStatus.AUTHENTICATED }
         val before = JSONObject(File(context.noBackupFilesDir, "i23-ap01-refresh-before.json").readText())
         assertNotEquals(before.getInt("processIdBefore"), android.os.Process.myPid())
-        waitText("Kam to bude?"); click("Účet"); click("Osobné údaje"); waitText("Zuzana Šťastná"); waitText("+421900000024"); waitText("English")
+        waitHome(); click("Účet"); click("Osobné údaje"); waitText("Zuzana Šťastná"); waitText("+421900000024"); waitText("English")
         control(c, "/assert-recovery")
         val refreshes = control(c, "/counts").optInt("POST /api/v1/auth/refresh")
         File(context.noBackupFilesDir, "i23-ap01-refresh-before.json").writeText("{\"refreshPosts\":$refreshes}")
@@ -200,7 +202,7 @@ class CustomerE2eDeviceTest {
         assertNull(androidSessionStore(context).load()); assertNull(auth.state.value.identity)
         val before = JSONObject(File(context.noBackupFilesDir, "i23-ap01-refresh-before.json").readText()).getInt("refreshPosts")
         assertEquals(before + 1, control(c, "/counts").optInt("POST /api/v1/auth/refresh"))
-        compose.onNodeWithText("Zuzana Šťastná").assertDoesNotExist(); compose.onNodeWithText("Kam to bude?").assertDoesNotExist()
+        compose.onNodeWithText("Zuzana Šťastná").assertDoesNotExist(); compose.onNodeWithTag("customer-home-search").assertDoesNotExist()
         click("Prejsť na prihlásenie"); waitText("Prihlásenie")
         File(context.noBackupFilesDir, "i23-ap01-interrupted-refresh.json").writeText("{\"status\":\"PASS\",\"committedRefreshInterrupted\":true,\"noCredentialReplay\":true,\"processIdAfter\":" + android.os.Process.myPid() + "}")
     }

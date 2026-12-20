@@ -83,14 +83,14 @@ class CustomerShellDeviceTest {
         for (isDark in listOf(false, true)) for (scale in listOf(1f, 2f)) {
             compose.runOnIdle { dark.value = isDark; font.floatValue = scale; shell.sheet(HomeSheet.COLLAPSED) }
             val name = "${if (isDark) "dark" else "light"}-font${(scale * 100).toInt()}"
-            compose.onNodeWithText("Vyhľadať cieľ").performScrollTo().assertIsDisplayed().assertHasClickAction().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+            compose.onNodeWithText("Kam cestujete?").performScrollTo().assertIsDisplayed().assertHasClickAction().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
             compose.onNodeWithContentDescription("Upozornenia").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
             compose.onNodeWithText("Mapa teraz nie je dostupná", substring = true).performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("NOT_CONFIGURED", substring = true).assertDoesNotExist()
             compose.onNodeWithText("Účet").assertHasClickAction()
             capture("home-$name-compact-not-configured")
             // Provider fallback must expose the destination without a hidden sheet at 200%.
-            compose.onNodeWithText("Vyhľadať cieľ").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Kam cestujete?").performScrollTo().assertIsDisplayed()
 
         }
     }
@@ -104,8 +104,8 @@ class CustomerShellDeviceTest {
         compose.onNodeWithText("Účet").assertIsFocused(); capture("home-keyboard-focus")
         click("Účet")
         compose.onNodeWithText("Súkromný testovací profil").assertIsDisplayed(); capture("profile-navigation")
-        Espresso.pressBack(); compose.onNodeWithText("Vyhľadať cieľ").assertIsDisplayed()
-        click("Vyhľadať cieľ")
+        Espresso.pressBack(); compose.onNodeWithText("Kam cestujete?").assertIsDisplayed()
+        click("Kam cestujete?")
         compose.onNodeWithText("Testovacia adresa").performScrollTo().performClick().performTextInput("Dlhá slovenská syntetická adresa Žltučká ulica")
         compose.onNode(hasSetTextAction()).performScrollTo().assertIsDisplayed(); capture("route-ime")
         compose.waitUntil(5000) { ViewCompat.getRootWindowInsets(hostView)?.isVisible(WindowInsetsCompat.Type.ime()) == true }
@@ -113,7 +113,7 @@ class CustomerShellDeviceTest {
         compose.waitUntil(5000) { ViewCompat.getRootWindowInsets(hostView)?.isVisible(WindowInsetsCompat.Type.ime()) == false }
         compose.onNodeWithText("Súkromná testovacia trasa").assertExists()
         compose.onNodeWithText("Späť na úvod").performScrollTo().performClick()
-        compose.onNodeWithText("Vyhľadať cieľ").assertIsDisplayed()
+        compose.onNodeWithText("Kam cestujete?").assertIsDisplayed()
     }
     @Test fun configuredMapStaysDefaultOffAcrossSheetRecomposition() {
         compose.setContent {
@@ -139,7 +139,7 @@ class CustomerShellDeviceTest {
         }
         compose.runOnIdle { backendConfigured.value = false }
         compose.onNodeWithText("Pripojenie nie je nastavené").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Vyhľadať cieľ").assertDoesNotExist()
+        compose.onNodeWithText("Kam cestujete?").assertDoesNotExist()
         capture("backend-not-configured-dark-font200")
     }
     @Test fun sessionStatesRemoveProtectedContentAndExposeRecovery() {
@@ -150,7 +150,7 @@ class CustomerShellDeviceTest {
             compose.onNodeWithText("Súkromný testovací profil").assertExists()
             compose.runOnIdle { session.value = SessionState(status, epoch = if (status == SessionStatus.REFRESHING) 10 else 11) }
             compose.onNodeWithText("Súkromný testovací profil").assertDoesNotExist()
-            compose.onNodeWithText("Vyhľadať cieľ").assertDoesNotExist()
+            compose.onNodeWithText("Kam cestujete?").assertDoesNotExist()
             capture("session-${status.name.lowercase()}")
         }
         compose.runOnIdle { session.value = SessionState(SessionStatus.LOGOUT_UNCONFIRMED, epoch = 11) }

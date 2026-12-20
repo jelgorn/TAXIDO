@@ -211,7 +211,8 @@ class MainActivity : ComponentActivity() {
                                 openActive = { id -> shell.rides(eu.taxido.customer.core.network.BookingScope.ACTIVE); shell.detail(id) },
                                 location = routeState.homeLocation.takeIf { routeState.epoch == state.epoch } ?: eu.taxido.customer.feature.route.HomeLocation())
                         },
-                        accountRoot = { AccountOverview(if (profile.epoch == state.epoch) profile else ProfileState(), shell::open, model::logout) },
+                        accountRoot = { AccountOverview(if (profile.epoch == state.epoch) profile else ProfileState(), shell::open, model::logout,
+                            history = { shell.rides(BookingScope.HISTORY) }) },
                         extra = { destination -> CustomerAccountPage(destination, { shell.back() },
                             { shell.rides(BookingScope.ACTIVE) }, { shell.open(CustomerDestination.PROFILE) },
                             notificationControls = if (push != null) {

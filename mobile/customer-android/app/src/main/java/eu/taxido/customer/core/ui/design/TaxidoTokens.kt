@@ -29,9 +29,13 @@ data class TaxidoColors(
     val dangerBackground: Color,
     val disabled: Color,
     val onDisabled: Color,
+    /** Brand yellow as an explicit accent. It never replaces the Light theme primary CTA. */
+    val brandAccent: Color = TaxidoPalette.brandAccent,
 )
 
 internal object TaxidoPalette {
+    val brandAccent = Color(0xFFFFD200)
+
     object Light {
         val primary = Color(0xFF111111)
         val onPrimary = Color(0xFFFFFFFF)

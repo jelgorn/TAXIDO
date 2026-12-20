@@ -2,7 +2,11 @@ package eu.taxido.customer.feature.profile
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -13,17 +17,26 @@ import eu.taxido.customer.app.CustomerDestination
 import eu.taxido.customer.core.ui.design.*
 
 @Composable
-fun AccountOverview(state: ProfileState, open: (CustomerDestination) -> Unit, logout: () -> Unit) {
-    TaxidoFormLayout("Účet", "") {
-        TaxidoSurface(Modifier.fillMaxWidth()) {
-            Text(state.profile?.let { "${it.firstName} ${it.lastName}" } ?: "Váš zákaznícky účet", style = TaxidoType.stepHeading)
-            Text(if (state.profile != null) "Osobné údaje a jazyk" else "Doplňte alebo načítajte svoj profil", color = LocalTaxidoColors.current.mutedForeground)
+fun AccountOverview(state: ProfileState, open: (CustomerDestination) -> Unit, logout: () -> Unit,
+    history: () -> Unit = { open(CustomerDestination.BOOKING_HISTORY) }) {
+    TaxidoFormLayout("Účet", "", showBrand = false) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
+            Box(Modifier.size(54.dp).background(LocalTaxidoColors.current.surfaceAlt, CircleShape), contentAlignment = Alignment.Center) {
+                TaxidoGlyph(R.drawable.ui_user)
+            }
+            Text(state.profile?.let { "${it.firstName} ${it.lastName}" } ?: "Váš zákaznícky účet",
+                Modifier.weight(1f), style = TaxidoType.sectionHeading)
         }
         TaxidoMenuRow(R.drawable.ui_user, "Osobné údaje", "Profil a preferovaný jazyk") { open(CustomerDestination.PROFILE) }
+        TaxidoMenuRow(R.drawable.ui_rides, "Platby za jazdy", "Stav platby v detaile jazdy", history)
         TaxidoMenuRow(R.drawable.ui_bell, "Upozornenia") { open(CustomerDestination.NOTIFICATIONS) }
         TaxidoMenuRow(R.drawable.ui_shield, "Nastavenia a súkromie") { open(CustomerDestination.SETTINGS) }
         TaxidoMenuRow(R.drawable.ui_help, "Pomoc a podpora") { open(CustomerDestination.SUPPORT) }
-        TaxidoButton("Odhlásiť sa", logout, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT)
+        TextButton(logout, Modifier.fillMaxWidth().heightIn(min = TaxidoDimensions.touchMin)) {
+            Icon(painterResource(R.drawable.ui_logout), null, Modifier.size(22.dp))
+            Spacer(Modifier.width(TaxidoSpacing.sm))
+            Text("Odhlásiť sa", style = TaxidoType.button)
+        }
     }
 }
 

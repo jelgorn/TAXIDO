@@ -76,6 +76,15 @@
 
 **2026-12-06 · SANDBOX-AUDIT-01 (#81), DEMO NO-GO.** Na `main` / `02f819e65492de297784c26938cb681c66b3e9a2` prešlo 168 cielených backendových testov. Izolovaná sonda zároveň reprodukovala externý refund s neaktuálnou účtenkou a zárobkom (#28). Historický V40 runner odmietol V58 JAR, aktuálny staging preflight odmietol OSRM. Prvá chyba posledného reálneho incidentu zostáva neidentifikovaná. GoPay Sandbox a staging E2E sú BLOCKED do schváleného okna a identifikácie kandidáta. [Audit, reprodukcie a plán pre #83](audits/SANDBOX-AUDIT-01.md).
 
+## CUSTOMER-INTEGRATION-02
+
+2026-12-20 · vetva `codex/customer-ui-01` nad `66078c6e` · Customer Android: schválený UI návrh zapojený do
+produkčného prihlásenia, overenia e-mailu, domova, navigácie, účtu a profilu; bez zmien ViewModelov a API.
+
+- Customer JVM 303/303, lint 0 chýb / 23 varovaní, debug + release (nepodpísaný) + test APK; release bez debug fixtures.
+- API 37 emulátor, 117 testov: 91 PASS, 1 známe zlyhanie `deniedLocationAndEightStableStops…` (INT-03), 15 preskočených, 10 bez backend fixture nespustených.
+- Lokálny Spring + PostgreSQL + Mailpit: `CustomerE2eDeviceTest` registrácia → overenie → profil → smrť procesu → odhlásenie → druhý účet PASS. Google a GoPay vypnuté.
+- Otvorené: vizuálny súhlas PENDING; `accountProfileRecovery…` v tom istom súbore očakáva staré UI obnovy hesla (nespustený); DS-01 `generate_ds01.py --check` hlási drift už od INT-01; fyzické zariadenie a TalkBack neoverené.
 ## ARCHITECTURE-SIMPLIFICATION-02
 
 Zdroj je lokálna vetva `codex/local-dev-simplification-01`, HEAD

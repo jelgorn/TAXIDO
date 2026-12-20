@@ -34,7 +34,7 @@ fun ProfileScreen(state: ProfileState, model: ProfileViewModel, home: () -> Unit
     val save = { focus.clearFocus(); keyboard?.hide(); model.save() }
     val phase = state.presentation()
     val title = if (state.loaded && state.profile == null) "Doplňte svoj profil" else if (state.editing) "Úprava profilu" else "Môj profil"
-    TaxidoFormLayout(title, "") {
+    TaxidoFormLayout(title, "", showBrand = false) {
         TaxidoButton(if (state.editing && state.profile != null) "Zrušiť úpravu" else "Späť na účet", back,
             Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT, !state.busy)
         state.message?.let {

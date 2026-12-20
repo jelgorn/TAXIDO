@@ -28,9 +28,9 @@ fun TaxidoSheet(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-fun TaxidoDestinationSearch(label: String, onClick: () -> Unit) {
+fun TaxidoDestinationSearch(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = LocalTaxidoColors.current
-    Surface(onClick = onClick, color = c.surfaceAlt, shape = MaterialTheme.shapes.large) {
+    Surface(onClick = onClick, modifier = modifier, color = c.surfaceAlt, shape = MaterialTheme.shapes.large) {
         Row(Modifier.fillMaxWidth().padding(TaxidoSpacing.base),
             horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.md),
             verticalAlignment = Alignment.CenterVertically) {

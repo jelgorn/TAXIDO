@@ -21,6 +21,7 @@ class RideE2eDeviceTest {
     @get:Rule(order = 0) val privacy = CustomerPrivacyRule()
     @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+    private fun waitHome() { compose.waitUntil(30000) { compose.onAllNodesWithTag("customer-home-search").fetchSemanticsNodes().isNotEmpty() } }
     private fun config(): JSONObject {
         check(InstrumentationRegistry.getArguments().getString("i25A") == "yes")
         return JSONObject(File(context.noBackupFilesDir, "i25-a-fixture.json").readText())
@@ -45,14 +46,14 @@ class RideE2eDeviceTest {
         }
     }
     private fun quote() {
-        click("Vyhľadať cieľ"); click("Zrušiť vyhľadávanie"); click("Miesto nástupu"); fixturePoint("48.1", "17.1"); click("Cieľ jazdy"); fixturePoint("48.2", "17.2")
+        click("Kam cestujete?"); click("Zrušiť vyhľadávanie"); click("Miesto nástupu"); fixturePoint("48.1", "17.1"); click("Cieľ jazdy"); fixturePoint("48.2", "17.2")
         click("Pridať zastávku (0/8)"); fixturePoint("48.15", "17.15")
         click("Pokračovať ku kategórii"); click("Economy"); click("Skontrolovať trasu a cenu"); click("Potvrdiť výpočet ceny")
         waitText("2.46 € s DPH"); click("Pokračovať k objednávke"); waitText("Potvrďte svoju jazdu")
     }
     @Test fun multipleActiveBookingsCommittedCancelLossAndHistory() {
         privacy.stage = "i25-b-multiple-cancel"
-        control("/reads"); waitText("Kam to bude?")
+        control("/reads"); waitHome()
         val first = control("/booking").getString("bookingId")
         quote(); click("Potvrdiť objednávku"); waitText("Objednávka je potvrdená"); click("Sledovať jazdu"); waitText("Hľadáme dostupného vodiča.")
         click("Moje jazdy")
@@ -72,7 +73,7 @@ class RideE2eDeviceTest {
         val before = JSONObject(File(context.noBackupFilesDir, "i25-b-before.json").readText()); assertNotEquals(before.getInt("pid"), android.os.Process.myPid())
         val auth = (context.applicationContext as CustomerApplication).auth!!
         compose.waitUntil(30000) { auth.state.value.status == SessionStatus.AUTHENTICATED }
-        waitText("Kam to bude?"); click("Moje jazdy"); waitText("Zrušená")
+        waitHome(); click("Moje jazdy"); waitText("Zrušená")
         compose.onNode(hasContentDescription("Detail jazdy") and hasText("Zrušená") and hasClickAction()).scrollToVisible().performClick(); waitText("Jazda zrušená")
         click("Úvod"); quote(); val count = control("/counts").getInt("posts")
         compose.waitUntil(40000) { compose.onAllNodesWithText("Cenová ponuka už nie je platná. Vráťte sa na trasu.").fetchSemanticsNodes().isNotEmpty() }

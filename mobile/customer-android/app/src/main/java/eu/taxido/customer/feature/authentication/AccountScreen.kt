@@ -48,7 +48,7 @@ fun AccountScreen(form: AccountForm, session: SessionState, model: AccountViewMo
     key(form.page) {
         val confirmationFocus = remember { FocusRequester() }
         TaxidoFormLayout(stringResource(form.page.title()), stringResource(form.page.supporting()),
-            entry = form.page == AccountPage.LOGIN || form.page == AccountPage.REGISTER) {
+            entry = true) {
             session.logoutResult?.let { TaxidoFormFeedback(it.message()) }
             Column(verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
                 if (form.page in setOf(AccountPage.LOGIN, AccountPage.REGISTER, AccountPage.RESET_REQUEST)) {
