@@ -1,6 +1,10 @@
 package eu.taxido.customer.core.ui.design
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.painterResource
+import eu.taxido.customer.R
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -14,13 +18,16 @@ import androidx.compose.ui.unit.dp
 
 /** The shell owns safeDrawing/IME insets. Every form action participates in this scroll. */
 @Composable
-fun TaxidoFormLayout(title: String, supporting: String, showBrand: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+fun TaxidoFormLayout(title: String, supporting: String, showBrand: Boolean = true, entry: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val c = LocalTaxidoColors.current
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(TaxidoSpacing.lg), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (entry) TaxidoSpacing.gutter else TaxidoSpacing.lg, vertical = TaxidoSpacing.lg), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.lg)) {
-            if (showBrand) Text("TAXIDO", style = TaxidoType.price, color = c.foreground)
+            if (entry) {
+                val logo = if (c.background.luminance() < .5f) R.drawable.taxido_wordmark_dark else R.drawable.taxido_wordmark_light
+                Image(painterResource(logo), "TAXIDO", Modifier.padding(vertical = TaxidoSpacing.base).width(128.dp))
+            } else if (showBrand) Text("TAXIDO", style = TaxidoType.price, color = c.foreground)
             if (title.isNotBlank() || supporting.isNotBlank()) Column(verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
-                if (title.isNotBlank()) Text(title, style = TaxidoType.stepHeading, color = c.foreground, modifier = Modifier.semantics { heading(); paneTitle = title })
+                if (title.isNotBlank()) Text(title, style = if (entry) TaxidoType.pageHeading else TaxidoType.stepHeading, color = c.foreground, modifier = Modifier.semantics { heading(); paneTitle = title })
                 if (supporting.isNotBlank()) Text(supporting, color = c.mutedForeground, style = MaterialTheme.typography.bodyMedium)
             }
             content()

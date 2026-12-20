@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
@@ -183,6 +184,19 @@ class CustomerRedesignDeviceTest {
             override val configured = true
             @Composable override fun Content(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit) {}
             @Composable override fun TrackedBookingViewport(draft: RouteDraft, location: DriverLocationSnapshot?, stale: Boolean, modifier: Modifier) {
+                assertNotEquals(BookingStatus.COMPLETED, state.value.detail?.status)
+                marker(location, stale, modifier)
+            }
+            @Composable override fun QuoteViewport(draft: RouteDraft, road: List<Coordinates>?, modifier: Modifier) {
+                val completed = requireNotNull(state.value.detail)
+                assertEquals(BookingStatus.COMPLETED, completed.status)
+                assertEquals(completed.routeGeometry?.road, road)
+                assertEquals(completed.stops.first().coordinates, draft.pickup?.coordinates)
+                assertEquals(completed.stops.last().coordinates, draft.dropoff?.coordinates)
+                // This viewport has no driver location input.
+                marker(null, false, modifier.testTag("completed-route"))
+            }
+            @Composable private fun marker(location: DriverLocationSnapshot?, stale: Boolean, modifier: Modifier) {
                 Text(when {
                     location == null -> "Test renderer: no point"
                     stale -> "Test renderer: stale point"
@@ -203,6 +217,8 @@ class CustomerRedesignDeviceTest {
         compose.onNodeWithText("Test renderer: no point").performScrollTo().assertIsDisplayed()
         compose.runOnIdle { state.value = state.value.copy(fresh = true, detail = detail(BookingStatus.COMPLETED)) }
         compose.onNodeWithText("Test renderer: no point").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("completed-route").assertIsDisplayed()
         compose.onNodeWithText("Test renderer: confirmed point").assertDoesNotExist()
+        compose.onNodeWithText("Test renderer: stale point").assertDoesNotExist()
     }
 }

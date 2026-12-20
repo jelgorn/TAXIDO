@@ -18,7 +18,7 @@ fun TaxidoIllustratedEmpty(@DrawableRes image: Int, title: String, message: Stri
     Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Image(painterResource(image), null, Modifier.size(152.dp))
-        Text(title, style = TaxidoType.stepHeading, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
+        Text(title, style = TaxidoType.stepHeading, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().semantics { heading() })
         message?.let { Text(it, color = LocalTaxidoColors.current.mutedForeground, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 280.dp)) }
         action()
     }

@@ -11,10 +11,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -32,12 +30,6 @@ import java.util.Locale
 import java.util.UUID
 
 private val slovak = Locale.forLanguageTag("sk-SK")
-@Composable
-private fun rideColors(): TaxidoColors {
-    val c = LocalTaxidoColors.current
-    return if (c.background.luminance() < .5f) c else c.copy(background = Color(0xFFF6F5F8),
-        foreground = Color(0xFF302535), mutedForeground = Color(0xFF796683), border = Color(0xFFEBE6EE), selected = Color(0xFFEEE7F3))
-}
 internal fun BookingStatus.badgeLabel() = when (this) {
     BookingStatus.SEARCHING -> "Hľadanie vodiča"
     BookingStatus.ASSIGNED -> "Vodič priradený"
@@ -75,6 +67,7 @@ internal fun RideBadge(status: BookingStatus) {
 @Composable
 internal fun RideStopSymbol(destination: Boolean) {
     val color = LocalTaxidoColors.current.primary
+    val flagColor = LocalTaxidoColors.current.onPrimary
     Canvas(Modifier.size(23.dp)) {
         val s = size.width / 32f
         if (!destination) {
@@ -88,7 +81,7 @@ internal fun RideStopSymbol(destination: Boolean) {
             }
             drawPath(pin, color)
             val flag = Path().apply { moveTo(12.4f*s,18.2f*s); lineTo(12.4f*s,8.7f*s); moveTo(12.8f*s,9.4f*s); lineTo(19.6f*s,9.4f*s); lineTo(18.15f*s,11.6f*s); lineTo(19.6f*s,13.8f*s); lineTo(12.8f*s,13.8f*s) }
-            drawPath(flag, Color.White, style = Stroke(1.6f*s))
+            drawPath(flag, flagColor, style = Stroke(1.6f*s))
         }
     }
 }
@@ -109,7 +102,7 @@ internal fun RideRouteRow(title: String, destination: Boolean, subtitle: String?
 
 @Composable
 fun BookingHistoryRow(item: BookingListItem, open: () -> Unit) {
-    val c = rideColors()
+    val c = LocalTaxidoColors.current
     val active = item.status.active() || item.status == BookingStatus.WAITING_PAYMENT
     Surface(onClick = open, modifier = Modifier.fillMaxWidth().testTag("booking-${item.id}")
         .semantics { contentDescription = "Detail jazdy" },
@@ -146,7 +139,7 @@ fun BookingHistoryRow(item: BookingListItem, open: () -> Unit) {
 fun RideListScreen(state: RideState, scope: BookingScope, select: (UUID) -> Unit,
     list: (BookingScope) -> Unit, more: () -> Unit, refresh: () -> Unit, home: () -> Unit,
     openItem: ((BookingListItem) -> Unit)? = null) {
-    val c = rideColors()
+    val c = LocalTaxidoColors.current
     val active = if (state.overview) state.activeItems else state.items.filter { it.status.active() || it.status == BookingStatus.WAITING_PAYMENT }
     val history = if (state.overview) state.items else state.items.filterNot { it.status.active() || it.status == BookingStatus.WAITING_PAYMENT }
     Surface(Modifier.fillMaxSize(), color = c.background) {

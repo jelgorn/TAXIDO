@@ -14,6 +14,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.material3.Surface
 import androidx.compose.ui.platform.LocalDensity
@@ -38,7 +44,7 @@ import org.junit.Test
 class CustomerUiDeviceTest {
     @get:Rule(order = 0) val privacy = CustomerPrivacyRule()
     @get:Rule(order = 1) val compose = createComposeRule()
-    private class Api : AuthApi, AccountApi {
+    internal class Api : AuthApi, AccountApi {
         var registrations = 0
         private val id = UUID.fromString("23e4567e-e89b-12d3-a456-426614174000")
         override suspend fun login(email: String, password: String, epoch: Long) = Tokens("a".repeat(43), Instant.now().plusSeconds(900), "r".repeat(43), Instant.now().plusSeconds(3600))
@@ -53,7 +59,7 @@ class CustomerUiDeviceTest {
         override suspend fun requestReset(email: String, epoch: Long) { }
         override suspend fun confirmReset(token: String, password: String, epoch: Long) { }
     }
-    private class Store : SessionStore {
+    internal class Store : SessionStore {
         var value: StoredRefresh? = null
         override fun load() = value
         override fun save(value: StoredRefresh) { this.value = value }
@@ -121,5 +127,67 @@ class CustomerUiDeviceTest {
         compose.onNodeWithText("Nové heslo").assertIsNotEnabled()
         compose.onNodeWithText("Zmeniť heslo", substring = true).performScrollTo().assertIsNotEnabled()
         assertFalse(AccountForm(password = "private-password", token = "private-token").toString().contains("private"))
+    }
+
+    @Test fun customerVisualReview() {
+        val args = androidx.test.platform.app.InstrumentationRegistry.getArguments()
+        org.junit.Assume.assumeTrue(args.getString("customerReview") == "true")
+        val api = Api()
+        val model = AccountViewModel(AuthRepository(api, Store()), AccountRepository(api))
+        data class Frame(val name: String, val width: Int, val dark: Boolean, val scale: Float)
+        val frame = mutableStateOf(Frame("LOGIN", 393, false, 1f))
+        compose.setContent {
+            val item = frame.value
+            key(item) {
+                CompositionLocalProvider(LocalDensity provides Density(2f, item.scale)) {
+                    TaxidoDesignTheme(item.dark) {
+                        Surface(Modifier.size(item.width.dp, 850.dp).testTag("review")) {
+                            if (item.name == "LOGIN" || item.name == "REGISTER") {
+                                AccountScreen(AccountForm(page = AccountPage.valueOf(item.name)),
+                                    SessionState(SessionStatus.ANONYMOUS), model)
+                            } else CustomerConcept(Concept.valueOf(item.name))
+                        }
+                    }
+                }
+            }
+        }
+        val problems = mutableListOf<String>()
+        val screens = listOf("LOGIN", "REGISTER") + Concept.entries.map { it.name }
+        for (width in listOf(393, 320, 360, 430)) for (dark in listOf(false, true)) {
+            for (scale in listOf(1f, 1.5f)) for (name in screens) {
+                val id = "$name-$width-$dark-$scale"
+                privacy.stage = id
+                compose.runOnIdle { frame.value = Frame(name, width, dark, scale) }
+                compose.waitForIdle()
+                val root = compose.onNodeWithTag("review")
+                assertEquals(width * 2, root.fetchSemanticsNode().size.width)
+                assertEquals(1700, root.fetchSemanticsNode().size.height)
+                compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().forEach {
+                    privacy.stage = "$id target " + it.size
+                    if (it.size.width < 96 || it.size.height < 96) problems += privacy.stage
+                }
+                compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+                    useUnmergedTree = true).fetchSemanticsNodes().forEach {
+                    val layouts = mutableListOf<TextLayoutResult>()
+                    it.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+                    privacy.stage = "$id overflow " + it.size
+                    // The paragraph can span the whole parent. Check the actual laid-out lines.
+                    layouts.forEach { result ->
+                        if (result.didOverflowHeight || (0 until result.lineCount).any { line ->
+                            result.isLineEllipsized(line) || result.getLineLeft(line) < 0f ||
+                                result.getLineRight(line) > result.size.width
+                        }) problems += "$id text " + result.size + " right " + result.getLineRight(0)
+                    }
+                }
+                if (width == 393 && scale == 1f && args.getString("taxido.capture") == "true") {
+                    val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+                    java.io.File(context.noBackupFilesDir, "$name-$width-$dark.png").outputStream().use {
+                        root.captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                }
+            }
+        }
+        privacy.stage = problems.take(5).joinToString()
+        assertTrue(problems.isEmpty())
     }
 }

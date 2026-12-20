@@ -39,19 +39,19 @@ fun TaxidoButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifi
     val active = (pressed || hovered) && enabled && !loading
     val background = when (variant) {
         TaxidoButtonVariant.PRIMARY -> if (active) c.primaryPressed else c.primary
-        TaxidoButtonVariant.SECONDARY -> if (active) c.surfaceRaised else c.selected
+        TaxidoButtonVariant.SECONDARY -> if (active) c.surfaceRaised else c.surfaceAlt
         TaxidoButtonVariant.TEXT -> if (active) c.selected else Color.Transparent
         TaxidoButtonVariant.DESTRUCTIVE -> if (active) c.dangerBackground else c.danger
     }
     val foreground = when (variant) {
         TaxidoButtonVariant.PRIMARY -> c.onPrimary
-        TaxidoButtonVariant.SECONDARY -> c.onSelected
+        TaxidoButtonVariant.SECONDARY -> c.foreground
         TaxidoButtonVariant.TEXT -> if (active) c.onSelected else c.primary
         TaxidoButtonVariant.DESTRUCTIVE -> if (active) c.danger else c.onPrimary
     }
     val stroke = when {
         !enabled && !loading -> c.border
-        variant == TaxidoButtonVariant.SECONDARY -> c.primary
+        variant == TaxidoButtonVariant.SECONDARY -> Color.Transparent
         variant == TaxidoButtonVariant.DESTRUCTIVE -> c.danger
         else -> Color.Transparent
     }
