@@ -61,9 +61,7 @@ class AutomaticRideTrackingUiDeviceTest {
             deviceCommand("cmd location providers add-test-provider gps")
             deviceCommand("cmd location providers set-test-provider-enabled gps true")
             press("Prejsť online")
-            compose.onNodeWithText("Po potvrdení jazdy sa vaša poloha sprístupní", substring = true).assertExists()
-            compose.onNodeWithText("Zdieľať polohu aj so zákazníkom", substring = true).assertDoesNotExist()
-            press("Rozumiem, pokračovať ONLINE")
+            compose.onNodeWithText("Poloha počas vašej služby").assertDoesNotExist() // no second in-app consent dialog
             compose.waitUntil(20_000) { api.online && app.currentShift?.state?.value?.active == true }
             assertTrue(api.confirmed.isEmpty())
 

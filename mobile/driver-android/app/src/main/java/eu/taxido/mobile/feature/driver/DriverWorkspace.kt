@@ -294,7 +294,11 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         startAfterSetup = start
         onlineRequestSubmitted = false
         setupError = ""
-        if (start && disclosure.choice() == null) consentOpen = true else continueSetup()
+        // The Android system permission prompt is the only location consent step (no second in-app dialog).
+        if (start && disclosure.choice() == null) {
+            try { disclosure.acknowledge(false); continueSetup() }
+            catch (_: Exception) { pendingStart = false; setupError = "Nastavenie sa nepodarilo bezpečne uložiť. Skúste znova." }
+        } else continueSetup()
     }
     LaunchedEffect(pendingStart, state.fresh, state.busy, state.pending, state.failure, state.active,
         state.profile, state.vehicle, permissionState, lifecycleState) {

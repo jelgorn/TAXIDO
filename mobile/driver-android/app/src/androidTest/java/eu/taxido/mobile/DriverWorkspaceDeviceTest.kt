@@ -179,7 +179,7 @@ class DriverWorkspaceDeviceTest {
         try {
             api.presenceGate = CompletableDeferred()
             click("Prejsť online")
-            click("Rozumiem, pokračovať ONLINE")
+            compose.onNodeWithText("Rozumiem, pokračovať ONLINE").assertDoesNotExist()
             compose.waitUntil(10_000) { api.calls.count { it == "PATCH presence" } == 1 }
             compose.onNodeWithText("Ste offline").assertIsDisplayed()
             action.assert(loading).assertIsNotEnabled()
