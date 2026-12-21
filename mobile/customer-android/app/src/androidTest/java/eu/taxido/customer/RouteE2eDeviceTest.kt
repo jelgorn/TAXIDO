@@ -70,6 +70,11 @@ class RouteE2eDeviceTest {
         compose.waitUntil(15000) { compose.activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT }
         click("Pokračovať ku kategórii"); click("Skontrolovať trasu a cenu")
         privacy.stage = "i24-economy"; quote(); waitText("1.23 € s DPH"); control(config, "/assert-economy")
+        // INT-04: the production panel priced all four categories from public ride-options requests that carried
+        // neither Authorization nor Cookie; the binding quote exists only for the selected category.
+        val publicCounts = control(config, "/counts")
+        assertTrue(publicCounts.getInt("estimates") >= 1); assertEquals(0, publicCounts.getInt("estimatesAuthenticated"))
+        assertEquals(1, publicCounts.getInt("posts"))
         val economy = model().state.value.quote!!.quoteId
         click("Späť na úvod"); waitHome()
         compose.onNodeWithText("Kam cestujete?").assertIsDisplayed(); click("Účet"); click("Osobné údaje"); click("Späť na účet"); click("Domov"); click("Kam cestujete?"); click("Zrušiť vyhľadávanie")

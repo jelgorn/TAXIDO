@@ -160,7 +160,7 @@ class RideOfferAcquiredTest {
     }
     @Test fun anEqualPriceIsImmediatelyBookable() {
         val model = held().offerAcquired(1, offer(VehicleCategory.ECONOMY, "8.9"), rideNow)
-        assertNull(model.priceChange); assertNotNull(model.checkoutOffer(Instant.now()))
+        assertNull(model.priceChange); assertNotNull(model.checkoutOffer(rideNow.plusSeconds(1)))
     }
     @Test fun aLateOrExpiredOfferIsIgnored() {
         assertNull(held().offerAcquired(0, offer(VehicleCategory.ECONOMY, "8.90"), rideNow).offer)

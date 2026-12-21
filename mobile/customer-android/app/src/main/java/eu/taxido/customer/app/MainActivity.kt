@@ -227,7 +227,8 @@ class MainActivity : ComponentActivity() {
                             { shell.open(CustomerDestination.ACCOUNT) }, model::logout) },
                         account = { AccountScreen(form, state, model) },
                         booking = { BookingScreen(if (booking.epoch == state.epoch) booking else BookingState(), routeState, profile, bookings,
-                            { shell.open(CustomerDestination.HOME) }, { shell.open(CustomerDestination.PROFILE) }, { id -> shell.rides(eu.taxido.customer.core.network.BookingScope.ACTIVE); shell.detail(id) }) },
+                            { shell.open(CustomerDestination.HOME) }, { shell.open(CustomerDestination.PROFILE) }, { id -> shell.rides(eu.taxido.customer.core.network.BookingScope.ACTIVE); shell.detail(id) },
+                            editRoute = { shell.open(CustomerDestination.ROUTE) }) },
                         rides = { RideScreen(if (ride.epoch == state.epoch) ride else RideState(), navigation.bookingScope, navigation.bookingId,
                             rides, graph.map, shell::detail, shell::rides, { shell.open(CustomerDestination.HOME) },
                             { shell.open(CustomerDestination.SUPPORT) }) }, revalidate = model::revalidate)

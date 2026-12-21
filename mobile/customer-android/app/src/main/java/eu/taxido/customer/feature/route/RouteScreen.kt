@@ -176,7 +176,7 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
                 if (priceChangePending) eu.taxido.customer.feature.rideoptions.VehicleSelectionPanel(offers.presentation(clock), {},
                     { action -> if (action == eu.taxido.customer.feature.rideoptions.VehicleAction.CONFIRM_PRICE_CHANGE) model.confirmPriceChange() },
                     model::declinePriceChange)
-                QuoteReview(state, { model.price(it) }, { model.step(2) }, { model.step(1) }, book != null)
+                QuoteReview(state, { model.price(it) }, model::changeCategory, { model.step(1) }, book != null)
                 book?.let { TaxidoButton("Pokračovať k objednávke", it, Modifier.fillMaxWidth(),
                     enabled = state.quote != null && !state.expired && !state.busy && !priceChangePending) }
                 RouteAttributions(state.draft)

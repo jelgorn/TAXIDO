@@ -225,6 +225,13 @@ explicitne potvrdiť skôr, než ho kontextové CTA pustí do checkoutu. Zmena t
 nedostupné (vypnuté, offline, odmietnuté), ostáva pôvodný výber kategórie a quote bez porovnania ceny. Odhad nie je ponuka ani rezervácia vodiča.
 Odpovede s neprázdnym `stops` Customer odmieta; stará história s VIA sa číta tolerantne.
 
+INT-05: checkout ([BookingScreen](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/BookingScreen.kt)) ukazuje vybranú kategóriu s obrázkom vozidla,
+nástup a cieľ, „Upraviť trasu“, serverovú celkovú cenu s DPH (`vatTotal`, `vatPercent` z quote) a jedinú platbu kartou cez GoPay s CTA „Pokračovať k platbe“; priebeh
+vytvárania zámeru je priamo v CTA a ďalší ťuk nespustí druhý príkaz (`BookingViewModel.run`). Po vytvorení zámeru sa GoPay otvorí raz a len z tejto obrazovky
+(obnovený zámer ho znovu neotvára; ručne ho otvorí „Otvoriť GoPay“). Návrat z GoPay nič nepotvrdzuje: stav určuje čítanie zámeru cez backend (poll počas RESUMED),
+AUTHORIZED ani UNKNOWN nie je „zaplatené“ a UNKNOWN nikdy nevytvorí náhradný zámer (replay používa pôvodný kľúč). Až serverom vytvorená rezervácia (`BOOKING_CREATED`)
+automaticky otvorí existujúcu aktívnu jazdu. Zmena kategórie zo zhrnutia ceny uvoľní držanú ponuku (`RouteViewModel.changeCategory`).
+
 DEMO-06 zachová potvrdený draft aj quote počas vyhľadávania. Quote expiry pokračuje.
 Pozadie Home mapy používa jeden foreground location request a jednorazovú akciu kamery.
 Platný quote odovzdá dekódovanú serverovú cestu do existujúceho mapového adaptéra.

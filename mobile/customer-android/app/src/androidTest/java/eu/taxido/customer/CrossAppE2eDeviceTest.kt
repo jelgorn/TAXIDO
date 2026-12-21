@@ -230,7 +230,12 @@ class CrossAppE2eDeviceTest {
         }
         click("Pokračovať k objednávke"); waitText("Potvrďte svoju jazdu")
         compose.onNodeWithText("Hotovosť").assertDoesNotExist()
-        compose.onNodeWithText("Platba kartou cez GoPay").assertExists(); click("Pokračovať na GoPay")
+        compose.onNodeWithText("Platba kartou cez GoPay").assertExists()
+        // The gateway opens by itself after the intent exists; keep the external browser out of the test, the provider is synthetic.
+        val gatewayMonitor = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().addMonitor(
+            android.content.IntentFilter(android.content.Intent.ACTION_VIEW).apply { addDataScheme("https"); addDataScheme("http") },
+            android.app.Instrumentation.ActivityResult(android.app.Activity.RESULT_CANCELED, null), true)
+        click("Pokračovať k platbe")
         val bookings = ViewModelProvider(compose.activity)[BookingViewModel::class.java]
         var intent = ""
         compose.waitUntil(45000) {
@@ -243,7 +248,7 @@ class CrossAppE2eDeviceTest {
             val owner = requireNotNull(customerApp.auth).state.value
             foregroundOutage()
             assertEquals(original, bookings.state.value.pending)
-            compose.onNodeWithText("Pokračovať na GoPay").assertDoesNotExist()
+            compose.onNodeWithText("Otvoriť GoPay").assertDoesNotExist()
             click("Skúsiť znova")
             compose.waitUntil(20_000) {
                 val session = customerApp.auth?.state?.value
@@ -255,10 +260,11 @@ class CrossAppE2eDeviceTest {
         // Private test control changes only controlled provider facts; the real worker must verify/bind.
         control("/c/authorize/$intent")
         if (!recovery) click("Načítať stav objednávky")
-        waitText("Objednávka je potvrdená")
         var id = ""
+        compose.waitUntil(45000) { ViewModelProvider(compose.activity)[BookingViewModel::class.java].state.value.booking != null }
         compose.runOnIdle { id = ViewModelProvider(compose.activity)[BookingViewModel::class.java].state.value.booking!!.id.toString() }
-        click("Sledovať jazdu"); waitText("Hľadáme dostupného vodiča.")
+        waitText("Hľadáme dostupného vodiča.") // the confirmed booking continues to the active ride by itself
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().removeMonitor(gatewayMonitor)
         return id
     }
     @Test fun customerCreatesCardAndObservesEveryDriverAndroidTransition() = runBlocking<Unit> {

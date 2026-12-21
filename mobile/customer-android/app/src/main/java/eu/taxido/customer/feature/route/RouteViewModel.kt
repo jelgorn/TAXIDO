@@ -142,6 +142,8 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
     fun requestOffer() { step(3); price() }
     fun confirmPriceChange() { coordinator?.confirmPriceChange() }
     /** The customer rejects the changed binding price: the quote is dropped and they return to the category choice. */
+    /** Back from the quote review to the category choice: the held offer is released so the rows are selectable again. */
+    fun changeCategory() { coordinator?.dropOffer(); step(2) }
     fun declinePriceChange() {
         generation++; quoteJob?.cancel(); expiryJob?.cancel()
         coordinator?.declinePriceChange()

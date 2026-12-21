@@ -76,6 +76,16 @@
 
 **2026-12-06 · SANDBOX-AUDIT-01 (#81), DEMO NO-GO.** Na `main` / `02f819e65492de297784c26938cb681c66b3e9a2` prešlo 168 cielených backendových testov. Izolovaná sonda zároveň reprodukovala externý refund s neaktuálnou účtenkou a zárobkom (#28). Historický V40 runner odmietol V58 JAR, aktuálny staging preflight odmietol OSRM. Prvá chyba posledného reálneho incidentu zostáva neidentifikovaná. GoPay Sandbox a staging E2E sú BLOCKED do schváleného okna a identifikácie kandidáta. [Audit, reprodukcie a plán pre #83](audits/SANDBOX-AUDIT-01.md).
 
+## CUSTOMER-INTEGRATION-05 + 06A
+
+2026-12-21 · vetva `codex/customer-ui-01` nad `71ea9cd7` (dva lokálne checkpointy, bez push) · Produkčný checkout a GoPay platobný tok Customer; samostatná prezentačná vrstva aktívnej jazdy (nezapojená).
+
+- INT-04 na zariadení: fixture so zapnutými verejnými odhadmi; panel ukázal štyri ceny z jedného requestu, `estimates ≥ 1` a `estimatesAuthenticated = 0` (žiadny Authorization ani Cookie), quote len pre vybranú kategóriu. Zmena kategórie zo zhrnutia ponuku uvoľní (opravený mŕtvy koniec výberu).
+- INT-05: kompaktný checkout (vozidlo, A → B, upraviť trasu, cena s DPH, „Pokračovať k platbe“, loading v CTA), GoPay sa otvorí raz po vytvorení zámeru, po serverom potvrdenej autorizácii automaticky aktívna jazda. Backend a payment kontrakt nezmenené.
+- Syntetický GoPay na lokálnom Spring Boot + PostgreSQL (nie živý ani sandbox): `CheckoutPaymentE2eDeviceTest` 6/6 PASS (autorizácia → aktívna jazda, zrušenie poskytovateľom, stratená odpoveď + replay s pôvodným kľúčom, recreate, proces smrť v dvoch inštrumentáciách). `RouteE2eDeviceTest` oba scenáre PASS.
+- INT-06A: `ActiveRidePresentation`/`ActiveRidePanel` + 13 JVM a 5 Compose testov; zapojenie do `RideScreen` je INT-06B.
+- Otvorené: vizuálny súhlas PENDING; občasná chyba `ActivityScenario` („Activity never becomes DESTROYED“, PAUSED) v rôznych UI testoch pri spoločnom behu, v izolácii/opakovaní PASS; ostatné ako pri INT-03.
+
 ## CUSTOMER-INTEGRATION-03 FIX + 04 + 07A
 
 2026-12-21 · vetva `codex/customer-ui-01` nad `c74b0b1a` (tri lokálne checkpointy, bez push) · Oprava E2E po `recreate()`, výber vozidla s cenovými odhadmi a prezentácia platby/histórie.

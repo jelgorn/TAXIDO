@@ -34,6 +34,7 @@ class BookingConfirmationDeviceTest {
     private val font = mutableFloatStateOf(1f)
     private val route = mutableStateOf(RouteState())
     private lateinit var model: BookingViewModel
+    private var edits = 0
     private fun open() {
         val api = RouteDeviceApi(); val auth = AuthRepository(api, RouteTestStore()); runBlocking { auth.login("synthetic@example.test", "synthetic-password") }
         val store = object : PendingBookingStore { override fun load(account: UUID): PendingBooking? = null; override fun save(value: PendingBooking) {}; override fun clear(account: UUID) {} }
@@ -50,7 +51,7 @@ class BookingConfirmationDeviceTest {
             CompositionLocalProvider(LocalDensity provides Density(density.density, font.floatValue)) {
                 TaxidoDesignTheme(dark.value) {
                     Surface(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), color = LocalTaxidoColors.current.background) {
-                        BookingScreen(state.value, route.value, profileState, model, {}, {})
+                        BookingScreen(state.value, route.value, profileState, model, {}, {}, null) { edits++ }
                     }
                 }
             }
@@ -70,12 +71,12 @@ class BookingConfirmationDeviceTest {
         for (isDark in listOf(false, true)) for (scale in listOf(1f, 2f)) {
             compose.runOnIdle { dark.value = isDark; font.floatValue = scale }
             val suffix = "${if (isDark) "dark" else "light"}-font${(scale * 100).toInt()}"
-            compose.onNodeWithText("Pokračovať na GoPay").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            compose.onNodeWithText("Pokračovať k platbe").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
             compose.onNodeWithText("Platba kartou cez GoPay").assertExists()
             compose.onNodeWithText("Hotovosť").assertDoesNotExist(); capture("confirmation-$suffix")
         }
         compose.runOnIdle { route.value = route.value.copy(expired = true) }
-        compose.onNodeWithText("Pokračovať na GoPay").performScrollTo().assertIsNotEnabled(); capture("expired")
+        compose.onNodeWithText("Pokračovať k platbe").performScrollTo().assertIsNotEnabled(); capture("expired")
         compose.runOnIdle { state.value = BookingState(ready = true, pending = PendingBooking(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID().toString(), Instant.now())) }
         compose.onNodeWithText("Overiť pôvodnú objednávku opätovným odoslaním").performScrollTo().performClick()
         compose.onNodeWithText("Overiť pôvodnú objednávku?").assertExists()
@@ -83,6 +84,37 @@ class BookingConfirmationDeviceTest {
         compose.onNodeWithText("Načítať stav objednávky").performScrollTo().assertIsDisplayed(); capture("unknown")
         compose.runOnIdle { state.value = BookingState(failure = Failure.STORAGE) }
         compose.onNodeWithText("Bezpečný záznam objednávky sa nedá overiť.", substring = true).performScrollTo().assertExists(); capture("storage-blocker")
+    }
+    @Test fun compactCheckoutShowsVehicleRouteVatAndOnePaymentActionWithLoadingInsideIt() {
+        open()
+        compose.onNodeWithText("Comfort").assertExists()
+        compose.onNodeWithText("Miesto nástupu").assertExists(); compose.onNodeWithText("Cieľ jazdy").assertExists()
+        compose.onNodeWithText("2.46 € s DPH").assertExists()
+        compose.onNodeWithText("z toho DPH 0.46 € (23 %)").assertExists()
+        compose.onNodeWithText("Platba kartou cez GoPay").assertExists()
+        compose.onNodeWithText("Objednávka vznikne až po overenej autorizácii", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Upraviť trasu").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(1, edits)
+        compose.onNodeWithText("Pokračovať k platbe").performScrollTo().assertIsEnabled()
+        // Creating the payment shows its progress inside the action; a second click cannot start another command.
+        compose.runOnIdle { state.value = BookingState(ready = true, cardAvailable = true, busy = true, committing = true) }
+        compose.onNodeWithText("Overujeme objednávku", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Pokračovať k platbe · Načítava sa").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Upraviť trasu").assertIsNotEnabled()
+    }
+    @Test fun authorizedCardIsNeverPresentedAsPaidOrAsAConfirmedRide() {
+        open()
+        val now = Instant.now()
+        fun intent(status: PaymentIntentStatus, provider: String? = null) = PaymentIntent(UUID.randomUUID(), UUID.randomUUID(), "2.46".toBigDecimal(), status,
+            now, now.plusSeconds(600), null, null, 1, null, "SANDBOX", provider)
+        compose.runOnIdle { state.value = BookingState(ready = true, cardAvailable = true, payment = intent(PaymentIntentStatus.AUTHORIZED)) }
+        compose.onNodeWithText("Karta je autorizovaná. Server vytvára objednávku.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Zaplatené", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Objednávka je potvrdená").assertDoesNotExist()
+        compose.runOnIdle { state.value = BookingState(ready = true, cardAvailable = true, payment = intent(PaymentIntentStatus.UNKNOWN)) }
+        compose.onNodeWithText("Overenie platby prebieha. Nevytvárajte náhradný zámer.").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { state.value = BookingState(ready = true, cardAvailable = true, payment = intent(PaymentIntentStatus.REJECTED, "CANCELED")) }
+        compose.onNodeWithText("Platba bola zrušená. Objednávka nevznikla.").performScrollTo().assertIsDisplayed()
     }
     @Test fun unreadableAndLostKeyIntentsRemainRecoveryBlockers() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
