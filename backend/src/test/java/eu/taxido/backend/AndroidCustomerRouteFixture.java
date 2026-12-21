@@ -54,7 +54,7 @@ final class AndroidCustomerRouteFixture {
             require(env.sql.queryForObject("SELECT count(*) FROM taxido.flyway_schema_history WHERE success AND type='SQL'", Integer.class) == 69);
             String email = "i24-customer-" + env.suffix + "@example.test", other = "i24-other-" + env.suffix + "@example.test";
             var primary = env.client(); UUID account = primary.register(email);
-            env.client().register(other);
+            var otherClient = env.client(); otherClient.register(other);
             // A third account with a complete profile and a bounded synthetic card admission is used only by the checkout scenario.
             String checkoutEmail = "i24-checkout-" + env.suffix + "@example.test";
             var checkoutClient = env.client(); UUID checkoutAccount = checkoutClient.register(checkoutEmail);
@@ -110,7 +110,8 @@ final class AndroidCustomerRouteFixture {
                         exchange.sendResponseHeaders(403, -1); return;
                     }
                     String requestPath = exchange.getRequestURI().getPath();
-                    Object result = requestPath.startsWith("/authorize/") || requestPath.startsWith("/cancel/") ? providerOutcome(env, checkoutClient, requestPath) : switch (requestPath) {
+                    Object result = requestPath.startsWith("/foreign-intent/") ? foreignIntent(otherClient, requestPath)
+                        : requestPath.startsWith("/authorize/") || requestPath.startsWith("/cancel/") ? providerOutcome(env, checkoutClient, requestPath) : switch (requestPath) {
                         case "/ok" -> { env.routing.mode = "OK"; yield Map.of("ok", true); }
                         case "/no-route" -> { env.routing.mode = "NO_ROUTE"; yield Map.of("ok", true); }
                         case "/unavailable" -> { env.routing.mode = "HTTP503"; yield Map.of("ok", true); }
@@ -153,6 +154,11 @@ final class AndroidCustomerRouteFixture {
         }
     }
     /** Controlled provider facts only; the real worker and the owned notification endpoint must verify and bind. */
+    /** Another customer must not read a foreign payment intent: the server answers as if it did not exist. */
+    private static Object foreignIntent(FullRideTestEnvironment.Client other, String path) throws Exception {
+        other.call("GET", "/payment-intents/" + java.util.UUID.fromString(path.substring("/foreign-intent/".length())), null, 404);
+        return Map.of("hidden", true);
+    }
     private static Object providerOutcome(FullRideTestEnvironment env, FullRideTestEnvironment.Client owner, String path) throws Exception {
         boolean authorize = path.startsWith("/authorize/");
         UUID id = UUID.fromString(path.substring(path.lastIndexOf('/') + 1));

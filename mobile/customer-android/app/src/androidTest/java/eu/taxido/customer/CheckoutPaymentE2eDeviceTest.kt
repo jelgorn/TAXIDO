@@ -154,6 +154,29 @@ class CheckoutPaymentE2eDeviceTest {
         } finally { instrumentation.removeMonitor(gateway) }
     }
 
+    @Test fun anotherAccountNeverRestoresOrReadsThePreviousCustomersPayment() {
+        val config = fixture(); val gateway = gatewayMonitor()
+        try {
+            login(config); reachCheckout()
+            val intent = payAndWaitForIntent(config)
+            control(config, "/batch"); waitText("Otvoriť GoPay", 60000)
+            // The server hides a foreign intent from another authenticated customer.
+            assertTrue(control(config, "/foreign-intent/$intent").getBoolean("hidden"))
+            privacy.stage = "i24-checkout-account-switch"
+            compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            compose.waitUntil(15000) { compose.onAllNodes(hasText("Účet") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+            click("Účet"); click("Osobné údaje"); click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
+            fill("E-mail", config.getString("otherEmail")); fill("Heslo", config.getString("password")); click("Prihlásiť sa")
+            compose.waitUntil(30000) { compose.onAllNodesWithTag("customer-home-search").fetchSemanticsNodes().isNotEmpty() }
+            assertNull(bookings().state.value.pending); assertNull(bookings().state.value.payment)
+            compose.onNodeWithText("Overiť objednávku").assertDoesNotExist()
+            compose.onNodeWithText("Otvoriť GoPay").assertDoesNotExist()
+            assertEquals(1, gateway.hits)
+            val counts = control(config, "/counts"); assertEquals(1, counts.getInt("intents")); assertEquals(1, counts.getInt("intentPosts"))
+            assertEquals(0, counts.getInt("bookingRows"))
+        } finally { instrumentation.removeMonitor(gateway) }
+    }
+
     /** Stage one of process death: leave an unfinished payment behind. Stage two must run in a fresh process. */
     @Test fun processDeathStageOnePreparesAnUnfinishedPayment() {
         val config = fixture(); val gateway = gatewayMonitor()

@@ -87,6 +87,7 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
     private AndroidCrossAppFixture(FcmHttpStub provider) throws Exception {
         super(18230,18131,"d1",CardConfiguration.class,
             "--taxido.test.gopay.fixture=false",
+            "--taxido.pricing.public.enabled=true","--taxido.pricing.public.verified-instance-count=1",
             "--taxido.notifications.push.enabled=true","--taxido.notifications.push.registration-enabled=true",
             "--taxido.notifications.push.project-id=md01-isolated","--taxido.notifications.push.poll-delay=PT0.1S",
             "--taxido.notifications.push.encryption-key="+Base64.getEncoder().encodeToString(java.security.SecureRandom.getSeed(32)),
@@ -99,6 +100,8 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
             "--taxido.earnings.sandbox.activation-at=2026-01-01T00:00:00Z",
             "--taxido.earnings.sandbox.policy-version=1","--taxido.earnings.sandbox.activation-reference=CONTROLLED_DUAL_APK_ONLY");
         this.provider=provider;
+        // Rides are A to B only (no stops): one 2 km leg keeps the fixture fare, commission and earning figures the original two 1 km legs produced.
+        env.routing.legMeters=2000;
         customerEmail="i25-c-customer-"+env.suffix+"@example.test";
         owner=env.client();customerAccount=owner.register(customerEmail);
         int intentCount=series?12:termination?4:2;

@@ -117,6 +117,10 @@ class CrossAppE2eDeviceTest {
         privacy.stage = "i25-c-wait-" + text
         compose.waitUntil(45000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
     }
+    private fun waitVehicle(plate: String) {
+        privacy.stage = "i25-c-wait-vehicle"
+        compose.waitUntil(45000) { compose.onAllNodesWithContentDescription("EČV $plate").fetchSemanticsNodes().isNotEmpty() }
+    }
     private fun click(text: String, invokeSemantics: Boolean = false) {
         privacy.stage = "i25-c-click-" + text
         val action = (hasText(text) or hasContentDescription(text)) and hasClickAction() and isEnabled()
@@ -189,7 +193,7 @@ class CrossAppE2eDeviceTest {
         click("Pokračovať ku kategórii", invokeSemantics = true)
         privacy.stage = "i25-c-verify-category-step"
         compose.runOnIdle { assertEquals(2, route.state.value.step) }
-        click("Comfort"); click("Skontrolovať trasu a cenu"); click("Potvrdiť výpočet ceny")
+        waitText("Overiť cenu · Comfort"); click("Overiť cenu · Comfort")
         waitText("2.46 € s DPH")
         if (recovery && !second) {
             val before = route.state.value
@@ -323,7 +327,7 @@ class CrossAppE2eDeviceTest {
         var older: Map<String, String>? = null
         for ((status, text) in listOf("ASSIGNED" to "Vodič prijal jazdu.", "ARRIVED" to "Vodič dorazil.", "IN_PROGRESS" to "Jazda prebieha.", "COMPLETED" to "Jazda dokončená")) {
             waitText(text)
-            if (status != "COMPLETED") waitText("EČV I22TESTA")
+            if (status != "COMPLETED") waitVehicle("I22TESTA")
             if (customerDetail && status == "ASSIGNED") {
                 privacy.stage = "demo05-active-identity-photo-tracking"
                 waitText("Testovací vodič A"); waitText("Modrá · Comfort")
