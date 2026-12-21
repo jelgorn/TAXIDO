@@ -335,6 +335,11 @@ class CrossAppE2eDeviceTest {
                 compose.waitUntil(25_000) { compose.onAllNodesWithContentDescription("Fotografia vodiča").fetchSemanticsNodes().isNotEmpty() }
                 waitPoint(id, 48.1235)
             }
+            if (customerDetail && (status == "ARRIVED" || status == "IN_PROGRESS")) {
+                // The Driver's automatic tracking keeps a fresh, server-confirmed point through the whole ride.
+                privacy.stage = "demo05-active-tracking-$status"
+                waitPoint(id, 48.1235)
+            }
             if (pushDemo) {
                 privacy.stage = "demo08-customer-$status"
                 val payload = pushPayload(status, id)
