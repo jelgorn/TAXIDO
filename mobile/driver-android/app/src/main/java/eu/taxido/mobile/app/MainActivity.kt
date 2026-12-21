@@ -23,6 +23,10 @@ import eu.taxido.mobile.core.ui.*
 import eu.taxido.mobile.feature.driver.*
 import eu.taxido.mobile.feature.login.*
 import eu.taxido.mobile.feature.settings.*
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.ui.graphics.toArgb
@@ -112,18 +116,41 @@ class MainActivity : ComponentActivity() {
                             // Epoch keys dispose all future role-specific feature state at the account boundary.
                             key(state.epoch) {
                                 var expiredLogin by remember { mutableStateOf(false) }
-                                when (state.driverPresentation()) {
+                                val presentation = state.driverPresentation()
+                                // A same-epoch access-token refresh keeps the verified identity of this epoch. The workspace,
+                                // its ViewModel and a command in flight stay composed behind the unchanged status screen;
+                                // another identity or a failed refresh advances the epoch and disposes them.
+                                val verified = remember { arrayOfNulls<eu.taxido.mobile.core.model.Identity>(1) }
+                                val authenticated = presentation == DriverSessionPresentation.AUTHENTICATED ||
+                                    presentation == DriverSessionPresentation.ROLE_DENIED
+                                if (authenticated) verified[0] = state.identity
+                                val workspaceIdentity = if (authenticated) state.identity
+                                    else verified[0].takeIf { presentation == DriverSessionPresentation.REFRESHING }
+                                if (workspaceIdentity != null) {
+                                    val refreshing = !authenticated
+                                    Box(Modifier.fillMaxSize()) {
+                                        Box(if (refreshing) Modifier.fillMaxSize().clearAndSetSemantics { } else Modifier.fillMaxSize()) {
+                                            DriverAccessGate(workspaceIdentity, model::logout, model::revalidate) {
+                                                DriverWorkspace(requireNotNull(auth), workspaceIdentity, state.epoch,
+                                                    (application as TaxidoApplication).driverCommands,
+                                                    onLogout = model::logout, onRevalidate = model::revalidate)
+                                            }
+                                        }
+                                        if (refreshing) Box(Modifier.fillMaxSize().pointerInput(Unit) {
+                                            // Protected content stays hidden and unreachable until the refresh completes.
+                                            awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
+                                        }) {
+                                            BackHandler { }
+                                            SessionStatusScreen("Overujeme prihlásenie…", "Chránený obsah čaká na bezpečné overenie.", loading = true)
+                                        }
+                                    }
+                                } else when (presentation) {
                                     DriverSessionPresentation.BOOTSTRAPPING, DriverSessionPresentation.REFRESHING, DriverSessionPresentation.LOGGING_OUT -> {
                                         SessionStatusScreen(when (state.status) {
                                             SessionStatus.LOGGING_OUT -> "Odhlasovanie…"
                                             SessionStatus.REFRESHING -> "Overujeme prihlásenie…"
                                             else -> "Obnovujeme prihlásenie…"
                                         }, "Chránený obsah čaká na bezpečné overenie.", loading = true)
-                                    }
-                                    DriverSessionPresentation.AUTHENTICATED, DriverSessionPresentation.ROLE_DENIED -> DriverAccessGate(requireNotNull(state.identity), model::logout, model::revalidate) {
-                                        DriverWorkspace(requireNotNull(auth), requireNotNull(state.identity), state.epoch,
-                                            (application as TaxidoApplication).driverCommands,
-                                            onLogout = model::logout, onRevalidate = model::revalidate)
                                     }
                                     DriverSessionPresentation.LOGOUT_UNCONFIRMED -> {
                                         SessionStatusScreen("Odhlásenie nie je potvrdené", "Serverové odhlásenie nebolo potvrdené. Chránený obsah zostáva skrytý.",

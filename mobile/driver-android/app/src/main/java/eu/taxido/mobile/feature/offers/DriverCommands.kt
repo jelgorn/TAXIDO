@@ -51,7 +51,10 @@ class DriverCommands(private val store: PendingCommandStore,
         } finally { lock.unlock() }
     }
     private suspend fun locked(block: suspend () -> CommandResult): CommandResult = withContext(storageContext) {
-        if (!operations.tryLock()) throw AuthException(Failure.CONFLICT)
+        if (!operations.tryLock()) {
+            CommandDiagnostics.record("commands.mutexBusy")
+            throw AuthException(Failure.CONFLICT)
+        }
         // An admitted command can wait for an earlier read-only GPS store check.
         try { lock.withLock { block() } } finally { operations.unlock() }
     }
@@ -76,9 +79,12 @@ class DriverCommands(private val store: PendingCommandStore,
         if (store.load()?.let { it.accountId != intent.accountId } == true) throw AuthException(Failure.STORAGE)
         // A different account's encrypted intent is never surfaced and does not authorize commands.
         val previous = own(repository)
-        if (previous != null && (!retryOriginal || previous != intent)) return@locked CommandResult(pending = previous,
-            decisionOutcome = previous.outcome(DecisionOutcome.UNKNOWN))
-        if (retryOriginal && previous != intent) throw AuthException(Failure.STALE)
+        if (previous != null && (!retryOriginal || previous != intent)) {
+            if (retryOriginal) CommandDiagnostics.record("execute.previousDiffers")
+            return@locked CommandResult(pending = previous, decisionOutcome = previous.outcome(DecisionOutcome.UNKNOWN))
+        }
+        if (retryOriginal && previous != intent) { CommandDiagnostics.record("execute.noStoredIntent"); throw AuthException(Failure.STALE) }
+        if (retryOriginal) CommandDiagnostics.record("execute.retryAdmitted ${intent.operation.name}")
         if (retryOriginal && intent.operation.isOfferDecision)
             return@locked reconcile(repository, intent, beginRideObservation)
         // Mandatory durable preflight; even an exception/cancellation after this point keeps the original intent.
@@ -109,6 +115,7 @@ class DriverCommands(private val store: PendingCommandStore,
                 DriverOperation.ABORT -> CommandResult(aborted = repository.abort(intent, checkAuthority))
             }
         } catch (error: AuthException) {
+            if (retryOriginal) CommandDiagnostics.record("execute.retryFailed ${error.failure.name}")
             repository.checkSession()
             if (intent.operation == DriverOperation.ARRIVE && error.failure == Failure.CONFLICT) {
                 ArrivalOutcome.rejection(error.arrivalRejectionCode)?.let { outcome ->
@@ -128,6 +135,7 @@ class DriverCommands(private val store: PendingCommandStore,
                 catch (read: AuthException) { repository.checkSession(); CommandResult(pending = intent, failure = read.failure,
                     decisionOutcome = intent.outcome(if (read.failure == Failure.PROTOCOL) DecisionOutcome.INCONSISTENT else DecisionOutcome.UNKNOWN)) }
         }
+        if (retryOriginal) CommandDiagnostics.record("execute.retryAnswered")
         repository.checkSession()
         if (intent.operation.isOfferDecision) {
             currentCoroutineContext().ensureActive()

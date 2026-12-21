@@ -243,6 +243,8 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     private suspend fun recover(expected: Long) {
         val recovered = commands.restore(repository, ::beginRideObservation)
         current(expected)
+        if (mutable.value.failure != null && recovered.failure != mutable.value.failure)
+            CommandDiagnostics.record("recover.replacesFailure ${mutable.value.failure?.name}->${recovered.failure?.name}")
         if (recovered != CommandResult() || mutable.value.pending != null) applyResult(recovered, invalidateReads = false)
         restored = true
     }
@@ -250,6 +252,8 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     private suspend fun project(expected: Long, display: DriverReadiness?, read: VerifiedReadiness?, failure: Failure?,
         initialRecovery: Job?) {
         val prior = mutable.value
+        if (prior.pending != null && prior.failure != null && prior.failure != failure)
+            CommandDiagnostics.record("project.replacesFailure ${prior.failure.name}->${failure?.name}")
         val displayRide = display?.ride?.takeUnless {
             it.bookingId == prior.completion?.bookingId || it.bookingId == prior.aborted?.bookingId
         }
@@ -433,7 +437,10 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     }
     private fun command(mutates: Boolean = false, arrival: Boolean = false, offerDecision: Boolean = false,
         directAuthority: Boolean = offerDecision, block: suspend () -> Unit) {
-        if (!visible || !coordinator.ownsForeground(this) || mutable.value.busy) return
+        if (!visible || !coordinator.ownsForeground(this) || mutable.value.busy) {
+            CommandDiagnostics.record("cmd.drop visible=$visible owner=${coordinator.ownsForeground(this)} busy=${mutable.value.busy}")
+            return
+        }
         navigation?.stop()
         observer?.cancel(); generation++
         if (mutates) {
@@ -450,9 +457,13 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
                 block()
                 current(expected)
             } catch (error: AuthException) {
+                CommandDiagnostics.record("cmd.fail ${error.failure.name} current=${generation == expected && visible && coordinator.ownsForeground(this@DriverViewModel)}")
                 current(expected)
                 mutable.value = mutable.value.copy(failure = error.failure, fresh = false, rideFresh = false, rideDecision = null)
                 if (error.failure == Failure.STORAGE) restored = false
+            } catch (cancelled: CancellationException) {
+                CommandDiagnostics.record("cmd.cancelled scopeActive=${viewModelScope.isActive}")
+                throw cancelled
             } finally {
                 if (mutates) coordinator.endMutation(this@DriverViewModel)
                 if (generation == expected && visible && coordinator.ownsForeground(this@DriverViewModel)) {
@@ -612,11 +623,13 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         else offer.canRespond(clock.now(), elapsed)
 
     fun retryPending() {
-        val intent = mutable.value.pending ?: return
+        val intent = mutable.value.pending ?: run { CommandDiagnostics.record("retry.noPending"); return }
+        CommandDiagnostics.record("retry.enter ${intent.operation.name}")
         if (intent.operation.isOfferDecision) { reconcile(); return }
         command(mutates = true) {
             val read = coordinator.revalidate()
             if (read.snapshot.profile.driverId != intent.driverId) throw AuthException(Failure.STALE)
+            CommandDiagnostics.record("retry.execute")
             applyResult(commands.execute(repository, intent, retryOriginal = true, beginRideObservation = ::beginRideObservation) {
                 requireCommandAuthority(read)
             },
@@ -679,6 +692,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             aborted = result.aborted ?: mutable.value.aborted)
     }
     override fun onCleared() {
+        CommandDiagnostics.record("vm.cleared busy=${mutable.value.busy}")
         navigation?.stop()
         mutable.value = DriverState()
         if (shift == null) { coordinator.close(); location.close() }

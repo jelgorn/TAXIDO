@@ -154,4 +154,46 @@ class CompleteRecoveryRegressionTest {
             m.foreground(false, false, false)
         } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
+
+    /**
+     * Device-confirmed cause (DRIVER-STATE-RECOVERY-01): the 15-minute access token expired exactly when the driver
+     * confirmed the retry. Its pre-command readiness read got 401, the session rotated the token and replayed the
+     * read, and the answer under the previous credential revision failed the command as STALE before any POST.
+     */
+    @Test fun explicitRetryWhoseReadRotatesTheAccessTokenStillSendsExactlyOnePost() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val models = mutableListOf<DriverViewModel>()
+        try {
+            val (repo, api) = f.repository()
+            api.hasActive = true; api.activeBody = r.ride("IN_PROGRESS"); api.contactBody = r.contact(); api.lifecycleBody = r.completion()
+            val store = DriverFixtures.Store()
+            val m = DriverViewModel(repo, DriverCommands(store, Dispatchers.Main), source, clock(testScheduler)).also(models::add)
+            m.section(DriverSection.ACTIVE); m.foreground(true, false, false); advanceTimeBy(1_000); runCurrent()
+            api.onMutation = { api.hasActive = false; throw AuthException(Failure.NETWORK) } // Committed, reply lost.
+            m.submitRide(f.booking, DriverOperation.COMPLETE); advanceTimeBy(1_000); runCurrent()
+            assertEquals(DriverOperation.COMPLETE, store.load()?.operation)
+            api.onMutation = null
+            m.section(DriverSection.PROFILE); runCurrent()
+            var waited = 0
+            while (!m.state.value.canRetryRecovery(f.account) && waited < 60_000) { advanceTimeBy(100); runCurrent(); waited += 100 }
+            assertTrue(m.state.value.canRetryRecovery(f.account))
+            assertEquals(1, completePosts(api))
+            var expired = true
+            var refreshes = 0
+            api.onRefresh = { refreshes++ }
+            api.onRequest = { call ->
+                if (expired && call.method == "GET" && call.path.endsWith("/readiness")) { expired = false; throw AuthException(Failure.UNAUTHORIZED) }
+            }
+            val revision = repo.auth.state.value.revision
+            m.retryPending(); runCurrent(); advanceTimeBy(15_000); runCurrent()
+            assertFalse(expired)
+            assertEquals(1, refreshes)
+            assertNotEquals(revision, repo.auth.state.value.revision)
+            assertEquals(2, completePosts(api))
+            assertNull(store.load()); assertNull(m.state.value.pending)
+            assertEquals(f.booking, m.state.value.completion?.bookingId)
+            assertEquals(0, presenceChanges(api))
+            m.foreground(false, false, false)
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
+    }
 }

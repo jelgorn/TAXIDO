@@ -83,7 +83,7 @@ class EncryptedCommandStore(private val blob: AtomicBlob, private val keys: Secr
                 cipher.init(Cipher.ENCRYPT_MODE, keys.get()); require(cipher.iv.size == 12); cipher.updateAAD(aad)
                 blob.replace(byteArrayOf(1) + cipher.iv + cipher.doFinal(plain))
             } finally { plain.fill(0) }
-        } catch (_: Exception) { throw AuthException(Failure.STORAGE) }
+        } catch (error: Exception) { CommandDiagnostics.record("store.save.fail ${error.javaClass.simpleName}"); throw AuthException(Failure.STORAGE) }
     }
     override fun clear() { try { blob.delete() } catch (_: Exception) { throw AuthException(Failure.STORAGE) } }
 }

@@ -6,7 +6,9 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.test.platform.app.InstrumentationRegistry
 import eu.taxido.mobile.app.TaxidoApplication
+import eu.taxido.mobile.core.auth.SessionStatus
 import eu.taxido.mobile.core.location.LocationStatus
+import eu.taxido.mobile.feature.driver.DriverRepository
 import java.io.File
 import kotlinx.coroutines.*
 import org.json.JSONObject
@@ -42,6 +44,28 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
         // Written after every fact so that a failed attempt still leaves its trace.
         File(context.noBackupFilesDir, "series-progress-${android.os.Process.myPid()}.json").writeText(rides.toString())
     }
+
+    /**
+     * The durable intent, read through the app's own command serialization: (stored operation or null), or null while
+     * a command holds the store or the session is not settled. A direct read of the file while the app rewrites the
+     * intent races android.util.AtomicFile (openRead discards the in-progress ".new" file) and fails that write as STORAGE.
+     */
+    private fun idleStored(): Pair<Boolean, String?>? {
+        val session = auth.state.value
+        val identity = session.identity?.takeIf { session.status == SessionStatus.AUTHENTICATED } ?: return null
+        var operation: String? = null
+        val idle = runCatching {
+            runBlocking { app.driverCommands.pendingIfIdle(DriverRepository(auth, identity, session.epoch)) { operation = it.operation.name } }
+        }.getOrNull() ?: return null
+        return idle to operation
+    }
+    private fun storedOperation(timeout: Long = 30_000): String? {
+        var stored: Pair<Boolean, String?>? = null
+        compose.waitUntil(timeout) { idleStored().also { stored = it } != null }
+        return stored!!.second
+    }
+    private fun awaitStored(operation: String?, timeout: Long = 30_000) =
+        compose.waitUntil(timeout) { idleStored()?.let { it.second == operation } == true }
 
     private fun await(c: JSONObject, millis: Long = 120_000, predicate: (JSONObject) -> Boolean) = runBlocking {
         withTimeout(millis) { while (!predicate(control(c, "/c/series/state"))) delay(200) }
@@ -85,7 +109,7 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
         privacy.stage = "series-$ride-waiting"
         waitText("Ste online", timeout = 90_000)
         record(ride, "positionConfirmedAfterMillis", awaitLocation())
-        assertNull(pendingStore().load())
+        assertNull(storedOperation())
         if (ride == 1) shot("01-waiting")
         if (ride == 2) shot("05-waiting-again")
         if (ride == 6) shot("07-connection-restored")
@@ -128,7 +152,7 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
         val manual = compose.onAllNodesWithText("Čakáte na zákazníka").fetchSemanticsNodes().isEmpty()
         record(ride, "arrivedManually", manual)
         if (manual) {
-            assertNull(pendingStore().load())
+            assertNull(storedOperation())
             awaitSlider("arrival-confirmation"); compose.confirmArrival()
         }
         waitText("Čakáte na zákazníka")
@@ -215,39 +239,11 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
         privacy.stage = "series-8-complete"
         awaitSlider("complete-confirmation"); compose.confirmCompletion()
         // This second store instance reads beside the app's writer; a torn read is not an answer yet.
-        compose.waitUntil(30_000) { runCatching { pendingStore().load() != null }.getOrDefault(false) }
+        awaitStored("COMPLETE")
         absent("Jazda dokončená")
-        privacy.stage = "series-8-recovery"
-        recovery()
-        assertEquals("COMPLETE", pendingStore().load()?.operation?.name)
-        val offered = runCatching {
-            compose.waitUntil(60_000) {
-                compose.onAllNodes(hasText("Zopakovať pôvodný príkaz") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
-            }
-        }
-        if (offered.isFailure) {
-            // Which of the reasons hid or disabled the retry, without any ride or account data.
-            fun nodes(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).fetchSemanticsNodes().size
-            record(8, "retryUnavailable", "status=${nodes(hasTestTag("recovery-status"))} " +
-                "retry=${nodes(hasText("Zopakovať pôvodný príkaz"))} verify=${nodes(hasText("Overiť výsledok") and isEnabled())} " +
-                "pending=${runCatching { pendingStore().load()?.operation?.name }.getOrDefault("unreadable")}")
-            offered.getOrThrow()
-        }
-        click("Zopakovať pôvodný príkaz"); click("Áno, zopakovať pôvodný príkaz", false)
-        val cleared = runCatching { compose.waitUntil(30_000) { runCatching { pendingStore().load() == null }.getOrDefault(false) } }
-        if (cleared.isFailure) {
-            // Whether the confirmed retry was dropped, rejected or never answered; no ride or account data.
-            val shift = app.currentShift!!
-            val ui = (shift.javaClass.getDeclaredField("ui").apply { isAccessible = true }.get(shift))
-                as eu.taxido.mobile.feature.driver.DriverState
-            record(8, "retryNotResolved", "busy=${ui.busy} refreshing=${ui.refreshing} failure=${ui.failure?.name} " +
-                "completePosts=${control(c, "/c/series/state").getString("completePosts")} " +
-                "dialog=${compose.onAllNodes(hasTestTag("recovery-retry-confirmation")).fetchSemanticsNodes().size}")
-            cleared.getOrThrow()
-        }
-        record(8, "resolvedByExplicitRetry", true)
-        click("Zobraziť aktívnu jazdu")
-        control(c, "/c/series/verify/8"); record(8, "serverVerified", true)
+        // Records the retry trace of every attempt; a second attempt only adds evidence, the test still fails.
+        val retriedOnce = retryStoredComplete(c, 8)
+        record(8, "resolvedByExplicitRetry", retriedOnce)
 
         // Ride 9: a clean ride right after the recovery, before the process is replaced.
         record(9, "scenario", "cleanAfterFaults")
@@ -260,6 +256,7 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
         assertEquals(pid, android.os.Process.myPid())
         File(context.noBackupFilesDir, "series-replacement.json").writeText(
             JSONObject().put("pid", pid).put("bookingId", booking).put("rides", rides).toString())
+        assertTrue("The confirmed COMPLETE retry of ride 8 did not resolve at the first attempt", retriedOnce)
     }
 
     @Test fun restoresTheRideAfterProcessReplacementAndTakesTheNext() {
@@ -274,7 +271,7 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
         waitText("Prebieha jazda", substring = true, timeout = 60_000)
         record(10, "rideRestoredAfterMillis", now() - started)
         shot("08-ride-restored-after-process-replacement")
-        assertNull(pendingStore().load())
+        assertNull(storedOperation())
         complete(c, 10)
         // Location sharing is not restored silently after a process death.
         privacy.stage = "series-11-resume"
@@ -286,5 +283,172 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
         File(context.noBackupFilesDir, "i25-c-driver-results.json").writeText(
             JSONObject().put("status", "PASS").put("consecutiveRidesInFirstProcess", 9).put("rides", rides).toString())
         File(context.noBackupFilesDir, "series-replacement.json").delete()
+    }
+
+    // ---- Driver-only COMPLETE recovery (run_complete_recovery_device.py); the fixture books every ride. ----
+
+    private fun focusedRides(): Int {
+        val rides = InstrumentationRegistry.getArguments().getString("taxidoCompleteRecovery")?.toIntOrNull()
+        assumeTrue(rides != null && rides in 1..9)
+        return rides!!
+    }
+
+    /** Fault of a lost COMPLETE ride: every fourth request never reaches Spring, the others lose only the reply. */
+    private fun completeFault(ride: Int) = if (ride % 4 == 0) "drop-complete-request" else "lose-complete"
+
+    /**
+     * The transport and GPS history that preceded the failing paired series ride 8: ride 1 of every three loses the
+     * network while waiting (device and relay) and the relay again during the ride; ride 2 loses GPS beyond its freshness.
+     */
+    private fun precondition(ride: Int) = when (ride % 3) { 1 -> "network"; 2 -> "gps"; else -> "none" }
+
+    /** Drives one booked ride to a stored COMPLETE whose outcome the app does not know. */
+    private fun completeWithUnknownOutcome(c: JSONObject, ride: Int, fault: String, history: String = "none") {
+        record(ride, "scenario", "$history+$fault")
+        when (history) {
+            "network" -> {
+                waitText("Ste online")
+                control(c, "/c/series/fault/offline"); deviceNetwork(false); runBlocking { delay(35_000) }
+                absent("Prihlásenie vodiča"); absent("Ste offline")
+                control(c, "/c/series/fault/online")
+                val restored = now()
+                deviceNetwork(true)
+                record(ride, "deviceNetworkValidatedAfterMillis", awaitValidatedNetwork(restored))
+                waiting(c, ride); control(c, "/c/series/book"); accept(c, ride); drive(ride)
+                control(c, "/c/series/fault/offline"); runBlocking { delay(35_000) }
+                absent("Prihlásenie vodiča"); absent("Ste offline"); absent("Jazda dokončená")
+                waitText("Prebieha jazda", substring = true)
+                control(c, "/c/series/fault/online")
+            }
+            "gps" -> {
+                waitText("Ste online"); awaitLocation()
+                control(c, "/c/gps/pause")
+                compose.waitUntil(60_000) { app.currentShift!!.location.state.value.receipt == null }
+                control(c, "/c/gps/resume")
+                waiting(c, ride); control(c, "/c/series/book"); accept(c, ride, holdGps = true); drive(ride)
+            }
+            else -> { waiting(c, ride); control(c, "/c/series/book"); accept(c, ride); drive(ride) }
+        }
+        control(c, "/c/series/fault/$fault")
+        privacy.stage = "focused-$ride-complete"
+        // After a relay-only outage the action returns when the read backoff expires.
+        record(ride, "completeEnabledAfterMillis", awaitSlider("complete-confirmation"))
+        compose.confirmCompletion()
+        awaitStored("COMPLETE")
+        absent("Jazda dokončená")
+    }
+
+    private fun uiState(): eu.taxido.mobile.feature.driver.DriverState {
+        val shift = app.currentShift!!
+        return shift.javaClass.getDeclaredField("ui").apply { isAccessible = true }.get(shift) as eu.taxido.mobile.feature.driver.DriverState
+    }
+
+    /**
+     * The confirmed explicit retry must reach the server and resolve the stored intent.
+     * A failed first attempt is recorded and fails the test; one further attempt only adds evidence.
+     */
+    private fun retryStoredComplete(c: JSONObject, ride: Int, expireAccess: Boolean = false): Boolean {
+        privacy.stage = "focused-$ride-recovery"
+        recovery()
+        // The driver is not returned to dispatch while the original COMPLETE is unresolved.
+        absent("Ste online")
+        assertEquals("COMPLETE", storedOperation())
+        var attempts = 0
+        var resolved = false
+        while (!resolved && attempts < 2) {
+            attempts++
+            val offered = runCatching {
+                compose.waitUntil(60_000) {
+                    compose.onAllNodes(hasText("Zopakovať pôvodný príkaz") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+                }
+            }
+            if (offered.isFailure) {
+                // Which of the reasons hid or disabled the retry, without any ride or account data.
+                fun nodes(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).fetchSemanticsNodes().size
+                record(ride, "retryUnavailable", "status=${nodes(hasTestTag("recovery-status"))} " +
+                    "retry=${nodes(hasText("Zopakovať pôvodný príkaz"))} verify=${nodes(hasText("Overiť výsledok") and isEnabled())} " +
+                    "failure=${uiState().failure?.name} busy=${uiState().busy} " +
+                    "pending=${idleStored()?.let { it.second ?: "none" } ?: "busy"}")
+                offered.getOrThrow()
+            }
+            eu.taxido.mobile.feature.offers.CommandDiagnostics.record("test.retryClick ride=$ride attempt=$attempts")
+            val posts = control(c, "/c/series/state").getString("completePosts")
+            click("Zopakovať pôvodný príkaz")
+            // The 15-minute access token can expire at any moment of the recovery; here, just before the confirmation.
+            if (expireAccess && attempts == 1) { control(c, "/c/series/fault/expire-driver-access"); record(ride, "accessExpiredBeforeRetry", true) }
+            click("Áno, zopakovať pôvodný príkaz", false)
+            resolved = runCatching {
+                awaitStored(null)
+            }.isSuccess
+            val trace = org.json.JSONArray(eu.taxido.mobile.feature.offers.CommandDiagnostics.snapshot().takeLast(60))
+            record(ride, "attempt$attempts", JSONObject().put("resolved", resolved).put("postsBefore", posts)
+                .put("postsAfter", control(c, "/c/series/state").getString("completePosts")).put("trace", trace).apply {
+                    if (!resolved) uiState().let { put("busy", it.busy).put("refreshing", it.refreshing).put("failure", it.failure?.name)
+                        .put("dialog", compose.onAllNodes(hasTestTag("recovery-retry-confirmation")).fetchSemanticsNodes().size) }
+                })
+        }
+        record(ride, "retryAttempts", attempts)
+        assertTrue("Stored COMPLETE was not resolved by two explicit retries", resolved)
+        click("Zobraziť aktívnu jazdu")
+        control(c, "/c/series/verify/$ride"); record(ride, "serverVerified", true)
+        return attempts == 1
+    }
+
+    @Test fun retriesUnknownCompleteOutcomesInOneProcess() {
+        val count = focusedRides()
+        val c = fixture()
+        privacy.stage = "focused-sign-in"
+        waitText("Prihlásenie vodiča")
+        compose.onNode(hasSetTextAction() and hasContentDescription("E-mail")).performTextReplacement(c.getString("email"))
+        compose.onNode(hasSetTextAction() and hasContentDescription("Heslo")).performTextReplacement(c.getString("password"))
+        click("Prihlásiť sa"); waitText("Ste offline")
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        for (permission in listOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.POST_NOTIFICATIONS)) automation.grantRuntimePermission(context.packageName, permission)
+        compose.activityRule.scenario.recreate(); waitText("Ste offline")
+        consent(); waitText("Ste online"); awaitLocation()
+        val pid = android.os.Process.myPid()
+        val firstAttempt = mutableListOf<Boolean>()
+        for (ride in 1..count) {
+            completeWithUnknownOutcome(c, ride, completeFault(ride), precondition(ride))
+            firstAttempt += retryStoredComplete(c, ride, expireAccess = ride % 3 == 0)
+        }
+        // The next lost reply stays stored: the runner replaces this process.
+        completeWithUnknownOutcome(c, count + 1, "lose-complete")
+        assertEquals(pid, android.os.Process.myPid())
+        File(context.noBackupFilesDir, "complete-recovery-replacement.json").writeText(JSONObject().put("pid", pid)
+            .put("completePosts", control(c, "/c/series/state").getString("completePosts")).put("rides", rides).toString())
+        assertTrue("An explicit retry needed more than one confirmation: ${firstAttempt.count { !it }} of $count", firstAttempt.all { it })
+    }
+
+    @Test fun retriesStoredCompleteAfterProcessDeathAndReturnsOnline() {
+        val count = focusedRides()
+        val c = fixture()
+        val saved = JSONObject(File(context.noBackupFilesDir, "complete-recovery-replacement.json").readText())
+        assertNotEquals(saved.getInt("pid"), android.os.Process.myPid())
+        val before = saved.getJSONObject("rides")
+        before.keys().forEach { rides.put(it, before.get(it)) }
+        val ride = count + 1
+        privacy.stage = "focused-$ride-restored"
+        // The encrypted intent survived the process; no automatic replay happened before the driver's decision.
+        assertEquals("COMPLETE", storedOperation())
+        compose.waitUntil(60_000) {
+            compose.onAllNodesWithTag("recovery-status").fetchSemanticsNodes().isNotEmpty() ||
+                compose.onAllNodesWithText("Overiť pôvodný príkaz").fetchSemanticsNodes().isNotEmpty()
+        }
+        // Restoring read the state only: no COMPLETE was replayed before the driver confirmed the retry.
+        assertEquals(saved.getString("completePosts"), control(c, "/c/series/state").getString("completePosts"))
+        val first = retryStoredComplete(c, ride)
+        // Location sharing is not restored silently after a process death.
+        privacy.stage = "focused-${ride + 1}-resume"
+        val resumedAutomatically = app.currentShift?.state?.value?.active == true
+        record(ride + 1, "shiftResumedByItself", resumedAutomatically)
+        if (!resumedAutomatically) consent()
+        record(ride + 1, "scenario", "cleanAfterReplacement")
+        waiting(c, ride + 1); control(c, "/c/series/book"); accept(c, ride + 1); drive(ride + 1); complete(c, ride + 1)
+        File(context.noBackupFilesDir, "complete-recovery-results.json").writeText(
+            JSONObject().put("status", if (first) "PASS" else "FAIL").put("rides", rides).toString())
+        File(context.noBackupFilesDir, "complete-recovery-replacement.json").delete()
+        assertTrue("The restored COMPLETE needed more than one explicit retry", first)
     }
 }
