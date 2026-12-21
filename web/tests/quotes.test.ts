@@ -29,7 +29,7 @@ const invalid = {
   owner: (q: ReturnType<typeof quoteFixture>) => { q.ownerAccountId = q.quoteId; },
   category: (q: ReturnType<typeof quoteFixture>) => { q.tariff.vehicleCategory = "XX7"; },
   route: (q: ReturnType<typeof quoteFixture>) => { q.route.request.dropoff.latitude = 49; },
-  stop: (q: ReturnType<typeof quoteFixture>) => { q.route.request.stops = [{ latitude: 48.15, longitude: 17.15 }]; },
+  stop: (q: ReturnType<typeof quoteFixture>) => { (q.route.request as Record<string, unknown>).stops = [{ latitude: 48.15, longitude: 17.15 }]; },
   metric: (q: ReturnType<typeof quoteFixture>) => { q.route.distanceMeters = Infinity; },
   currency: (q: ReturnType<typeof quoteFixture>) => { q.currency = "USD"; },
   price: (q: ReturnType<typeof quoteFixture>) => { q.breakdown.grossTotal = 0; },
@@ -61,10 +61,10 @@ test("owned Google quote recovery keeps the fare and attribution without route r
   assert.throws(() => quoteFrom({ ...fixture, route: { ...route, durationSeconds: 100 } }, quoteOwner));
 });
 
-test("quote preserves ordered stops and does not alias request data", () => {
-  const request = { ...quoteRequest, stops: [{ latitude: 48.15, longitude: 17.15 }] };
+test("quote is a single A to B transfer and does not alias request data", () => {
+  const request = { ...quoteRequest };
   const q = quoteFixture(request); const result = quoteFrom(q, quoteOwner, request);
-  q.route.request.stops[0].latitude = 0; assert.equal(result.route.request.stops![0].latitude, 48.15);
+  q.route.request.pickup.latitude = 0; assert.equal(result.route.request.pickup.latitude, 48.1);
 });
 test("quote adapter uses owned POST once, strips internal input and rechecks ownership after JSON decoding", async () => {
   const original = spring.ownedMutation; let calls = 0, current = true;

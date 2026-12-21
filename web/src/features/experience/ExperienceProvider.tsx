@@ -129,7 +129,7 @@ function useExperienceState() {
     const option = estimates.selected(estimateScope), result = estimates.snapshot().result;
     if (!isCustomer() || paymentLocked || !routeReady(routeDraft) || !option || !result) return;
     try {
-      checkout.start({ labels: routeLabels(routeDraft), pickup: routeDraft.pickup.coordinates!, dropoff: routeDraft.dest.coordinates!, stops: routeDraft.stops ?? [], serviceType: "TAXI", vehicleCategory: option.category }, routeDraft.revision, option, result);
+      checkout.start({ labels: routeLabels(routeDraft), pickup: routeDraft.pickup.coordinates!, dropoff: routeDraft.dest.coordinates!, serviceType: "TAXI", vehicleCategory: option.category }, routeDraft.revision, option, result);
       go("confirm");
     } catch { setNotice("Pokračovanie vyžaduje platnú session s oprávnením CUSTOMER."); }
   }

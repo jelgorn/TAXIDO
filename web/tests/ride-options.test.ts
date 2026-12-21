@@ -36,17 +36,13 @@ test("price validity accepts 90/120 seconds and a shorter tariff deadline withou
     assert.equal(store.selected("route"), null); assert.equal(store.snapshot().status, "expired"); assert.equal(calls, 1);
   }
 });
-test("only validated coordinates and at most eight consecutive-distinct stops leave the adapter", () => {
-  const stops = Array.from({ length: 8 }, (_, i) => ({ latitude: 48.11 + i / 1000, longitude: 17.1 }));
-  // Use normalized seven-decimal numbers as the route draft does.
-  stops.forEach(p => { p.latitude = Number(p.latitude.toFixed(7)); });
-  assert.deepEqual(rideOptionsRequest({ ...request, stops, ...{ tariffId: "ignored", price: 1 } }), { ...request, stops });
+test("only validated coordinates of a single A to B transfer leave the adapter", () => {
+  assert.deepEqual(rideOptionsRequest({ ...request, ...{ tariffId: "ignored", price: 1 } }), { pickup: request.pickup, dropoff: request.dropoff });
   for (const value of [NaN, Infinity, 91, -91, 48.12345678]) assert.throws(() => rideOptionsRequest({ ...request, pickup: { latitude: value, longitude: 17 } }), ApiError);
   assert.throws(() => rideOptionsRequest({ ...request, pickup: { latitude: 48, longitude: 181 } }), ApiError);
-  assert.throws(() => rideOptionsRequest({ ...request, stops: [...stops, request.dropoff] }), ApiError);
   assert.throws(() => rideOptionsRequest({ ...request, stops: [request.pickup] }), ApiError);
   assert.throws(() => rideOptionsRequest({ ...request, dropoff: request.pickup }), ApiError);
-  assert.deepEqual(rideOptionsRequest({ pickup: { latitude: 0, longitude: 0 }, dropoff: { latitude: 0, longitude: 1 } }).stops, []);
+  assert.deepEqual(rideOptionsRequest({ pickup: { latitude: 0, longitude: 0 }, dropoff: { latitude: 0, longitude: 1 } }), { pickup: { latitude: 0, longitude: 0 }, dropoff: { latitude: 0, longitude: 1 } });
 });
 test("public transport omits credentials and redirects, has exact headers and body, and never enters auth refresh", async () => {
   let calls = 0;
@@ -54,7 +50,7 @@ test("public transport omits credentials and redirects, has exact headers and bo
     calls++; assert.equal(path, "/api/v1/public/ride-options");
     assert.equal(init?.credentials, "omit"); assert.equal(init?.redirect, "error"); assert.equal(init?.cache, "no-store");
     assert.deepEqual(init?.headers, { Accept: "application/json", "Content-Type": "application/json" });
-    assert.deepEqual(JSON.parse(String(init?.body)), { ...request, stops: [] });
+    assert.deepEqual(JSON.parse(String(init?.body)), request);
     return json({ code: "UNAUTHENTICATED" }, 401);
   };
   await assert.rejects(requestRideOptions(request, new AbortController().signal, fetcher), (error: unknown) => error instanceof ApiError && error.status === 401);
@@ -110,12 +106,9 @@ test("already expired responses and failed requests never retain previous prices
   assert.match(rideOptionsMessage(failed.snapshot().error), /vypnutý/);
 });
 
-test("confirmed pickup, VIA and dropoff keep order and discard client metrics", () => {
-  const stops = [{ latitude: 48.15, longitude: 17.15 }, { latitude: 48.18, longitude: 17.18 }];
-  const input = { ...request, stops, distanceMeters: 10, grossTotal: 1 };
-  assert.deepEqual(rideOptionsRequest(input), { ...request, stops });
-  for (const invalid of [[request.pickup], [request.dropoff], [...stops, stops[1]],
-    [{ latitude: 91, longitude: 17 }], [{ latitude: 48.12345678, longitude: 17 }],
-    Array.from({ length: 9 }, (_, i) => ({ latitude: 48, longitude: i }))])
+test("confirmed pickup and dropoff are the only points and client metrics are discarded", () => {
+  const input = { ...request, distanceMeters: 10, grossTotal: 1 };
+  assert.deepEqual(rideOptionsRequest(input), request);
+  for (const invalid of [[request.pickup], [{ latitude: 48.15, longitude: 17.15 }]])
     assert.throws(() => rideOptionsRequest({ ...request, stops: invalid }), ApiError);
 });

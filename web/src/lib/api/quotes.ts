@@ -24,14 +24,14 @@ export function quoteFrom(value: unknown, accountId: string, expected?: QuoteReq
     const request = rideOptionsRequest(object(route.request) as unknown as QuoteRequest);
     const positions = d.placesPositions;
     if (positions !== undefined && (!Array.isArray(positions) || new Set(positions).size !== positions.length ||
-        positions.some(value => !Number.isInteger(value) || value < 0 || value >= (request.stops?.length ?? 0) + 2))) throw invalid();
+        positions.some(value => !Number.isInteger(value) || value < 0 || value >= 2))) throw invalid();
     if (expected?.labels && JSON.stringify(positions ?? []) !== JSON.stringify(expected.labels.flatMap((label, index) =>
       label.source === "PLACES" ? [index] : []))) throw invalid();
     const operational = route.operationalRequest == null ? undefined : routePointsFrom(route.operationalRequest);
     if (operational) {
-      if (!Array.isArray(positions) || operational.stops.length !== request.stops.length) throw invalid();
-      const input = [request.pickup, ...request.stops, request.dropoff];
-      const resolved = [operational.pickup, ...operational.stops, operational.dropoff];
+      if (!Array.isArray(positions)) throw invalid();
+      const input = [request.pickup, request.dropoff];
+      const resolved = [operational.pickup, operational.dropoff];
       if (resolved.some((point, index) => JSON.stringify(point) !== JSON.stringify(input[index]) &&
           (!positions.includes(index) || (expected && !expected.labels?.[index]?.placeId)))) throw invalid();
     }

@@ -61,7 +61,6 @@ export function QuoteCheckout({ opening, pickup, dest, state, onCalculate, onAcc
         <button disabled={opening} className="textbtn" onClick={() => onStep(1)}>Upraviť trasu</button>
       </div>
       <RouteStops from={pickup} to={dest} note="" />
-      {!!intent.request.stops?.length && <p className="small">Zastávky po trase · {intent.request.stops.length}</p>}
       <div className="checkout-vehicle">
         <Image src={vehicle.image} alt="" width={600} height={400} unoptimized />
         <b>{vehicle.name}</b>

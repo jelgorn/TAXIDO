@@ -8,12 +8,12 @@ export const MAX_ESTIMATE_TTL_MS = 120_000;
 export type RideCategory = QuoteRequest["vehicleCategory"];
 export type Availability = "UNPRICED" | "SERVICE_NOT_READY" | "NO_NEARBY_DRIVER" | "AVAILABILITY_UNKNOWN" | "CANDIDATE_DETECTED";
 export type RideOption = { category: RideCategory; grossTotal: number | null; currency: "EUR" | null; availability: Availability };
-export type RoutePoints = { pickup: Point; dropoff: Point; stops: Point[] };
+export type RoutePoints = { pickup: Point; dropoff: Point };
 export type RideOptions = {
   calculatedAt: string; expiresAt: string; acceptanceGuaranteed: false;
   route: { distanceMeters: number; durationSeconds: number; provider?: string; encodedPolyline?: string; operationalRequest?: RoutePoints }; categories: RideOption[];
 };
-export type RideOptionsRequest = Pick<QuoteRequest, "pickup" | "dropoff" | "stops" | "labels">;
+export type RideOptionsRequest = Pick<QuoteRequest, "pickup" | "dropoff" | "labels"> & { stops?: unknown };
 const invalid = () => new ApiError(502, "INVALID_RIDE_OPTIONS");
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw invalid();
@@ -43,7 +43,8 @@ export function rideOptionsFrom(value: unknown): RideOptions {
 }
 export function routePointsFrom(value: unknown): RoutePoints {
   const request = object(value) as RideOptionsRequest;
-  if (!Array.isArray(request.stops)) throw invalid();
+  // Stored snapshots may carry a constant empty "stops" array; a ride is only ever A to B.
+  if (request.stops !== undefined && (!Array.isArray(request.stops) || request.stops.length !== 0)) throw invalid();
   return rideOptionsRequest(request);
 }
 export function routePoint(value: Point): Point {
@@ -54,11 +55,10 @@ export function routePoint(value: Point): Point {
   return { latitude: value.latitude, longitude: value.longitude };
 }
 export function rideOptionsRequest(request: RideOptionsRequest): RoutePoints {
-  if (!request || (request.stops != null && (!Array.isArray(request.stops) || request.stops.length > 8))) throw new ApiError(400, "INVALID_REQUEST");
-  const pickup = routePoint(request.pickup), dropoff = routePoint(request.dropoff), stops = (request.stops ?? []).map(routePoint);
-  const points = [pickup, ...stops, dropoff];
-  if (points.some((p, i) => i > 0 && p.latitude === points[i - 1].latitude && p.longitude === points[i - 1].longitude)) throw new ApiError(400, "INVALID_REQUEST");
-  return { pickup, dropoff, stops };
+  if (!request || (request.stops != null && (!Array.isArray(request.stops) || request.stops.length > 0))) throw new ApiError(400, "INVALID_REQUEST");
+  const pickup = routePoint(request.pickup), dropoff = routePoint(request.dropoff);
+  if (pickup.latitude === dropoff.latitude && pickup.longitude === dropoff.longitude) throw new ApiError(400, "INVALID_REQUEST");
+  return { pickup, dropoff };
 }
 /** Independent credential-free transport. Never enters SpringClient's CSRF/refresh/mutation queue. */
 export async function requestRideOptions(request: RideOptionsRequest, signal: AbortSignal, fetcher: typeof fetch = fetch): Promise<RideOptions> {

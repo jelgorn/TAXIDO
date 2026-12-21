@@ -5,7 +5,7 @@ export type SelectionSource = "gps" | "places" | "map";
 export type RoutePoint = {
   text: string; placeId?: string; coordinates: Point | null; source: SelectionSource | null; searchEpoch: number; temporaryPlace?: boolean;
 };
-export type RouteDraft = { pickup: RoutePoint; dest: RoutePoint; revision: number; mapTarget: RouteField; search: RouteField | null; quoteId: string | null; stops?: Point[]; placesStops?: boolean[] };
+export type RouteDraft = { pickup: RoutePoint; dest: RoutePoint; revision: number; mapTarget: RouteField; search: RouteField | null; quoteId: string | null };
 const emptyPoint = (searchEpoch = 0): RoutePoint => ({ text: "", coordinates: null, source: null, searchEpoch });
 export const emptyRoute = (): RouteDraft => ({ pickup: emptyPoint(), dest: emptyPoint(), revision: 0, mapTarget: "pickup", search: null, quoteId: null });
 
@@ -15,20 +15,20 @@ export function coordinatePoint(latitude: number, longitude: number): Point | nu
 }
 export function routeLabels(draft: RouteDraft) {
   const label = (source?: SelectionSource | null, placeId?: string) => ({name:null,formattedAddress:null,placeId:placeId ?? null,source:source?.toUpperCase() ?? "UNKNOWN"});
-  return [label(draft.pickup.source,draft.pickup.placeId), ...(draft.stops ?? []).map((_, i) => label(draft.placesStops?.[i] ? "places" : null)), label(draft.dest.source,draft.dest.placeId)];
+  return [label(draft.pickup.source,draft.pickup.placeId), label(draft.dest.source,draft.dest.placeId)];
 }
 export function routePointReady(point: RoutePoint) {
   return !!point.coordinates && (point.source !== "places" || point.temporaryPlace === true);
 }
 export function estimateRequest(draft: RouteDraft) {
   const labels = routeLabels(draft);
-  return { pickup: draft.pickup.coordinates!, dropoff: draft.dest.coordinates!, stops: draft.stops ?? [],
+  return { pickup: draft.pickup.coordinates!, dropoff: draft.dest.coordinates!,
     ...(labels.some(label => label.source === "PLACES") ? { labels } : {}) };
 }
 export function routeEstimateKey(draft: RouteDraft) {
   const key = ({ coordinates, source, placeId, temporaryPlace }: RoutePoint) =>
     coordinates ? [coordinates, source, placeId, temporaryPlace] : null;
-  return [key(draft.pickup), key(draft.dest), draft.stops ?? [], draft.placesStops ?? []];
+  return [key(draft.pickup), key(draft.dest)];
 }
 export function routeReady(draft: RouteDraft) {
   if (draft.search || !routePointReady(draft.pickup) || !routePointReady(draft.dest)) return false;
@@ -41,23 +41,21 @@ export type RouteAction =
   | { type: "clear"; field: RouteField }
   | { type: "cancel-search" }
   | { type: "select"; field: RouteField; point: Point; source: SelectionSource; revision: number; expectedPoint?: RoutePoint; placeId?: string; temporaryPlace?: boolean }
-  | { type: "restore-quote"; pickup: Point; dropoff: Point; stops?: Point[]; placesPositions?: number[] }
+  | { type: "restore-quote"; pickup: Point; dropoff: Point; placesPositions?: number[] }
   | { type: "swap" } | { type: "reset" };
 export function routeReducer(draft: RouteDraft, action: RouteAction): RouteDraft {
   const revision = draft.revision + 1;
   const base = { ...draft, revision, quoteId: null, search: null };
   if (action.type === "reset") return { ...emptyRoute(), revision, pickup: emptyPoint(revision), dest: emptyPoint(revision) };
-  if (action.type === "swap") return { ...base, pickup: { ...draft.dest, searchEpoch: revision }, dest: { ...draft.pickup, searchEpoch: revision },
-    ...(draft.stops ? {stops:[...draft.stops].reverse()} : {}), ...(draft.placesStops ? {placesStops:[...draft.placesStops].reverse()} : {}) };
+  if (action.type === "swap") return { ...base, pickup: { ...draft.dest, searchEpoch: revision }, dest: { ...draft.pickup, searchEpoch: revision } };
   if (action.type === "restore-quote") {
     const restored = (coordinates: Point, text: string, index: number): RoutePoint => ({
       ...emptyPoint(revision), coordinates, text,
       ...(action.placesPositions?.includes(index) ? { source: "places", temporaryPlace: true } : {}),
     });
-    return { ...base, mapTarget: "pickup", stops: action.stops,
-      placesStops: action.stops?.map((_, i) => action.placesPositions?.includes(i + 1) === true),
+    return { ...base, mapTarget: "pickup",
       pickup: restored(action.pickup, "Potvrdený nástup", 0),
-      dest: restored(action.dropoff, "Potvrdený cieľ", (action.stops?.length ?? 0) + 1),
+      dest: restored(action.dropoff, "Potvrdený cieľ", 1),
     };
   }
   if (action.type === "cancel-search") return draft.search

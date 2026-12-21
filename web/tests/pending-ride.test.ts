@@ -73,20 +73,19 @@ test("uncertain quote error is never automatically retried", async t => {
   await ride.login("x", "y"); await ride.calculate(); assert.equal(ride.snapshot().status, "error"); assert.equal(calls, 1);
   ride.accept(); assert.equal(ride.snapshot().status, "error"); assert.equal(calls, 1);
 });
-test("recovered own quote restores ordered stops and requires fresh acceptance before payment", async t => {
-  const stops = [{latitude:48.15,longitude:17.15},{latitude:48.16,longitude:17.16}];
-  const route = {...quoteRequest, stops};
+test("recovered own quote restores the A to B route and requires fresh acceptance before payment", async t => {
+  const route = {...quoteRequest, dropoff: { latitude: 48.3, longitude: 17.3 }};
   const quote = quoteFrom(quoteFixture(route),quoteOwner);
   const requests: typeof route[] = [];
   const { ride, advance } = await setup(t, async request => {
-    requests.push({...request,stops:request.stops ?? []});
+    requests.push({...request});
     return quoteFrom(quoteFixture(route,quoteOwner,Date.now() + 301_000),quoteOwner);
   });
   assert.equal(ride.restoreQuote(quote,7),false);
   await ride.login("x","y");
   assert.equal(ride.restoreQuote(quote,7),"restored");
   assert.equal(ride.snapshot().intent?.revision,8);
-  assert.deepEqual(ride.snapshot().intent?.request.stops,stops);
+  assert.equal("stops" in (ride.snapshot().intent?.request ?? {}),false);
   assert.equal(ride.snapshot().status,"quoted");
   assert.equal(requests.length,0);
   advance();
