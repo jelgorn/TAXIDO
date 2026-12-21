@@ -123,7 +123,7 @@ class CustomerE2eDeviceTest {
         fill("E-mail", c.getString("email")); fill("Heslo", c.getString("password") + "-wrong"); click("Prihlásiť sa")
         compose.waitUntil(30000) { auth.state.value.failure != null && !auth.state.value.busy }
         assertEquals(SessionStatus.ANONYMOUS, auth.state.value.status)
-        waitText("Prihlásenie alebo overenie sa nepodarilo.", true)
+        waitText("Prihlásenie sa nepodarilo. Skontrolujte e-mail a heslo.", true)
         fill("Heslo", c.getString("password")); click("Prihlásiť sa"); waitHome(); click("Účet"); click("Osobné údaje"); waitText("Zuzana Šťastná")
         privacy.stage = "ap01-patch-loss"
         val beforePatch = control(c, "/counts").optInt("PATCH /api/v1/customers/me")
@@ -154,25 +154,37 @@ class CustomerE2eDeviceTest {
         assertEquals(beforeCreate + 1, control(c, "/counts").optInt("POST /api/v1/customers/me"))
         control(c, "/assert-recovery"); click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
         privacy.stage = "ap01-password-recovery"
-        click("Zabudli ste heslo?"); fill("E-mail", c.getString("email")); click("Odoslať obnovu hesla")
-        waitText("Ak je obnova účtu dostupná, odošleme e-mail s tokenom.")
+        click("Zabudli ste heslo?"); fill("E-mail", c.getString("email")); click("Odoslať odkaz")
+        waitText("Ak je obnova účtu dostupná, pošleme vám e-mail s odkazom.", true)
         val token = control(c, "/reset-token").getString("token")
         val newPassword = c.getString("password") + "-renewed"
-        fill("Token z e-mailu", "x".repeat(43)); fill("Nové heslo", newPassword); click("Zmeniť heslo")
-        waitText("Skontrolujte zadané údaje. Server ich neprijal.")
-        fill("Token z e-mailu", token); fill("Nové heslo", newPassword); click("Zmeniť heslo")
+        fun openResetLink(value: String) = compose.runOnUiThread {
+            compose.activity.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse("https://" + BuildConfig.AUTH_LINK_HOST + "/nove-heslo#token=" + value))
+                .setClass(compose.activity, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP))
+        }
+        openResetLink("x".repeat(43)); waitText("Nastavte nové heslo")
+        fill("Nové heslo", newPassword); fill("Potvrďte nové heslo", newPassword); click("Zmeniť heslo")
+        waitText("Odkaz je neplatný, použitý alebo expirovaný.", true)
+        openResetLink(token); waitText("Nastavte nové heslo")
+        fill("Nové heslo", newPassword); fill("Potvrďte nové heslo", newPassword); click("Zmeniť heslo")
         waitText("Heslo bolo zmenené. Prihláste sa novým heslom.")
+        click("Prihlásiť sa")
+        fill("E-mail", c.getString("email"))
         fill("Heslo", newPassword); click("Prihlásiť sa"); waitHome(); click("Účet"); click("Osobné údaje"); waitText("Zuzana Šťastná")
         click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
         privacy.stage = "ap01-verification-rate-limit"
-        click("Mám overovací kód"); fill("E-mail", "ap01-rate-" + c.getString("email"))
-        fill("Overovací kód", "000000"); click("Overiť e-mail"); waitText("Skontrolujte zadané údaje. Server ich neprijal.")
+        // The verification page is reached through registration; the UI enforces a 60 s resend cooldown, so a real 429 is not reachable from it.
+        click("Vytvoriť účet"); fill("E-mail", "ap01-rate-" + c.getString("email")); fill("Heslo", c.getString("password")); click("Zaregistrovať sa")
+        waitText("Overte svoj e-mail")
+        fill("Overovací kód", "000000"); click("Overiť e-mail"); waitText("Kód je nesprávny, expirovaný alebo už použitý.", true)
         val beforeResend = control(c, "/counts").optInt("POST /api/v1/auth/verification/resend")
-        repeat(3) { click("Poslať kód znova"); waitText("Ak je registrácia dostupná, odošleme overovací e-mail.") }
-        click("Poslať kód znova"); waitText("Príliš veľa pokusov. Počkajte a skúste to neskôr.")
-        assertEquals(beforeResend + 4, control(c, "/counts").optInt("POST /api/v1/auth/verification/resend"))
+        compose.waitUntil(75000) { compose.onAllNodes(hasText("Poslať znova") and hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        click("Poslať znova"); waitText("Ak je registrácia dostupná, odošleme overovací e-mail.")
+        assertEquals(beforeResend + 1, control(c, "/counts").optInt("POST /api/v1/auth/verification/resend"))
+        click("Späť na prihlásenie") // leave the cooldown page so the activity can stop cleanly at teardown
         // No token/password/PII is written into this receipt or a screenshot.
-        File(context.noBackupFilesDir, "i23-ap01-recovery-results.json").writeText("{\"status\":\"PASS\",\"wrongLogin\":true,\"postResponseLoss\":true,\"patchResponseLoss\":true,\"cancelEdit\":true,\"logoutResponseLoss\":true,\"deliveredResetToken\":true,\"invalidResetToken\":true,\"invalidVerification\":true,\"realResend429\":true}")
+        File(context.noBackupFilesDir, "i23-ap01-recovery-results.json").writeText("{\"status\":\"PASS\",\"wrongLogin\":true,\"postResponseLoss\":true,\"patchResponseLoss\":true,\"cancelEdit\":true,\"logoutResponseLoss\":true,\"deliveredResetToken\":true,\"invalidResetToken\":true,\"invalidVerification\":true,\"realResend\":true}")
     }
 
     @Test fun prepareRealProcessDeathDuringRefresh() = runBlocking<Unit> {

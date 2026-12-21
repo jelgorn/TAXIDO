@@ -85,6 +85,18 @@ produkčného prihlásenia, overenia e-mailu, domova, navigácie, účtu a profi
 - API 37 emulátor, 117 testov: 91 PASS, 1 známe zlyhanie `deniedLocationAndEightStableStops…` (INT-03), 15 preskočených, 10 bez backend fixture nespustených.
 - Lokálny Spring + PostgreSQL + Mailpit: `CustomerE2eDeviceTest` registrácia → overenie → profil → smrť procesu → odhlásenie → druhý účet PASS. Google a GoPay vypnuté.
 - Otvorené: vizuálny súhlas PENDING; `accountProfileRecovery…` v tom istom súbore očakáva staré UI obnovy hesla (nespustený); DS-01 `generate_ds01.py --check` hlási drift už od INT-01; fyzické zariadenie a TalkBack neoverené.
+## DEV-GOOGLE-01
+
+2026-12-21 · vetva `codex/customer-ui-01` nad `0e190dfb` · Lokálny vývoj so živým Google a izolácia automatických testov.
+
+- Customer debug dostane Maps/Places kľúč z ignorovaného `local.properties` (`taxido.debug.google.enabled=true`) bez príznaku `-Ptaxido.uat.liveGoogle`; `./dev.ps1 -DeviceSerial <serial>` zostaví a nainštaluje Customer aj Driver debug a vypíše ON/OFF pre každú Google službu. Backend Routes/Matrix a web Maps boli živé už predtým.
+- Izolácia: `./test.ps1` ide cez `-Ptaxido.synthetic=true` (ignoruje `local.properties`); Gradle odmietne `*UnitTest`/`*AndroidTest`/`connected*` s živým Customer alebo Driver kľúčom (overené na zástupných kľúčoch, bez Google volania).
+- DS-01: aktívna neutrálna paleta, `brandAccent`, typografia a medzery sú v `design-tokens.implementation.json`; `generate_ds01.py` generuje bajt po bajte aktuálny Kotlin, `--check`, `audit_ds01.py` a 8 `test_ds01.py` PASS. Plum `design-tokens.reference.json` je historická, hash-pinnutá.
+- JVM: Customer 303/303, Driver 578/578; lint, debug, release (nepodpísaný) a test APK oboch aplikácií zostavené.
+- Živé volania: 1× Routes `computeRoutes` a 1× `computeRouteMatrix` priamo s backend kľúčom (HTTP 200, Matrix 13 018 m / 858 s); nie cez Spring provider. Android kľúče a Navigation SDK neoverené.
+- `CustomerE2eDeviceTest` registrácia/profil/odhlásenie PASS; test obnovy hesla aktualizovaný na odkaz (`/nove-heslo#token=`) a fixture na slovenský predmet e-mailu; jeho telo prejde, no `ActivityScenario.close` po teste vyprší (aktivita ostane PAUSED) – príčina neizolovaná.
+- Otvorené: samostatné Android kľúče (Customer Maps/Places, Driver Navigation) chýbajú v `local.properties`, preto živá Customer/Driver mapa, Places a Navigation SDK, snímky a MP4 nie sú vytvorené; vizuálny súhlas INT-02 PENDING.
+
 ## ARCHITECTURE-SIMPLIFICATION-02
 
 Zdroj je lokálna vetva `codex/local-dev-simplification-01`, HEAD

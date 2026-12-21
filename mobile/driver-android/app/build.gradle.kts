@@ -22,6 +22,8 @@ fun endpoint(name: String, defaultValue: String = ""): String {
     require(value.none { it == '"' || it == '\\' || it.isISOControl() }) { "Invalid base URL" }
     return "\"$value\""
 }
+// Automated test tasks must never carry a live Navigation key; they run through test.ps1 with -Ptaxido.synthetic=true.
+val automatedTestRequested = gradle.startParameter.taskNames.any { Regex("(?i)unittest|androidtest|^connected").containsMatchIn(it) }
 val driverMapResources = providers.gradleProperty("taxido.uat.driverMapResources").orNull?.takeUnless { synthetic }?.let { path ->
     file(path).also {
         require(it.resolve("raw/driver_demo_certificate.pem").isFile &&
@@ -56,6 +58,9 @@ android {
             }
             buildConfigField("boolean", "TRACKING_GRANT_ENABLED", (providers.gradleProperty("taxido.uat.trackingGrant").orNull == "true").toString())
             buildConfigField("boolean", "RIDE_TRACKING_ENABLED", (providers.gradleProperty("taxido.uat.rideTracking").orNull == "true").toString())
+            require(synthetic || driverMapResources != null || !automatedTestRequested || local.getProperty("taxido.debug.navigation.apiKey", "").isBlank()) {
+                "Automated tests must not use a live Navigation key. Run ./test.ps1 -Suite Android (-Ptaxido.synthetic=true)."
+            }
             buildConfigField("String", "NAVIGATION_API_KEY", if (driverMapResources != null) "\"\"" else endpoint("taxido.debug.navigation.apiKey"))
             manifestPlaceholders["navigationApiKey"] = if (synthetic || driverMapResources != null) "" else local.getProperty("taxido.debug.navigation.apiKey", "")
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.debug.baseUrl"))

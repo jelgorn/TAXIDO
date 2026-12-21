@@ -40,23 +40,90 @@
     "focusDimensions": "3-unit ring and 4-unit gap are explicit implementation additions, not source JSON values; remain outside minimum interactive bounds.",
     "fontWeights": "Pilot uses unmodified Lato Regular 400 and Bold 700. No synthetic intermediate weights.",
     "shape": "Button uses reference option radius 14; Surface/Card 20; future TextField 12 and BottomSheet 28 are token contracts only.",
-    "customerRedesign": "CUST-UI-02 follows MagicPath 470407397555445760 and user palette. Overrides affect only the active Customer generator; immutable imported reference and retired Web/Driver outputs are preserved."
-  },
-  "customerPaletteOverrides": {
-    "light": {
-      "pressed": "#4C3650",
-      "soft": "#F1E9F2",
-      "page": "#F8F7F8",
-      "text": "#262329",
-      "muted": "#67616A",
-      "success": "#25654F",
-      "danger": "#A03349"
-    }
+    "customerRedesign": "CUST-UI-02 follows MagicPath 470407397555445760 and user palette. Overrides affect only the active Customer generator; immutable imported reference and retired Web/Driver outputs are preserved.",
+    "activePalette": "Neutral palette is the active source of truth: Light primary #111111, Dark primary #FFD200, brand accent #FFD200 (never replaces the Light primary CTA), Lato. design-tokens.reference.json is the hash-pinned historical plum reference and no longer feeds Customer colors."
   },
   "customerShapeOverrides": {
     "input": 12,
     "option": 12,
     "card": 16,
     "sheet": 24
-  }
+  },
+  "customerPalette": {
+    "light": {
+      "primary": "#111111",
+      "onPrimary": "#FFFFFF",
+      "pressed": "#404040",
+      "soft": "#FFF5C2",
+      "onSoft": "#111111",
+      "page": "#FFFFFF",
+      "surface": "#FFFFFF",
+      "alt": "#F5F5F5",
+      "deeper": "#E5E5E5",
+      "text": "#111111",
+      "muted": "#525252",
+      "line": "#D4D4D4",
+      "line2": "#E5E5E5",
+      "map": "#EFF0EF",
+      "road": "#DBDFDC",
+      "park": "#E1E9E0",
+      "river": "#DEE8E9",
+      "route": "#111111",
+      "halo": "#FFFFFF",
+      "success": "#166534",
+      "successBg": "#DCFCE7",
+      "warning": "#92400E",
+      "warningBg": "#FFF7ED",
+      "danger": "#B91C1C",
+      "dangerBg": "#FEE2E2"
+    },
+    "dark": {
+      "primary": "#FFD200",
+      "onPrimary": "#111111",
+      "pressed": "#D9B200",
+      "soft": "#443900",
+      "onSoft": "#FFE64D",
+      "page": "#111111",
+      "surface": "#1C1C1C",
+      "alt": "#262626",
+      "deeper": "#303030",
+      "text": "#FAFAFA",
+      "muted": "#BDBDBD",
+      "line": "#666666",
+      "line2": "#404040",
+      "map": "#303030",
+      "road": "#555555",
+      "park": "#38463E",
+      "river": "#354B52",
+      "route": "#FFD200",
+      "halo": "#262626",
+      "success": "#86EFAC",
+      "successBg": "#052E16",
+      "warning": "#FDBA74",
+      "warningBg": "#431407",
+      "danger": "#FCA5A5",
+      "dangerBg": "#450A0A"
+    }
+  },
+  "customerBrandAccent": "#FFD200",
+  "customerType": {
+    "body": "16/24",
+    "supporting": "14/20",
+    "pageHeading": "28/34",
+    "stepHeading": "24/30",
+    "button": "17/22",
+    "sectionHeading": "22/28"
+  },
+  "customerSpace": {
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "base": 16,
+    "gutter": 20,
+    "lg": 24,
+    "xl": 32,
+    "2xl": 48,
+    "3xl": 64
+  },
+  "customerSheetElevation": 6
 }

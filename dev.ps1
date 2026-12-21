@@ -81,6 +81,16 @@ try {
                 }
             }
         }
+        # Report which live Google services the Android debug builds will have (values are never printed).
+        $customerProps = Join-Path $PSScriptRoot 'mobile/customer-android/local.properties'
+        $driverProps = Join-Path $PSScriptRoot 'mobile/driver-android/local.properties'
+        $customerReady = (Test-Path -LiteralPath $customerProps) -and
+            (Get-Content -LiteralPath $customerProps) -match '^\s*taxido\.debug\.google\.enabled\s*[:=]\s*true\s*$' -and
+            (Get-Content -LiteralPath $customerProps) -match '^\s*taxido\.debug\.google\.key\s*[:=]\s*\S+'
+        $driverReady = (Test-Path -LiteralPath $driverProps) -and
+            (Get-Content -LiteralPath $driverProps) -match '^\s*taxido\.debug\.navigation\.apiKey\s*[:=]\s*\S+'
+        Write-Output ('Google: backend Routes/Matrix ON, web Maps ON, Customer Maps/Places ' + $(if ($customerReady) { 'ON' } else { 'OFF (set taxido.debug.google.enabled=true and taxido.debug.google.key in mobile/customer-android/local.properties)' }) +
+            ', Driver Navigation ' + $(if ($driverReady) { 'ON' } else { 'OFF (set taxido.debug.navigation.apiKey in mobile/driver-android/local.properties)' }) + '.')
         if (!(Test-Path -LiteralPath (Join-Path $web 'node_modules/next/dist/bin/next') -PathType Leaf)) {
             throw 'Install the locked web dependencies with npm ci in web/.'
         }
@@ -153,6 +163,26 @@ try {
     Set-DevEnvironment TAXIDO_BACKEND_ORIGIN "http://127.0.0.1:$port"
     Set-DevEnvironment TAXIDO_LOCAL_GOOGLE_MAPS 'true'
     if ($DeviceSerial) { Invoke-Checked adb @('-s',$DeviceSerial,'reverse',"tcp:${port}","tcp:${port}") }
+    if ($DeviceSerial) {
+        # Same live Google setup for both apps as for web: keys come from each app's ignored local.properties.
+        $androidRoot = $PSScriptRoot
+        $alias = 'C:/Android/Temp/taxido-ime-repo'
+        if ($androidRoot -match '[^\x00-\x7F]' -and (Test-Path -LiteralPath $alias -PathType Container)) { $androidRoot = $alias }
+        $env:ANDROID_SERIAL = $DeviceSerial
+        if (!$env:GRADLE_USER_HOME -and (Test-Path -LiteralPath 'C:/Android/Gradle/user-home' -PathType Container)) {
+            Set-DevEnvironment GRADLE_USER_HOME 'C:/Android/Gradle/user-home'
+        }
+        $gradleFlags = @{
+            'customer-android' = @('-Ptaxido.uat.customerSse=true','-Ptaxido.uat.rideTracking=true')
+            'driver-android' = @('-Ptaxido.uat.driverSse=true','-Ptaxido.uat.trackingGrant=true','-Ptaxido.uat.rideTracking=true')
+        }
+        foreach ($app in 'customer-android','driver-android') {
+            Push-Location (Join-Path $androidRoot "mobile/$app")
+            try { Invoke-Checked .\gradlew.bat (@('--console=plain') + $gradleFlags[$app] + @(':app:installDebug')) }
+            finally { Pop-Location }
+        }
+        Set-DevEnvironment ANDROID_SERIAL $null
+    }
     $next = Start-Process node -WorkingDirectory $web -ArgumentList @('node_modules/next/dist/bin/next','dev',
         '--hostname','127.0.0.1','--port','3001') -NoNewWindow -PassThru
     Write-Output 'TAXIDO web http://127.0.0.1:3001'

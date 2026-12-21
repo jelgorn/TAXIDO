@@ -27,6 +27,8 @@ fun googleKey(variant: String): String {
     require(value.isEmpty() || value.matches(Regex("[A-Za-z0-9_-]{20,200}"))) { "Invalid Customer Google key" }
     return if (local.getProperty("taxido.$variant.google.enabled", "false") == "true") value else ""
 }
+// Automated test tasks must never carry a live Google key; they run through test.ps1 with -Ptaxido.synthetic=true.
+val automatedTestRequested = gradle.startParameter.taskNames.any { Regex("(?i)unittest|androidtest|^connected").containsMatchIn(it) }
 val authLinkHost = local.getProperty("taxido.auth.linkHost", "sandbox.taxido.eu").also {
     require(it.matches(Regex("[a-z0-9]+([.-][a-z0-9]+)*\\.[a-z]{2,}"))) { "Invalid auth link host" }
 }
@@ -55,7 +57,11 @@ android {
             buildConfigField("boolean", "RIDE_TRACKING_ENABLED", (providers.gradleProperty("taxido.uat.rideTracking").orNull == "true").toString())
             buildConfigField("boolean", "CONTROLLED_PUSH", (providers.gradleProperty("taxido.uat.push").orNull == "true").toString())
             if (synthetic) manifestPlaceholders["customerNetworkConfig"] = "@xml/synthetic_network_security_config"
-            val debugGoogleKey = if (!synthetic && gradle.startParameter.projectProperties["taxido.uat.liveGoogle"] == "true") googleKey("debug") else ""
+            // Manual debug builds use the live Maps/Places key from ignored local.properties (taxido.debug.google.enabled=true).
+            val debugGoogleKey = if (synthetic) "" else googleKey("debug")
+            require(debugGoogleKey.isEmpty() || !automatedTestRequested) {
+                "Automated tests must not use a live Google key. Run ./test.ps1 -Suite Android (-Ptaxido.synthetic=true)."
+            }
             buildConfigField("String", "GOOGLE_KEY", "\"$debugGoogleKey\"")
             manifestPlaceholders["customerGoogleKey"] = debugGoogleKey
             for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))

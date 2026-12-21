@@ -165,10 +165,10 @@ final class AndroidCustomerDeviceFixture {
         while (System.nanoTime() < deadline) {
             var response = env.http.send(HttpRequest.newBuilder(URI.create(origin + "/api/v1/messages")).GET().build(), HttpResponse.BodyHandlers.ofString());
             for (var message : env.mapper.readTree(response.body()).get("messages")) {
-                if (!"TAXIDO - password reset".equals(message.get("Subject").asString())) continue;
+                if (!"TAXIDO \u2013 Obnovenie hesla".equals(message.get("Subject").asString())) continue;
                 for (var recipient : message.get("To")) if (email.equals(recipient.get("Address").asString())) {
                     var detail = env.http.send(HttpRequest.newBuilder(URI.create(origin + "/api/v1/message/" + message.get("ID").asString())).GET().build(), HttpResponse.BodyHandlers.ofString());
-                    var match = java.util.regex.Pattern.compile("(?m)^([A-Za-z0-9_-]{43})\\r?$").matcher(env.mapper.readTree(detail.body()).get("Text").asString());
+                    var match = java.util.regex.Pattern.compile("(?m)(?:^|nove-heslo#token=)([A-Za-z0-9_-]{43})\\r?$").matcher(env.mapper.readTree(detail.body()).get("Text").asString());
                     if (match.find()) return match.group(1);
                 }
             }
