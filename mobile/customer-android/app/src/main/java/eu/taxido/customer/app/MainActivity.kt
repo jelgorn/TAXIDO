@@ -90,7 +90,7 @@ class MainActivity : ComponentActivity() {
             override fun <T : ViewModel> create(modelClass: Class<T>): T = when (modelClass) {
                 AccountViewModel::class.java -> AccountViewModel(auth, requireNotNull(graph.accounts), FilePendingVerificationStore(noBackupFilesDir))
                 ProfileViewModel::class.java -> ProfileViewModel(auth, requireNotNull(graph.profiles))
-                RouteViewModel::class.java -> RouteViewModel(auth, requireNotNull(graph.quotes), graph.places, graph.location)
+                RouteViewModel::class.java -> RouteViewModel(auth, requireNotNull(graph.quotes), graph.places, graph.location, graph.rideOptions)
                 RideViewModel::class.java -> RideViewModel(auth, requireNotNull(graph.bookings),
                     trackingEnabled = graph.realtime == null && BuildConfig.DEBUG && BuildConfig.RIDE_TRACKING_ENABLED, realtime = graph.realtime)
                 BookingViewModel::class.java -> BookingViewModel(auth, requireNotNull(graph.bookings))

@@ -29,11 +29,17 @@ data class HomeLocation(val fix: LocationFix? = null, val request: Long = 0, val
 
 class RouteViewModel(private val auth: AuthRepository, private val quotes: QuoteRepository,
     places: PlaceSearchProvider, private val location: CustomerLocationProvider,
+    rideOptions: eu.taxido.customer.feature.rideoptions.RideOptionsClient? = null,
     private val now: () -> Instant = Instant::now) : ViewModel() {
     private val mutable = MutableStateFlow(RouteState())
     val state = mutable.asStateFlow()
     val session = auth.state
     val search = PlaceSearchController(places, viewModelScope)
+    /** Public estimates for the four categories (one request per confirmed route) and the price-change lifecycle of the binding quote. */
+    private val coordinator = rideOptions?.let {
+        eu.taxido.customer.feature.rideoptions.RideOptionsCoordinator(viewModelScope, it, now = now)
+    }
+    val offers = coordinator?.state ?: MutableStateFlow(eu.taxido.customer.feature.rideoptions.RideOfferModel()).asStateFlow()
     private var owner: UUID? = null
     private var generation = 0L
     private var quoteJob: Job? = null
@@ -42,6 +48,12 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
     private var homeExpiry: Job? = null
     private var locationGeneration = 0L
     init {
+        coordinator?.let { c ->
+            viewModelScope.launch {
+                // Estimates arrive for the whole route; the category already chosen in the draft is preselected when priced.
+                c.state.collect { model -> if (model.snapshot != null && model.selected == null) c.select(mutable.value.draft.vehicleCategory) }
+            }
+        }
         viewModelScope.launch {
             auth.state.collect { session ->
                 // Same-identity refresh may temporarily hide UI but does not restore another owner's draft.
@@ -56,7 +68,7 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
             }
         }
     }
-    private fun cancelAll() { generation++; quoteJob?.cancel(); expiryJob?.cancel(); homeExpiry?.cancel(); cancelInput() }
+    private fun cancelAll() { generation++; quoteJob?.cancel(); expiryJob?.cancel(); homeExpiry?.cancel(); cancelInput(); coordinator?.routeChanged(null) }
     fun cancelInput() {
         search.close(); locationGeneration++; locationJob?.cancel()
         mutable.value = mutable.value.copy(searching = false, locating = false, pendingMapPoint = null,
@@ -66,6 +78,8 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
     private fun change(draft: RouteDraft, keepSearch: Boolean = false) {
         if (draft == mutable.value.draft) return
         generation++; quoteJob?.cancel(); expiryJob?.cancel()
+        val routeMoved = draft.pickup != mutable.value.draft.pickup || draft.dropoff != mutable.value.draft.dropoff
+        if (routeMoved) coordinator?.routeChanged(null) else coordinator?.dropOffer()
         if (!keepSearch) cancelInput()
         val target = mutable.value.target.takeIf { candidate -> draft.entries().any { it.id == candidate } } ?: "pickup"
         mutable.value = mutable.value.copy(draft = draft, target = target, quote = null, knownQuoteId = null, expired = false,
@@ -117,6 +131,22 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
         cancelEdit()
         val error = if (value > 1) mutable.value.draft.error() else null
         mutable.value = mutable.value.copy(step = if (error == null) value.coerceIn(1, 3) else 1, message = error)
+        // One public request for the four estimates per confirmed route; an unchanged route reuses what is held.
+        if (error == null && value > 1) coordinator?.routeChanged(mutable.value.draft.rideOptionsRequest())
+    }
+    /** Chooses a category: the draft category (authoritative quote input) and the estimate selection move together. */
+    fun selectVehicle(value: VehicleCategory) { category(value); coordinator?.select(value) }
+    /** Explicit user refresh of the public estimates (also after they expired). */
+    fun refreshEstimates() { coordinator?.refresh() }
+    /** Binding quote for the single selected category only. */
+    fun requestOffer() { step(3); price() }
+    fun confirmPriceChange() { coordinator?.confirmPriceChange() }
+    /** The customer rejects the changed binding price: the quote is dropped and they return to the category choice. */
+    fun declinePriceChange() {
+        generation++; quoteJob?.cancel(); expiryJob?.cancel()
+        coordinator?.declinePriceChange()
+        mutable.value = mutable.value.copy(quote = null, knownQuoteId = null, expired = false, busy = false, step = 2,
+            draft = mutable.value.draft.copy(quoteReference = null))
     }
     fun openSearch() {
         cancelInput()
@@ -210,6 +240,7 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
                 val expired = quote.expired(now())
                 mutable.value = mutable.value.copy(busy = false, quote = quote, knownQuoteId = quote.quoteId, expired = expired,
                     draft = mutable.value.draft.copy(quoteReference = if (expired) null else quote.quoteId))
+                if (!expired) coordinator?.recordOffer(quote)
                 expiryJob = viewModelScope.launch {
                     while (current() && !quote.expired(now())) delay(1000)
                     if (current()) mutable.value = mutable.value.copy(expired = true, draft = mutable.value.draft.copy(quoteReference = null))

@@ -27,6 +27,7 @@ class CustomerApplication : Application() {
     var profiles: ProfileRepository? = null
         private set
     var quotes: QuoteRepository? = null
+    var rideOptions: eu.taxido.customer.feature.rideoptions.RideOptionsClient? = null
         private set
     var bookings: BookingCommands? = null
         private set
@@ -48,6 +49,7 @@ class CustomerApplication : Application() {
             if (BuildConfig.CUSTOMER_SSE_ENABLED) realtime = eu.taxido.customer.feature.booking.CustomerRealtime(it, requireNotNull(profiles),
                 CoroutineScope(scope.coroutineContext + Dispatchers.Main.immediate), trackingEnabled = BuildConfig.CUSTOMER_TRACKING_SSE_ENABLED)
             quotes = QuoteRepository(it)
+            rideOptions = eu.taxido.customer.feature.rideoptions.RideOptionsClient(api)
             bookings = BookingCommands(it, androidBookingStore(this))
             push = AndroidPush(this, it, api)
             scope.launch { it.bootstrap() }

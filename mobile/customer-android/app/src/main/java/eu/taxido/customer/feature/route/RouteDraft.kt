@@ -54,6 +54,19 @@ data class RouteDraft(
         id == "dropoff" -> copy(dropoff = value)
         else -> return this
     }.changed()
+    /** Public estimate request for the confirmed A-to-B route; labels carry provenance only, never names or addresses. */
+    fun rideOptionsRequest(): eu.taxido.customer.feature.rideoptions.RideOptionsRequest? {
+        val from = pickup?.coordinates ?: return null; val to = dropoff?.coordinates ?: return null
+        if (error() != null) return null
+        val labels = runCatching {
+            listOf(pickup, dropoff).map { point ->
+                requireNotNull(point)
+                eu.taxido.customer.feature.rideoptions.RideOptionsLabel(if (point.googlePlace) "PLACES" else point.source,
+                    if (point.googlePlace) point.placeId else null)
+            }
+        }.getOrNull()
+        return runCatching { eu.taxido.customer.feature.rideoptions.RideOptionsRequest(from, to, labels) }.getOrNull()
+    }
     /** Reverses the two ends of the transfer. */
     fun swap(): RouteDraft = if (pickup == dropoff) this else copy(pickup = dropoff, dropoff = pickup).changed()
     fun category(value: VehicleCategory) = if (value == vehicleCategory) this else copy(vehicleCategory = value).changed()

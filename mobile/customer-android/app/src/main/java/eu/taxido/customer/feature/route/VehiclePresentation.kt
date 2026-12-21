@@ -1,10 +1,10 @@
 package eu.taxido.customer.feature.route
 
 fun VehicleCategory.displayName() = when (this) {
-    VehicleCategory.ECONOMY -> "Economy"
+    VehicleCategory.ECONOMY -> "Comfort"
     VehicleCategory.BUSINESS -> "Business"
     VehicleCategory.FIRST_CLASS -> "First Class"
-    VehicleCategory.XX7 -> "XX7"
+    VehicleCategory.XX7 -> "XXL"
 }
 
 fun VehicleCategory.description() = when (this) {

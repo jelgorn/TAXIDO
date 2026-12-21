@@ -1,0 +1,87 @@
+package eu.taxido.customer
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import eu.taxido.customer.core.ui.design.TaxidoDesignTheme
+import eu.taxido.customer.feature.rideoptions.*
+import eu.taxido.customer.feature.route.VehicleCategory
+import java.math.BigDecimal
+import java.time.Instant
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+
+/** Assertion-only checks of the production vehicle panel (typed state in, callbacks out; no API, no screenshots). */
+class VehicleSelectionDeviceTest {
+    @get:Rule val compose = createComposeRule()
+    private val now = Instant.parse("2026-12-21T10:00:00Z")
+    private val dark = mutableStateOf(false)
+    private val font = mutableFloatStateOf(1f)
+    private val model = mutableStateOf(RideOfferModel())
+    private val selected = mutableListOf<VehicleCategory>()
+    private val actions = mutableListOf<VehicleAction>()
+
+    private fun estimate() = RideOptionsEstimate(now, now.plusSeconds(90),
+        RideRouteSummary(BigDecimal("12000"), BigDecimal("900"), "google_routes", null, null),
+        VehicleCategory.entries.map { c ->
+            when (c) {
+                VehicleCategory.FIRST_CLASS -> RideOptionEstimate(c, null, null, RideAvailability.UNPRICED)
+                else -> RideOptionEstimate(c, BigDecimal(8 + c.ordinal * 2), "EUR", RideAvailability.AVAILABILITY_UNKNOWN)
+            }
+        })
+    private fun ready(selectedCategory: VehicleCategory? = null) {
+        var m = RideOfferModel().routeChanged(1).estimateRequested(1).estimateLoaded(1, RideEstimateSnapshot(estimate(), now))
+        if (selectedCategory != null) m = m.select(selectedCategory, now)
+        model.value = m
+    }
+    @Composable private fun Host() = CompositionLocalProvider(LocalDensity provides Density(1f, font.floatValue)) {
+        Box(Modifier.requiredSize(if (font.floatValue >= 2f) 320.dp else 412.dp, 640.dp)) {
+            TaxidoDesignTheme(dark.value) {
+                Surface { Column(Modifier.verticalScroll(rememberScrollState())) { // the production host (route screen) owns the vertical scroll
+                    VehicleSelectionPanel(model.value.presentation(now.plusSeconds(1)), { selected += it }, { actions += it }, {}) } }
+            }
+        }
+    }
+
+    @Test fun fourCategoriesShowCustomerNamesServerPricesAndTheContextualAction() {
+        ready(VehicleCategory.ECONOMY); compose.setContent { Host() }
+        for (name in listOf("Comfort", "Business", "First Class", "XXL")) compose.onNodeWithText(name).assertIsDisplayed()
+        compose.onNodeWithText("Overiť cenu · Comfort").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithText("Overiť cenu · Comfort").performClick()
+        assertEquals(listOf(VehicleAction.REQUEST_OFFER), actions)
+    }
+
+    @Test fun selectingAPricedCategoryReportsItAndAnUnpricedOneIsNotSelectable() {
+        ready(); compose.setContent { Host() }
+        compose.onNodeWithText("Business").performClick()
+        compose.onNodeWithText("First Class").performClick()
+        assertEquals(listOf(VehicleCategory.BUSINESS), selected)
+    }
+
+    @Test fun expiredEstimateOffersARefreshAndNeverAPriceToOrderWith() {
+        ready(VehicleCategory.ECONOMY)
+        compose.setContent { CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
+            Box(Modifier.requiredSize(412.dp, 640.dp)) { TaxidoDesignTheme(false) { Surface {
+                VehicleSelectionPanel(model.value.presentation(now.plusSeconds(500)), {}, { actions += it }, {})
+            } } } } }
+        compose.onNodeWithText("Obnoviť ceny").assertIsDisplayed().performClick()
+        assertEquals(listOf(VehicleAction.REFRESH_PRICE), actions)
+        compose.onNodeWithText("Overiť cenu", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun darkThemeAndTwoHundredPercentFontKeepEveryActionReachableByScrolling() {
+        dark.value = true; font.floatValue = 2f
+        ready(VehicleCategory.ECONOMY); compose.setContent { Host() }
+        compose.onNodeWithText("Overiť cenu · Comfort").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithText("XXL").performScrollTo().assertIsDisplayed()
+    }
+}

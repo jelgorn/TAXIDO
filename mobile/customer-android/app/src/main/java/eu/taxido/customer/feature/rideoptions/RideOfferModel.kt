@@ -105,6 +105,21 @@ class RideOfferModel(
         return copy(offerPhase = OfferPhase.FAILED, offer = null, priceChange = null, offerFailure = message)
     }
 
+    /**
+     * Records a binding quote that the route ViewModel obtained through its existing authorized quote flow. The price is compared
+     * with the estimate the customer saw (even if that estimate has meanwhile expired); a difference requires an explicit confirmation.
+     */
+    fun offerAcquired(revision: Long, loaded: AuthoritativeOffer, now: Instant): RideOfferModel {
+        if (revision != routeRevision || loaded.expired(now)) return this
+        val estimated = snapshot?.estimate?.option(loaded.category)?.takeIf { it.priced }?.grossTotal
+        val change = if (estimated != null && estimated.compareTo(loaded.grossTotal) != 0)
+            PriceChange(loaded.category, estimated, loaded.grossTotal) else null
+        return copy(selected = loaded.category, offerPhase = OfferPhase.NONE, offer = loaded, priceChange = change, offerFailure = null)
+    }
+
+    /** The offer is no longer usable (quote removed, expired or declined); the category preference stays. */
+    fun offerDropped(): RideOfferModel = clearedOffer()
+
     /** The user accepts the new binding price. */
     fun confirmPriceChange(): RideOfferModel = if (priceChange == null || offer == null) this else copy(priceChange = null)
 
