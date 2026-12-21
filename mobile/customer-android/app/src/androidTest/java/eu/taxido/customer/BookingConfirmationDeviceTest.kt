@@ -39,7 +39,7 @@ class BookingConfirmationDeviceTest {
         val store = object : PendingBookingStore { override fun load(account: UUID): PendingBooking? = null; override fun save(value: PendingBooking) {}; override fun clear(account: UUID) {} }
         model = BookingViewModel(auth, BookingCommands(auth, store))
         val now = Instant.now(); val id = UUID.fromString("43e4567e-e89b-12d3-a456-426614174000")
-        val draft = RouteDraft(syntheticPoint(), syntheticPoint("48.2", "17.2"), listOf(Via(point = syntheticPoint("48.15", "17.15"))), quoteReference = id)
+        val draft = RouteDraft(syntheticPoint(), syntheticPoint("48.2", "17.2"), quoteReference = id)
         val quote = QuoteView(id, auth.state.value.identity!!.accountId, draft.vehicleCategory, 2000.toBigDecimal(), 120.toBigDecimal(),
             "2.46".toBigDecimal(), "2.00".toBigDecimal(), "0.46".toBigDecimal(), 23.toBigDecimal(), now, now.plusSeconds(300))
         route.value = RouteState(draft = draft, quote = quote, epoch = auth.state.value.epoch)

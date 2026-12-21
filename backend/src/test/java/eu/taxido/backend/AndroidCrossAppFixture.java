@@ -440,9 +440,9 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
                         if(customerRoutes) {
                             require(env.routing.calls.get()==2 && env.routing.requests.size()==2);
                             require(!env.routing.requests.get(0).equals(env.routing.requests.get(1)));
-                            require(env.routing.requests.stream().allMatch(request->request.get("intermediates").size()==1));
-                            require(count("booking_stop","kind='VIA' AND formatted_address IS NOT NULL")==2);
-                            evidence.put("demo06",Map.of("routingCalls",2,"distinctRoutes",true,"persistedViaAddresses",true,
+                            require(env.routing.requests.stream().allMatch(request->!request.has("intermediates")));
+                            require(count("booking_stop","kind='VIA'")==0);
+                            evidence.put("demo06",Map.of("routingCalls",2,"distinctRoutes",true,
                                     "ownDriverProfile",true,"foreignDriverPhotoDenied",true));
                         }
                         evidence.put("demo05",Map.of("oneRating",true,"foreignResourcesDenied",true,"snapshotAfterReassignment",true,

@@ -29,7 +29,7 @@ import org.junit.Test
 @Composable
 internal fun NavigationTestWorkspace(state: NavigationState, phase: RideStatus, modifier: Modifier = Modifier,
     start: () -> Unit = {},
-    stop: () -> Unit = {}, advance: () -> Unit = {}, mute: () -> Unit = {}, arrive: () -> Unit = {},
+    stop: () -> Unit = {}, mute: () -> Unit = {}, arrive: () -> Unit = {},
     locationSettings: () -> Unit = {}) {
     val page = when (phase) {
         RideStatus.ASSIGNED -> DriverPage.PICKUP
@@ -38,7 +38,7 @@ internal fun NavigationTestWorkspace(state: NavigationState, phase: RideStatus, 
     }
     val guidance = state.status in setOf(NavigationStatus.GUIDING, NavigationStatus.ARRIVED_AT_WAYPOINT)
     val controls: (@Composable () -> Unit)? = if (phase == RideStatus.ARRIVED) null else ({
-        DriverNavigationControls(state, phase, true, start, stop, advance, mute, locationSettings)
+        DriverNavigationControls(state, phase, true, start, stop, mute, locationSettings)
     })
     DriverScreen(DriverUiState(page, enabled = true, rideBookingId = UUID(0, 1),
         pickup = "Testovacia oblasť nástupu", destination = "Testovacia oblasť cieľa",
@@ -125,7 +125,7 @@ class NavigationUiDeviceTest {
             DisposableEffect(navigation) { onDispose { navigation.stop() } }
             TaxidoTheme {
                 NavigationTestWorkspace(state, RideStatus.ASSIGNED, start = { navigation.start(plan()) },
-                    stop = navigation::stop, advance = navigation::advanceWaypoint, mute = navigation::mute,
+                    stop = navigation::stop, mute = navigation::mute,
                     arrive = { arrivals++ }, modifier = Modifier.safeDrawingPadding())
             }
         }

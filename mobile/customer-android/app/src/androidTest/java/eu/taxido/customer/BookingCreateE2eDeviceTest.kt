@@ -61,8 +61,7 @@ class BookingCreateE2eDeviceTest {
     @Test fun createLostResponseAccountIsolationAndPrepareProcessDeath() = runBlocking<Unit> {
         val c = fixture(); privacy.stage = "i25-a-login"
         login(c.getString("email"), c.getString("password"))
-        click("Kam cestujete?"); click("Zrušiť vyhľadávanie"); click("Miesto nástupu"); fixturePoint("48.1", "17.1"); click("Cieľ jazdy"); fixturePoint("48.2", "17.2")
-        click("Pridať zastávku (0/8)"); fixturePoint("48.15", "17.15")
+        click("Kam cestujete?"); click("Zrušiť vyhľadávanie"); click("Nástup"); fixturePoint("48.1", "17.1"); click("Cieľ"); fixturePoint("48.2", "17.2")
         click("Pokračovať ku kategórii"); click("Economy"); click("Skontrolovať trasu a cenu"); click("Potvrdiť výpočet ceny")
         waitText("2.46 € s DPH"); click("Pokračovať k objednávke"); waitText("Potvrďte svoju jazdu")
         compose.onNodeWithText("Hotovosť").assertExists()

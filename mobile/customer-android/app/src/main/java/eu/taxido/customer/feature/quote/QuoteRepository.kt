@@ -49,8 +49,9 @@ object QuoteJson {
             }.toPlainString()
             return requireNotNull(Coordinates.parse(plain(lat), plain(lon)))
         }
-        fun points(value: JsonObject) = listOf(point(value.getValue("pickup"))) +
-            value.getValue("stops").jsonArray.map(::point) + point(value.getValue("dropoff"))
+        fun points(value: JsonObject) = listOf(point(value.getValue("pickup")), point(value.getValue("dropoff"))).also {
+            require((value["stops"]?.jsonArray?.size ?: 0) == 0) // A ride is a single A to B transfer.
+        }
         val id = root.uuid("quoteId"); require(root.uuid("ownerAccountId") == owner)
         val route = root.obj("route"); val request = route.obj("request"); val tariff = root.obj("tariff"); val amounts = root.obj("breakdown")
         require(root.text("currency") == "EUR" && tariff.text("currency") == "EUR" && tariff.text("serviceType") == "TAXI")

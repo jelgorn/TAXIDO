@@ -36,7 +36,7 @@ class GoogleRoutingDemoIntegrationTest {
             var dropoff=Map.of("latitude",48.4,"longitude",17.4);
             var estimateRequest=HttpRequest.newBuilder(URI.create(env.origin+"/api/v1/public/ride-options"))
                     .timeout(Duration.ofSeconds(10)).header("Content-Type","application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(env.mapper.writeValueAsString(Map.of("pickup",pickup,"stops",List.of(via),"dropoff",dropoff))))
+                    .POST(HttpRequest.BodyPublishers.ofString(env.mapper.writeValueAsString(Map.of("pickup",pickup,"dropoff",dropoff))))
                     .build();
             var estimate=env.http.send(estimateRequest,HttpResponse.BodyHandlers.ofString());
             assertThat(estimate.statusCode()).isEqualTo(200);
@@ -45,16 +45,16 @@ class GoogleRoutingDemoIntegrationTest {
             assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isZero();
 
             var quoteBody=Map.of("serviceType","TAXI","vehicleCategory","ECONOMY","pickup",pickup,"dropoff",dropoff,
-                    "stops",List.of(via),"labels",List.of(Map.of("source","MAP"),Map.of("source","MANUAL"),Map.of("source","GPS")));
+                    "labels",List.of(Map.of("source","MAP"),Map.of("source","GPS")));
             var quote=customer.call("POST","/quotes",quoteBody,201);
             assertThat(quote.at("/route/provider").asString()).startsWith("fixture_google_");
             assertThat(quote.at("/route/encodedPolyline").asString()).isNotBlank();
-            assertThat(quote.at("/route/distanceMeters").asInt()).isEqualTo(2000);
-            assertThat(quote.at("/route/durationSeconds").asInt()).isEqualTo(120);
+            assertThat(quote.at("/route/distanceMeters").asInt()).isEqualTo(1000);
+            assertThat(quote.at("/route/durationSeconds").asInt()).isEqualTo(60);
             var quoteId=UUID.fromString(quote.path("quoteId").asString());
             assertThat(env.sql.queryForObject("""
                     SELECT confirmed_inputs #>> '{labels,1,source}' FROM taxido.pricing_quote WHERE id=?
-                    """,String.class,quoteId)).isEqualTo("MANUAL");
+                    """,String.class,quoteId)).isEqualTo("GPS");
             assertThat(env.sql.queryForMap("""
                     SELECT routing_service, acquired_at IS NOT NULL AS stamped, jsonb_exists(route,'request') AS contains_inputs
                     FROM taxido.pricing_quote_route WHERE quote_id=?
@@ -62,7 +62,7 @@ class GoogleRoutingDemoIntegrationTest {
                     .containsEntry("stamped",true).containsEntry("contains_inputs",false);
 
             var badLabels=new java.util.HashMap<String,Object>(quoteBody);
-            badLabels.put("labels",List.of(Map.of("source","MAP","placeId","fixture-place"),Map.of("source","MAP"),Map.of("source","MAP")));
+            badLabels.put("labels",List.of(Map.of("source","MAP","placeId","fixture-place"),Map.of("source","MAP")));
             assertThat(customer.call("POST","/quotes",badLabels,422).path("code").asString()).isEqualTo("ROUTE_POINT_SOURCE_UNSUPPORTED");
             assertThat(env.routing.calls.get()).isEqualTo(2);
 
@@ -70,7 +70,7 @@ class GoogleRoutingDemoIntegrationTest {
             assertThat(env.sql.queryForObject("SELECT quote_snapshot_schema_version FROM taxido.booking WHERE id=?",Integer.class,booking)).isEqualTo(2);
             assertThat(env.sql.queryForList("""
                     SELECT kind || ':' || source FROM taxido.booking_stop WHERE booking_id=? ORDER BY position
-                    """,String.class,booking)).containsExactly("PICKUP:MAP","VIA:MANUAL","DROPOFF:GPS");
+                    """,String.class,booking)).containsExactly("PICKUP:MAP","DROPOFF:GPS");
             // Exercise the retention trigger with a Places-origin stop in the controlled lifecycle.
             assertThat(env.sql.update("UPDATE taxido.booking_stop SET source='PLACES' WHERE booking_id=? AND position=0",booking)).isOne();
 
@@ -90,10 +90,10 @@ class GoogleRoutingDemoIntegrationTest {
             var stops=driver.call("GET","/drivers/me/active-booking",null,200).path("stops");
             var latitudes=new ArrayList<String>();
             stops.forEach(stop->latitudes.add(stop.path("latitude").decimalValue().stripTrailingZeros().toPlainString()));
-            assertThat(latitudes).containsExactly("48.123456","48.2","48.4");
+            assertThat(latitudes).containsExactly("48.123456","48.4");
             fixture.complete(fixture.far,booking);
             assertThat(env.sql.queryForList("SELECT latitude FROM taxido.booking_stop WHERE booking_id=? ORDER BY position",
-                    java.math.BigDecimal.class,booking)).containsExactly(null,new java.math.BigDecimal("48.2000000"),new java.math.BigDecimal("48.4000000"));
+                    java.math.BigDecimal.class,booking)).containsExactly(null,new java.math.BigDecimal("48.4000000"));
             var worker=env.app.getBean(GoPayLifecycle.class);
             worker.runBatch();
             worker.runBatch();

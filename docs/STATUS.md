@@ -76,6 +76,16 @@
 
 **2026-12-06 · SANDBOX-AUDIT-01 (#81), DEMO NO-GO.** Na `main` / `02f819e65492de297784c26938cb681c66b3e9a2` prešlo 168 cielených backendových testov. Izolovaná sonda zároveň reprodukovala externý refund s neaktuálnou účtenkou a zárobkom (#28). Historický V40 runner odmietol V58 JAR, aktuálny staging preflight odmietol OSRM. Prvá chyba posledného reálneho incidentu zostáva neidentifikovaná. GoPay Sandbox a staging E2E sú BLOCKED do schváleného okna a identifikácie kandidáta. [Audit, reprodukcie a plán pre #83](audits/SANDBOX-AUDIT-01.md).
 
+## CUSTOMER-INTEGRATION-03 + NO-STOPS-01
+
+2026-12-21 · vetva `codex/customer-ui-01` nad `121bce4a` (neuložené zmeny, lokálny checkpoint) · Produkčný editor trasy Customer Android a produktové rozhodnutie „jazda je jedna preprava z bodu A do bodu B“.
+
+- Customer: kompaktné prepojené polia Nástup/Cieľ, zvýraznenie aktívneho poľa, X, výmena miest, moja poloha, návrhy Google Places, ručné spresnenie na mape len pri nakonfigurovanej mape (inak pravdivý text), kontextové CTA; nad pôvodným `RouteViewModel`, bez druhého GPS/Places/route stavu. Známe zlyhanie `denied…` bola systémová permission dialóg v testovacom prostredí (nie produkčné UI); test teraz odoberá povolenie deterministicky (`pm revoke` + user-fixed) a zachováva asercie recovery.
+- NO-STOPS-01: medzizastávky odstránené z Customer (draft, UI, parser), Driver (parsery presne 2 body, UI, navigačný owner bez posunu na ďalšiu zastávku), webu (draft, kontrakty) aj backendu (`RouteRequest(pickup, dropoff)`, Routes bez `intermediates`, `POST /quotes` a `/public/ride-options` odmietnu neprázdne `stops` kódom 400; prázdny starý `stops` sa toleruje a odpoveď ho vracia ako konštantné `[]`). Bez novej migrácie: uložené snapshoty držia `stops: []`, čo spĺňa existujúce DB kontroly; staré migrácie nezmenené. Historické bookingy s VIA ostávajú čitateľné (Customer detail, web).
+- Testy so zastávkami boli podľa rozhodnutia zmazané alebo prepísané na A → B; ostatné asercie nezoslabené.
+- Documentation impact: `docs/architecture/{customer-android,backend,adr-006-google-routing,web,anonymous-pricing-and-availability,data-model}.md`; historické správy a dôkazy nezmenené (zmienky o VIA v nich sú história).
+- Otvorené: vizuálny súhlas PENDING; živé Google/Android kľúče a Navigation SDK odložené po INT-07; `ActivityScenario.close` pri teste obnovy hesla a pred touto zmenou existujúci presmerovanie na checkout po `recreate()` v I24 E2E ostávajú nevyriešené; web `session.test.ts` 5 testov (cross-tab/rotation) zlyháva mimo rozsahu zmeny.
+
 ## CUSTOMER-INTEGRATION-02
 
 2026-12-20 · vetva `codex/customer-ui-01` nad `66078c6e` · Customer Android: schválený UI návrh zapojený do

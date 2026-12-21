@@ -117,7 +117,7 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
     }
     UUID book(FullRideTestEnvironment.Client customer) throws Exception {
         var quote = customer.call("POST", "/quotes", Map.of("serviceType", "TAXI", "vehicleCategory", "ECONOMY",
-            "pickup", Map.of("latitude", 48.123456, "longitude", 17.123456), "stops", List.of(Map.of("latitude", 48.234567, "longitude", 17.234567)),
+            "pickup", Map.of("latitude", 48.123456, "longitude", 17.123456),
             "dropoff", Map.of("latitude", 48.4, "longitude", 17.4)), 201);
         return UUID.fromString(customer.cardBooking(quote.get("quoteId").asString(),UUID.randomUUID().toString()).get("bookingId").asString());
     }

@@ -535,7 +535,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         val navigationControls: (@Composable () -> Unit)? = if (integratedNavigation) {
             {
                 DriverNavigationControls(navState, state.ride?.status, state.canPrepareRide(), model::navigate,
-                    navigation::stop, navigation::advanceWaypoint, navigation::mute, onLocationSettings = if (visiblePresentation.locationRecovery) null else ({
+                    navigation::stop, navigation::mute, onLocationSettings = if (visiblePresentation.locationRecovery) null else ({
                         beginSetup(start = false)
                     }))
             }

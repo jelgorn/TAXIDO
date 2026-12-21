@@ -704,7 +704,7 @@ Benchmark a aktuálne výsledky vlastní [STATUS](../STATUS.md#postgis-only).
 Owner: Backend/DB maintainer. Scope: aditívny kontrakt zákazníckeho detailu v dirty WIP z 2026-11-19;
 aktiváciu a výsledky testov vlastní [STATUS](../STATUS.md#ride-detail-01).
 
-- `POST /api/v1/quotes` prijíma voliteľné `labels` v poradí pickup, via, dropoff: `name` (200),
+- `POST /api/v1/quotes` prijíma voliteľné `labels` v poradí pickup, dropoff (bez medzizastávok; neprázdne `stops` v požiadavke je 400): `name` (200),
   `formattedAddress` (500), `placeId` (300), `source` (`PLACES|MAP|GPS|MANUAL|UNKNOWN`). Počet
   musí zodpovedať bodom. Text je neoverený klientsky opis, nikdy cenová/geografická autorita.
   Vo V63 Pricing ukladá prípustné opisy a súradnice pod ID ponuky mimo výsledku routingu.

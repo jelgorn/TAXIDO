@@ -225,9 +225,6 @@ private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boo
                             Spacer(Modifier.height(16.dp))
                             ui.tripEstimate?.let { DriverText("Odhad jazdy · $it", 14, color = DriverStyle.muted) }
                             RouteStopRow(if (ui.page == DriverPage.ACTIVE) "Vyzdvihnutie" else "Cieľ", if (ui.page == DriverPage.ACTIVE) ui.pickup else ui.destination, ui.page != DriverPage.ACTIVE,compact=true)
-                            ui.viaStops.forEachIndexed { index, stop ->
-                                Spacer(Modifier.height(12.dp)); RouteStopRow("Medzizastávka ${index+1}",stop,compact=true)
-                            }
                             if(ui.page==DriverPage.ACTIVE) Row(verticalAlignment=Alignment.CenterVertically) {
                                 DriverText(ui.contactStatus ?: "Zákazníčka: ${ui.customer ?: "—"}",14,modifier=Modifier.weight(1f))
                                 if(ui.customer!=null) DriverIconButton("call","Zavolať zákazníkovi",call,filled=true,size=20)

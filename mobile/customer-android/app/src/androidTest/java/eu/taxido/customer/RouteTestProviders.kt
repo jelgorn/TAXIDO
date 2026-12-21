@@ -73,7 +73,7 @@ internal class RouteDeviceApi : AuthApi {
         if (loss) throw AuthException(Failure.NETWORK)
         failure?.let { throw AuthException(it) }
         val input = Json.parseToJsonElement(requireNotNull(body)).jsonObject
-        val route = buildJsonObject { for (name in listOf("pickup", "dropoff", "stops")) put(name, input.getValue(name)) }
+        val route = buildJsonObject { for (name in listOf("pickup", "dropoff")) put(name, input.getValue(name)); put("stops", kotlinx.serialization.json.JsonArray(emptyList())) }
         val now = Instant.now()
         return """{"quoteId":"43e4567e-e89b-12d3-a456-426614174000","ownerAccountId":"${identity.accountId}",
         "route":{"request":$route,"distanceMeters":2000,"durationSeconds":120,"pickupRegionCode":"TEST","pickupMunicipalityCode":"TEST_CITY","dropoffMunicipalityCode":"TEST_CITY","provider":"test_only","encodedPolyline":${road?.let(::JsonPrimitive) ?: JsonNull}},

@@ -59,9 +59,9 @@ class PublicRideOptionsFilterTest {
         new PublicRideOptionsFilter(admission,new ObjectMapper()).doFilter(request,response,(req,res)->calls.incrementAndGet());
         assertThat(response.getStatus()).isEqualTo(400);assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");assertThat(calls.get()).isZero();
     }
-    @Test void eightValidStopsAreAcceptedAndNullStopIsRejected() throws Exception {
-        var stops=new java.util.ArrayList<String>();for(int i=0;i<8;i++) stops.add("{\"latitude\":48.15,\"longitude\":17.15"+i+"}");
-        assertThat(run(BODY.substring(0,BODY.length()-1)+",\"stops\":["+String.join(",",stops)+"]}",true).getStatus()).isEqualTo(200);
+    @Test void intermediateStopsAreNotSupportedAndOnlyAnEmptyLegacyListIsAccepted() throws Exception {
+        assertThat(run(BODY.substring(0,BODY.length()-1)+",\"stops\":[]}",true).getStatus()).isEqualTo(200);
+        assertThat(run(BODY.substring(0,BODY.length()-1)+",\"stops\":[{\"latitude\":48.15,\"longitude\":17.15}]}",true).getStatus()).isEqualTo(400);
         assertThat(run(BODY.substring(0,BODY.length()-1)+",\"stops\":[null]}",true).getStatus()).isEqualTo(400);
     }
     @Test void disabledAndUnverifiedMultiInstanceConfigurationFailClosed() throws Exception {

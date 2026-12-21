@@ -290,11 +290,12 @@ class BookingCreationIntegrationTest {
         expected.set("payment",tree(request("GET",API+"/"+id+"/payment",null,customer.token(),null,null,new LinkedHashMap<>())));
         assertThat(tree(get(id,customer))).isEqualTo(expected);assertThat(runtime.queryForObject("SELECT contact_name FROM taxido.booking",String.class)).isEqualTo("Test Customer");
     }
-    @Test void allStopCoordinatesAndOrderAreCopiedFromAuthoritativeQuote() throws Exception {
-        var q=createQuote(customer,true);var b=tree(create(q,key(),customer));var stops=b.get("stops");assertThat(stops.size()).isEqualTo(4);
-        for(int i=0;i<4;i++) {assertThat(stops.get(i).get("position").asInt()).isEqualTo(i);assertThat(stops.get(i).get("latitude").asDecimal()).isEqualByComparingTo("48."+(i+1));}
-        assertThat(stops.get(0).get("kind").asString()).isEqualTo("PICKUP");assertThat(stops.get(1).get("kind").asString()).isEqualTo("VIA");assertThat(stops.get(3).get("kind").asString()).isEqualTo("DROPOFF");
-        assertThat(tree(get(b.get("bookingId").asString(),customer)).get("stops")).isEqualTo(stops);assertCounts(1,4,1,1);
+    @Test void pickupAndDropoffCoordinatesAndOrderAreCopiedFromAuthoritativeQuote() throws Exception {
+        var q=createQuote(customer,false);var b=tree(create(q,key(),customer));var stops=b.get("stops");assertThat(stops.size()).isEqualTo(2);
+        assertThat(stops.get(0).get("position").asInt()).isZero();assertThat(stops.get(0).get("latitude").asDecimal()).isEqualByComparingTo("48.1");
+        assertThat(stops.get(1).get("position").asInt()).isEqualTo(1);assertThat(stops.get(1).get("latitude").asDecimal()).isEqualByComparingTo("48.4");
+        assertThat(stops.get(0).get("kind").asString()).isEqualTo("PICKUP");assertThat(stops.get(1).get("kind").asString()).isEqualTo("DROPOFF");
+        assertThat(tree(get(b.get("bookingId").asString(),customer)).get("stops")).isEqualTo(stops);assertCounts(1,2,1,1);
     }
     @Test void sameKeyAndSemanticRequestReturnExactOriginalResultOnlyOnce() throws Exception {
         String key=key();var first=create(quote,key,customer);var second=create(quote,key,customer);
@@ -577,7 +578,6 @@ class BookingCreationIntegrationTest {
     private Map<String,Object> body(String q) {return Map.of("quoteId",q,"paymentMethod","CASH");}
     private String createQuote(Actor actor,boolean stops) throws Exception {
         var input=new HashMap<String,Object>();input.put("pickup",Map.of("latitude",48.1,"longitude",17.1));input.put("dropoff",Map.of("latitude",48.4,"longitude",17.4));input.put("serviceType","TAXI");input.put("vehicleCategory","ECONOMY");
-        if(stops) input.put("stops",List.of(Map.of("latitude",48.2,"longitude",17.2),Map.of("latitude",48.3,"longitude",17.3)));
         var response=post("/api/v1/quotes",input,actor,null);assertThat(response.statusCode()).isEqualTo(201);return tree(response).get("quoteId").asString();
     }
     private Actor seed(String email,String role,String hash) {

@@ -95,7 +95,6 @@ class GoogleDriverNavigationEngine(activity: Activity, override val configured: 
     }
     override fun startGuidance() { navigator?.startGuidance() }
     override fun stopGuidance() { navigator?.stopGuidance() }
-    override fun advanceWaypoint() { navigator?.continueToNextDestination() }
     override fun mute(value: Boolean) {
         navigator?.setAudioGuidanceSettings(AudioGuidanceSettings.Builder().setGuidanceMode(
             if (value) AudioGuidanceSettings.GuidanceMode.SILENT else AudioGuidanceSettings.GuidanceMode.VOICE_ALERTS_AND_GUIDANCE).build())

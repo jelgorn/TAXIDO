@@ -122,11 +122,10 @@ class ActiveRideUiDeviceTest {
         compose.onNodeWithText("História jázd").reveal().performClick()
         assertEquals(1, opens)
     }
-    @Test fun expandedRoutePreservesAllViaStopsAndAuthorizedCallWithoutAdvancingRide() {
-        val stops=(0..9).map{RideStop(it,when(it){0->"PICKUP";9->"DROPOFF";else->"VIA"},48.0+it*.01,17.0+it*.01)}
-        val s=state(RideStatus.IN_PROGRESS).let{it.copy(ride=it.ride!!.copy(stops=stops),contact=CustomerContact(id,"Dlhé testovacie meno ".repeat(9),"+421900000000"))};var calls=0;var writes=0
+    @Test fun expandedRouteShowsAToBAndAuthorizedCallWithoutAdvancingRide() {
+        val s=state(RideStatus.IN_PROGRESS).let{it.copy(contact=CustomerContact(id,"Dlhé testovacie meno ".repeat(9),"+421900000000"))};var calls=0;var writes=0
         compose.setContent {CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density,2f)) {TaxidoTheme {DriverScreen(s.toDriverUiState(DriverDestination.ACTIVE_RIDE,identity,time,id),DriverActions(call={calls++},complete={writes++}))}}}
-        compose.onNodeWithText("Podrobnosti").performClick();compose.onNodeWithText("Medzizastávka 8").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Podrobnosti").performClick();compose.onNodeWithText("Medzizastávka 1").assertDoesNotExist()
         compose.onNodeWithText(s.contact!!.name, substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Zavolať zákazníkovi").performScrollTo().performClick()
         compose.onNodeWithText("Rozumiem").performScrollTo().performClick();assertEquals(1,calls);assertEquals(0,writes)

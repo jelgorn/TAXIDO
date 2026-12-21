@@ -20,7 +20,7 @@ import eu.taxido.customer.core.ui.design.*
 /** A route-only sheet owner, mounted instead of Home's scaffold, never inside it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun CustomerRouteLayout(state: RouteState, imeVisible: Boolean, mapAvailable: Boolean = true,
+internal fun CustomerRouteLayout(state: RouteState, imeVisible: Boolean, mapAvailable: Boolean = true, formOnly: Boolean = false,
     mapContent: @Composable (Modifier) -> Unit, back: () -> Unit, home: () -> Unit,
     primary: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val colors = LocalTaxidoColors.current
@@ -29,12 +29,14 @@ internal fun CustomerRouteLayout(state: RouteState, imeVisible: Boolean, mapAvai
             val short = maxHeight < 500.dp || LocalDensity.current.fontScale > 1.3f || imeVisible
             val scroll = rememberScrollState()
             Column(Modifier.fillMaxSize().then(if (short) Modifier.verticalScroll(scroll) else Modifier)) {
-                TaxidoTopBar("Vaša cesta", back) { TaxidoIconButton(eu.taxido.customer.R.drawable.ui_home, "Späť na úvod", home) }
-                if (!state.searching) mapContent(Modifier.fillMaxWidth().height(96.dp))
+                TaxidoTopBar(if (formOnly) state.stepTitle() else "Vaša cesta", back) { TaxidoIconButton(eu.taxido.customer.R.drawable.ui_home, "Späť na úvod", home) }
+                if (!formOnly && !state.searching) mapContent(Modifier.fillMaxWidth().height(96.dp))
                 Column(Modifier.fillMaxWidth().then(if (short) Modifier else Modifier.weight(1f).verticalScroll(scroll))
                     .padding(TaxidoSpacing.lg), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
-                    Text("Krok ${state.step} z 3", style = MaterialTheme.typography.bodySmall, color = colors.mutedForeground)
-                    Text(state.stepTitle(), style = TaxidoType.stepHeading, modifier = Modifier.semantics { heading() })
+                    if (!formOnly) {
+                        Text("Krok ${state.step} z 3", style = MaterialTheme.typography.bodySmall, color = colors.mutedForeground)
+                        Text(state.stepTitle(), style = TaxidoType.stepHeading, modifier = Modifier.semantics { heading() })
+                    }
                     content()
                 }
                 Box(Modifier.fillMaxWidth().padding(TaxidoSpacing.base)) { primary() }

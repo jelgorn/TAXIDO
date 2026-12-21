@@ -2,19 +2,17 @@ package eu.taxido.backend.pricing.domain;
 
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.ArrayList;
 
-public record RouteRequest(Point pickup,Point dropoff,List<Point> stops) {
-    public RouteRequest(Point pickup,Point dropoff) {this(pickup,dropoff,List.of());}
+/** A ride is exactly one transfer from pickup to drop-off; intermediate stops are not part of the product. */
+public record RouteRequest(Point pickup,Point dropoff) {
     public RouteRequest {
-        if(pickup==null || dropoff==null || (stops!=null && (stops.size()>8 || stops.stream().anyMatch(java.util.Objects::isNull)))) {
-            throw new IllegalArgumentException("Valid route points are required.");
-        }
-        stops=stops==null?List.of():List.copyOf(stops);
-        var points=new ArrayList<Point>();points.add(pickup);points.addAll(stops);points.add(dropoff);
-        for(int i=1;i<points.size();i++) if(points.get(i).equals(points.get(i-1))) throw new IllegalArgumentException("Consecutive route points must differ.");
+        if(pickup==null || dropoff==null) throw new IllegalArgumentException("Valid route points are required.");
+        if(pickup.equals(dropoff)) throw new IllegalArgumentException("Consecutive route points must differ.");
     }
-    public List<Point> orderedPoints() {var points=new ArrayList<Point>();points.add(pickup);points.addAll(stops);points.add(dropoff);return List.copyOf(points);}
+    /** Constant legacy field kept in served and stored quote JSON; a ride never has intermediate stops. */
+    @com.fasterxml.jackson.annotation.JsonProperty(value="stops",access=com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    public List<Point> stops() {return List.of();}
+    public List<Point> orderedPoints() {return List.of(pickup,dropoff);}
     public record Point(BigDecimal latitude,BigDecimal longitude) {
         public Point {
             if(latitude==null || longitude==null || latitude.abs().compareTo(new BigDecimal("90"))>0

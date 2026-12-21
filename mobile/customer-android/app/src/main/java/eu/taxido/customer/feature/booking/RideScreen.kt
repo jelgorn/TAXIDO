@@ -111,8 +111,7 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
                 if (map.configured && detail.stops.all { it.coordinates != null }) {
                     val draft = remember(detail) {
                         fun BookingStop.point() = RoutePoint(requireNotNull(coordinates), displayTitle())
-                        RouteDraft(detail.stops.first().point(), detail.stops.last().point(),
-                            detail.stops.drop(1).dropLast(1).map { Via(it.position.toString(), it.point()) }, detail.price.category)
+                        RouteDraft(detail.stops.first().point(), detail.stops.last().point(), vehicleCategory = detail.price.category)
                     }
                     val viewport = Modifier.fillMaxWidth().height(220.dp)
                     if (detail.status == BookingStatus.COMPLETED) {

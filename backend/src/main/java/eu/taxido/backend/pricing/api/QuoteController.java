@@ -32,8 +32,7 @@ class QuoteController {
     QuoteController(QuoteService quotes) {this.quotes=quotes;}
     @PostMapping(consumes=MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<PriceQuote> create(@Valid @RequestBody Request request) {
-        var route=new RouteRequest(request.pickup().point(),request.dropoff().point(),
-                request.stops()==null?List.of():request.stops().stream().map(Point::point).toList());
+        var route=new RouteRequest(request.pickup().point(),request.dropoff().point());
         var quote=quotes.create(route,request.serviceType(),request.vehicleCategory(),request.labels()==null?List.of():request.labels());
         return ResponseEntity.created(URI.create("/api/v1/quotes/"+quote.quoteId())).cacheControl(CacheControl.noStore()).body(quote);
     }
@@ -42,7 +41,8 @@ class QuoteController {
     record Request(@Valid @NotNull Point pickup,@Valid @NotNull Point dropoff,
                    @NotNull @Pattern(regexp="TAXI") String serviceType,
                    @NotNull @Pattern(regexp="ECONOMY|BUSINESS|FIRST_CLASS|XX7") String vehicleCategory,
-                   @Size(max=8) List<@NotNull @Valid Point> stops,
+                   /** Legacy field: intermediate stops are not supported, any non-empty list is rejected. */
+                   @Size(max=0) List<Object> stops,
                    @Size(max=10) List<@NotNull PlaceLabel> labels) {
         @Override public String toString() {return "QuoteRequest[redacted]";}
     }

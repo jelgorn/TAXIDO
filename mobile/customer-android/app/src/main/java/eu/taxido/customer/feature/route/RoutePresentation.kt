@@ -17,7 +17,7 @@ fun RouteState.quotePresentation(): QuotePresentation = when {
 }
 
 fun RouteState.stepTitle(): String = when (step) {
-    1 -> if (searching) "Vyberte adresu" else "Kam cestujete?"
+    1 -> "Kam cestujete?"
     2 -> "Kategória vozidla"
     else -> "Cena a rekapitulácia"
 }

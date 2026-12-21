@@ -12,7 +12,7 @@ class ActiveRideJsonTest {
     @Test fun exactStopsAndLifecycleTimestampsFollowJavaRecords() {
         for (status in RideStatus.entries) {
             val ride = ActiveRideJson.ride(r.ride(status.name), f.driver)
-            assertEquals(status, ride.status); assertEquals(listOf("PICKUP", "VIA", "DROPOFF"), ride.stops.map { it.kind })
+            assertEquals(status, ride.status); assertEquals(listOf("PICKUP", "DROPOFF"), ride.stops.map { it.kind })
             assertEquals(48.123456, ride.stops.first().latitude, 0.0)
             assertFalse(ride.toString().contains("48.123456")); assertFalse(ride.stops.toString().contains("48.123456"))
         }
@@ -53,8 +53,7 @@ class ActiveRideJsonTest {
     }
 
     @Test fun invalidStopOrderPositionsTypesAndCoordinateRangesAreRejected() {
-        for ((old, replacement) in listOf("\"position\":1" to "\"position\":0", "\"position\":2" to "\"position\":3",
-            "\"PICKUP\"" to "\"VIA\"", "\"DROPOFF\"" to "\"PICKUP\"", "\"VIA\"" to "\"PICKUP\"",
+        for ((old, replacement) in listOf("\"position\":1" to "\"position\":0", "\"PICKUP\"" to "\"VIA\"", "\"DROPOFF\"" to "\"PICKUP\"",
             "48.123456" to "91", "17.123456" to "-181", "48.123456" to "\"48.123456\"", "48.123456" to "true",
             "48.123456" to "null", "48.123456" to "1e999", "\"position\":1" to "\"position\":\"1\""))
             protocol { ActiveRideJson.ride(r.ride().replace(old, replacement), f.driver) }

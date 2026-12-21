@@ -16,7 +16,7 @@ import org.junit.Test
 internal val quoteNow: Instant = Instant.parse("2026-10-28T12:00:00Z")
 internal fun quoteBody(draft: RouteDraft = routeDraft(), owner: UUID = customer.accountId, now: Instant = quoteNow) = """{
  "quoteId":"43e4567e-e89b-12d3-a456-426614174000","ownerAccountId":"$owner",
- "route":{"request":${draft.request().let { Json.parseToJsonElement(it).jsonObject }.let { buildJsonObject { put("pickup",it.getValue("pickup")); put("dropoff",it.getValue("dropoff")); put("stops",it.getValue("stops")) } }},
+ "route":{"request":${draft.request().let { Json.parseToJsonElement(it).jsonObject }.let { buildJsonObject { put("pickup",it.getValue("pickup")); put("dropoff",it.getValue("dropoff")); put("stops",kotlinx.serialization.json.JsonArray(emptyList())) } }},
  "distanceMeters":2000,"durationSeconds":120,"pickupRegionCode":"TEST","pickupMunicipalityCode":"TEST_CITY","dropoffMunicipalityCode":"TEST_CITY","provider":"google_test"},
  "tariff":{"id":"53e4567e-e89b-12d3-a456-426614174000","serviceType":"TAXI","vehicleCategory":"${draft.vehicleCategory}","currency":"EUR","algorithm":"LEGACY_KM_MIN_V1","vatPercent":23},
  "currency":"EUR","breakdown":{"entryFeeNet":0.00,"fixedFeeNet":0.00,"timeChargeNet":0.00,"surchargeNet":0.00,"perKmNetUsed":1,"outsideRateApplied":false,
@@ -59,17 +59,9 @@ class QuoteTest {
         rejected(body.replace("EUR", "USD")); rejected(body.replace("43e4567e-e89b-12d3-a456-426614174000", "1-1-1-1-1"))
         rejected(body.replace("TAXI", "OTHER")); rejected("[]"); rejected("{}")
     }
-    @Test fun rejectsWrongViaOrderAndMissingPoints() {
-        var draft = routeDraft().add(); draft = draft.point(draft.stops.last().id, routePoint("48.3", "17.3")).add()
-        draft = draft.point(draft.stops.last().id, routePoint("48.4", "17.4"))
-        val body = quoteBody(draft)
-        rejected(body, draft.move(draft.stops.last().id, -1)); rejected(body, draft.remove(draft.stops.last().id))
-    }
     @Test fun encodedE5UsesLatThenLonAndCorruptGeometryKeepsThePrice() {
-        val draft = RouteDraft().point("pickup", routePoint("38.5", "-120.2")).add()
-        val route = draft.point(draft.stops.single().id, routePoint("40.7", "-120.95"))
-            .point("dropoff", routePoint("43.252", "-126.453"))
-        val encoded = "_p~iF~ps|U_ulLnnqC_mqNvxq`@"
+        val route = RouteDraft().point("pickup", routePoint("38.5", "-120.2")).point("dropoff", routePoint("43.252", "-126.453"))
+        val encoded = "_p~iF~ps|U_c_\\fhde@"
         fun body(line: JsonElement) = quoteBody(route).replace(
             "\"provider\":\"google_test\"", "\"provider\":\"google_test\",\"encodedPolyline\":$line")
         val quote = QuoteJson.parse(body(JsonPrimitive(encoded)), route, customer.accountId, quoteNow)

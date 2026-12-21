@@ -83,7 +83,7 @@ Kandidát V52 nahrádza telá `taxido.cleanup_payment_intents` a `taxido.reserve
 | `pricing_quote.snapshot` | `PriceQuoteSnapshotV2` uchováva cenu, tarifu, účelový čas a vlastníctvo. |
 | `booking.quote_snapshot` | Nemenná kópia finančného quote V2. Metre a trvanie pochádzajú z dostupného payloadu trasy. |
 | `booking_creation_idempotency.response_snapshot` | `BookingCreationReceiptV2` uchová pôvodnú cenu, identitu a kontakt. Replay číta dostupné zastávky z DB projekcie. |
-| `pricing_quote.confirmed_inputs` | Body v poradí pickup, VIA, dropoff a voliteľné opisy s klientom deklarovaným pôvodom. |
+| `pricing_quote.confirmed_inputs` | Body v poradí pickup, dropoff (uložený JSON drží konštantné prázdne `stops`) a voliteľné opisy s klientom deklarovaným pôvodom. |
 | `pricing_quote_route.route` | Metriky, geografická klasifikácia pre nacenenie a voliteľná plánovaná geometria. Tag poskytovateľa, služba a čas získania sú na riadku výsledku. |
 | `dispatch_offer.route_preview` | Stĺpec garantuje prázdne pole. Náhľad otvorenej ponuky vzniká pri čítaní z oprávnených údajov trasy. |
 | `identity_oauth_transaction.authorization_request` | Existujúci krátkodobý objekt obnovy OAuth požiadavky pri callbacku. |

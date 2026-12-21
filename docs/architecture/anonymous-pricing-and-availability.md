@@ -19,7 +19,7 @@ DriverDispatchDiscovery.eligibleRelationSql is the owning-module policy for acti
 
 ## Proposed public contract
 
-Reserve exactly POST `/api/v1/public/ride-options`; no generic public API allowlist. Input contains only pickup, dropoff and optional stops (maximum eight), using the existing decimal/range and consecutive-distinct-point rules. Reject unknown properties rather than silently accepting price, account, tariff, vehicle, driver, provider URL or ETA hints. Bound raw request bytes before JSON parsing, including chunked bodies.
+Reserve exactly POST `/api/v1/public/ride-options`; no generic public API allowlist. Input contains only pickup and dropoff (intermediate stops are not part of the product; a non-empty legacy `stops` array is rejected), using the existing decimal/range and distinct-point rules. Reject unknown properties rather than silently accepting price, account, tariff, vehicle, driver, provider URL or ETA hints. Bound raw request bytes before JSON parsing, including chunked bodies.
 
 Return a public projection with calculatedAt, expiresAt, verified route distanceMeters/durationSeconds, and one result for each of ECONOMY, BUSINESS, FIRST_CLASS and XX7. A priced result contains EUR gross estimate from PriceCalculator; it contains no tariff snapshot, quote ID, driver/vehicle/fleet IDs, counts, coordinates or contacts. A future authenticated quote must be recalculated before booking and explicitly reconfirmed if its price changes. All responses, including errors and rate limits, require no-store.
 
@@ -57,10 +57,10 @@ The preceding sections describe the original audit, not the final implementation
 Exactly `POST /api/v1/public/ride-options`, `Content-Type: application/json`, with no query parameters, Cookie, Authorization, URL session ID or X-XSRF-TOKEN. Input is a JSON object containing only:
 
 ```json
-{"pickup":{"latitude":48.1,"longitude":17.1},"dropoff":{"latitude":48.2,"longitude":17.2},"stops":[]}
+{"pickup":{"latitude":48.1,"longitude":17.1},"dropoff":{"latitude":48.2,"longitude":17.2}}
 ```
 
-The coordinates above illustrate shape, not approved coverage or a price. Pickup/dropoff are required. Stops may be omitted/null or contain up to eight non-null points. Each point contains only latitude/longitude; existing RouteRequest range, seven-decimal precision and consecutive-distinct policies apply. Unknown properties, trailing JSON, malformed input and non-finite coordinates fail before routing. Raw bodies are limited to 4096 bytes; reading at most 4097 bytes enforces this for chunked requests too. Compressed bodies are rejected. Paid provider coverage checks remain authoritative for every waypoint; there is no distance or price fallback.
+The coordinates above illustrate shape, not approved coverage or a price. Pickup/dropoff are required. `stops` may be omitted or empty only; any element fails with 400. Each point contains only latitude/longitude; existing RouteRequest range, seven-decimal precision and consecutive-distinct policies apply. Unknown properties, trailing JSON, malformed input and non-finite coordinates fail before routing. Raw bodies are limited to 4096 bytes; reading at most 4097 bytes enforces this for chunked requests too. Compressed bodies are rejected. Paid provider coverage checks remain authoritative for every waypoint; there is no distance or price fallback.
 
 The explicitly typed success schema is:
 

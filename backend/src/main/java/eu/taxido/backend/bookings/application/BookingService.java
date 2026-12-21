@@ -73,7 +73,7 @@ public class BookingService {
         if(repository.quoteUsed(quoteId)) throw conflict("QUOTE_ALREADY_USED","Price quote was already used by a booking.");
         var now=clock.instant().truncatedTo(ChronoUnit.MICROS);var stops=new ArrayList<BookingStop>();
         for(int i=0;i<quote.stops().size();i++) {
-            String kind=i==0?"PICKUP":i==quote.stops().size()-1?"DROPOFF":"VIA";
+            String kind=i==0?"PICKUP":"DROPOFF";
             var point=quote.stops().get(i);
             stops.add(new BookingStop(UUID.randomUUID(),i,kind,point.latitude(),point.longitude(),
                     point.label().name(),point.label().formattedAddress(),point.label().source()));

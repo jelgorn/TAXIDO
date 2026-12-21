@@ -118,7 +118,7 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
             var waypoints=java.util.stream.IntStream.range(0,points.size())
                     .mapToObj(i->waypoint(points.get(i),placeIds.get(i))).toList();
             var body=mapper.writeValueAsBytes(Map.of("origin",waypoints.getFirst(),"destination",waypoints.getLast(),
-                    "intermediates",waypoints.subList(1,waypoints.size()-1),"travelMode","DRIVE",
+                    "travelMode","DRIVE",
                     "routingPreference","TRAFFIC_UNAWARE","computeAlternativeRoutes",false,"optimizeWaypointOrder",false,"polylineQuality","HIGH_QUALITY"));
             for(int attempt=0;attempt<=settings.retries();attempt++) {
                 enforceUsage(purpose);
@@ -209,12 +209,10 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
                 var leg=legs.get(i);legDistance=legDistance.add(distance(leg.get("distanceMeters")));legDuration=legDuration.add(duration(leg.get("duration")));
                 var start=snap(leg.get("startLocation"),points.get(i),routeValidation);
                 var end=snap(leg.get("endLocation"),points.get(i+1),routeValidation);
-                // A VIA is reached on its incoming leg. The outgoing leg is separately validated.
                 if(i==0 && placeIds.containsKey(0)) operational.set(0,start);
                 if(placeIds.containsKey(i+1)) operational.set(i+1,end);
             }
-            var operationalRequest=new RouteRequest(operational.getFirst(),operational.getLast(),
-                    operational.subList(1,operational.size()-1));
+            var operationalRequest=new RouteRequest(operational.getFirst(),operational.getLast());
             if(distance.subtract(legDistance).abs().compareTo(BigDecimal.ONE)>0 || duration.subtract(legDuration).abs().compareTo(BigDecimal.ONE)>0) throw invalid();
             String geometry=null;
             if(result.has("polyline")) {

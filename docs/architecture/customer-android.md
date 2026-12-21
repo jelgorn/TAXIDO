@@ -207,7 +207,7 @@ označí ako výsledok čítania a nepotvrdí pôvodnú mutáciu. Samotné ulož
 
 [RouteScreen](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/route/RouteScreen.kt) vedie cez výber bodov, kategóriu a kontrolu ceny.
 [RouteViewModel](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/route/RouteViewModel.kt) vlastní [RouteDraft](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/route/RouteDraft.kt)
-s pickup, drop-off, najviac ôsmimi zoraditeľnými via bodmi a kategóriou. Potvrdené súradnice sú
+s pickup, drop-off a kategóriou; jazda je vždy jedna preprava z bodu A do bodu B bez medzizastávok (produktové rozhodnutie). Potvrdené súradnice sú
 povinné, susedné body sa musia líšiť. Úprava draftu zvyšuje revision a zahodí väzbu na quote.
 
 Explicitná akcia vyžiada `POST /api/v1/quotes`. [QuoteRepository](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/quote/QuoteRepository.kt)
@@ -217,8 +217,7 @@ draft revision a generation. Pri strate odpovede na POST vyžaduje ďalší výp
 akciu. Cestný routing, pokrytie, tarifu, výslednú cenu a platnosť určuje Spring Pricing.
 Platný quote neposkytuje rezerváciu vodiča.
 
-DEMO-06 zachová potvrdený draft aj quote počas vyhľadávania. Dočasná VIA pri existujúcom
-quote ostáva mimo potvrdených zastávok až do výberu bodu. Quote expiry pokračuje.
+DEMO-06 zachová potvrdený draft aj quote počas vyhľadávania. Quote expiry pokračuje.
 Pozadie Home mapy používa jeden foreground location request a jednorazovú akciu kamery.
 Platný quote odovzdá dekódovanú serverovú cestu do existujúceho mapového adaptéra.
 [Route a quote kontrakt](../product/android-customer-quotes.md#demo-06-na-v43).
@@ -444,7 +443,7 @@ likvidácia starého pohľadu nesmie zastaviť novú selection. Žiadny druhý p
 Home začína cieľovou adresou, potom miesto nástupu potvrdí existujúci RouteViewModel. Polohu získava
 existujúci jednorazový provider až cez natívne oprávnenie. Chýbajúca mapa má kompaktný textový fallback
 s prístupnou cestou do plánovania. Chýbajúci Places provider neumožní predstierať overenú adresu.
-Mapové body, 8 zastávok, reorder/remove, quote validácia, serverové ceny a GoPay CARD-only zámer/recovery
+Mapové body, quote validácia, serverové ceny a GoPay CARD-only zámer/recovery
 zostávajú pôvodné. Nové UI nezbiera PAN/CVC/expiráciu ani neobsahuje demo wallet alebo CASH voľbu.
 
 Detail oddeľuje stav, potvrdené body, vozidlo a platbu. Pôvodný CUST-UI-02 checkpoint ešte nečítal

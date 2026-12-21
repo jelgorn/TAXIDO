@@ -30,7 +30,7 @@ data class DriverUiState(val page: DriverPage, val name: String = "—", val ema
     val seconds: Long = 15, val lifetime: Long = 15, val busy: String = "", val enabled: Boolean = false,
     val feedback: String = "", val snackbar: String = "", val completedAt: String = "—",
     val vehicleLocked: Boolean = true, val feedbackMessage: String? = null,
-    val viaStops: List<String> = emptyList(), val locationWarning: String = "", val locationRecovery: Boolean = false,
+    val locationWarning: String = "", val locationRecovery: Boolean = false,
     val routePreview: Boolean = false, val profilePhoto: android.graphics.Bitmap? = null,
     val driverRating: String? = null, val tripEstimate: String? = null,
     val canAbort: Boolean = false, val abortBookingId: UUID? = null,

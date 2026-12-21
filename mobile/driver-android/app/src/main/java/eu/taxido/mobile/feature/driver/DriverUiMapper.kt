@@ -67,7 +67,6 @@ fun DriverState.toDriverUiState(destination: DriverDestination, identity: Identi
         Approval.APPROVED -> "Schválený vodič"; Approval.SUSPENDED -> "Účet pozastavený"; Approval.REJECTED -> "Účet nie je schválený"; null -> "Profil zatiaľ nie je dostupný"; else -> "Čaká na schválenie"
     }, vehicle = vehicle?.let(::car) ?: DriverVehicleUi(category="—"), alternatives = assignments.filter { it.endedAt == null && it.vehicle.vehicleId != vehicle?.vehicleId }.map { car(it.vehicle) },
         pickup = stop("PICKUP"), destination = stop("DROPOFF"), customer = visibleRideContact()?.name,
-        viaStops = displayedRide?.stops?.filter { it.kind == "VIA" }?.map(RideStop::address).orEmpty(),
         driverRating = own?.ratingCount?.let { count ->
             val average = own.ratingAverage?.toPlainString()?.replace('.', ',')
             if (average == null) "Hodnotení $count" else "$average z 5 · Hodnotení $count"

@@ -66,13 +66,10 @@ class RouteViewModelTest {
             assertNull(model.state.value.homeLocation.fix)
             assertEquals(LocationFailure.DISABLED, model.state.value.homeLocation.failure)
             assertEquals(1, api.mutations)
-            model.add()
-            assertEquals(original.draft, model.state.value.draft)
-            assertEquals(1, model.state.value.editingDraft.stops.size)
             model.openSearch()
             model.cancelEdit()
             assertSame(original.quote, model.state.value.quote)
-            assertTrue(model.state.value.editingDraft.stops.isEmpty())
+            assertEquals(original.draft, model.state.value.draft)
             model.point(routePoint("48.7", "17.7"))
             assertNull(model.state.value.quote)
             assertNull(model.state.value.draft.quoteReference)
@@ -81,6 +78,27 @@ class RouteViewModelTest {
             assertEquals(2, api.mutations)
             assertNotNull(model.state.value.draft.quoteReference)
         } finally { model.viewModelScope.cancel(); Dispatchers.resetMain() }
+    }
+    @Test fun swapAndClearChangeOnlyTheNamedPointsAndInvalidateTheQuote() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = CustomerApi()
+        val (_, model) = model(api)
+        try {
+            runCurrent()
+            ready(model)
+            val pickup = model.state.value.draft.pickup; val dropoff = model.state.value.draft.dropoff
+            api.respond = { _, _ -> quoteBody(model.state.value.draft, now = Instant.now()) }
+            model.price(); runCurrent()
+            assertNotNull(model.state.value.quote)
+            model.swap()
+            assertEquals(dropoff, model.state.value.draft.pickup); assertEquals(pickup, model.state.value.draft.dropoff)
+            assertNull(model.state.value.quote); assertNull(model.state.value.draft.quoteReference)
+            model.price(); runCurrent()
+            assertNotNull(model.state.value.quote)
+            model.clear("dropoff")
+            assertNull(model.state.value.draft.dropoff); assertEquals(dropoff, model.state.value.draft.pickup)
+            assertNull(model.state.value.quote); assertEquals("dropoff", model.state.value.target); assertEquals(1, model.state.value.step)
+        } finally { model.viewModelScope.cancel() }
     }
     private fun ready(model: RouteViewModel) {
         model.target("pickup"); model.point(routePoint()); model.target("dropoff"); model.point(routePoint("48.2", "17.2")); model.step(3)
@@ -128,11 +146,10 @@ class RouteViewModelTest {
         try {
             runCurrent(); ready(model)
             model.category(VehicleCategory.BUSINESS)
-            model.add(); model.point(routePoint("48.3", "17.3"))
             api.respond = { _, _ -> quoteBody(model.state.value.draft, now = start) }
             model.price(); runCurrent()
             val quoted = model.state.value
-            assertEquals(1, quoted.draft.stops.size); assertNotNull(quoted.quote)
+            assertNotNull(quoted.quote)
             api.onMe = { throw AuthException(Failure.NETWORK) }
             repeat(2) {
                 auth.revalidate(); runCurrent()
@@ -143,12 +160,12 @@ class RouteViewModelTest {
             }
             now = start.plusSeconds(301); advanceTimeBy(1001); runCurrent()
             api.onMe = null; auth.revalidate(); runCurrent()
-            assertEquals(quoted.draft.stops, model.state.value.draft.stops)
+            assertEquals(quoted.draft, model.state.value.draft.copy(quoteReference = quoted.draft.quoteReference, revision = quoted.draft.revision))
             assertTrue(model.state.value.expired); assertNull(model.state.value.draft.quoteReference)
             assertEquals(1, api.mutations)
             api.identity = customer.copy(accountId = java.util.UUID.randomUUID())
             auth.revalidate(); runCurrent()
-            assertNull(model.state.value.draft.pickup); assertTrue(model.state.value.draft.stops.isEmpty())
+            assertNull(model.state.value.draft.pickup)
         } finally { model.viewModelScope.cancel(); Dispatchers.resetMain() }
     }
     @Test fun explicitSingleFlightAndCategoryChangeInvalidateQuote() = runTest {
@@ -187,9 +204,6 @@ class RouteViewModelTest {
         model.locate(); runCurrent(); assertNull(model.state.value.draft.pickup); assertTrue(model.state.value.message!!.contains("nepovolili"))
         provider.reason = null; model.locate(); runCurrent(); assertNotNull(model.state.value.draft.pickup)
         assertTrue(model.state.value.message!!.contains("Približná"))
-        model.add(); val target = model.state.value.target; model.point(routePoint("48.3", "17.3"))
-        assertEquals(target, model.state.value.draft.stops.single().id); assertNotNull(model.state.value.draft.stops.single().point)
-        model.remove(target); assertEquals("pickup", model.state.value.target)
         model.viewModelScope.cancel(); Dispatchers.resetMain()
     }
     @Test fun quoteExpiresWithoutBackgroundBusinessRequests() = runTest {

@@ -237,8 +237,7 @@ sequenceDiagram
 
 ## 7. Customer booking journey
 
-1. RouteDraft potrebuje dva odlišné coordinate body. Web tok posiela stops=[]; schopnosť DTO prijať stops
-   neznamená hotový editor viacbodovej trasy.
+1. RouteDraft potrebuje dva odlišné coordinate body. Web tok neposiela stops; Spring neprázdne stops odmietne. Jazda je vždy jedna preprava z A do B bez medzizastávok.
 2. Úvod aj /jazda používajú rovnaký editor a jediný RouteDraft v ExperienceProvider. „Zobraziť ceny“ vyžaduje CUSTOMER. Prihlásenie heslom vrátane registrácie, overenia a opakovania po zamietnutí zachová trasu v pamäti. Prenáša sa revízia a očakávaná generácia session. Reload, externý OIDC redirect a zmena účtu vyžadujú nový výber. Až po prihlásení RideEstimates volá existujúci verejný endpoint bez credentials. acceptanceGuaranteed=false nie je rezervácia vodiča.
 3. Výber vytvorí [PendingRide](../../web/src/features/route/pending-ride.ts), viazaný na revision/account/session generation.
    Neočakávaná zmena session ruší väzbu.
@@ -609,7 +608,7 @@ a blokovanie kompletného commitu pre neoddelené staršie WIP závislosti vlast
 
 Trasa a vozidlá používajú jeden objednávkový priestor. Prihlásenému zákazníkovi sa po potvrdení dvoch použiteľných bodov načíta jeden odhad. Rovnaká odpoveď nesie cestnú geometriu, dĺžku, čas jazdy a štyri kategórie. URL `/jazda/vyber` zostáva funkčná aj pri návrate z prihlásenia. Checkout používa záväzný session/CSRF quote s novým serverovým výpočtom a explicitné odsúhlasenie aktuálnej ceny pred existujúcim GoPay postupom. [ExperienceProvider](../../web/src/features/experience/ExperienceProvider.tsx) · [Checkout](../../web/src/components/design/Checkout.tsx)
 
-Identitu odhadu tvorí relácia a účet, potvrdené body v poradí, ich pôvod, prípadné Place ID a medzizastávky. Tarifná oblasť vzniká pri klasifikácii potvrdených bodov na serveri. Platnosť určuje existujúci čas odhadu. Nová identita zruší čakajúcu odpoveď. Rovnakú identitu používa výber vozidla, zmena témy, viewport aj návrat z checkoutu. Prázdny a rozpracovaný anonymný formulár nevytvára odhad. Klient používa existujúci limitovaný transport pre verejný odhad iba v oprávnenom objednávkovom režime. Trasa nezačína Matrix. [Odhad](../../web/src/features/route/ride-options.ts) · [Kontrakt](../../web/src/lib/api/ride-options.ts)
+Identitu odhadu tvorí relácia a účet, potvrdené body v poradí, ich pôvod, prípadné Place ID. Tarifná oblasť vzniká pri klasifikácii potvrdených bodov na serveri. Platnosť určuje existujúci čas odhadu. Nová identita zruší čakajúcu odpoveď. Rovnakú identitu používa výber vozidla, zmena témy, viewport aj návrat z checkoutu. Prázdny a rozpracovaný anonymný formulár nevytvára odhad. Klient používa existujúci limitovaný transport pre verejný odhad iba v oprávnenom objednávkovom režime. Trasa nezačína Matrix. [Odhad](../../web/src/features/route/ride-options.ts) · [Kontrakt](../../web/src/lib/api/ride-options.ts)
 
 Adresný editor používa natívne predikcie Basic Places UI Kit, skrátený horizontálny detail s názvom a adresou a verejné `gmp-select`/`gmp-load`. Mapu aktualizujú potvrdené body a overená cestná polyline. Vymazanie odstráni bod a odhad, pričom druhý bod zostáva. Editor mapy používa stredovú značku s jedným potvrdením. Stav mapy sa počas výberu vozidla nemení. Výber z Places ostáva náhľadom. Skutočné počty `GetPlace` a `GetPhotoMedia` závisia aj od správania natívneho SDK. [Mapový komponent](../../web/src/features/route/GoogleRouteMap.tsx) · [Google UI Kit](https://developers.google.com/maps/documentation/javascript/adopt-places-ui-kit)
 

@@ -92,11 +92,11 @@ final class GoogleRoutesMock implements AutoCloseable {
     private static final class UnknownPlace extends RuntimeException { }
     private String success(JsonNode input) {
         var points=new ArrayList<JsonNode>();points.add(location(input.get("origin")));
-        input.get("intermediates").forEach(p->points.add(location(p)));points.add(location(input.get("destination")));
+        input.path("intermediates").forEach(p->points.add(location(p)));points.add(location(input.get("destination")));
         var legs=new ArrayList<Map<String,Object>>();
         for(int i=1;i<points.size();i++) {
             var start=mapper.readTree(points.get(i-1).toString());var end=mapper.readTree(points.get(i).toString());
-            if(mode.equals("SNAP") || (mode.equals("STOP_SNAP") && i==1 && points.size()>2)) {
+            if(mode.equals("SNAP")) {
                 ((tools.jackson.databind.node.ObjectNode)end.get("latLng")).put("longitude",19);
             }
             if(mode.equals("ORDER")) {var swap=start;start=end;end=swap;}

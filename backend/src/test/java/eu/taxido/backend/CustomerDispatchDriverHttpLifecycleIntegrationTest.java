@@ -31,21 +31,20 @@ class CustomerDispatchDriverHttpLifecycleIntegrationTest {
             var booking=customer.cardBooking(quoteId,key);String id=booking.get("bookingId").asString();
             assertThat(booking.get("status").asString()).isEqualTo("SEARCHING");
             var stops=booking.get("stops");
-            assertThat(stops.size()).isEqualTo(3);
+            assertThat(stops.size()).isEqualTo(2);
             assertThat(stops.get(0).get("kind").asString()).isEqualTo("PICKUP");
-            assertThat(stops.get(1).get("kind").asString()).isEqualTo("VIA");
-            assertThat(stops.get(2).get("kind").asString()).isEqualTo("DROPOFF");
+            assertThat(stops.get(1).get("kind").asString()).isEqualTo("DROPOFF");
             var request=quote.get("route").get("request");
-            var points=List.of(request.get("pickup"),request.get("stops").get(0),request.get("dropoff"));
+            var points=List.of(request.get("pickup"),request.get("dropoff"));
             for(int position=0;position<points.size();position++) {
                 var stop=stops.get(position);var point=points.get(position);
                 assertThat(stop.get("position").asInt()).isEqualTo(position);
                 assertThat(stop.get("latitude").decimalValue()).isEqualByComparingTo(point.get("latitude").decimalValue());
                 assertThat(stop.get("longitude").decimalValue()).isEqualByComparingTo(point.get("longitude").decimalValue());
-                assertThat(stop.get("source").asString()).isEqualTo(List.of("GPS","MANUAL","MAP").get(position));
+                assertThat(stop.get("source").asString()).isEqualTo(List.of("GPS","MANUAL").get(position));
                 assertThat(stop.get("verification").asString()).isEqualTo("UNVERIFIED");
             }
-            assertThat(stops.get(1).get("name").asString()).isEqualTo("Synthetic VIA");
+            assertThat(stops.get(1).get("name").asString()).isEqualTo("Synthetic dropoff");
             assertThat(booking.get("price").get("grossTotal").decimalValue()).isEqualByComparingTo(quote.get("breakdown").get("grossTotal").decimalValue());
             assertThat(env.sql.queryForObject("""
                     SELECT routing_service='GOOGLE_ROUTES' AND acquired_at<=q.created_at AND NOT jsonb_exists(route,'request')
@@ -228,9 +227,9 @@ class CustomerDispatchDriverHttpLifecycleIntegrationTest {
     }
     static JsonNode quote(FullRideTestEnvironment.Client customer) throws Exception {
         return customer.call("POST","/quotes",Map.of("serviceType","TAXI","vehicleCategory","ECONOMY",
-                "pickup",Map.of("latitude",48.123456,"longitude",17.123456),"stops",List.of(Map.of("latitude",48.2234567,"longitude",17.2234567)),
+                "pickup",Map.of("latitude",48.123456,"longitude",17.123456),
                 "dropoff",Map.of("latitude",48.423456,"longitude",17.423456),
-                "labels",List.of(Map.of("source","GPS"),Map.of("source","MANUAL","name","Synthetic VIA"),Map.of("source","MAP"))),201);
+                "labels",List.of(Map.of("source","GPS"),Map.of("source","MANUAL","name","Synthetic dropoff"))),201);
     }
     private void privateProjection(JsonNode value) {
         assertThat(value.toString()).doesNotContain("Synthetic","+421","latitude","longitude","phoneNumber","firstName","lastName","customerContact","stops");

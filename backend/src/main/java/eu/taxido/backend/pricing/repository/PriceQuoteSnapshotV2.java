@@ -128,7 +128,7 @@ record PriceQuoteSnapshotV2(UUID quoteId, UUID ownerAccountId, Tariff tariff, St
                   @JsonInclude(JsonInclude.Include.NON_NULL) RouteSource transientRoute,
                   @JsonInclude(JsonInclude.Include.NON_NULL) Request operationalRequest) {
         Inputs {
-            if (request == null || request.stops() == null || labels == null || labels.size() != request.stops().size() + 2
+            if (request == null || request.stops() == null || !request.stops().isEmpty() || labels == null || labels.size() != 2
                     || labels.stream().anyMatch(Objects::isNull)
                     || labels.stream().anyMatch(label->label.hasGoogleContent() && !label.temporaryPlace())) {
                 throw new IllegalArgumentException("Invalid stored quote inputs.");
@@ -151,15 +151,15 @@ record PriceQuoteSnapshotV2(UUID quoteId, UUID ownerAccountId, Tariff tariff, St
         @Override public String toString() { return "Inputs[redacted]"; }
     }
 
+    /** The persisted JSON keeps a constant empty "stops" array: stored-schema checks require it, the product has no stops. */
     record Request(Point pickup, Point dropoff, List<Point> stops) {
         static Request capture(RouteRequest request) {
-            return new Request(Point.capture(request.pickup()), Point.capture(request.dropoff()),
-                    request.stops().stream().map(Point::capture).toList());
+            return new Request(Point.capture(request.pickup()), Point.capture(request.dropoff()), List.of());
         }
 
         RouteRequest restore() {
-            return new RouteRequest(pickup.restore(), dropoff.restore(),
-                    stops.stream().map(Point::restore).toList());
+            if (stops == null || !stops.isEmpty()) throw new IllegalArgumentException("Intermediate stops are not supported.");
+            return new RouteRequest(pickup.restore(), dropoff.restore());
         }
     }
 

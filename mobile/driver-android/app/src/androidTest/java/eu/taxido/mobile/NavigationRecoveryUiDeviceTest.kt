@@ -69,7 +69,7 @@ class NavigationRecoveryUiDeviceTest {
         abortReason = AbortReason.DRIVER_UNAVAILABLE.takeIf { op == DriverOperation.ABORT })
     private fun state(op: DriverOperation = DriverOperation.COMPLETE) = DriverState(pending = intent(op), profile = profile)
     private fun plan() = NavigationPlan.from(ActiveRide(a, RideStatus.IN_PROGRESS, time, time, a, a,
-        listOf(RideStop(0, "PICKUP", 0.0, 0.0), RideStop(1, "VIA", 0.0, 0.1), RideStop(2, "DROPOFF", 0.0, 0.2))),
+        listOf(RideStop(0, "PICKUP", 0.0, 0.0), RideStop(1, "DROPOFF", 0.0, 0.2))),
         a, 1, 1, a, a, a)
     private fun capture(name: String, dialog: Boolean = false) {
         compose.waitForIdle()
@@ -86,11 +86,11 @@ class NavigationRecoveryUiDeviceTest {
         var phase by mutableStateOf(RideStatus.IN_PROGRESS)
         var dark by mutableStateOf(false); var font by mutableFloatStateOf(1f)
         var shortLandscape by mutableStateOf(false)
-        var starts = 0; var stops = 0; var advances = 0; var mutes = 0
+        var starts = 0; var stops = 0; var mutes = 0
         compose.setContent { CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, font)) {
             TaxidoTheme { Surface(Modifier.fillMaxWidth().height(if (shortLandscape) 260.dp else 600.dp)) {
                 NavigationTestWorkspace(nav, phase, start = { starts++ }, stop = { stops++ },
-                    advance = { advances++ }, mute = { mutes++ })
+                    mute = { mutes++ })
             } }
         } }
         for (theme in listOf(true)) for (scale in listOf(1f, 2f)) {
@@ -124,15 +124,12 @@ class NavigationRecoveryUiDeviceTest {
                 }
                 compose.onNodeWithText("Dokončiť jazdu").reveal().assertIsEnabled()
                 if (status == NavigationStatus.ARRIVED_AT_WAYPOINT) {
-                    compose.onNodeWithText("Pokračovať na ďalšiu zastávku").reveal().performClick()
-                    compose.runOnIdle { nav = nav.copy(waypointIndex = 1) }
                     compose.onNodeWithText("Dorazili ste do cieľa.", substring = true).reveal().assertIsDisplayed()
                     capture("$label-nav-dropoff")
-                    compose.onNodeWithText("Pokračovať na ďalšiu zastávku").assertDoesNotExist()
                 }
             }
         }
-        assertEquals(0, starts); assertEquals(0, stops); assertEquals(2, advances); assertEquals(2, mutes)
+        assertEquals(0, starts); assertEquals(0, stops); assertEquals(2, mutes)
     }
     @Test fun recoveryMatrixDoesNotExposeForeignOrCorruptIntentAndKeepsAllActionsReachable() {
         var s by mutableStateOf(state()); var dark by mutableStateOf(false); var font by mutableFloatStateOf(1f)

@@ -209,15 +209,15 @@ class DispatchOffersIntegrationTest {
         assertThat(tree(decline(offer.offerId(),driver)).has("tripEstimate")).isFalse();
         assertThat(tree(getOffer(offer.offerId(),driver)).has("tripEstimate")).isFalse();
     }
-    @Test void routePreviewRoundsCoordinatesAndKeepsViaOrder() throws Exception {
-        var input=Map.of("pickup",Map.of("latitude",48.1234567,"longitude",17.1234567),"dropoff",Map.of("latitude",48.4567891,"longitude",17.4567891),"stops",List.of(Map.of("latitude",48.2345678,"longitude",17.2345678)),"serviceType","TAXI","vehicleCategory","ECONOMY");
+    @Test void routePreviewRoundsCoordinatesOfPickupAndDropoff() throws Exception {
+        var input=Map.of("pickup",Map.of("latitude",48.1234567,"longitude",17.1234567),"dropoff",Map.of("latitude",48.4567891,"longitude",17.4567891),"serviceType","TAXI","vehicleCategory","ECONOMY");
         var q=post("/api/v1/quotes",input,customer,null);String id=tree(create(tree(q).get("quoteId").asString(),key(),customer)).get("bookingId").asString();var o=eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(app,UUID.fromString(id),driverId);
         var response=getOffer(o.offerId(),driver);assertThat(response.statusCode()).isEqualTo(200);
         var preview=tree(response).get("routePreview");
-        assertThat(preview.size()).isEqualTo(3);
+        assertThat(preview.size()).isEqualTo(2);
         assertThat(preview.get(0).get("latitude").asDecimal()).isEqualByComparingTo("48.12");
-        assertThat(preview.get(1).get("kind").asString()).isEqualTo("VIA");
-        assertThat(preview.get(2).get("longitude").asDecimal()).isEqualByComparingTo("17.46");
+        assertThat(preview.get(1).get("kind").asString()).isEqualTo("DROPOFF");
+        assertThat(preview.get(1).get("longitude").asDecimal()).isEqualByComparingTo("17.46");
     }
     @Test void foreignOfferAndMissingOfferHaveIdentical404AndForeignListIsEmpty() throws Exception {
         var o=offer();Actor second=seed("second@example.test","DRIVER",passwords.encode(PASSWORD));readyDriver(second,"BA456CD");
@@ -354,7 +354,6 @@ class DispatchOffersIntegrationTest {
     private Map<String,Object> body(String q) {return Map.of("quoteId",q,"paymentMethod","CASH");}
     private String createQuote(Actor actor,boolean stops) throws Exception {
         var input=new HashMap<String,Object>();input.put("pickup",Map.of("latitude",48.1,"longitude",17.1));input.put("dropoff",Map.of("latitude",48.4,"longitude",17.4));input.put("serviceType","TAXI");input.put("vehicleCategory","ECONOMY");
-        if(stops) input.put("stops",List.of(Map.of("latitude",48.2,"longitude",17.2),Map.of("latitude",48.3,"longitude",17.3)));
         var response=post("/api/v1/quotes",input,actor,null);assertThat(response.statusCode()).isEqualTo(201);return tree(response).get("quoteId").asString();
     }
     private Actor seed(String email,String role,String hash) {

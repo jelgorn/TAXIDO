@@ -60,11 +60,14 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
         RouteStatusPanel("Overujeme zákaznícku reláciu…")
         return
     }
+    var mapMode by remember { mutableStateOf(false) }
+    LaunchedEffect(state.step) { if (state.step != 1) mapMode = false }
     fun closeInput() { keyboard?.hide(); focus.clearFocus(); model.cancelEdit() }
     fun goBack() {
         when {
             state.pendingMapPoint != null -> model.cancelMapPoint()
-            state.searching || state.locating || state.pendingVia != null -> closeInput()
+            mapMode -> mapMode = false
+            state.searching || state.locating -> closeInput()
             state.previousStep() != null -> model.step(requireNotNull(state.previousStep()))
             else -> back()
         }
@@ -74,14 +77,9 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
     }
     val imeVisible = WindowInsets.isImeVisible
     BackHandler(!imeVisible) { goBack() }
-    var remove by remember { mutableStateOf<String?>(null) }
-    remove?.let { id ->
-        AlertDialog(onDismissRequest = { remove = null }, title = { Text("Odstrániť zastávku?") },
-            text = { Text("Ostatné body zostanú zachované. Pôvodná cenová ponuka sa zruší.") },
-            confirmButton = { TaxidoButton("Odstrániť", { model.remove(id); remove = null }, variant = TaxidoButtonVariant.DESTRUCTIVE) },
-            dismissButton = { TaxidoButton("Ponechať", { remove = null }, variant = TaxidoButtonVariant.TEXT) })
-    }
-    CustomerRouteLayout(state, imeVisible, mapAvailable = map.configured && !state.searching,
+    // Step 1 is the compact address form; the map appears there only after "Vybrať na mape".
+    val formOnly = state.step == 1 && !mapMode
+    CustomerRouteLayout(state, imeVisible, mapAvailable = map.configured && !formOnly, formOnly = formOnly,
         mapContent = { modifier ->
             val quote = state.quote?.takeIf { state.step == 3 && !state.expired && state.draft.quoteReference == it.quoteId }
             if (state.searching) Spacer(modifier)
@@ -106,16 +104,16 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
                 state.pendingMapPoint != null -> {
                     val confirm = when (state.target) {
                         "pickup" -> "Potvrdiť miesto nástupu"
-                        "dropoff" -> "Potvrdiť cieľ"
-                        else -> "Potvrdiť zastávku"
+                        else -> "Potvrdiť cieľ"
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
                         TaxidoButton("Zrušiť", model::cancelMapPoint, Modifier.weight(1f), variant = TaxidoButtonVariant.SECONDARY)
-                        TaxidoButton(confirm, model::confirmMapPoint, Modifier.weight(2f))
+                        TaxidoButton(confirm, { model.confirmMapPoint(); mapMode = false }, Modifier.weight(2f))
                     }
                 }
+                state.step == 1 && mapMode -> TaxidoButton("Hotovo", { mapMode = false }, Modifier.fillMaxWidth(), variant = TaxidoButtonVariant.SECONDARY)
                 state.step == 1 -> TaxidoButton("Pokračovať ku kategórii", { model.step(2) }, Modifier.fillMaxWidth(),
-                    enabled = !state.locating && state.pendingVia == null)
+                    enabled = !state.locating)
                 state.step == 2 -> TaxidoButton("Skontrolovať trasu a cenu", { model.step(3) }, Modifier.fillMaxWidth())
                 else -> TaxidoButton(if (state.quote != null || state.message != null) "Vyžiadať novú cenu" else "Potvrdiť výpočet ceny",
                     { model.price() }, Modifier.fillMaxWidth(), loading = state.busy)
@@ -123,22 +121,26 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
         }) {
         state.message?.let { RouteStatusPanel(it, warning = true) }
         when {
-            state.searching -> AddressPicker(search, model::queryAddress, { model.suggestion(it) }, model.search.googleAttribution)
             state.step == 1 -> {
-                RoutePointsEditor(state, model::target, model::add, { remove = it }, model::move)
-                RouteAttributions(state.draft)
-                val entry = state.editingDraft.entries().first { it.id == state.target }
-                Text("Upravujete: ${entry.title}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-                TaxidoButton("Vyhľadať / zmeniť adresu", model::openSearch, Modifier.fillMaxWidth(), variant = TaxidoButtonVariant.SECONDARY)
-                TaxidoButton("Použiť moju polohu", {
-                    permissionRequest = model.locationPermissionRequest()
-                    permission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
-                }, Modifier.fillMaxWidth(), variant = TaxidoButtonVariant.TEXT, enabled = !state.locating)
-                if (state.locating) {
-                    RouteStatusPanel("Získavame jednu aktuálnu polohu…")
-                    TaxidoButton("Zrušiť získanie polohy", ::closeInput, variant = TaxidoButtonVariant.TEXT)
+                RouteFields(state, search, open = { id -> mapMode = false; model.target(id); model.openSearch() },
+                    clear = model::clear, query = model::queryAddress, swap = model::swap)
+                // Suggestions sit directly under the fields so the on-screen keyboard never hides them behind the action rows.
+                if (state.searching) PlaceResults(search, { model.suggestion(it) }, model.search.googleAttribution)
+                if (mapMode) Text("Ťuknite na mapu a potvrďte bod: ${fieldLabel(state.editingDraft.entries().first { it.id == state.target })}.",
+                    style = MaterialTheme.typography.bodyMedium)
+                else {
+                    if (map.configured) RouteActionRow(eu.taxido.customer.R.drawable.ui_target, "Vybrať na mape") { mapMode = true; model.cancelInput() }
+                    RouteActionRow(eu.taxido.customer.R.drawable.ui_pin, "Použiť moju polohu", enabled = !state.locating) {
+                        permissionRequest = model.locationPermissionRequest()
+                        permission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+                    }
+                    if (state.locating) {
+                        RouteStatusPanel("Získavame jednu aktuálnu polohu…")
+                        TaxidoButton("Zrušiť získanie polohy", ::closeInput, variant = TaxidoButtonVariant.TEXT)
+                    }
+                    if (!map.configured) Text("Mapa teraz nie je dostupná. Adresu potvrdíte výberom z návrhov vyhľadávania.", style = MaterialTheme.typography.bodyMedium)
                 }
-                Text(if (map.configured) "Ak chcete bod upraviť, ťuknite na nové miesto na mape a potvrďte ho." else "Adresu potvrdíte výberom z overených výsledkov vyhľadávania.", style = MaterialTheme.typography.bodyMedium)
+                if (!state.searching) RouteAttributions(state.draft)
             }
             state.step == 2 -> {
                 Text("Cenu a dostupnosť pre zvolenú kategóriu overí server. Kapacita závisí od konkrétneho vozidla.",

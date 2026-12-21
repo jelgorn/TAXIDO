@@ -171,20 +171,11 @@ class CrossAppE2eDeviceTest {
     }
     private fun create(second: Boolean = false, pickupLatitude: String? = null): String {
         click("Kam cestujete?"); click("Zrušiť vyhľadávanie", invokeSemantics = true)
-        click("Miesto nástupu", invokeSemantics = true)
+        click("Nástup", invokeSemantics = true)
         fixturePoint("pickup", pickupLatitude ?: if (customerRoutes && second) "48.145678" else "48.123456", "17.123456")
-        click("Cieľ jazdy", invokeSemantics = true); fixturePoint("dropoff", "48.4", "17.4")
-        val savedVia = compose.runOnIdle { route.state.value.draft.stops.singleOrNull()?.id }
-        val via = if (savedVia == null) {
-            click("Pridať zastávku (0/8)", invokeSemantics = true)
-            compose.runOnIdle { route.state.value.draft.stops.single().id }
-        } else {
-            compose.runOnIdle { route.target(savedVia) }
-            savedVia
-        }
-        fixturePoint(via, "48.234567", "17.234567")
+        click("Cieľ", invokeSemantics = true); fixturePoint("dropoff", "48.4", "17.4")
         if (customerRoutes) compose.runOnIdle {
-            val addresses = mapOf("pickup" to "Testovacia ulica nástupu", via to "Testovacia ulica zastávky",
+            val addresses = mapOf("pickup" to "Testovacia ulica nástupu",
                 "dropoff" to "Testovacia ulica cieľa")
             val points = route.state.value.draft.entries()
             for (entry in points) {
@@ -231,7 +222,7 @@ class CrossAppE2eDeviceTest {
             }
             lastRouteQuote = quote.toString()
             click("Upraviť body trasy")
-            click("Vyhľadať / zmeniť adresu"); click("Zrušiť vyhľadávanie", invokeSemantics = true)
+            compose.onNodeWithTag("route-field-" + route.state.value.target).performClick(); click("Zrušiť vyhľadávanie", invokeSemantics = true)
             click("Pokračovať ku kategórii", invokeSemantics = true)
             click("Skontrolovať trasu a cenu")
             waitText("2.46 € s DPH")

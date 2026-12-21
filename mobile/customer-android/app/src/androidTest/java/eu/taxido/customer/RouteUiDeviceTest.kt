@@ -44,7 +44,7 @@ class RouteUiDeviceTest {
     @Test fun normalRouteDoesNotExposeFixtureCoordinateInputs() {
         open()
         compose.onNodeWithText("Diagnostika / test súradníc").assertDoesNotExist()
-        compose.onNodeWithText("Vyhľadať / zmeniť adresu").assertExists()
+        compose.onNodeWithTag("route-field-pickup").assertExists()
     }
     private fun click(text: String) { compose.onNodeWithText(text, substring = false).scrollToVisible().performClick() }
     private fun snapshot(name: String) {
@@ -53,31 +53,20 @@ class RouteUiDeviceTest {
         java.io.File(context.noBackupFilesDir, name).outputStream().use { compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
     }
     private fun ready() {
-        click("Test mapa: potvrdiť bod"); click("Potvrdiť miesto nástupu")
-        click("Cieľ jazdy"); click("Test mapa: potvrdiť bod"); click("Potvrdiť cieľ")
+        click("Vybrať na mape"); click("Test mapa: potvrdiť bod"); click("Potvrdiť miesto nástupu")
+        click("Cieľ"); click("Vybrať na mape"); click("Test mapa: potvrdiť bod"); click("Potvrdiť cieľ")
         click("Pokračovať ku kategórii")
         assertEquals("Route primary action must advance a valid draft", 2, model.state.value.step)
         click("Skontrolovať trasu a cenu")
     }
-    @Test fun routeMapTargetViaReorderRemovalAndCategory() {
+    @Test fun routeMapTargetAndCategory() {
         open()
-        click("Test mapa: potvrdiť bod"); assertNull(model.state.value.draft.pickup)
+        click("Vybrať na mape"); click("Test mapa: potvrdiť bod"); assertNull(model.state.value.draft.pickup)
         snapshot("location-android-pin-preview.png")
         click("Zrušiť"); assertNull(model.state.value.draft.pickup)
         click("Test mapa: potvrdiť bod"); click("Potvrdiť miesto nástupu"); assertNotNull(model.state.value.draft.pickup)
-        click("Cieľ jazdy"); click("Test mapa: potvrdiť bod"); click("Potvrdiť cieľ"); assertNotNull(model.state.value.draft.dropoff)
+        click("Cieľ"); click("Vybrať na mape"); click("Test mapa: potvrdiť bod"); click("Potvrdiť cieľ"); assertNotNull(model.state.value.draft.dropoff)
         snapshot("location-android-confirmed.png")
-        click("Pridať zastávku (0/8)")
-        val id = model.state.value.target
-        click("Vyhľadať / zmeniť adresu")
-        compose.onNode(hasSetTextAction() and hasText("Adresa alebo miesto")).performTextInput("synthetic")
-        compose.waitUntil(10000) { model.search.state.value.suggestions.isNotEmpty() }
-        click("Syntetická adresa · test adapter")
-        compose.waitUntil(10000) { model.state.value.draft.stops.single().point != null }
-        click("Pridať zastávku (1/8)"); click("Vyššie: zastávka 2")
-        assertEquals(id, model.state.value.draft.stops.last().id)
-        click("Odstrániť: zastávka 1"); compose.onNodeWithText("Ponechať").performClick(); assertEquals(2, model.state.value.draft.stops.size)
-        click("Odstrániť: zastávka 1"); compose.onNodeWithText("Odstrániť").performClick(); assertEquals(1, model.state.value.draft.stops.size)
         model.viewModelScope.cancel()
     }
     @Test fun quoteLoadingSuccessAndInvalidationRequireExplicitPost() {
@@ -105,7 +94,7 @@ class RouteUiDeviceTest {
     }
     @Test fun disabledGoogleDark200PercentFontAndValidationRemainAccessible() {
         open(map = GoogleCustomerMapAdapter(false), dark = true, font = 2f)
-        compose.onNodeWithText("Mapa teraz nie je dostupná. Vyhľadajte adresu alebo skúste mapu neskôr.").scrollToVisible().assertIsDisplayed()
+        compose.onNodeWithText("Mapa teraz nie je dostupná. Adresu potvrdíte výberom z návrhov vyhľadávania.").scrollToVisible().assertIsDisplayed()
         snapshot("i24-route-dark200.png")
         click("Pokračovať ku kategórii")
         compose.onNodeWithText("Vyberte a potvrďte všetky body trasy.").scrollToVisible().assertIsDisplayed()

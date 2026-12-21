@@ -137,8 +137,7 @@ private fun stopIcon(activity: ComponentActivity, kind: String) =
     BitmapDescriptorFactory.fromBitmap(stopMarker(activity, kind == "PICKUP"))
 private fun stopTitle(kind: String) = when (kind) {
     "PICKUP" -> "Vyzdvihnutie"
-    "DROPOFF" -> "Cieľ"
-    else -> "Medzizastávka"
+    else -> "Cieľ"
 }
 
 private fun stopMarker(activity: ComponentActivity, pickup: Boolean): android.graphics.Bitmap {

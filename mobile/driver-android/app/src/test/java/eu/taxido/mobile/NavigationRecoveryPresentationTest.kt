@@ -42,8 +42,7 @@ class NavigationRecoveryPresentationTest {
         val plan = NavigationPlan.from(ride, f.account, 1, 1, f.booking, f.driver, f.vehicle)
         val s = NavigationState(NavigationStatus.GUIDING, plan)
         assertFalse(s.canExplicitlyStart(RideStatus.IN_PROGRESS))
-        assertEquals("Medzizastávka 1", navigationTarget(s, RideStatus.IN_PROGRESS))
-        assertEquals("Cieľ jazdy", navigationTarget(s.copy(waypointIndex = 1), RideStatus.IN_PROGRESS))
+        assertEquals("Cieľ jazdy", navigationTarget(s, RideStatus.IN_PROGRESS))
     }
     @Test fun eachOriginalOperationHasHumanLabelWithoutChangingItsIdentity() {
         for (op in DriverOperation.entries) {

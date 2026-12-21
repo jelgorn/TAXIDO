@@ -17,15 +17,13 @@ class DriverNavigationTest {
         ride(status), f.account, epoch, generation, f.booking, f.driver, f.vehicle)
     private fun invalid(block: () -> Unit) { try { block(); fail("Invalid plan accepted") } catch (_: IllegalArgumentException) { } }
 
-    @Test fun serverOrderAndZeroToEightViaArePreserved() {
-        for (vias in 0..8) {
-            val stops = (0..vias + 1).map { i -> RideStop(i, when (i) { 0 -> "PICKUP"; vias + 1 -> "DROPOFF"; else -> "VIA" }, 48.0 + i / 100.0, 17.0) }
-            val r = ride("IN_PROGRESS").copy(stops = stops)
-            val p = NavigationPlan.from(r, f.account, 7, 1, f.booking, f.driver, f.vehicle)
-            assertEquals(stops.drop(1), p.stops)
-            assertEquals(NavigationPhase.JOURNEY, p.phase)
-        }
+    @Test fun aRideIsExactlyOneTransferFromAToB() {
+        val r = ride("IN_PROGRESS")
+        val p = NavigationPlan.from(r, f.account, 7, 1, f.booking, f.driver, f.vehicle)
+        assertEquals(r.stops.drop(1), p.stops); assertEquals(NavigationPhase.JOURNEY, p.phase)
         assertEquals(listOf("PICKUP"), plan().stops.map { it.kind })
+        for (extra in listOf(r.stops.take(1), r.stops + RideStop(2, "DROPOFF", 48.5, 17.5), listOf(r.stops[0], RideStop(1, "VIA", 48.3, 17.3), RideStop(2, "DROPOFF", 48.5, 17.5))))
+            invalid { NavigationPlan.from(r.copy(stops = extra), f.account, 7, 1, f.booking, f.driver, f.vehicle) }
     }
     @Test fun invalidCoordinatesOrderingDuplicatesAndIdentityFailClosed() {
         val r = ride("IN_PROGRESS")
@@ -49,22 +47,17 @@ class DriverNavigationTest {
         owner.reconcile(null) // Server ARRIVED has no navigable plan.
         assertEquals(NavigationStatus.STOPPED, owner.state.value.status)
         owner.start(plan("IN_PROGRESS"))
-        assertEquals(listOf("VIA", "DROPOFF"), fake.plan!!.stops.map { it.kind })
-        assertEquals(2, owner.routeRequests); assertEquals(3, owner.destinationsRequested)
+        assertEquals(listOf("DROPOFF"), fake.plan!!.stops.map { it.kind })
+        assertEquals(2, owner.routeRequests); assertEquals(2, owner.destinationsRequested)
         owner.stop()
     }
-    @Test fun arrivalRequiresMatchingWaypointAndExplicitViaContinueNeverMutatesBooking() = runTest {
+    @Test fun arrivalRequiresMatchingDestinationAndNeverMutatesBooking() = runTest {
         val fake = FakeDriverNavigationEngine()
         val owner = DriverNavigationOwner(fake, backgroundScope, { true }, { testScheduler.currentTime })
         owner.start(plan("IN_PROGRESS"))
         fake.arrival!!(99); assertEquals(NavigationStatus.GUIDING, owner.state.value.status)
         fake.arrival!!(1); fake.arrival!!(1)
-        assertEquals(NavigationStatus.ARRIVED_AT_WAYPOINT, owner.state.value.status); assertEquals(0, fake.advances)
-        owner.advanceWaypoint(); owner.advanceWaypoint()
-        assertEquals(1, fake.advances); assertEquals(1, fake.requests)
-        fake.arrival!!(1); assertEquals(NavigationStatus.GUIDING, owner.state.value.status)
-        fake.arrival!!(2); owner.advanceWaypoint()
-        assertEquals(NavigationStatus.ARRIVED_AT_WAYPOINT, owner.state.value.status); assertEquals(1, fake.advances)
+        assertEquals(NavigationStatus.ARRIVED_AT_WAYPOINT, owner.state.value.status); assertEquals(1, fake.requests)
         assertEquals(RideStatus.IN_PROGRESS, owner.state.value.plan!!.serverStatus)
         owner.stop(); assertNull(owner.state.value.plan)
     }

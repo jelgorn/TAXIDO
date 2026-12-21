@@ -90,7 +90,7 @@ final class AndroidCustomerRouteFixture {
                             require(new java.math.BigDecimal(row.get("gross_total").toString()).compareTo(new java.math.BigDecimal(expected)) == 0);
                             require(snapshot.get("ownerAccountId").asString().equals(account.toString()));
                             require(snapshot.get("tariff").get("vehicleCategory").asString().equals(category));
-                            require(snapshot.get("route").get("request").get("stops").size() == 1);
+                            require(snapshot.get("route").get("request").path("stops").size() == 0);
                             require(snapshot.get("route").get("distanceMeters").asDecimal().compareTo(new java.math.BigDecimal("2000")) == 0);
                             require(snapshot.get("breakdown").get("netTotal").asDecimal().add(snapshot.get("breakdown").get("vatTotal").asDecimal()).compareTo(new java.math.BigDecimal(expected)) == 0);
                             require(bookings.get() == 0); yield Map.of("verified", true);

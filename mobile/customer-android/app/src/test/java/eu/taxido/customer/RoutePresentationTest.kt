@@ -16,7 +16,7 @@ class RoutePresentationTest {
     @Test fun stepsAndBackAreDerivedWithoutMutation() {
         val draft = RouteDraft(pickup = routePoint())
         assertEquals("Kam cestujete?", RouteState(draft = draft).stepTitle())
-        assertEquals("Vyberte adresu", RouteState(searching = true).stepTitle())
+        assertEquals("Kam cestujete?", RouteState(searching = true).stepTitle())
         assertNull(RouteState().previousStep())
         assertEquals(1, RouteState(step = 2).previousStep())
         assertEquals(2, RouteState(step = 3).previousStep())
@@ -77,19 +77,6 @@ class RoutePresentationTest {
         model.step(requireNotNull(model.state.value.previousStep())); model.step(1); model.step(3)
         auth.revalidate(); runCurrent()
         assertSame(quote, model.state.value.quote); assertEquals(1, api.mutations)
-    }
-    @Test fun viaEditsInvalidateQuoteAndKeepStableTargetsAndOtherPoints() = withModel { api, _, model ->
-        model.point(routePoint()); model.target("dropoff"); model.point(routePoint("48.2", "17.2"))
-        model.add(); val first = model.state.value.target; model.point(routePoint("48.3", "17.3"))
-        model.add(); val second = model.state.value.target; model.point(routePoint("48.4", "17.4"))
-        // Response must correlate the actual VIA payload; the existing strict parser handles it.
-        model.move(second, -1)
-        assertEquals(listOf(second, first), model.state.value.draft.stops.map { it.id })
-        assertEquals(second, model.state.value.target)
-        model.remove(second); assertEquals("pickup", model.state.value.target)
-        assertEquals(first, model.state.value.draft.stops.single().id)
-        assertNotNull(model.state.value.draft.pickup); assertNotNull(model.state.value.draft.dropoff)
-        assertNull(model.state.value.quote); assertEquals(0, api.mutations)
     }
     @Test fun responseLossPresentationSurvivesBackWithoutReplayAndClearsOnEdit() = withModel { api, _, model ->
         api.respond = { _, _ -> throw AuthException(Failure.NETWORK) }

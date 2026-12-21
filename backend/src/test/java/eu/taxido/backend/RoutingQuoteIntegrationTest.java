@@ -218,19 +218,15 @@ class RoutingQuoteIntegrationTest {
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isEqualTo(1);
         assertThat(runtime.queryForObject("SELECT owner_account_id FROM taxido.pricing_quote",UUID.class)).isEqualTo(customer.id());
     }
-    @Test void orderedStopsFlowThroughHttpRoutingPricingAndStoredSnapshot() throws Exception {
+    @Test void aSingleTransferFlowsThroughHttpRoutingPricingAndStoredSnapshot() throws Exception {
         var response=post(QUOTES,body(true),customer);assertThat(response.statusCode()).isEqualTo(201);var q=tree(response);
         assertThat(ROUTING.requests.getFirst().at("/origin/location/latLng/longitude").decimalValue()).isEqualByComparingTo("17.1");
         assertThat(ROUTING.requests.getFirst().at("/origin/location/latLng/latitude").decimalValue()).isEqualByComparingTo("48.1");
-        assertThat(ROUTING.requests.getFirst().at("/intermediates/0/location/latLng/longitude").decimalValue()).isEqualByComparingTo("17.2");
-        assertThat(ROUTING.requests.getFirst().at("/intermediates/0/location/latLng/latitude").decimalValue()).isEqualByComparingTo("48.2");
-        assertThat(ROUTING.requests.getFirst().at("/intermediates/1/location/latLng/longitude").decimalValue()).isEqualByComparingTo("17.3");
-        assertThat(ROUTING.requests.getFirst().at("/intermediates/1/location/latLng/latitude").decimalValue()).isEqualByComparingTo("48.3");
         assertThat(ROUTING.requests.getFirst().at("/destination/location/latLng/longitude").decimalValue()).isEqualByComparingTo("17.4");
         assertThat(ROUTING.requests.getFirst().at("/destination/location/latLng/latitude").decimalValue()).isEqualByComparingTo("48.4");
-        assertThat(q.get("route").get("distanceMeters").asDecimal()).isEqualByComparingTo("3000");
-        assertThat(q.get("breakdown").get("grossTotal").asDecimal()).isEqualByComparingTo("3.69");
-        assertThat(q.get("route").get("request").get("stops").size()).isEqualTo(2);
+        assertThat(ROUTING.requests.getFirst().has("intermediates")).isFalse();
+        assertThat(q.get("route").get("distanceMeters").asDecimal()).isEqualByComparingTo("1000");
+        assertThat(q.get("route").get("request").path("stops").size()).isZero();
         assertThat(tree(get(QUOTES+"/"+q.get("quoteId").asString(),customer))).isEqualTo(q);
     }
     @ParameterizedTest @ValueSource(strings={"JSON","ZERO","HTTP503","NO_ROUTE","HTTP400"})
@@ -314,8 +310,7 @@ class RoutingQuoteIntegrationTest {
     }
     private Map<String,Object> body(boolean stops) {
         var body=new HashMap<String,Object>();body.put("pickup",Map.of("latitude",new BigDecimal("48.1"),"longitude",new BigDecimal("17.1")));
-        body.put("dropoff",Map.of("latitude",new BigDecimal("48.4"),"longitude",new BigDecimal("17.4")));body.put("serviceType","TAXI");body.put("vehicleCategory","ECONOMY");
-        if(stops) body.put("stops",List.of(Map.of("latitude",48.2,"longitude",17.2),Map.of("latitude",48.3,"longitude",17.3)));return body;
+        body.put("dropoff",Map.of("latitude",new BigDecimal("48.4"),"longitude",new BigDecimal("17.4")));body.put("serviceType","TAXI");body.put("vehicleCategory","ECONOMY");return body;
     }
     private Actor seed(String email,String role,String hash) {
         UUID id=UUID.randomUUID();migration.update("INSERT INTO taxido.identity_account VALUES (?,?,'ACTIVE',now(),now())",id,email);

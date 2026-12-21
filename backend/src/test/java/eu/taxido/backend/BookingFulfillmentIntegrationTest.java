@@ -330,13 +330,11 @@ class BookingFulfillmentIntegrationTest {
     @Test void completedHistoryPreservesOwnedRouteAndFinancialFactsAfterThirtyNinetyAnd365Days() throws Exception {
         var input=new HashMap<String,Object>();
         input.put("pickup",Map.of("latitude",48.1,"longitude",17.1));
-        input.put("stops",List.of(Map.of("latitude",48.2,"longitude",17.2)));
         input.put("dropoff",Map.of("latitude",48.4,"longitude",17.4));
         input.put("serviceType","TAXI");
         input.put("vehicleCategory","ECONOMY");
         input.put("labels",List.of(
                 Map.of("name","Synthetic pickup","formattedAddress","Exact pickup 14","source","MAP"),
-                Map.of("formattedAddress","Exact stop 23","source","MAP"),
                 Map.of("formattedAddress","Exact destination 38","source","MAP")));
         var quoted=post("/api/v1/quotes",input,customer,null);
         assertThat(quoted.statusCode()).isEqualTo(201);
@@ -345,8 +343,8 @@ class BookingFulfillmentIntegrationTest {
         var id=UUID.fromString(bookingId);
         accepted();
         var active=ok("/api/v1/drivers/me/active-booking",driver);
-        assertThat(active.get("stops").toString()).contains("Exact pickup 14","Exact stop 23","Exact destination 38");
-        assertThat(active.get("stops").get(1).get("latitude").decimalValue()).isEqualByComparingTo("48.2");
+        assertThat(active.get("stops").toString()).contains("Exact pickup 14","Exact destination 38");
+        assertThat(active.get("stops").get(1).get("latitude").decimalValue()).isEqualByComparingTo("48.4");
         assertContact(ok(CONTACT,driver),bookingId,"Test Customer","+421900123456");
         start();
         assertThat(complete().statusCode()).isEqualTo(200);
@@ -739,7 +737,6 @@ class BookingFulfillmentIntegrationTest {
     private Map<String,Object> body(String q) {return Map.of("quoteId",q,"paymentMethod","CASH");}
     private String createQuote(Actor actor,boolean stops) throws Exception {
         var input=new HashMap<String,Object>();input.put("pickup",Map.of("latitude",48.1,"longitude",17.1));input.put("dropoff",Map.of("latitude",48.4,"longitude",17.4));input.put("serviceType","TAXI");input.put("vehicleCategory","ECONOMY");
-        if(stops) input.put("stops",List.of(Map.of("latitude",48.2,"longitude",17.2),Map.of("latitude",48.3,"longitude",17.3)));
         var response=post("/api/v1/quotes",input,actor,null);assertThat(response.statusCode()).isEqualTo(201);return tree(response).get("quoteId").asString();
     }
     private Actor seed(String email,String role,String hash) {

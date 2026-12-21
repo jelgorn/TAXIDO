@@ -100,13 +100,8 @@ class D1DeviceTest : ActiveRideDeviceSupport() {
         assertEquals(1, fake.requests)
         action("Začať jazdu", "Potvrdiť"); current(booking, "IN_PROGRESS")
         click("Navigovať do cieľa"); waitText("Navigácia prebieha")
-        assertEquals(listOf("VIA", "DROPOFF"), fake.plan!!.stops.map { it.kind })
+        assertEquals(listOf("DROPOFF"), fake.plan!!.stops.map { it.kind })
         instrumentation.runOnMainSync { delayedArrival(0); fake.arrival!!(1) }
-        waitText("Navigačná zastávka dosiahnutá")
-        assertEquals(0, fake.advances)
-        click("Pokračovať na ďalšiu zastávku"); waitText("Navigácia prebieha")
-        assertEquals(1, fake.advances)
-        instrumentation.runOnMainSync { fake.arrival!!(2) }
         waitText("Dorazili ste do cieľa.", true); control(c, "/mn01/started")
         assertEquals(2, fake.requests)
         compose.activityRule.scenario.recreate(); waitText("DRIVER ·", true)

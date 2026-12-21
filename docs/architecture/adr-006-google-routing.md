@@ -37,11 +37,10 @@ Hostovaný profil pokračuje v už schválenom prechodnom scope s pôvodnou poli
 Komerčné pravidlá vrátane cezhraničných jázd majú samostatný rozsah.
 [Tarify a ADMIN postup](pilot-pricing.md).
 
-V oboch existujúcich pricing endpointoch je poradie `labels` zhodné s poradím nástup, VIA, cieľ.
+V oboch existujúcich pricing endpointoch je poradie `labels` zhodné s poradím nástup, cieľ.
 `PLACES` s `placeId` používa v Routes identitu objektu a súradnicu klienta na kontrolu vzdialenosti
 od cestného konca. Spring po existujúcej snap kontrole používa pre nástup `legs[0].startLocation`
-a pre cieľ posledné `endLocation`. Pri VIA použije koniec prichádzajúceho úseku a validuje aj začiatok
-odchádzajúceho úseku. Pri rozdiele sa `operationalRequest` vráti spolu s pôvodným `request`.
+a pre cieľ posledné `endLocation`. Pri rozdiele sa `operationalRequest` vráti spolu s pôvodným `request`.
 Checkout zobrazuje dohodnutý bod a booking uloží do `booking_stop` jeho súradnice. PostGIS,
 Matrix, Driver Navigation a kontrola ARRIVE používajú tento uložený bod. Driver SDK môže pri výpočte vybrať
 vlastnú prístupovú cestu.

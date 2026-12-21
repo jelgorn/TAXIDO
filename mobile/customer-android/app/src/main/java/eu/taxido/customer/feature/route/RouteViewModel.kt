@@ -19,8 +19,8 @@ data class RouteState(val draft: RouteDraft = RouteDraft(), val target: String =
     val searching: Boolean = false, val locating: Boolean = false, val busy: Boolean = false,
     val quote: QuoteView? = null, val knownQuoteId: UUID? = null, val expired: Boolean = false, val message: String? = null, val epoch: Long = -1,
     val quoteFailure: Failure? = null, val quoteFailureCode: String? = null,
-    val homeLocation: HomeLocation = HomeLocation(), val pendingVia: Via? = null, val pendingMapPoint: RoutePoint? = null) {
-    val editingDraft get() = pendingVia?.let { draft.copy(stops = draft.stops + it) } ?: draft
+    val homeLocation: HomeLocation = HomeLocation(), val pendingMapPoint: RoutePoint? = null) {
+    val editingDraft get() = draft
 }
 
 data class LocationPermissionRequest(val epoch: Long, val target: String, val generation: Long, val home: Boolean = false)
@@ -62,30 +62,36 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
         mutable.value = mutable.value.copy(searching = false, locating = false, pendingMapPoint = null,
             homeLocation = mutable.value.homeLocation.copy(loading = false))
     }
-    fun cancelEdit() {
-        cancelInput()
-        if (mutable.value.pendingVia != null) {
-            mutable.value = mutable.value.copy(pendingVia = null, target = "pickup")
-        }
-    }
+    fun cancelEdit() { cancelInput() }
     private fun change(draft: RouteDraft, keepSearch: Boolean = false) {
         if (draft == mutable.value.draft) return
         generation++; quoteJob?.cancel(); expiryJob?.cancel()
         if (!keepSearch) cancelInput()
         val target = mutable.value.target.takeIf { candidate -> draft.entries().any { it.id == candidate } } ?: "pickup"
         mutable.value = mutable.value.copy(draft = draft, target = target, quote = null, knownQuoteId = null, expired = false,
-            busy = false, message = null, quoteFailure = null, quoteFailureCode = null, pendingVia = if (keepSearch) mutable.value.pendingVia else null)
+            busy = false, message = null, quoteFailure = null, quoteFailureCode = null)
     }
     fun target(id: String) {
         val current = mutable.value
         if (current.editingDraft.entries().none { it.id == id }) return
-        if (current.pendingVia?.id == id) cancelInput() else cancelEdit()
+        cancelEdit()
         mutable.value = mutable.value.copy(target = id, step = 1, message = null)
     }
     fun point(value: RoutePoint) {
         val current = mutable.value
         val draft = current.editingDraft.point(current.target, value)
         if (draft == mutable.value.draft) cancelInput() else change(draft)
+    }
+    /** Clears one confirmed point; any earlier quote is invalidated by the shared change() path. */
+    fun clear(id: String) {
+        val current = mutable.value
+        if (current.editingDraft.entries().none { it.id == id }) return
+        change(current.draft.point(id, null))
+        mutable.value = mutable.value.copy(target = id, step = 1)
+    }
+    fun swap() {
+        val current = mutable.value
+        change(current.draft.swap())
     }
     fun previewMapPoint(value: RoutePoint) {
         val current = mutable.value
@@ -100,24 +106,6 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
     fun confirmMapPoint() {
         mutable.value.pendingMapPoint?.let(::point)
     }
-    fun add() {
-        val current = mutable.value
-        if (current.quote != null) {
-            if (current.pendingVia != null || current.draft.stops.size >= 8) return
-            cancelInput()
-            val pending = Via()
-            mutable.value = mutable.value.copy(pendingVia = pending, target = pending.id, step = 1)
-            return
-        }
-        val draft = mutable.value.draft.add(); change(draft)
-        draft.stops.lastOrNull()?.let { target(it.id) }
-    }
-    fun remove(id: String) {
-        if (mutable.value.pendingVia?.id == id) { cancelEdit(); return }
-        change(mutable.value.draft.remove(id))
-        if (mutable.value.target == id) target("pickup")
-    }
-    fun move(id: String, offset: Int) { change(mutable.value.draft.move(id, offset)) }
     fun category(value: VehicleCategory) { change(mutable.value.draft.category(value)) }
     fun bookingCreated(quoteId: UUID) {
         if (mutable.value.quote?.quoteId != quoteId) return
@@ -207,7 +195,7 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
     }
     fun price(existing: UUID? = null) {
         val current = mutable.value; val session = auth.state.value
-        if (current.busy || current.pendingVia != null || current.pendingMapPoint != null || current.draft.error() != null ||
+        if (current.busy || current.pendingMapPoint != null || current.draft.error() != null ||
             session.status != SessionStatus.AUTHENTICATED || session.epoch != current.epoch) return
         if (existing != null && current.knownQuoteId != existing) return
         val ticket = ++generation; val revision = current.draft.revision; val account = session.identity?.accountId
