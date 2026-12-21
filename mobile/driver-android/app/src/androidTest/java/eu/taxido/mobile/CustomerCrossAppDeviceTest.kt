@@ -432,8 +432,13 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         if (customerDetail) {
             privacy.stage = "demo05-driver-read-reassignment"
             refresh()
+            privacy.stage = "demo05-driver-reassignment-offline"
             waitText("Ste offline")
-            waitText("I22NEW05", substring = true)
+            // The redesigned Driver shows the assigned vehicle in the account, not on the offline home.
+            privacy.stage = "demo05-driver-reassignment-menu"; clickHistoryIcon("Otvoriť menu")
+            privacy.stage = "demo05-driver-reassignment-account"; click("Môj účet")
+            privacy.stage = "demo05-driver-reassignment-plate"; waitText("I22NEW05", substring = true)
+            privacy.stage = "demo05-driver-reassignment-home"; clickHistoryIcon("Späť"); waitText("Ste offline")
         }
         privacy.stage = "demo04-driver-restart-shift"
         consent(); waitText("Ste online"); awaitFreshLocation()

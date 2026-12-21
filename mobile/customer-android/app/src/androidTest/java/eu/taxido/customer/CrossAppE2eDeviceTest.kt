@@ -137,8 +137,9 @@ class CrossAppE2eDeviceTest {
             reading.bookingId?.toString() == id && reading.status == status &&
                 reading.point?.let { kotlin.math.abs(it.latitude - latitude) < 0.0002 } == true
         }
-        waitText(if (status == TrackingStatus.STALE) "Posledná potvrdená poloha vodiča je staršia."
-            else "Poloha vodiča je potvrdená.")
+        // Synthetic builds have no map key, so the confirmed point is reported without a drawn marker.
+        waitText(if (status == TrackingStatus.STALE) "Posledná potvrdená poloha vodiča je staršia a nemusí zodpovedať skutočnej polohe vozidla."
+            else "Posledná potvrdená poloha vodiča je známa, mapa ju však teraz nemôže zobraziť.")
     }
     private fun openRide(id: String) {
         click("Moje jazdy")
@@ -357,7 +358,7 @@ class CrossAppE2eDeviceTest {
             awaitState { it.getBoolean("historyPending") }
             if (customerDetail) {
                 privacy.stage = "demo05-pending-capture-rating"
-                waitText("Suma je rezervovaná. Úhrada zatiaľ nie je potvrdená.")
+                waitText("Jazda je dokončená. Suma je rezervovaná, úhrada zatiaľ nie je potvrdená.")
                 compose.onNodeWithText("Platba bola potvrdená.").assertDoesNotExist()
                 control("/c/driver-history/capture")
                 click("Načítať aktuálny stav"); waitText("Platba bola potvrdená.")
