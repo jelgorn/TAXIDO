@@ -309,8 +309,11 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
                 }
                 if (snapshot.id == null || !current()) break
                 if (pendingDetail && !failedRead) continue
-                if (!pendingDetail && (realtime?.state?.value?.healthy == true || mutable.value.detail?.status?.active() == false)) break
-                val wait = if (realtime != null && failedRead) backoff + kotlin.random.Random.nextLong(1500) else backoff
+                // A completed ride whose card capture is not final keeps the one existing read loop alive (no second poller).
+                val awaitingCapture = mutable.value.detail?.awaitsPaymentOutcome() == true
+                if (!pendingDetail && !awaitingCapture && (realtime?.state?.value?.healthy == true || mutable.value.detail?.status?.active() == false)) break
+                val wait = if (realtime != null && failedRead) backoff + kotlin.random.Random.nextLong(1500)
+                    else if (awaitingCapture) maxOf(backoff, 8_000L) else backoff
                 val job = currentCoroutineContext().job
                 if (!pendingDetail) pollingDelay = job
                 try { delay(wait) } finally { if (pollingDelay === job) pollingDelay = null }

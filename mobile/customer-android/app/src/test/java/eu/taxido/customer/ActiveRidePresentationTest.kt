@@ -44,7 +44,7 @@ class ActiveRidePresentationTest {
         for ((status, phase) in phases) {
             val model = requireNotNull(activeRidePanelModel(ride(status)))
             assertEquals(status.name, phase, model.phase)
-            assertEquals(status.name, status.label(), model.title)
+            assertEquals(status.name, if (status == BookingStatus.EXPIRED) "Nenašli sme vodiča." else status.label(), model.title)
         }
         for (terminal in listOf(BookingStatus.COMPLETED, BookingStatus.CANCELLED, BookingStatus.ABORTED, BookingStatus.WAITING_PAYMENT))
             assertNull(terminal.name, activeRidePanelModel(RideState(id = id, detail = detail(BookingStatus.SEARCHING).copy(status = terminal), fresh = true)))

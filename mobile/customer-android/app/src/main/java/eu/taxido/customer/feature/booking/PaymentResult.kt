@@ -56,6 +56,10 @@ internal fun BookingView.paymentResult(fresh: Boolean): PaymentResult? {
     }
 }
 
+/** True while a COMPLETED card ride has no final settlement: the server, not the client, decides when it ends. */
+internal fun BookingView.awaitsPaymentOutcome(): Boolean = status == BookingStatus.COMPLETED &&
+    paymentResult(true)?.kind in setOf(PaymentResultKind.PROCESSING, PaymentResultKind.UNDER_REVIEW, PaymentResultKind.UNCONFIRMED)
+
 @Composable
 internal fun PaymentResultSection(detail: BookingView, fresh: Boolean, modifier: Modifier = Modifier) {
     val result = detail.paymentResult(fresh) ?: return

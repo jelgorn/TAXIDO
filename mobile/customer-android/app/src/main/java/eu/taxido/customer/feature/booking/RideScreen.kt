@@ -75,6 +75,27 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
     rate: (Int) -> Unit = {}, help: (() -> Unit)? = null) {
     val detail = state.detail
     val point = tracking.point.takeIf { state.fresh && detail?.status?.assigned() == true }
+    val mapReady = map.configured && detail != null && detail.stops.all { it.coordinates != null }
+    val panel = activeRidePanelModel(state, tracking, mapAvailable = map.configured && (detail == null || mapReady))
+    if (panel != null) {
+        // One shared adaptive panel over the existing map; the host bounds its height.
+        Column(Modifier.fillMaxSize()) {
+            TaxidoTopBar("Detail jazdy", back) { TaxidoIconButton(R.drawable.ui_home, "Úvod", home) }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val panelMax = if (mapReady) maxHeight * 0.62f else maxHeight
+                if (mapReady && detail != null) {
+                    val draft = remember(detail) {
+                        fun BookingStop.point() = RoutePoint(requireNotNull(coordinates), displayTitle())
+                        RouteDraft(detail.stops.first().point(), detail.stops.last().point(), vehicleCategory = detail.price.category)
+                    }
+                    map.TrackedBookingViewport(draft, panel.mapDriverPoint, panel.mapDriverPointOld, Modifier.fillMaxSize())
+                }
+                ActiveRidePanel(panel, cancel, refresh, Modifier.align(Alignment.BottomCenter).heightIn(max = panelMax),
+                    onSupport = help, onHome = home, driverPhoto = state.photo.takeIf { state.fresh })
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxSize()) {
         TaxidoTopBar("Detail jazdy", back) { TaxidoIconButton(R.drawable.ui_home, "Úvod", home) }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {

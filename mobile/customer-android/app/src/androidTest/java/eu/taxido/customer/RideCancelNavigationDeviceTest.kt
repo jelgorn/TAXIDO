@@ -116,8 +116,8 @@ class RideCancelNavigationDeviceTest {
 
         receipt.complete(Unit)
 
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Objednávka vypršala").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Objednávka vypršala").assertExists()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Nenašli sme vodiča.").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Nenašli sme vodiča.").assertExists()
         compose.onNodeWithText("Jazda zrušená").assertDoesNotExist()
         assertEquals(listOf(detailA, cancelA, detailA, detailB), calls)
     }

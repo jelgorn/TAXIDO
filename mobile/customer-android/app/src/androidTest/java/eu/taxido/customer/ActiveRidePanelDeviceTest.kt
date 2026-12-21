@@ -79,7 +79,7 @@ class ActiveRidePanelDeviceTest {
             BookingStatus.ARRIVED, BookingStatus.IN_PROGRESS, BookingStatus.UNKNOWN)) {
             compose.runOnIdle { dark.value = isDark }
             show(ride(status), reading(TrackingStatus.CONFIRMED))
-            compose.onNode(hasText(status.label()) and heading and polite).performScrollTo().assertIsDisplayed()
+            compose.onNode(hasText(if (status == BookingStatus.EXPIRED) "Nenašli sme vodiča." else status.label()) and heading and polite).performScrollTo().assertIsDisplayed()
             compose.onNode(hasText("Trasa") and heading).performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("Hlavná stanica").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("Letisko").performScrollTo().assertIsDisplayed()

@@ -101,10 +101,10 @@ class RidePresentationDeviceTest {
                     state.value = RideState(id = id, detail = detail(status), fresh = true, assignment = if (status == BookingStatus.ASSIGNED)
                         BookingAssignment(id, status, UUID.randomUUID(), UUID.randomUUID(), "TEST123", "Test", "Sedan", VehicleCategory.ECONOMY) else null)
                 }
-                compose.onNodeWithText((if (status.active()) status.label() else status.receiptTitle())).performScrollTo().assertIsDisplayed()
+                compose.onNodeWithText((if (status == BookingStatus.EXPIRED) "Nenašli sme vodiča." else if (status.active()) status.label() else status.receiptTitle())).performScrollTo().assertIsDisplayed()
                 if (status == BookingStatus.SEARCHING) compose.onNodeWithText("Zrušiť jazdu").performScrollTo().assertHeightIsAtLeast(48.dp)
-                else compose.onNodeWithText("EČV TEST123").performScrollTo().assertIsDisplayed()
-                compose.onNodeWithText((if (status.active()) status.label() else status.receiptTitle())).performScrollTo()
+                else compose.onNodeWithContentDescription("EČV TEST123").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithText((if (status == BookingStatus.EXPIRED) "Nenašli sme vodiča." else if (status.active()) status.label() else status.receiptTitle())).performScrollTo()
                 capture("${status.name.lowercase()}-${if (isDark) "dark" else "light"}-font${(scale * 100).toInt()}")
             }
         }
@@ -114,7 +114,7 @@ class RidePresentationDeviceTest {
         Espresso.pressBack(); compose.waitForIdle(); assertEquals(0, cancelled)
         for (status in BookingStatus.entries.filter { it != BookingStatus.SEARCHING && it != BookingStatus.ASSIGNED }) {
             compose.runOnIdle { state.value = RideState(id = id, detail = detail(status), fresh = true) }
-            compose.onNodeWithText((if (status.active()) status.label() else status.receiptTitle())).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText((if (status == BookingStatus.EXPIRED) "Nenašli sme vodiča." else if (status.active()) status.label() else status.receiptTitle())).performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("Zrušiť jazdu").assertDoesNotExist()
         }
         capture("unknown")

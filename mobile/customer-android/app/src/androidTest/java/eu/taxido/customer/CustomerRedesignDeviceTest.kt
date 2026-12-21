@@ -121,10 +121,10 @@ class CustomerRedesignDeviceTest {
         } }
         for (status in BookingStatus.entries) {
             compose.runOnIdle { state.value = RideState(id = id, detail = detail(status), fresh = true) }
-            compose.onNodeWithText((if (status.active()) status.label() else status.receiptTitle())).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText((if (status == BookingStatus.EXPIRED) "Nenašli sme vodiča." else if (status.active()) status.label() else status.receiptTitle())).performScrollTo().assertIsDisplayed()
             if (status == BookingStatus.SEARCHING) compose.onNodeWithText("Zrušiť jazdu").performScrollTo().assertHasClickAction()
             else compose.onNodeWithText("Zrušiť jazdu").assertDoesNotExist()
-            compose.onNodeWithText((if (status.active()) status.label() else status.receiptTitle())).performScrollTo()
+            compose.onNodeWithText((if (status == BookingStatus.EXPIRED) "Nenašli sme vodiča." else if (status.active()) status.label() else status.receiptTitle())).performScrollTo()
             capture("ride-${status.name.lowercase()}-light-font100")
         }
         compose.runOnIdle { state.value = RideState(id = id, detail = detail(BookingStatus.SEARCHING), fresh = true) }
@@ -205,16 +205,16 @@ class CustomerRedesignDeviceTest {
             }
         }
         compose.setContent { Host { ActiveBookingScreen(state.value, map, {}, {}, {}, {}, tracking.value) } }
-        compose.onNodeWithText("Test renderer: confirmed point").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Test renderer: confirmed point").assertIsDisplayed()
         compose.runOnIdle { tracking.value = TrackingReading(TrackingStatus.STALE, point) }
-        compose.onNodeWithText("Test renderer: stale point").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Posledná potvrdená poloha vodiča je staršia.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Test renderer: stale point").assertIsDisplayed()
+        compose.onNodeWithText("Posledná potvrdená poloha vodiča je staršia a nemusí zodpovedať skutočnej polohe vozidla.").performScrollTo().assertIsDisplayed()
         compose.runOnIdle { tracking.value = TrackingReading(TrackingStatus.EXPIRED) }
-        compose.onNodeWithText("Test renderer: no point").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Platnosť poslednej polohy vodiča vypršala.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Test renderer: no point").assertIsDisplayed()
+        compose.onNodeWithText("Platnosť poslednej potvrdenej polohy vodiča vypršala.").performScrollTo().assertIsDisplayed()
         compose.runOnIdle { tracking.value = TrackingReading(TrackingStatus.CONFIRMED, point) }
         compose.runOnIdle { state.value = state.value.copy(fresh = false) }
-        compose.onNodeWithText("Test renderer: no point").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Test renderer: no point").assertIsDisplayed()
         compose.runOnIdle { state.value = state.value.copy(fresh = true, detail = detail(BookingStatus.COMPLETED)) }
         compose.onNodeWithText("Test renderer: no point").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("completed-route").assertIsDisplayed()

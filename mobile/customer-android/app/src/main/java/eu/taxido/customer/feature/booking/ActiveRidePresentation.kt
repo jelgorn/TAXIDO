@@ -96,7 +96,8 @@ fun activeRidePanelModel(state: RideState, tracking: TrackingReading = TrackingR
         BookingStatus.COMPLETED, BookingStatus.CANCELLED, BookingStatus.ABORTED, BookingStatus.WAITING_PAYMENT -> return null
     }
     val assigned = detail?.status?.assigned() == true
-    val title = detail?.status?.label() ?: "Overujeme stav jazdy…"
+    // EXPIRED is reachable only from SEARCHING by the server search deadline: dispatch found no driver.
+    val title = if (phase == ActiveRidePhase.NO_DRIVER_FOUND) "Nenašli sme vodiča." else detail?.status?.label() ?: "Overujeme stav jazdy…"
     val vehicle = if (detail == null || !assigned) null else detail.vehicle?.let { v ->
         ActiveRideVehicle(v.registration, "${v.brand} ${v.model}",
             listOfNotNull(v.color, v.category.displayName()).joinToString(" · "))
