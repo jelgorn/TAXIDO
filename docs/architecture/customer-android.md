@@ -232,6 +232,12 @@ vytvárania zámeru je priamo v CTA a ďalší ťuk nespustí druhý príkaz (`B
 AUTHORIZED ani UNKNOWN nie je „zaplatené“ a UNKNOWN nikdy nevytvorí náhradný zámer (replay používa pôvodný kľúč). Až serverom vytvorená rezervácia (`BOOKING_CREATED`)
 automaticky otvorí existujúcu aktívnu jazdu. Zmena kategórie zo zhrnutia ceny uvoľní držanú ponuku (`RouteViewModel.changeCategory`).
 
+<a id="int-06b"></a>INT-06B/07B: `ActiveBookingScreen` pre SEARCHING, ASSIGNED, ARRIVED, IN_PROGRESS a EXPIRED skladá jeden `ActiveRidePanel` nad existujúcim mapovým
+adaptérom (výšku panelu ohraničuje hostiteľ, zrušenie iba v SEARCHING, EČV je najvýraznejší údaj, bez ETA/fotky/hodnotenia mimo kontraktu). EXPIRED vzniká iba zo SEARCHING
+po serverovom termíne, preto text „Nenašli sme vodiča.“; nie je to expirácia quote ani ponuky vodičovi. `restoredAfterRecovery` sa nepremosťuje: obnovu určuje len serverový stav
+(žiadny falošný „recovery“ po rotácii). Dokončená jazda ostáva v existujúcej vetve (`PaymentResult`, `CompletedRideDetail`, `RideRatingSection`). „Zaplatené kartou“ iba pri CAPTURED;
+kým je dokončená jazda PROCESSING/UNDER_REVIEW/UNCONFIRMED, existujúca jediná čítacia slučka `RideViewModel` pokračuje (min. 8 s) až do serverového výsledku, aj keď je realtime zdravý.
+
 DEMO-06 zachová potvrdený draft aj quote počas vyhľadávania. Quote expiry pokračuje.
 Pozadie Home mapy používa jeden foreground location request a jednorazovú akciu kamery.
 Platný quote odovzdá dekódovanú serverovú cestu do existujúceho mapového adaptéra.

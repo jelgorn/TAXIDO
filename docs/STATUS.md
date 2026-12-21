@@ -76,6 +76,17 @@
 
 **2026-12-06 · SANDBOX-AUDIT-01 (#81), DEMO NO-GO.** Na `main` / `02f819e65492de297784c26938cb681c66b3e9a2` prešlo 168 cielených backendových testov. Izolovaná sonda zároveň reprodukovala externý refund s neaktuálnou účtenkou a zárobkom (#28). Historický V40 runner odmietol V58 JAR, aktuálny staging preflight odmietol OSRM. Prvá chyba posledného reálneho incidentu zostáva neidentifikovaná. GoPay Sandbox a staging E2E sú BLOCKED do schváleného okna a identifikácie kandidáta. [Audit, reprodukcie a plán pre #83](audits/SANDBOX-AUDIT-01.md).
 
+## CUSTOMER-INTEGRATION-06B + 07B
+
+2026-12-21 · vetva `codex/customer-ui-01` nad `7325cbe8` (lokálne checkpointy, bez push).
+
+- INT-06B: `ActiveRidePanel` zapojený do `ActiveBookingScreen`; existujúce Compose testy aktualizované na nový text EXPIRED („Nenašli sme vodiča.“) a EČV cez content description (36 Compose testov PASS). Čítanie dokončenej jazdy pokračuje do serverového výsledku platby.
+- INT-07B: použité existujúce `PaymentResult`/`CompletedRideDetail`/`RideRatingSection`; nové komponenty nevznikli. Hodnotenie, História a Home pokrývajú existujúce testy INT-07A.
+- Driver: dialóg „Poloha počas vašej služby“ pri prvom ONLINE odstránený na pokyn používateľa (zostáva systémové povolenie Androidu). Pozor: Google Play môže pre trvalú polohu vyžadovať prominentné zverejnenie; rozhodnutie vlastní produkt.
+- Driver COMPLETE po strate odpovede: v JVM nereprodukovateľné (582 testov PASS, 4 nové regresné); defekt na zariadení ostáva OTVORENÝ, `DRIVER_COMPLETE_RECOVERY_VERIFIED` neplatí.
+- Paired E2E (Customer + Driver na dvoch emulátoroch, lokálny Spring Boot + PostgreSQL, syntetický GoPay a Google; nie živé): základný scenár a `--earnings` PASS (checkout → autorizácia → SEARCHING → ponuka → ASSIGNED → ARRIVED → IN_PROGRESS → COMPLETED → capture „Platba bola potvrdená“, jeden booking/offer/audit, jeden sandbox zárobok, pád procesu vodiča). Režim `--detail` (sledovanie polohy, hodnotenie v paired behu) nie je overený.
+- Fixture: jazda A→B má jednu 2 km etapu, aby ostali sumy 2,46/0,25/2,21; zastaralé selektory Driver cross-app testu neboli potrebné meniť.
+
 ## CUSTOMER-INTEGRATION-05 + 06A
 
 2026-12-21 · vetva `codex/customer-ui-01` nad `71ea9cd7` (dva lokálne checkpointy, bez push) · Produkčný checkout a GoPay platobný tok Customer; samostatná prezentačná vrstva aktívnej jazdy (nezapojená).
