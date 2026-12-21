@@ -90,24 +90,6 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
                 if (!state.fresh) TaxidoFormFeedback("Posledný potvrdený stav. Obnovujeme údaje; akcie sú do overenia nedostupné.", TaxidoFeedbackTone.WARNING)
             }
             if (detail != null) {
-                if (detail.paymentMethod == "CARD" || detail.payment?.mode == "DEMO") {
-                    val receipt = detail.payment
-                    if (receipt?.environment == "SANDBOX") TaxidoFormFeedback(androidx.compose.ui.res.stringResource(eu.taxido.customer.R.string.payment_sandbox_receipt))
-                    val message = when {
-                        receipt == null -> eu.taxido.customer.R.string.payment_unconfirmed
-                        receipt.mode == "DEMO" -> eu.taxido.customer.R.string.payment_historical
-                        !state.fresh -> eu.taxido.customer.R.string.payment_unconfirmed
-                        receipt.reconciliation != null || receipt.status in setOf("UNKNOWN","RECONCILIATION_REQUIRED","REVIEW") -> R.string.payment_under_review
-                        receipt.status == "AUTHORIZED" &&
-                            detail.status in setOf(BookingStatus.CANCELLED, BookingStatus.EXPIRED, BookingStatus.ABORTED) -> R.string.ride_payment_release_pending
-                        receipt.status == "AUTHORIZED" -> eu.taxido.customer.R.string.payment_authorized
-                        receipt.status == "CAPTURED" -> eu.taxido.customer.R.string.payment_captured
-                        receipt.status == "VOIDED" -> eu.taxido.customer.R.string.payment_voided
-                        receipt.status == "REFUNDED" -> eu.taxido.customer.R.string.payment_refunded
-                        else -> eu.taxido.customer.R.string.payment_unconfirmed
-                    }
-                    TaxidoFormFeedback(androidx.compose.ui.res.stringResource(message))
-                }
                 if (map.configured && detail.stops.all { it.coordinates != null }) {
                     val draft = remember(detail) {
                         fun BookingStop.point() = RoutePoint(requireNotNull(coordinates), displayTitle())
@@ -132,23 +114,11 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
                         TrackingStatus.NETWORK -> "Poloha vodiča sa nedá načítať. Skontrolujte pripojenie."
                     })
                 }
-                ReceiptSection("Trasa") {
-                    detail.stops.forEach { stop ->
-                        RideRouteRow(stop.name ?: stop.formattedAddress ?: stop.displayTitle(), stop.kind == "DROPOFF",
-                            stop.formattedAddress.takeIf { stop.name != null })
-                        Spacer(Modifier.height(12.dp))
-                    }
-                }
-                ReceiptSection("Platba a kategória") {
-                    ReceiptPair("Cena objednávky vrátane DPH", "${detail.price.gross.toPlainString().replace('.', ',')} €")
-                    ReceiptPair("Zvolená platba", if (detail.paymentMethod == "CARD") "Karta" else "Hotovosť")
-                    ReceiptPair("Kategória", detail.price.category.displayName())
-                    Text("Spôsob platby neznamená potvrdenú úhradu.", fontSize = 12.sp, color = LocalTaxidoColors.current.mutedForeground,
-                        modifier = Modifier.padding(top = 8.dp))
-                }
+                CompletedRideRouteSection(detail)
+                CompletedRidePaymentSection(detail, state.fresh)
                 if (detail.status in setOf(BookingStatus.COMPLETED, BookingStatus.ABORTED))
-                    ReceiptSection("Vodič a vozidlo") { BookingIdentity(state) }
-                if (detail.rating != null || detail.canRate()) BookingRating(state, detail, rate)
+                    CompletedRideSection("Vodič a vozidlo") { BookingIdentity(state) }
+                if (detail.rating != null || detail.canRate()) RideRatingSection(state, detail, rate)
                 if (!detail.status.active()) {
                     TaxidoButton("Načítať aktuálny stav", refresh, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT,
                         enabled = !state.loading && !state.ratingBusy)
@@ -166,26 +136,6 @@ fun BookingStatus.receiptTitle() = when (this) {
     BookingStatus.EXPIRED -> "Objednávka vypršala"
     BookingStatus.ABORTED -> "Jazda ukončená skôr"
     else -> label()
-}
-
-@Composable
-private fun ReceiptSection(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        HorizontalDivider(color = LocalTaxidoColors.current.divider)
-        Column(Modifier.padding(vertical = 16.dp)) {
-            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Black, modifier = Modifier.semantics { heading() })
-            Spacer(Modifier.height(12.dp))
-            content()
-        }
-    }
-}
-
-@Composable
-private fun ReceiptPair(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(label, Modifier.weight(1f), color = LocalTaxidoColors.current.mutedForeground, fontSize = 14.sp)
-        Text(value, Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-    }
 }
 
 fun BookingStop.displayTitle() = when (kind) {
@@ -248,33 +198,6 @@ private fun BookingIdentity(state: RideState) {
         }
         state.assignment != null -> AssignedDriverCard(state.assignment)
         else -> Text("Údaje o pridelenom vozidle sa momentálne nedajú overiť.")
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun BookingRating(state: RideState, detail: BookingView, rate: (Int) -> Unit) {
-    var stars by remember(state.epoch, detail.id) { mutableIntStateOf(0) }
-    var skipped by remember(state.epoch, detail.id) { mutableStateOf(false) }
-    ReceiptSection("Hodnotenie vodiča") {
-        if (detail.rating != null) Text("Uložené hodnotenie · ${detail.rating} z 5")
-        else if (skipped) TaxidoButton("Ohodnotiť jazdu", { skipped = false }, variant = TaxidoButtonVariant.TEXT)
-        else {
-            val enabled = state.fresh && !state.ratingBusy && !state.loading
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (score in 1..5) {
-                    FilterChip(selected = stars == score, onClick = { stars = score },
-                        label = { Text("★ $score") }, enabled = enabled,
-                        modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "$score z 5 hviezdičiek" })
-                }
-            }
-            if (state.ratingBusy) TaxidoFormFeedback("Ukladáme hodnotenie…")
-            if (state.ratingFailure != null) TaxidoFormFeedback(
-                "Výsledok hodnotenia sa nepodarilo potvrdiť. Načítajte aktuálny stav jazdy.", TaxidoFeedbackTone.WARNING)
-            TaxidoButton("Potvrdiť hodnotenie", { rate(stars) }, Modifier.fillMaxWidth(), enabled = enabled && stars != 0)
-            TaxidoButton("Preskočiť", { skipped = true; stars = 0 }, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT,
-                enabled = !state.ratingBusy)
-        }
     }
 }
 

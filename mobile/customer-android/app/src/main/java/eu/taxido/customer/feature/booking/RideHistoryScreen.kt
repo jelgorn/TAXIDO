@@ -100,6 +100,17 @@ internal fun RideRouteRow(title: String, destination: Boolean, subtitle: String?
     }
 }
 
+internal fun BookingListItem.pickupText(): String =
+    stops.firstOrNull { it.kind == "PICKUP" }?.let { it.name ?: it.formattedAddress } ?: "Miesto nástupu"
+internal fun BookingListItem.destinationText(): String =
+    stops.lastOrNull { it.kind == "DROPOFF" }?.let { it.name ?: it.formattedAddress } ?: "Cieľ jazdy"
+/** The list only carries the authoritative gross total; it is shown for completed rides only. */
+internal fun BookingListItem.priceText(): String? =
+    if (status == BookingStatus.COMPLETED) "${gross.toPlainString().replace('.', ',')} €" else null
+/** Category plus chosen payment method. The method is a choice, never a statement that the fare was paid. */
+internal fun BookingListItem.metaText(): String =
+    "${category.displayName()} │ ${if (paymentMethod == "CARD") "Karta" else "Hotovosť"}"
+
 @Composable
 fun BookingHistoryRow(item: BookingListItem, open: () -> Unit) {
     val c = LocalTaxidoColors.current
@@ -112,13 +123,11 @@ fun BookingHistoryRow(item: BookingListItem, open: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (active) "Práve teraz" else DateTimeFormatter.ofPattern("d. MMMM · HH:mm", slovak).withZone(ZoneId.systemDefault()).format(item.createdAt),
                     Modifier.weight(1f), color = c.mutedForeground, fontSize = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
-                if (!active && item.status == BookingStatus.COMPLETED) Text("${item.gross.toPlainString().replace('.', ',')} €", fontSize = 18.sp, fontWeight = FontWeight.Black, color = c.foreground)
+                item.priceText()?.takeIf { !active }?.let { price -> Text(price, fontSize = 18.sp, fontWeight = FontWeight.Black, color = c.foreground) }
             }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val pickup = item.stops.firstOrNull { it.kind == "PICKUP" }
-                val destination = item.stops.lastOrNull { it.kind == "DROPOFF" }
-                RideRouteRow(pickup?.name ?: pickup?.formattedAddress ?: "Miesto nástupu", false)
-                RideRouteRow(destination?.name ?: destination?.formattedAddress ?: "Cieľ jazdy", true)
+                RideRouteRow(item.pickupText(), false)
+                RideRouteRow(item.destinationText(), true)
             }
             Spacer(Modifier.height(16.dp))
             HorizontalDivider(color = c.border.copy(alpha = .4f))
@@ -126,7 +135,7 @@ fun BookingHistoryRow(item: BookingListItem, open: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     RideBadge(item.status)
-                    if (!active) Text("│  ${item.category.displayName()}", color = c.mutedForeground, fontSize = 12.sp)
+                    if (!active) Text("│  ${item.metaText()}", color = c.mutedForeground, fontSize = 12.sp)
                 }
                 if (active) Text("Otvoriť jazdu", color = c.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Icon(androidx.compose.ui.res.painterResource(R.drawable.ui_chevron), null, Modifier.size(18.dp), tint = c.mutedForeground)

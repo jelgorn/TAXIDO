@@ -76,6 +76,16 @@
 
 **2026-12-06 · SANDBOX-AUDIT-01 (#81), DEMO NO-GO.** Na `main` / `02f819e65492de297784c26938cb681c66b3e9a2` prešlo 168 cielených backendových testov. Izolovaná sonda zároveň reprodukovala externý refund s neaktuálnou účtenkou a zárobkom (#28). Historický V40 runner odmietol V58 JAR, aktuálny staging preflight odmietol OSRM. Prvá chyba posledného reálneho incidentu zostáva neidentifikovaná. GoPay Sandbox a staging E2E sú BLOCKED do schváleného okna a identifikácie kandidáta. [Audit, reprodukcie a plán pre #83](audits/SANDBOX-AUDIT-01.md).
 
+## CUSTOMER-INTEGRATION-03 FIX + 04 + 07A
+
+2026-12-21 · vetva `codex/customer-ui-01` nad `c74b0b1a` (tri lokálne checkpointy, bez push) · Oprava E2E po `recreate()`, výber vozidla s cenovými odhadmi a prezentácia platby/histórie.
+
+- E2E: `BookingState.paymentInProgress(epoch)` s príznakom `committing` zabráni presmerovaniu na checkout pri obnove na pozadí. `RouteE2eDeviceTest` oba scenáre (dve inštrumentácie, `force-stop` medzi nimi) PASS proti lokálnemu Spring fixture. Schválená zmena asercie: zmena nástupu zneplatní pôvodný quote a server vydá nový (bez hosted coverage vo fixture); odmietnutie pokrytia ostáva v backend a Customer testoch.
+- INT-04: `POST /api/v1/public/ride-options` (bez Authorization a cookies, test transportu) pre štyri odhady, `POST /api/v1/quotes` len pre vybranú kategóriu; zmena ceny vyžaduje potvrdenie zákazníka. JVM + `VehicleSelectionDeviceTest` 4/4. Živý Google nebol volaný.
+- INT-07A: `PaymentResultSection` a spol. zapojené do `RideScreen`; VOIDED = „Úhrada nebola zúčtovaná“, nie potvrdená platba ani definitívne zlyhanie. `RideHistoryDeviceTest` + `RidePresentationDeviceTest` PASS; životný cyklus aktívnej jazdy nezmenený.
+- Backend `mvnw verify` na strome `c74b0b1a` + neuložené zmeny: 2253 testov, 0 zlyhaní, 5 preskočených, BUILD SUCCESS. Driver JVM 578/578. Web `tsc` čistý; `npm test` 317/322, 5 zlyhaní v `session.test.ts` (nesúvisia s A → B, na baseline neoverené).
+- Otvorené: vizuálny súhlas PENDING; živé Google/Android kľúče po INT-07; možný flake fázy jedna E2E (raz zlyhala, opakovanie PASS); `ActivityScenario.close` pri teste obnovy hesla; Driver COMPLETE retry; SSE/tracking.
+
 ## CUSTOMER-INTEGRATION-03 + NO-STOPS-01
 
 2026-12-21 · vetva `codex/customer-ui-01` nad `121bce4a` (neuložené zmeny, lokálny checkpoint) · Produkčný editor trasy Customer Android a produktové rozhodnutie „jazda je jedna preprava z bodu A do bodu B“.
