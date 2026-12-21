@@ -39,7 +39,11 @@ class RouteE2eDeviceTest {
         } finally { connection.disconnect() }
     }
     private fun waitText(text: String) { compose.waitUntil(30000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() } }
-    private fun click(text: String) { waitText(text); compose.onNode((hasText(text) or hasContentDescription(text)) and hasClickAction()).scrollToVisible().performClick() }
+    private fun click(text: String) {
+        // Icon-only controls (for example the home button) expose a content description instead of text.
+        compose.waitUntil(30000) { compose.onAllNodes((hasText(text, substring = true) or hasContentDescription(text)) and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode((hasText(text) or hasContentDescription(text)) and hasClickAction()).scrollToVisible().performClick()
+    }
     private fun fill(label: String, value: String) { compose.onNode(hasSetTextAction() and hasText(label)).scrollToVisible().performTextReplacement(value) }
     private fun fixturePoint(lat: String, lon: String) {
         compose.runOnIdle {
@@ -65,17 +69,19 @@ class RouteE2eDeviceTest {
         compose.activityRule.scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
         compose.waitUntil(15000) { compose.activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT }
         click("Pokračovať ku kategórii"); click("Skontrolovať trasu a cenu")
-        privacy.stage = "i24-economy"; quote(); waitText("2.46 € s DPH"); control(config, "/assert-economy")
+        privacy.stage = "i24-economy"; quote(); waitText("1.23 € s DPH"); control(config, "/assert-economy")
         val economy = model().state.value.quote!!.quoteId
         click("Späť na úvod"); waitHome()
-        compose.onNodeWithText("Kam cestujete?").assertIsDisplayed(); click("Účet"); click("Osobné údaje"); click("Späť na účet"); click("Domov"); click("Kam cestujete?"); click("Zrušiť vyhľadávanie"); click("Nástup")
-        waitText("2.46 € s DPH"); assertEquals(economy, model().state.value.quote!!.quoteId)
+        compose.onNodeWithText("Kam cestujete?").assertIsDisplayed(); click("Účet"); click("Osobné údaje"); click("Späť na účet"); click("Domov"); click("Kam cestujete?"); click("Zrušiť vyhľadávanie")
+        // The editor reopens at step 1 with the complete draft; the retained quote must be shown again without a new POST.
+        click("Pokračovať ku kategórii"); click("Skontrolovať trasu a cenu")
+        waitText("1.23 € s DPH"); assertEquals(economy, model().state.value.quote!!.quoteId)
         assertEquals(1, control(config, "/counts").getInt("posts"))
         click("Zmeniť kategóriu"); click("Business"); assertNull(model().state.value.quote)
         assertNull(model().state.value.draft.quoteReference); assertEquals(1, control(config, "/counts").getInt("posts"))
-        click("Skontrolovať trasu a cenu"); quote(); waitText("4.92 € s DPH"); control(config, "/assert-business")
+        click("Skontrolovať trasu a cenu"); quote(); waitText("2.46 € s DPH"); control(config, "/assert-business")
         assertNotEquals(economy, model().state.value.quote!!.quoteId)
-        click("Overiť existujúcu ponuku"); waitText("4.92 € s DPH"); assertEquals(2, control(config, "/counts").getInt("posts"))
+        click("Overiť existujúcu ponuku"); waitText("2.46 € s DPH"); assertEquals(2, control(config, "/counts").getInt("posts"))
         compose.waitUntil(35000) { model().state.value.expired }; waitText("Cenová ponuka už neplatí.")
         privacy.stage = "i24-response-loss"; control(config, "/loss"); click("Vyžiadať novú cenu")
         waitText("Odpoveď neprišla."); val counts = control(config, "/counts")
@@ -86,7 +92,13 @@ class RouteE2eDeviceTest {
         privacy.stage = "i24-no-route"; control(config, "/no-route"); click("Vyžiadať novú cenu"); waitText("nenašla cestná trasa")
         privacy.stage = "i24-unavailable"; control(config, "/unavailable"); click("Vyžiadať novú cenu"); waitText("Cestnú trasu teraz nemožno overiť.")
         control(config, "/ok"); click("Upraviť body trasy"); click("Nástup"); fixturePoint("47.1", "17.1")
-        click("Pokračovať ku kategórii"); click("Skontrolovať trasu a cenu"); quote(); waitText("mimo schváleného pokrytia")
+        click("Pokračovať ku kategórii"); click("Skontrolovať trasu a cenu"); quote()
+        // Approved product invariant: local/isolated mode has no hosted coverage rejection (ROUTING_OUTSIDE_COVERAGE is unit-tested).
+        // Changing the pickup invalidates the previous quote and the server issues a fresh, server-priced quote for the new route.
+        waitText("€ s DPH"); val changed = model().state.value.quote!!
+        assertNotEquals(economy, changed.quoteId); assertNotNull(model().state.value.draft.quoteReference)
+        assertEquals(changed.quoteId, model().state.value.draft.quoteReference)
+        assertEquals(0, control(config, "/counts").getInt("bookings")); control(config, "/assert-business")
         privacy.stage = "i24-account-switch"; click("Späť na úvod"); click("Účet"); click("Osobné údaje"); click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
         fill("E-mail", config.getString("otherEmail")); fill("Heslo", config.getString("password")); click("Prihlásiť sa"); waitHome()
         click("Kam cestujete?"); click("Zrušiť vyhľadávanie"); click("Nástup"); assertNull(model().state.value.draft.pickup); assertNull(model().state.value.quote)

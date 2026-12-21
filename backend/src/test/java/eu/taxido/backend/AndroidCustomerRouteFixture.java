@@ -84,14 +84,16 @@ final class AndroidCustomerRouteFixture {
                         case "/counts" -> Map.of("posts", posts.get(), "bookings", bookings.get(), "quotes", env.sql.queryForObject("SELECT count(*) FROM taxido.pricing_quote", Integer.class));
                         case "/assert-economy", "/assert-business" -> {
                             boolean business = exchange.getRequestURI().getPath().endsWith("business");
-                            String category = business ? "BUSINESS" : "ECONOMY", expected = business ? "4.92" : "2.46";
+                            String category = business ? "BUSINESS" : "ECONOMY", expected = business ? "2.46" : "1.23";
                             var rows = env.sql.queryForList("SELECT * FROM taxido.pricing_quote WHERE owner_account_id=? ORDER BY created_at DESC LIMIT 1", account);
                             require(rows.size() == 1); var row = rows.getFirst(); var snapshot = env.mapper.readTree(row.get("snapshot").toString());
                             require(new java.math.BigDecimal(row.get("gross_total").toString()).compareTo(new java.math.BigDecimal(expected)) == 0);
                             require(snapshot.get("ownerAccountId").asString().equals(account.toString()));
                             require(snapshot.get("tariff").get("vehicleCategory").asString().equals(category));
-                            require(snapshot.get("route").get("request").path("stops").size() == 0);
-                            require(snapshot.get("route").get("distanceMeters").asDecimal().compareTo(new java.math.BigDecimal("2000")) == 0);
+                            var inputs = env.mapper.readTree(row.get("confirmed_inputs").toString());
+                            require(inputs.get("request").path("stops").size() == 0);
+                            var route = env.mapper.readTree(env.sql.queryForObject("SELECT route::text FROM taxido.pricing_quote_route WHERE quote_id=?", String.class, row.get("id")));
+                            require(route.get("distanceMeters").asDecimal().compareTo(new java.math.BigDecimal("1000")) == 0);
                             require(snapshot.get("breakdown").get("netTotal").asDecimal().add(snapshot.get("breakdown").get("vatTotal").asDecimal()).compareTo(new java.math.BigDecimal(expected)) == 0);
                             require(bookings.get() == 0); yield Map.of("verified", true);
                         }

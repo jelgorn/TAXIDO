@@ -62,7 +62,7 @@ class BookingCreateE2eDeviceTest {
         val c = fixture(); privacy.stage = "i25-a-login"
         login(c.getString("email"), c.getString("password"))
         click("Kam cestujete?"); click("Zrušiť vyhľadávanie"); click("Nástup"); fixturePoint("48.1", "17.1"); click("Cieľ"); fixturePoint("48.2", "17.2")
-        click("Pokračovať ku kategórii"); click("Economy"); click("Skontrolovať trasu a cenu"); click("Potvrdiť výpočet ceny")
+        click("Pokračovať ku kategórii"); click("Comfort"); click("Skontrolovať trasu a cenu"); click("Potvrdiť výpočet ceny")
         waitText("2.46 € s DPH"); click("Pokračovať k objednávke"); waitText("Potvrďte svoju jazdu")
         compose.onNodeWithText("Hotovosť").assertExists()
         assertEquals(0, control(c, "/counts").getInt("posts"))

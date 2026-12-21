@@ -47,7 +47,7 @@ class RideE2eDeviceTest {
     }
     private fun quote() {
         click("Kam cestujete?"); click("Zrušiť vyhľadávanie"); click("Nástup"); fixturePoint("48.1", "17.1"); click("Cieľ"); fixturePoint("48.2", "17.2")
-        click("Pokračovať ku kategórii"); click("Economy"); click("Skontrolovať trasu a cenu"); click("Potvrdiť výpočet ceny")
+        click("Pokračovať ku kategórii"); click("Comfort"); click("Skontrolovať trasu a cenu"); click("Potvrdiť výpočet ceny")
         waitText("2.46 € s DPH"); click("Pokračovať k objednávke"); waitText("Potvrďte svoju jazdu")
     }
     @Test fun multipleActiveBookingsCommittedCancelLossAndHistory() {

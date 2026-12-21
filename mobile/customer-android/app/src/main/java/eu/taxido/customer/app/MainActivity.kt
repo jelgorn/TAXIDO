@@ -170,8 +170,7 @@ class MainActivity : ComponentActivity() {
                         locationRequest?.let { route.locationPermissionResult(it, result[Manifest.permission.ACCESS_COARSE_LOCATION] == true || result[Manifest.permission.ACCESS_FINE_LOCATION] == true) }
                         locationRequest = null
                     }
-                    val paymentInProgress = booking.epoch == state.epoch && booking.booking == null &&
-                        (booking.pending != null || booking.ready && booking.busy || !booking.ready && booking.failure != null)
+                    val paymentInProgress = booking.paymentInProgress(state.epoch)
                     if (form.page in setOf(AccountPage.RESET_CONFIRM, AccountPage.RESET_SUCCESS)) {
                         androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = eu.taxido.customer.core.ui.design.LocalTaxidoColors.current.background) {
                             androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing).imePadding()) {

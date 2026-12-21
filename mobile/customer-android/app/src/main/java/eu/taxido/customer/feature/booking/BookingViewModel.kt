@@ -12,7 +12,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 data class BookingState(val pending: PendingBooking? = null, val booking: BookingView? = null,
-    val busy: Boolean = false, val ready: Boolean = false, val failure: Failure? = null, val code: String? = null, val epoch: Long = -1, val payment: PaymentIntent? = null, val cardAvailable: Boolean = false) {
+    val busy: Boolean = false, val ready: Boolean = false, val failure: Failure? = null, val code: String? = null, val epoch: Long = -1, val payment: PaymentIntent? = null, val cardAvailable: Boolean = false,
+    /** True only while a create/replay command is in flight; a background restore is not a payment. */
+    val committing: Boolean = false) {
+    /** The route screen hands over to the checkout only for a real, current-session payment/booking command. */
+    fun paymentInProgress(sessionEpoch: Long) = epoch == sessionEpoch && booking == null &&
+        (pending != null || ready && busy && committing || !ready && failure != null)
     override fun toString() = "BookingState[redacted]"
 }
 
@@ -37,11 +42,11 @@ class BookingViewModel(private val auth: AuthRepository, private val commands: B
             }
         }
     }
-    private fun run(block: suspend (Long) -> BookingResult) {
+    private fun run(commits: Boolean = false, block: suspend (Long) -> BookingResult) {
         val current = mutable.value
         if (current.busy || auth.state.value.status != SessionStatus.AUTHENTICATED || current.epoch != auth.state.value.epoch) return
         val ticket = ++generation; val epoch = current.epoch
-        mutable.value = current.copy(busy = true, failure = null, code = null)
+        mutable.value = current.copy(busy = true, committing = commits, failure = null, code = null)
         job = viewModelScope.launch {
             try {
                 val result = withContext(io) { withTimeout(60_000) { block(epoch) } }
@@ -72,9 +77,9 @@ class BookingViewModel(private val auth: AuthRepository, private val commands: B
         val quote = route.quote ?: return
         if (!current.ready || !current.cardAvailable || current.pending != null || current.booking != null || route.epoch != current.epoch || route.expired ||
             profile.epoch != current.epoch || !profile.loaded || profile.busy || profile.profile == null) return
-        run { commands.create(quote, route.draft, profile.profile, it) }
+        run(commits = true) { commands.create(quote, route.draft, profile.profile, it) }
     }
-    fun replay() = run { commands.replay(it) }
+    fun replay() = run(commits = true) { commands.replay(it) }
     fun prepare() {
         val current = mutable.value
         if (current.pending != null || current.busy && current.booking == null) return
