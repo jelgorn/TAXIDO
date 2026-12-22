@@ -723,8 +723,8 @@ def main(args):
                                 oldPid=int(previous), newPid=int(current[0]), serverEvidence=control('/earnings-verify')))
         elif args.gate == 'i21':
             instrument('permission-matrix', 'eu.taxido.mobile.AndroidLocationPermissionDeviceTest', 1)
-            for test, count in (('DriverUiDeviceTest', 1), ('LoginUiDeviceTest', 3),
-                                ('SecureStorageDeviceTest', 3), ('DriverScreenDeviceTest', 4)):
+            for test, count in (('DriverUiDeviceTest', 1), ('LoginUiDeviceTest', 5),
+                                ('SecureStorageDeviceTest', 3), ('DriverScreenDeviceTest', 7)):
                 instrument(test, 'eu.taxido.mobile.' + test, count)
             instrument('real-auth', 'eu.taxido.mobile.LiveAuthDeviceTest#realLoginRestartRotationMeLogoutAndAccountBoundary', 1)
             if args.recover_lost_accept:
