@@ -41,6 +41,12 @@ class EarningsUiDeviceTest {
         compose.onNodeWithText("Skúsiť znova").performClick()
         compose.onNodeWithTag("earnings-total").assertTextEquals(formatEarnings(zero))
         reveal("Zatiaľ bez záznamov").assertIsDisplayed()
+        val ready = state.value as EarningsState.Ready
+        for (kept in listOf(ready.copy(refreshing = true), ready.copy(refreshFailure = Failure.NETWORK))) {
+            compose.runOnIdle { state.value = kept }
+            compose.onNodeWithTag("earnings-list").performScrollToNode(hasTestTag("earnings-total"))
+            compose.onNodeWithTag("earnings-total").assertTextEquals(formatEarnings(zero))
+        }
         compose.runOnIdle { state.value = EarningsState.Failed(Failure.STALE) }
         compose.onNodeWithTag("earnings-total").assertDoesNotExist()
         reveal("Na zobrazenie zárobkov sa znova prihláste.").assertIsDisplayed()

@@ -26,7 +26,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.mutableStateOf
@@ -154,9 +153,9 @@ class MainActivity : ComponentActivity() {
                                         SessionStatusScreen("Odhlásenie nie je potvrdené", "Serverové odhlásenie nebolo potvrdené. Chránený obsah zostáva skrytý.",
                                             "Zopakovať odhlásenie", model::logout, "Vymazať iba lokálne prihlásenie", model::forgetLocal)
                                     }
-                                    DriverSessionPresentation.SESSION_EXPIRED -> if (expiredLogin) LoginScreen(state, model::login, Modifier.fillMaxSize().safeDrawingPadding().imePadding())
+                                    DriverSessionPresentation.SESSION_EXPIRED -> if (expiredLogin) LoginScreen(state, model::login, Modifier.fillMaxSize().safeDrawingPadding())
                                         else DriverScreen(DriverUiState(DriverPage.SESSION), DriverActions(back = { expiredLogin = true }), Modifier.fillMaxSize().safeDrawingPadding())
-                                    else -> LoginScreen(state, model::login, Modifier.fillMaxSize().safeDrawingPadding().imePadding())
+                                    else -> LoginScreen(state, model::login, Modifier.fillMaxSize().safeDrawingPadding())
                                 }
                             }
                         }

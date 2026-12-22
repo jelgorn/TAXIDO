@@ -1,8 +1,9 @@
 package eu.taxido.mobile.core.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -17,6 +18,7 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -98,15 +100,14 @@ fun DriverIconButton(name: String, label: String, onClick: () -> Unit, modifier:
     val palette = DriverStyle.palette
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
-    Box(modifier.size(48.dp).then(if (filled) Modifier.background(
-        if (enabled) palette.scheme.secondary else palette.disabled, shape) else Modifier)
+    Box(modifier.size(48.dp)
+        .driverClickable(shape, enabled, label = label, interactions = interactions, onClick = onClick)
+        .then(if (filled) Modifier.background(if (enabled) palette.scheme.secondary else palette.disabled, shape) else Modifier)
         .border(if (focused) 2.dp else 1.dp, when {
             focused -> palette.focus
             filled && enabled -> palette.scheme.outline
             else -> Color.Transparent
         }, shape)
-        .clip(shape).clickable(interactionSource = interactions, indication = ripple(),
-            enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         DriverIcon(name, size, if (enabled) color else palette.onDisabled)
     }
@@ -119,15 +120,20 @@ fun DriverButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifi
     val palette = DriverStyle.palette
     val colors = palette.scheme
     val interactions = remember { MutableInteractionSource() }
-    val pressed by interactions.collectIsPressedAsState()
+    val pressed = rememberDriverPress(interactions)
     val focused by interactions.collectIsFocusedAsState()
     val disabled = !enabled && !loading
     val container = when {
         disabled -> palette.disabled
-        destructive -> if (pressed) palette.destructivePressed else palette.destructive
-        secondary -> if (pressed) palette.secondaryPressed else colors.secondary
-        pressed -> palette.primaryPressed
+        destructive -> palette.destructive
+        secondary -> colors.secondary
         else -> colors.primary
+    }
+    val pressedContainer = when {
+        disabled -> palette.disabled
+        destructive -> palette.destructivePressed
+        secondary -> palette.secondaryPressed
+        else -> palette.primaryPressed
     }
     val foreground = when {
         disabled -> palette.onDisabled
@@ -136,15 +142,16 @@ fun DriverButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifi
         else -> colors.onPrimary
     }
     Row(modifier.fillMaxWidth().heightIn(min = 56.dp)
-        .background(container, shape)
+        .clickable(interactionSource = interactions, indication = null,
+            enabled = enabled && !loading, role = Role.Button, onClick = onClick)
+        .semantics { if (loading) stateDescription = "Načítava sa" }
+        .driverPress(pressed).clip(shape)
+        .drawBehind { drawRect(lerp(container, pressedContainer, pressed.value)) }
         .border(if (focused) 2.dp else 1.dp, when {
             focused -> if (secondary) palette.focus else foreground
             secondary && !disabled -> colors.outline
             else -> Color.Transparent
         }, shape)
-        .clip(shape).clickable(interactionSource = interactions, indication = null,
-            enabled = enabled && !loading, role = Role.Button, onClick = onClick)
-        .semantics { if (loading) stateDescription = "Načítava sa" }
         .padding(14.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         if (loading) { CircularProgressIndicator(Modifier.size(16.dp), color = foreground, strokeWidth = 2.dp); Spacer(Modifier.width(10.dp)) }
         DriverText(label, 17, true, foreground, height = 1.4f)
@@ -157,19 +164,21 @@ fun DriverTextButton(label: String, onClick: () -> Unit, modifier: Modifier = Mo
     val palette = DriverStyle.palette
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(8.dp)
     Box(modifier.heightIn(min = 48.dp)
-        .then(if (focused) Modifier.border(2.dp, palette.focus, RoundedCornerShape(8.dp)) else Modifier)
-        .clickable(interactionSource = interactions, indication = ripple(), enabled = enabled, role = Role.Button, onClick = onClick)
+        .driverClickable(shape, enabled, interactions = interactions, onClick = onClick)
+        .then(if (focused) Modifier.border(2.dp, palette.focus, shape) else Modifier)
         .padding(horizontal = 12.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center) { DriverText(label, size, true, if (enabled) color else palette.onDisabled) }
 }
 
+/** [error] marks the field; [showError] also prints it below. Leave it off when the form shows one shared message. */
 @Composable
 fun DriverTextField(label: String, value: String, onValue: (String) -> Unit, modifier: Modifier = Modifier,
     placeholder: String = "", password: Boolean = false, enabled: Boolean = true, profile: Boolean = false,
     keyboardType: KeyboardType = KeyboardType.Text, imeAction: ImeAction = ImeAction.Done,
     keyboardActions: KeyboardActions = KeyboardActions.Default, error: String? = null,
-    focusRequester: FocusRequester? = null) {
+    focusRequester: FocusRequester? = null, showError: Boolean = false) {
     var visible by remember { mutableStateOf(false) }
     val requester = focusRequester ?: remember { FocusRequester() }
     val interactions = remember { MutableInteractionSource() }
@@ -177,12 +186,13 @@ fun DriverTextField(label: String, value: String, onValue: (String) -> Unit, mod
     val bringIntoView = remember { BringIntoViewRequester() }
     val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
     val palette = DriverStyle.palette
-    val borderColor = when {
+    // An error stays visible while the field is focused; focus is then shown by the thicker border.
+    val borderColor by animateColorAsState(when {
         !enabled -> DriverStyle.border
-        focused -> palette.focus
         error != null -> palette.scheme.error
+        focused -> palette.focus
         else -> palette.scheme.outline
-    }
+    }, DriverMotion.state(), label = "fieldBorder")
     LaunchedEffect(focused, imeBottom, error) {
         if (focused) bringIntoView.bringIntoView()
     }
@@ -196,7 +206,7 @@ fun DriverTextField(label: String, value: String, onValue: (String) -> Unit, mod
     }
     Column(modifier.fillMaxWidth().bringIntoViewRequester(bringIntoView)) {
         DriverText(label, 14, !profile, if (enabled) DriverStyle.text else palette.onDisabled,
-            Modifier.clickable(enabled = enabled) { if(date) pickDate() else requester.requestFocus() })
+            Modifier.clip(RoundedCornerShape(4.dp)).clickable(enabled = enabled) { if(date) pickDate() else requester.requestFocus() })
         Spacer(Modifier.height(8.dp))
         val shape = RoundedCornerShape(10.dp)
         Row(Modifier.fillMaxWidth().heightIn(min = if (profile) 52.dp else 56.dp)
@@ -212,6 +222,10 @@ fun DriverTextField(label: String, value: String, onValue: (String) -> Unit, mod
                 decorationBox = { inner -> Box { if (value.isEmpty()) DriverText(if(date) "dd. mm. rrrr" else placeholder, 14, color = DriverStyle.muted); inner() } })
             if (date) DriverIconButton("date", "Vybrať dátum", { pickDate() }, Modifier.width(36.dp), enabled = enabled, size = 16)
             if (password) PasswordVisibilityToggle(visible, enabled) { visible = !visible }
+        }
+        if (showError && error != null) {
+            Spacer(Modifier.height(6.dp))
+            DriverText(error, 13, color = palette.scheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
     }
 }
@@ -278,18 +292,19 @@ fun DriverFeedback(kind: String, message: String? = null) {
 
 @Composable
 fun RideDetailsButton(expanded: Boolean, click: () -> Unit) {
-    Row(Modifier.heightIn(min=48.dp).background(DriverStyle.raised,RoundedCornerShape(10.dp))
-        .clickable(role=Role.Button,onClick=click).padding(horizontal=10.dp),
+    val turn by animateFloatAsState(if(expanded) -90f else 0f, DriverMotion.state(), label = "detailsChevron")
+    Row(Modifier.heightIn(min=48.dp).driverClickable(RoundedCornerShape(10.dp),onClick=click)
+        .background(DriverStyle.raised).padding(horizontal=10.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
         DriverText(if(expanded) "Zbaliť" else "Podrobnosti",14)
-        Box(Modifier.rotate(if(expanded) -90f else 0f)) { DriverIcon("chevron",16) }
+        Box(Modifier.rotate(turn)) { DriverIcon("chevron",16) }
     }
 }
 
 @Composable
 fun RetryAction(kind: String, retry: () -> Unit, gps: () -> Unit, enabled: Boolean = true) {
     if(kind in setOf("connection","server","gps","pending")) Box(Modifier.fillMaxWidth().heightIn(min=48.dp)
-        .clickable(enabled = enabled, role=Role.Button,onClick=if(kind=="gps") gps else retry),contentAlignment=Alignment.CenterStart) {
+        .driverClickable(RoundedCornerShape(8.dp), enabled, onClick=if(kind=="gps") gps else retry),contentAlignment=Alignment.CenterStart) {
         DriverText(when(kind) { "connection", "server" -> "Obnoviť stav"; "gps" -> "Zapnúť polohu"; else -> "Overiť pôvodný príkaz" },14,true,
             if (enabled) DriverStyle.accent else DriverStyle.muted)
     }

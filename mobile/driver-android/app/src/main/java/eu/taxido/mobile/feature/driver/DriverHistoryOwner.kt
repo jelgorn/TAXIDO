@@ -7,12 +7,15 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** `loading` and `failure` cover a first, next-page or detail read; the `refresh*` pair a reload of the visible list. */
 data class DriverHistoryState(
     val page: DriverHistoryPage? = null,
     val selected: UUID? = null,
     val detail: DriverHistoryDetail? = null,
     val loading: Boolean = false,
     val failure: Failure? = null,
+    val refreshing: Boolean = false,
+    val refreshFailure: Failure? = null,
 )
 
 /** One destination and one in-flight read. No history survives a session or destination change. */
@@ -29,8 +32,16 @@ class DriverHistoryOwner(
     private var recovery: Job? = null
     private var invalidated = false
     private var publishedGeneration: Long? = null
+    private var readGeneration: Long? = null
 
-    fun refresh() = load(DriverHistoryState()) { DriverHistoryState(page = history(0, 10)) }
+    /** Joins a list read already in flight; otherwise reloads page 0 and keeps the visible list until it succeeds. */
+    fun refresh() {
+        val previous = mutable.value
+        val reading = previous.selected == null && (previous.refreshing || previous.loading && previous.page == null)
+        if (reading && readGeneration == generation()) return
+        val page = previous.page.takeIf { publishedGeneration == generation() }
+        load(DriverHistoryState(page = page, refreshing = page != null)) { DriverHistoryState(page = history(0, 10)) }
+    }
 
     fun invalidate() {
         mutable.value = DriverHistoryState(selected = mutable.value.selected, loading = true)
@@ -41,7 +52,9 @@ class DriverHistoryOwner(
             while (invalidated) {
                 invalidated = false
                 val pending = mutable.value
-                read(pending, generation()) {
+                val expected = generation()
+                readGeneration = expected
+                read(pending, expected) {
                     coroutineScope {
                         val page = async { history(0, 10) }
                         val item = pending.selected?.let { detail(it) }
@@ -57,10 +70,10 @@ class DriverHistoryOwner(
     fun more() {
         val previous = mutable.value
         val page = previous.page ?: return
-        if (publishedGeneration != generation() || previous.loading || previous.selected != null || !page.hasMore || page.page >= 10000) return
+        if (publishedGeneration != generation() || previous.loading || previous.refreshing || previous.selected != null || !page.hasMore || page.page >= 10000) return
         load(previous) {
             val next = history(page.page + 1, page.size)
-            previous.copy(page = next.copy(items = (page.items + next.items).distinctBy { it.bookingId }), failure = null)
+            previous.copy(page = next.copy(items = (page.items + next.items).distinctBy { it.bookingId }), failure = null, refreshFailure = null)
         }
     }
 
@@ -71,8 +84,9 @@ class DriverHistoryOwner(
             return
         }
         if (publishedGeneration != generation() || previous.page?.items?.none { it.bookingId == booking } != false) return
-        val selected = previous.copy(selected = booking, detail = null)
-        load(selected) { selected.copy(detail = detail(booking), loading = false, failure = null) }
+        if (previous.selected == booking && previous.loading) return
+        val selected = DriverHistoryState(page = previous.page, selected = booking)
+        load(selected) { selected.copy(detail = detail(booking)) }
     }
 
     fun closeDetail() {
@@ -91,8 +105,9 @@ class DriverHistoryOwner(
     private fun load(pending: DriverHistoryState, read: suspend () -> DriverHistoryState) {
         work?.cancel()
         cancelRecovery()
-        mutable.value = pending.copy(loading = true, failure = null)
+        mutable.value = pending.copy(loading = !pending.refreshing, failure = null, refreshFailure = null)
         val expected = generation()
+        readGeneration = expected
         work = scope.launch { read(pending, expected, read) }
     }
 
@@ -116,9 +131,11 @@ class DriverHistoryOwner(
         } catch (error: AuthException) {
             currentCoroutineContext().ensureActive()
             if (!current()) return
-            val visible = if (error.failure in setOf(Failure.STALE, Failure.UNAUTHORIZED, Failure.FORBIDDEN))
-                DriverHistoryState() else pending
-            mutable.value = visible.copy(loading = false, failure = error.failure)
+            mutable.value = when {
+                error.failure.deniedRead -> DriverHistoryState(failure = error.failure)
+                pending.refreshing -> pending.copy(refreshing = false, refreshFailure = error.failure)
+                else -> pending.copy(loading = false, failure = error.failure, refreshFailure = null)
+            }
         }
     }
 }

@@ -121,6 +121,53 @@ class EarningsTest {
         assertTrue((owner.state.value as EarningsState.Ready).history.items.isEmpty())
     }
 
+    @Test fun refreshJoinsTheReadInFlightAndKeepsContentUnlessAccessIsDenied() = runTest {
+        var gate = CompletableDeferred<Unit>()
+        var failure: Failure? = null
+        var reads = 0
+        var pages = 0
+        val owner = EarningsOwner(this, {
+            reads++
+            gate.await()
+            failure?.let { throw AuthException(it) }
+            totals
+        }, { _, _ -> pages++; page.copy(hasMore = true) }, {})
+        owner.refresh(); runCurrent()
+        owner.refresh(); runCurrent()
+        assertEquals(1, reads)
+        gate.complete(Unit); runCurrent()
+        val shown = EarningsState.Ready(totals, page.copy(hasMore = true))
+        assertEquals(shown, owner.state.value)
+
+        for (kind in listOf(Failure.NETWORK, Failure.STALE, Failure.UNAUTHORIZED, Failure.FORBIDDEN)) {
+            failure = null; owner.refresh(); runCurrent()
+            assertEquals(shown, owner.state.value)
+            gate = CompletableDeferred(); failure = kind
+            val before = reads to pages
+            owner.refresh(); runCurrent()
+            owner.refresh(); owner.more(); runCurrent()
+            assertEquals(before.first + 1 to before.second, reads to pages)
+            assertEquals(shown.copy(refreshing = true), owner.state.value)
+            gate.complete(Unit); runCurrent()
+            assertEquals(if (kind == Failure.NETWORK) shown.copy(refreshFailure = kind) else EarningsState.Failed(kind),
+                owner.state.value)
+        }
+    }
+
+    @Test fun successfulPageRetryRemovesThePageFailure() = runTest {
+        var failure: Failure? = Failure.NETWORK
+        val owner = EarningsOwner(this, { totals }, { number, _ ->
+            if (number > 0) failure?.let { throw AuthException(it) }
+            page.copy(page = number, hasMore = number == 0)
+        }, {})
+        owner.refresh(); runCurrent()
+        owner.more(); runCurrent()
+        assertEquals(Failure.NETWORK, (owner.state.value as EarningsState.Ready).pageFailure)
+        failure = null
+        owner.more(); runCurrent()
+        assertEquals(EarningsState.Ready(totals, page.copy(page = 1)), owner.state.value)
+    }
+
     @Test fun changedSessionClearsResultAndLateReadCannotPublishAfterDisposal() = runTest {
         var valid = true
         val late = CompletableDeferred<EarningsPage>()
