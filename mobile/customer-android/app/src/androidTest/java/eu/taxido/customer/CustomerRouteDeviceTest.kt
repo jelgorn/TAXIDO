@@ -97,7 +97,7 @@ class CustomerRouteDeviceTest {
         for (isDark in listOf(false, true)) for (scale in listOf(1f, 2f)) {
             compose.runOnIdle { dark.value = isDark; font.floatValue = scale }
             compose.onNodeWithText("Vyžiadať novú cenu").scrollToVisible().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-            compose.onNodeWithText("2.46 € s DPH").scrollToVisible().assertIsDisplayed()
+            compose.onNodeWithText("2,46\u00A0€ s DPH").scrollToVisible().assertIsDisplayed()
             capture("quote-${if (isDark) "dark" else "light"}-font${(scale * 100).toInt()}")
         }
         compose.runOnIdle { font.floatValue = 1f; dark.value = false }

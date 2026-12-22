@@ -22,8 +22,11 @@ fun VehicleCategory.rideOptionDescription(): String = when (this) {
     VehicleCategory.XX7 -> "Spolu aj s väčšou batožinou"
 }
 
-/** "12,50 €" with a non-breaking space; amounts have at most two decimals by contract. */
+/** The only way money is shown: "12,50 €" with a non-breaking space; amounts have at most two decimals by contract. */
 fun formatEuro(amount: BigDecimal): String = amount.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString().replace('.', ',') + "\u00A0€"
+
+/** A number that is not money, with the Slovak decimal comma and no trailing zeros. */
+fun formatDecimal(value: BigDecimal): String = value.stripTrailingZeros().toPlainString().replace('.', ',')
 
 enum class VehicleSelectionStage {
     IDLE, LOADING, READY, REFRESHING, EXPIRED, FAILED, REQUESTING_OFFER, PRICE_CHANGED, OFFER_READY, OFFER_FAILED

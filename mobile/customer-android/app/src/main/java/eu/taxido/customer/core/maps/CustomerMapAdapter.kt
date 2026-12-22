@@ -87,12 +87,12 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
         val camera = remember { CameraPositionState(CameraPosition.fromLatLngZoom(LatLng(48.7, 19.5), 6f)) }
         val scope = rememberCoroutineScope()
         val context = androidx.compose.ui.platform.LocalContext.current
-        // Same markers as the Driver app (drawables shared by value): round pickup, rounded-square destination.
+        // The same identity as in the address lists: a ring with a dot for the pickup, a pin for the destination.
         val pickupPin by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.pickup_marker)) } }
-        val dropoffPin by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.dropoff_marker)) } }
+        val destinationPin by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.destination_marker)) } }
         val driverPin by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.driver_marker)) } }
         var viewport by remember { mutableStateOf(IntSize.Zero) }
-        val padding = with(LocalDensity.current) { 40.dp.roundToPx() }
+        val padding = with(LocalDensity.current) { 56.dp.roundToPx() }
         val line = remember(road) { road.orEmpty().map { LatLng(it.latitude.toDouble(), it.longitude.toDouble()) } }
         val lineColor = LocalTaxidoColors.current.primary
         // The route draws itself from A to B (same route = one animation; a new route restarts it).
@@ -142,7 +142,8 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
                     draft.entries().forEach { entry -> entry.point?.let { value ->
                         key(entry.id) {
                             Marker(state = rememberUpdatedMarkerState(LatLng(value.coordinates.latitude.toDouble(), value.coordinates.longitude.toDouble())),
-                                title = entry.title, icon = if (entry.id == "dropoff") dropoffPin else pickupPin, anchor = Offset(0.5f, 0.5f), snippet = if (readOnly) "Potvrdený bod jazdy" else if (entry.id == target) "Aktuálne upravovaný bod" else "Vybrať tento bod",
+                                title = entry.title, icon = if (entry.id == "dropoff") destinationPin else pickupPin,
+                                anchor = if (entry.id == "dropoff") DestinationAnchor else Offset(0.5f, 0.5f), snippet = if (readOnly) "Potvrdený bod jazdy" else if (entry.id == target) "Aktuálne upravovaný bod" else "Vybrať tento bod",
                                 onClick = { select(entry.id); false })
                         }
                     } }
@@ -160,6 +161,9 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
         }
     }
 }
+
+/** The tip of the needle in destination_marker, so the pin stands on the place. */
+internal val DestinationAnchor = Offset(0.5f, 51f / 52f)
 
 internal fun pinBitmap(context: android.content.Context, @androidx.annotation.DrawableRes id: Int): android.graphics.Bitmap {
     val drawable = requireNotNull(context.getDrawable(id))

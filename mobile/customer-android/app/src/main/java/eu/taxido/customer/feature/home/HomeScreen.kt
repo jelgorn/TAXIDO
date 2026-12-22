@@ -1,5 +1,6 @@
 package eu.taxido.customer.feature.home
 
+import eu.taxido.customer.feature.rideoptions.formatEuro
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -57,7 +58,7 @@ fun HomeScreen(map: CustomerMapAdapter, sheet: HomeSheet, changeSheet: (HomeShee
                 active?.let { trip ->
                     TaxidoSurface(Modifier.fillMaxWidth()) {
                         Text(trip.status.label(), style = TaxidoType.sectionHeading)
-                        Text("${trip.category.displayName()} · ${trip.gross.toPlainString()} €", color = LocalTaxidoColors.current.mutedForeground)
+                        Text("${trip.category.displayName()} · ${formatEuro(trip.gross)}", color = LocalTaxidoColors.current.mutedForeground)
                         TaxidoButton("Otvoriť aktívnu jazdu", { openActive?.invoke(trip.id) }, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY)
                     }
                 }

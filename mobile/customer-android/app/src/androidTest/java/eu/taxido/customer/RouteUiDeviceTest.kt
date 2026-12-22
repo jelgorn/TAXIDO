@@ -80,7 +80,7 @@ class RouteUiDeviceTest {
         click("Potvrdiť výpočet ceny")
         compose.onNodeWithText("Overujeme trasu a cenu…").assertExists()
         compose.waitUntil(10000) { model.state.value.quote != null }
-        compose.onNodeWithText("2.46 € s DPH").assertExists(); assertEquals(1, api.posts)
+        compose.onNodeWithText("2,46\u00A0€ s DPH").assertExists(); assertEquals(1, api.posts)
         snapshot("i24-quote-light.png")
         click("Zmeniť kategóriu"); click("Business"); assertNull(model.state.value.quote)
         assertEquals(1, api.posts); model.viewModelScope.cancel()

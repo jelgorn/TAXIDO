@@ -71,7 +71,7 @@ class RideHistoryPresentationTest {
         val cash = BookingJson.view(customerDetailBody())
         assertNull(cash.paymentResult(true))
         assertEquals("Hotovosť", cash.paymentMethodText())
-        assertEquals("2,46 €", cash.priceText())
+        assertEquals("2,46\u00A0€", cash.priceText())
     }
 
     @Test fun noFiscalDocumentWordingExistsInPaymentTexts() {
@@ -99,7 +99,7 @@ class RideHistoryPresentationTest {
         val row = item(stops = listOf(BookingRouteLabel(0, "PICKUP", null, long), BookingRouteLabel(1, "DROPOFF", "Cieľ", "Iná adresa")))
         assertEquals(long, row.pickupText()); assertEquals("Cieľ", row.destinationText())
         assertEquals("Miesto nástupu", item().pickupText()); assertEquals("Cieľ jazdy", item().destinationText())
-        assertEquals("12,50 €", row.priceText())
+        assertEquals("12,50\u00A0€", row.priceText())
         assertNull(item(BookingStatus.CANCELLED).priceText()); assertNull(item(BookingStatus.ABORTED).priceText())
         assertTrue(row.metaText().endsWith("Karta")); assertTrue(item(method = "CASH").metaText().endsWith("Hotovosť"))
         assertFalse(row.metaText().contains("Zaplaten"))

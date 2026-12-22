@@ -93,8 +93,8 @@ class BookingConfirmationDeviceTest {
         open()
         compose.onNodeWithText("Economy").assertExists()
         compose.onNodeWithText("Miesto nástupu").assertExists(); compose.onNodeWithText("Cieľ jazdy").assertExists()
-        compose.onNodeWithText("2.46 € s DPH").assertExists()
-        compose.onNodeWithText("z toho DPH 0.46 € (23 %)").assertExists()
+        compose.onNodeWithText("2,46\u00A0€ s DPH").assertExists()
+        compose.onNodeWithText("z toho DPH 0,46\u00A0€ (23 %)").assertExists()
         compose.onNodeWithText("Platba kartou cez GoPay").assertExists()
         compose.onNodeWithText("Objednávka vznikne až po overenej autorizácii", substring = true).assertDoesNotExist()
         // The arrow is the way back to the route; there is no second one in the content.

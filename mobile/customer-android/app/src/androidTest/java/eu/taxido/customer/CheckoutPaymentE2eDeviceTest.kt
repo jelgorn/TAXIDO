@@ -72,7 +72,7 @@ class CheckoutPaymentE2eDeviceTest {
         click("Pokračovať ku kategórii")
         waitText("Vybrať Economy"); click("Vybrať Economy")
         // The binding offer opens checkout by itself; there is no separate summary step.
-        waitText("Potvrďte svoju jazdu"); waitText("1.23 € s DPH")
+        waitText("Potvrďte svoju jazdu"); waitText("1,23\u00A0€ s DPH")
     }
     private fun payAndWaitForIntent(config: JSONObject): String {
         privacy.stage = "i24-checkout-pay"

@@ -1,5 +1,6 @@
 package eu.taxido.customer.feature.booking
 
+import eu.taxido.customer.feature.rideoptions.formatEuro
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
@@ -22,7 +23,7 @@ internal fun BookingView.routeLines(): List<CompletedRideStopLine> = stops.map {
         stop.kind == "DROPOFF", stop.kind == "VIA")
 }
 
-internal fun BookingView.priceText() = "${price.gross.toPlainString().replace('.', ',')} €"
+internal fun BookingView.priceText() = formatEuro(price.gross)
 internal fun BookingView.paymentMethodText() = if (paymentMethod == "CARD") "Karta" else "Hotovosť"
 
 @Composable

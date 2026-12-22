@@ -73,7 +73,7 @@ class RouteE2eDeviceTest {
         click("Pokračovať ku kategórii"); waitText("Orientačný odhad ceny.")
         compose.onNodeWithText("Skontrolovať trasu a cenu").assertDoesNotExist() // the vehicle panel owns the only action
         assertEquals(0, control(config, "/counts").getInt("posts"))
-        privacy.stage = "i24-economy"; click("Vybrať Economy"); checkout("1.23 € s DPH"); control(config, "/assert-economy")
+        privacy.stage = "i24-economy"; click("Vybrať Economy"); checkout("1,23\u00A0€ s DPH"); control(config, "/assert-economy")
         // INT-04: the production panel priced all four categories from public ride-options requests that carried
         // neither Authorization nor Cookie; the binding quote exists only for the selected category.
         val publicCounts = control(config, "/counts")
@@ -86,11 +86,11 @@ class RouteE2eDeviceTest {
         // The editor reopens at step 1 with the complete draft; the retained quote must be shown again without a new POST.
         privacy.stage = "i24-retained-quote"
         click("Pokračovať ku kategórii"); waitText("Potvrdená cena"); click("Pokračovať")
-        checkout("1.23 € s DPH"); assertEquals(economy, model().state.value.quote!!.quoteId)
+        checkout("1,23\u00A0€ s DPH"); assertEquals(economy, model().state.value.quote!!.quoteId)
         assertEquals(1, control(config, "/counts").getInt("posts"))
         click("Späť"); waitText("Potvrdená cena"); click("Zmeniť kategóriu"); click("Business"); assertNull(model().state.value.quote)
         assertNull(model().state.value.draft.quoteReference); assertEquals(1, control(config, "/counts").getInt("posts"))
-        privacy.stage = "i24-business"; click("Vybrať Business"); checkout("2.46 € s DPH"); control(config, "/assert-business")
+        privacy.stage = "i24-business"; click("Vybrať Business"); checkout("2,46\u00A0€ s DPH"); control(config, "/assert-business")
         assertNotEquals(economy, model().state.value.quote!!.quoteId)
         assertEquals(2, control(config, "/counts").getInt("posts"))
         privacy.stage = "i24-expiry"

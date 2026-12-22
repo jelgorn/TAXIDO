@@ -68,7 +68,7 @@ class RideE2eDeviceTest {
     }
     private fun quote() {
         click("Kam cestujete?"); compose.closeSearch(compose.activity.window.decorView); click("Nástup"); fixturePoint("48.1", "17.1"); click("Cieľ"); fixturePoint("48.2", "17.2")
-        click("Pokračovať ku kategórii"); click("Vybrať Economy"); waitText("Potvrďte svoju jazdu"); waitText("1.23 € s DPH")
+        click("Pokračovať ku kategórii"); click("Vybrať Economy"); waitText("Potvrďte svoju jazdu"); waitText("1,23\u00A0€ s DPH")
     }
     /** One card intent, then only the verified authorization creates the booking and opens the active ride. */
     private fun pay(): String {

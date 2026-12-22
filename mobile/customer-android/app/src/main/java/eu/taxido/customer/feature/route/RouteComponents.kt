@@ -1,5 +1,7 @@
 package eu.taxido.customer.feature.route
 
+import eu.taxido.customer.feature.rideoptions.formatEuro
+import eu.taxido.customer.feature.rideoptions.formatDecimal
 import eu.taxido.customer.feature.rideoptions.VehicleCard
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -200,14 +202,14 @@ internal fun QuoteReview(state: RouteState, recover: (UUID) -> Unit, category: (
 private fun PriceSummary(quote: QuoteView) {
     TaxidoSurface(Modifier.fillMaxWidth()) {
         Text("Cena jazdy", style = MaterialTheme.typography.labelLarge)
-        Text("${quote.grossTotal.setScale(2).toPlainString()} € s DPH", style = TaxidoType.price,
+        Text("${formatEuro(quote.grossTotal)} s DPH", style = TaxidoType.price,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         Spacer(Modifier.height(TaxidoSpacing.base))
-        quote.distanceMeters?.let { Text("Cestná vzdialenosť: ${it.movePointLeft(3).stripTrailingZeros().toPlainString()} km") }
-        quote.durationSeconds?.let { Text("Čas jazdy: ${it.divide(60.toBigDecimal(), 1, RoundingMode.HALF_UP).toPlainString()} min") }
+        quote.distanceMeters?.let { Text("Cestná vzdialenosť: ${formatDecimal(it.movePointLeft(3))} km") }
+        quote.durationSeconds?.let { Text("Čas jazdy: ${formatDecimal(it.divide(60.toBigDecimal(), 1, RoundingMode.HALF_UP))} min") }
         if (quote.googleRoute) GoogleAttribution()
-        Text("Bez DPH: ${quote.netTotal.toPlainString()} €")
-        Text("DPH ${quote.vatPercent.toPlainString()} %: ${quote.vatTotal.toPlainString()} €")
+        Text("Bez DPH: ${formatEuro(quote.netTotal)}")
+        Text("DPH ${formatDecimal(quote.vatPercent)} %: ${formatEuro(quote.vatTotal)}")
         Text("Platí do: ${DateTimeFormatter.ofPattern("d. M. yyyy HH:mm:ss").withZone(ZoneId.systemDefault()).format(quote.expiresAt)}", style = MaterialTheme.typography.bodyMedium)
     }
 }

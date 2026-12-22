@@ -7,6 +7,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -122,5 +123,25 @@ class Quality02CaptureTest {
                 if (name == "payment-success") compose.onNodeWithText("Zaplatené kartou").performScrollTo()
                 compose.waitForIdle(); save("illustration-$name-${if (night) "dark" else "light"}")
             }
+    }
+
+    /** The two route markers as the map draws them, on a plain light and dark ground (no Google map involved). */
+    @Test fun mapMarkersMatchTheAddressList() {
+        val base = InstrumentationRegistry.getInstrumentation().targetContext
+        compose.setContent { androidx.compose.foundation.layout.Row(Modifier.testTag("shot")) {
+            for (night in listOf(false, true)) {
+                val context = base.createConfigurationContext(android.content.res.Configuration(base.resources.configuration).apply {
+                    uiMode = (uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                        if (night) android.content.res.Configuration.UI_MODE_NIGHT_YES else android.content.res.Configuration.UI_MODE_NIGHT_NO
+                })
+                Surface(color = androidx.compose.ui.graphics.Color(if (night) 0xFF242F3E else 0xFFE8EAED)) {
+                    androidx.compose.foundation.layout.Row(Modifier.padding(24.dp)) {
+                        for (id in listOf(R.drawable.pickup_marker, R.drawable.destination_marker)) androidx.compose.foundation.Image(
+                            eu.taxido.customer.core.maps.pinBitmap(context, id).asImageBitmap(), null, Modifier.padding(12.dp))
+                    }
+                }
+            }
+        } }
+        compose.waitForIdle(); save("map-markers")
     }
 }

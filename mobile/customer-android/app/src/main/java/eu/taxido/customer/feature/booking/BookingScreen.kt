@@ -1,5 +1,7 @@
 package eu.taxido.customer.feature.booking
 
+import eu.taxido.customer.feature.rideoptions.formatEuro
+import eu.taxido.customer.feature.rideoptions.formatDecimal
 import androidx.activity.compose.BackHandler
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.ui.platform.LocalContext
@@ -154,8 +156,8 @@ private fun RideConfirmation(route: RouteState, profile: ProfileState, state: Bo
             HorizontalDivider(color = c.divider)
             Text("Platba kartou cez GoPay", style = MaterialTheme.typography.bodyMedium)
             if (quote != null) Column {
-                Text("${quote.grossTotal.toPlainString()} € s DPH", style = TaxidoType.price)
-                Text("z toho DPH ${quote.vatTotal.toPlainString()} € (${quote.vatPercent.stripTrailingZeros().toPlainString()} %)",
+                Text("${formatEuro(quote.grossTotal)} s DPH", style = TaxidoType.price)
+                Text("z toho DPH ${formatEuro(quote.vatTotal)} (${formatDecimal(quote.vatPercent)} %)",
                     style = MaterialTheme.typography.bodySmall, color = c.mutedForeground)
             }
         }
@@ -195,7 +197,7 @@ private fun BookingReceipt(booking: BookingView) {
         Text(booking.status.label(),
             style = TaxidoType.stepHeading, modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite })
         Spacer(Modifier.height(TaxidoSpacing.base))
-        Text("${booking.price.gross.toPlainString()} € s DPH", style = TaxidoType.price)
+        Text("${formatEuro(booking.price.gross)} s DPH", style = TaxidoType.price)
         Text("${if (booking.paymentMethod == "CARD") "Karta" else "Hotovosť"} · ${booking.price.category.displayName()}")
         Text("Hľadáme vodiča. Čas príchodu zatiaľ nepoznáme.")
     }

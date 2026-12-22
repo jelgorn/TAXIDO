@@ -198,7 +198,7 @@ class CrossAppE2eDeviceTest {
         privacy.stage = "i25-c-verify-category-step"
         compose.runOnIdle { assertEquals(2, route.state.value.step) }
         waitText("Vybrať Economy"); click("Vybrať Economy")
-        waitText("Potvrďte svoju jazdu"); waitText("2.46 € s DPH") // the binding offer opens checkout by itself
+        waitText("Potvrďte svoju jazdu"); waitText("2,46\u00A0€ s DPH") // the binding offer opens checkout by itself
         if (recovery && !second) {
             val before = route.state.value
             foregroundOutage()
@@ -210,7 +210,7 @@ class CrossAppE2eDeviceTest {
             compose.waitUntil(15_000) { customerApp.auth?.state?.value?.failure == eu.taxido.customer.core.network.Failure.RATE_LIMITED }
             assertEquals(before.draft, route.state.value.draft)
             click("Skúsiť znova")
-            waitText("2.46 € s DPH")
+            waitText("2,46\u00A0€ s DPH")
             assertEquals(before.draft, route.state.value.draft)
             assertEquals(before.quote, route.state.value.quote)
         }
@@ -235,7 +235,7 @@ class CrossAppE2eDeviceTest {
             click("Pokračovať ku kategórii", invokeSemantics = true)
             waitText("Potvrdená cena")
             compose.runOnIdle { assertEquals(quote, route.state.value.draft.quoteReference) }
-            click("Pokračovať"); waitText("2.46 € s DPH")
+            click("Pokračovať"); waitText("2,46\u00A0€ s DPH")
         }
         waitText("Potvrďte svoju jazdu")
         compose.onNodeWithText("Hotovosť").assertDoesNotExist()
