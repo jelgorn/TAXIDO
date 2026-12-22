@@ -132,6 +132,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
         stream: Boolean = false, transport: OkHttpClient = if (stream) streaming else client, decode: (Response) -> T): T {
         val url = base.newBuilder().encodedPath(path).apply {
             query?.let {
+                if (it.from != null) addQueryParameter("from", it.from.toString())
                 if (it.date != null) addQueryParameter("date", it.date.toString())
                 else { addQueryParameter("page", it.page.toString()); addQueryParameter("size", it.size.toString()) }
             }

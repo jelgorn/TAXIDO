@@ -8,16 +8,11 @@ import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 
 /** Calendar periods in the accounting zone of the server, from their first day up to today. */
 enum class EarningsPeriod(val label: String) {
@@ -68,8 +63,8 @@ class EarningsOwner(
     private val summary: suspend () -> EarningsSummary,
     private val history: suspend (Int, Int) -> EarningsPage,
     private val checkSession: () -> Unit,
-    /** Summary of one accounting day; null for a ledger that has only all-time totals. */
-    private val day: (suspend (LocalDate) -> EarningsSummary)? = null,
+    /** Summaries of every accounting day of a range in one read; null for a ledger that has only all-time totals. */
+    private val range: (suspend (LocalDate, LocalDate) -> Map<LocalDate, EarningsSummary>)? = null,
 ) {
     /** The ledger changed between two day reads, so the days would not belong together. */
     private class LedgerMoved : Exception()
@@ -124,7 +119,7 @@ class EarningsOwner(
 
     /** Shows [selected]; missing days are read from the server once. */
     fun select(selected: EarningsPeriod) {
-        if (day == null) return
+        if (range == null) return
         period = selected
         val ready = mutable.value as? EarningsState.Ready ?: return
         val next = ready.copy(period = selected, periodFailure = null)
@@ -154,13 +149,13 @@ class EarningsOwner(
         val visible = mutable.value as? EarningsState.Ready
         mutable.value = if (visible == null || failure.deniedRead) EarningsState.Failed(failure)
         else visible.copy(loadingMore = false, pageFailure = null, refreshing = false).let {
-            if (day != null && it.periodDays == null) it.copy(periodFailure = failure) else it.copy(refreshFailure = failure)
+            if (range != null && it.periodDays == null) it.copy(periodFailure = failure) else it.copy(refreshFailure = failure)
         }
     }
 
     /** Days stay valid while the all-time totals they were read with are unchanged. */
     private fun knownDays(totals: EarningsSummary, ready: EarningsState.Ready?): Map<LocalDate, EarningsSummary> {
-        val scope = totals.sandbox?.takeIf { day != null } ?: return emptyMap()
+        val scope = totals.sandbox?.takeIf { range != null } ?: return emptyMap()
         return (if (ready != null && sameLedger(ready.summary, totals)) ready.days else emptyMap()) + (scope.date to scope.day)
     }
 
@@ -168,20 +163,17 @@ class EarningsOwner(
         a.sandbox?.reconciliationRequired == b.sandbox?.reconciliationRequired
 
     private fun missing(totals: EarningsSummary, days: Map<LocalDate, EarningsSummary>): List<LocalDate> =
-        totals.sandbox?.takeIf { day != null }?.let { period.days(it.date) - days.keys }.orEmpty()
+        totals.sandbox?.takeIf { range != null }?.let { period.days(it.date) - days.keys }.orEmpty()
 
-    private suspend fun readDays(totals: EarningsSummary, dates: List<LocalDate>): Map<LocalDate, EarningsSummary> = coroutineScope {
-        val read = requireNotNull(day)
-        val gate = Semaphore(4)
-        dates.map { date ->
-            async {
-                val value = gate.withPermit { read(date) }
-                if (!sameLedger(totals, value)) throw LedgerMoved()
-                val scope = value.sandbox
-                if (scope?.date != date) throw AuthException(Failure.PROTOCOL)
-                date to scope.day
-            }
-        }.awaitAll().toMap()
+    private suspend fun readDays(totals: EarningsSummary, dates: List<LocalDate>): Map<LocalDate, EarningsSummary> {
+        val read = requireNotNull(range)(dates.min(), dates.max())
+        return dates.associateWith { date ->
+            val value = read[date] ?: throw AuthException(Failure.PROTOCOL)
+            if (!sameLedger(totals, value)) throw LedgerMoved()
+            val scope = value.sandbox
+            if (scope?.date != date) throw AuthException(Failure.PROTOCOL)
+            scope.day
+        }
     }
 
     fun more() {

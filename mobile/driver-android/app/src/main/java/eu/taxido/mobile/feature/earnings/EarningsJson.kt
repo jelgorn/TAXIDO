@@ -71,6 +71,21 @@ object EarningsJson {
             all.count("reconciliationRequired")))
     }
 
+    /** Each day carries the all-time totals of the same transaction, so a changed ledger is detected. */
+    fun sandboxDays(body: String, from: LocalDate, to: LocalDate): Map<LocalDate, EarningsSummary> {
+        val total = sandboxSummary(body, to)
+        return parse(body) { value ->
+            val days = value.jsonObject.getValue("days").jsonArray.associate { item ->
+                val entry = item.jsonObject
+                val date = LocalDate.parse(entry.text("date"))
+                val day = sandboxTotals(entry.getValue("totals").jsonObject, total.currency)
+                date to total.copy(sandbox = requireNotNull(total.sandbox).copy(date = date, day = day))
+            }
+            require(days.keys.sorted() == generateSequence(from) { it.plusDays(1) }.takeWhile { it <= to }.toList())
+            days
+        }
+    }
+
     private fun sandboxTotals(value: JsonObject, currency: String): EarningsSummary {
         return EarningsSummary(currency, value.count("totalCompletedRides"), value.money("grossRideValue"),
             value.money("totalPlatformCommission"), value.money("totalDriverEarnings"),

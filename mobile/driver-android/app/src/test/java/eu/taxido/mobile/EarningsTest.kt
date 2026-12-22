@@ -164,10 +164,11 @@ class EarningsTest {
         }
         fun day(date: java.time.LocalDate) = totals(rides.values).copy(
             sandbox = SandboxEarningsScope(date, totals(listOfNotNull(rides[date])), 0))
-        fun read(date: java.time.LocalDate): EarningsSummary {
+        fun read(from: java.time.LocalDate, to: java.time.LocalDate): Map<java.time.LocalDate, EarningsSummary> {
             failure?.let { throw AuthException(it) }
-            asked += date
-            return day(date)
+            val days = generateSequence(from) { it.plusDays(1) }.takeWhile { it <= to }.toList()
+            asked += days
+            return days.associateWith(::day)
         }
     }
     private fun EarningsOwner.ready() = state.value as EarningsState.Ready

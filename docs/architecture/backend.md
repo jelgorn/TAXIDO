@@ -816,7 +816,7 @@ existujúcu autoritu Payments a prechody nevyvoláva.
 
 | Owner GET, no-store | Odpoveď |
 |---|---|
-| `/api/v1/drivers/me/earnings/sandbox/summary[?date=YYYY-MM-DD]` | `currency,timeZone,date,allTime,day`. Default je serverový deň Europe/Bratislava. Interval od lokálnej polnoci vrátane do ďalšej bez nej. Totals obsahujú počet základných jázd, gross/commission/earning po korekciách, potvrdenú a čakajúcu sumu, počet REVIEW/UNKNOWN a refundovaných jázd. |
+| `/api/v1/drivers/me/earnings/sandbox/summary[?date=YYYY-MM-DD]` | `currency,timeZone,date,allTime,day`. Default je serverový deň Europe/Bratislava. Interval od lokálnej polnoci vrátane do ďalšej bez nej. Totals obsahujú počet základných jázd, gross/commission/earning po korekciách, potvrdenú a čakajúcu sumu, počet REVIEW/UNKNOWN a refundovaných jázd. Voliteľné `from=YYYY-MM-DD` (najviac 31 dní po `date`) doplní `days[{date,totals}]` z tej istej transakcie; appka tak číta celé obdobie jedným dopytom. |
 | `/api/v1/drivers/me/earnings/sandbox?page=0&size=20` | `items,page,size,hasMore`. Page 0–10000, size 1–100, poradie `completed_at DESC, booking_id DESC`. |
 | `/api/v1/drivers/me/earnings/sandbox/{bookingId}` | Pôvodné sumy, stav platby a evidencie, snapshot policy, korekcia a čistý zárobok. Neznámy aj cudzí záznam majú rovnakú 404. |
 

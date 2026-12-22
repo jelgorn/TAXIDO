@@ -57,7 +57,7 @@ internal fun EarningsRoute(repository: DriverRepository, drive: () -> Unit, onli
     var sandbox by remember(repository) { mutableStateOf(true) }
     val owner = remember(repository, scope, sandbox) {
         if (sandbox) EarningsOwner(scope, { repository.sandboxEarningsSummary() }, repository::sandboxEarnings, repository::checkSession,
-            repository::sandboxEarningsSummary)
+            repository::sandboxEarningsDays)
         else EarningsOwner(scope, repository::earningsSummary, repository::earnings, repository::checkSession)
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle

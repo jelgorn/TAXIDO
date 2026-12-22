@@ -54,6 +54,9 @@ class DriverRepository(val auth: AuthRepository, val identity: Identity, val epo
     /** Totals computed by the server for all time and for one accounting day; today when [date] is null. */
     suspend fun sandboxEarningsSummary(date: java.time.LocalDate? = null) = EarningsJson.sandboxSummary(
         readOnce("$root/earnings/sandbox/summary", date?.let { OfferQuery(0, date = it) }), date)
+    /** Every accounting day from [from] to [to], read by the server in one transaction. */
+    suspend fun sandboxEarningsDays(from: java.time.LocalDate, to: java.time.LocalDate) = EarningsJson.sandboxDays(
+        readOnce("$root/earnings/sandbox/summary", OfferQuery(0, date = to, from = from)), from, to)
     suspend fun sandboxEarnings(page: Int, size: Int) =
         EarningsJson.page(readOnce("$root/earnings/sandbox", OfferQuery(page, size)), page, size, sandbox = true)
     suspend fun sandboxEarning(booking: UUID) = absent {
