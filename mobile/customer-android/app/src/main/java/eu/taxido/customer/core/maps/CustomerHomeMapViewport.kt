@@ -38,6 +38,8 @@ internal fun CustomerHomeMapViewport(configured: Boolean, location: HomeLocation
     var loaded by remember { mutableStateOf(false) }
     var failed by retained::failed
     val camera = retained.camera
+    // The map is the Home surface: load it right away; the fallback/button remain for a failed or unconfigured map.
+    LaunchedEffect(configured) { if (configured && !retained.failed) enabled = true }
     Surface(modifier, color = LocalTaxidoColors.current.surfaceAlt, contentColor = LocalTaxidoColors.current.foreground) {
         if (configured && enabled && !failed) {
             LaunchedEffect(Unit) { delay(15_000); if (!loaded) failed = true }
@@ -50,7 +52,7 @@ internal fun CustomerHomeMapViewport(configured: Boolean, location: HomeLocation
             }
             Box(Modifier.fillMaxSize()) {
                 GoogleMap(Modifier.fillMaxSize(), cameraPositionState = camera,
-                    uiSettings = MapUiSettings(mapToolbarEnabled = false, myLocationButtonEnabled = false),
+                    uiSettings = MapUiSettings(mapToolbarEnabled = false, myLocationButtonEnabled = false, zoomControlsEnabled = false),
                     onMapLoaded = { loaded = true }) {
                     if (marker != null) Marker(state = rememberUpdatedMarkerState(marker),
                         title = if (location.fix?.approximate == true) "Približná vlastná poloha" else "Vlastná poloha")

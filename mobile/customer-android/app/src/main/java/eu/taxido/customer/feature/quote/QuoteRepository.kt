@@ -112,7 +112,7 @@ class QuoteRepository(private val auth: AuthRepository) {
 
 fun AuthException.quoteMessage(): String = when (code) {
     "ROUTE_NOT_FOUND" -> "Pre tieto body sa nenašla cestná trasa. Upravte návrh."
-    "ROUTE_POINT_SOURCE_UNSUPPORTED" -> "Miesto z vyhľadávania tu zatiaľ nie je dostupné. Vyberte bod na mape alebo použite polohu zariadenia."
+    "ROUTE_POINT_SOURCE_UNSUPPORTED" -> "Miesto z vyhľadávania tu zatiaľ nie je dostupné. Vymažte ho krížikom a vyberte bod priamo na mape alebo použite polohu zariadenia."
     "ROUTING_OUTSIDE_COVERAGE" -> "Niektorý bod je mimo schváleného pokrytia služby."
     "ROUTING_TIMEOUT" -> "Overenie trasy trvalo príliš dlho. Cena nevznikla."
     "ROUTING_UPSTREAM_LIMITED" -> "Poskytovateľ trasy dosiahol kvótu. Skúste neskôr."

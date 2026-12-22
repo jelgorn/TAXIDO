@@ -32,7 +32,7 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 
-/** Isolated capture host. Production MainActivity keeps FLAG_SECURE. Synthetic data only. */
+/** Isolated capture host. Synthetic data only. */
 class CustomerShellDeviceTest {
     @get:Rule val compose = createComposeRule()
     private lateinit var hostView: android.view.View
@@ -115,15 +115,15 @@ class CustomerShellDeviceTest {
         compose.onNodeWithText("Späť na úvod").performScrollTo().performClick()
         compose.onNodeWithText("Kam cestujete?").assertIsDisplayed()
     }
-    @Test fun configuredMapStaysDefaultOffAcrossSheetRecomposition() {
+    @Test fun configuredMapLoadsAutomaticallyAndStaysAcrossSheetRecomposition() {
         compose.setContent {
             var value by remember { mutableStateOf(HomeSheet.COLLAPSED) }
             TaxidoDesignTheme { HomeScreen(GoogleCustomerMapAdapter(true), value, { value = it }, {}, {}) }
         }
-        compose.onNodeWithText("Zobraziť Google mapu").performScrollTo().assertIsDisplayed()
+        // Product decision (dev feedback): a configured map loads on Home without the opt-in button.
+        compose.onNodeWithText("Zobraziť Google mapu").assertDoesNotExist()
         click("Rozbaliť panel"); click("Zbaliť panel")
-        compose.onNodeWithText("Zobraziť Google mapu").performScrollTo().assertIsDisplayed()
-        capture("configured-default-off")
+        compose.onNodeWithText("Zobraziť Google mapu").assertDoesNotExist()
     }
     @Test fun recoveryDark200AndMissingBackendKeepActionsReachable() {
         open()

@@ -22,7 +22,7 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 
-/** Synthetic presentation capture; production FLAG_SECURE remains enabled. */
+/** Synthetic presentation capture. */
 class RidePresentationDeviceTest {
     @get:Rule val compose = createComposeRule()
     private val dark = mutableStateOf(false)

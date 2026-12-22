@@ -53,7 +53,7 @@ class RouteUiDeviceTest {
         java.io.File(context.noBackupFilesDir, name).outputStream().use { compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
     }
     private fun ready() {
-        click("Vybrať na mape"); click("Test mapa: potvrdiť bod"); click("Potvrdiť miesto nástupu")
+        click("Vybrať na mape"); click("Test mapa: potvrdiť bod"); click("Potvrdiť nástup")
         click("Cieľ"); click("Vybrať na mape"); click("Test mapa: potvrdiť bod"); click("Potvrdiť cieľ")
         click("Pokračovať ku kategórii")
         assertEquals("Route primary action must advance a valid draft", 2, model.state.value.step)
@@ -63,8 +63,10 @@ class RouteUiDeviceTest {
         open()
         click("Vybrať na mape"); click("Test mapa: potvrdiť bod"); assertNull(model.state.value.draft.pickup)
         snapshot("location-android-pin-preview.png")
-        click("Zrušiť"); assertNull(model.state.value.draft.pickup)
-        click("Test mapa: potvrdiť bod"); click("Potvrdiť miesto nástupu"); assertNotNull(model.state.value.draft.pickup)
+        // Back without confirmation drops only the candidate.
+        compose.onNodeWithContentDescription("Späť").performClick(); compose.waitForIdle(); assertNull(model.state.value.draft.pickup); assertNull(model.state.value.pendingMapPoint)
+        click("Vybrať na mape")
+        click("Test mapa: potvrdiť bod"); click("Potvrdiť nástup"); assertNotNull(model.state.value.draft.pickup)
         click("Cieľ"); click("Vybrať na mape"); click("Test mapa: potvrdiť bod"); click("Potvrdiť cieľ"); assertNotNull(model.state.value.draft.dropoff)
         snapshot("location-android-confirmed.png")
         model.viewModelScope.cancel()

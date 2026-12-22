@@ -259,7 +259,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
                 else kotlinx.serialization.json.Json.parseToJsonElement(source.readUtf8()).jsonObject["code"]
                     ?.let { it as? kotlinx.serialization.json.JsonPrimitive }?.takeIf { it.isString && it.content in setOf(
                         "EMAIL_VERIFICATION_REQUIRED", "INVALID_VERIFICATION", "INVALID_RESET", "INVALID_EMAIL_CORRECTION",
-                        "CUSTOMER_NOT_FOUND", "INVALID_REQUEST", "ROUTE_NOT_FOUND", "ROUTING_OUTSIDE_COVERAGE",
+                        "CUSTOMER_NOT_FOUND", "INVALID_REQUEST", "ROUTE_NOT_FOUND", "ROUTE_POINT_SOURCE_UNSUPPORTED", "ROUTING_OUTSIDE_COVERAGE",
                         "ROUTING_TIMEOUT", "ROUTING_UPSTREAM_LIMITED", "ROUTING_RATE_LIMITED", "ROUTING_BUSY",
                         "ROUTING_UNAVAILABLE", "ROUTING_INVALID", "ROUTING_UPSTREAM_ERROR", "TARIFF_UNAVAILABLE",
                         "PRICE_UNAVAILABLE", "QUOTE_EXPIRED", "QUOTE_NOT_FOUND", "BOOKING_NOT_FOUND", "INVALID_IDEMPOTENCY_KEY",

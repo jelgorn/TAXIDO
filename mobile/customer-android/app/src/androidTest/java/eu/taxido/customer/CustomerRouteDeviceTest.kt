@@ -26,7 +26,7 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 
-/** Production route composition, synthetic providers, offline capture; no FLAG_SECURE change. */
+/** Production route composition, synthetic providers, offline capture. */
 class CustomerRouteDeviceTest {
     @get:Rule val compose = createComposeRule()
     private lateinit var model: RouteViewModel
@@ -150,10 +150,13 @@ class CustomerRouteDeviceTest {
     @Test fun addressFocusImeBackAndSheetGesture() {
         open(map = FakeMapProvider())
         compose.runOnIdle { font.floatValue = 2f }
-        click("Vybrať na mape") // the draggable sheet belongs to the map mode; step 1 itself is the compact form
+        // The draggable sheet belongs to the map steps; step 1 is the compact form and the picker is its own screen.
+        compose.runOnIdle { model.point(syntheticPoint()); model.target("dropoff"); model.point(syntheticPoint("48.2", "17.2")); model.step(2) }
+        compose.waitForIdle()
         click("Rozbaliť panel trasy"); compose.onNodeWithText("Zbaliť panel trasy").assertExists()
         compose.onNodeWithText("Zbaliť panel trasy").scrollToVisible().performTouchInput { swipeDown() }
         compose.onNodeWithText("Rozbaliť panel trasy").assertExists()
+        compose.runOnIdle { model.target("pickup") }
         openActiveField()
         compose.onNode(hasSetTextAction()).scrollToVisible().performTextInput("synthetic")
         compose.waitUntil(10000) { model.search.state.value.suggestions.isNotEmpty() }
@@ -205,9 +208,22 @@ class CustomerRouteDeviceTest {
         compose.onNodeWithText("Test mapa: potvrdiť bod").assertDoesNotExist()
         click("Vybrať na mape")
         compose.onNodeWithText("Test mapa: potvrdiť bod").assertExists()
-        click("Hotovo")
+        click("Späť")
         compose.onNodeWithText("Test mapa: potvrdiť bod").assertDoesNotExist()
         compose.onNodeWithText("Vybrať na mape").assertExists()
+        model.viewModelScope.cancel()
+    }
+    @Test fun pickerPinTipMarksTheCentreOfTheMapAndNothingConfirmsWithoutAPoint() {
+        open(map = GoogleCustomerMapAdapter(true)) // no key in synthetic builds: geometry only, no tiles or requests
+        compose.runOnIdle { model.openPicker("dropoff") }
+        compose.waitForIdle()
+        compose.onNodeWithText("Cieľ jazdy").assertExists()
+        compose.onNodeWithText("Potvrdiť cieľ").assertIsNotEnabled()
+        val area = compose.onNodeWithTag("picker-map").fetchSemanticsNode().boundsInRoot
+        val pin = compose.onNodeWithTag("picker-pin", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val dp = view.resources.displayMetrics.density
+        assertEquals(area.center.x, pin.center.x, 1.5f * dp)
+        assertEquals("pin tip", area.center.y, pin.top + 52 * dp, 1.5f * dp)
         model.viewModelScope.cancel()
     }
     @Test fun deniedLocationAndLongAddressHaveTextRecoveryAtLargeFont() {

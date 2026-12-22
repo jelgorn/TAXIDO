@@ -14,7 +14,6 @@ import androidx.compose.runtime.*
 import eu.taxido.customer.feature.profile.AccountOverview
 import eu.taxido.customer.feature.profile.CustomerAccountPage
 import eu.taxido.customer.feature.route.LocationPermissionRequest
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.DisposableEffect
@@ -79,7 +78,6 @@ class MainActivity : ComponentActivity() {
             provider.view.animate().alpha(0f).setDuration(200L)
                 .withEndAction { provider.remove() }.start()
         }
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         // Compose owns system-bar and IME insets, including on Android versions before enforced edge-to-edge.
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         val graph = application as CustomerApplication
@@ -90,7 +88,8 @@ class MainActivity : ComponentActivity() {
             override fun <T : ViewModel> create(modelClass: Class<T>): T = when (modelClass) {
                 AccountViewModel::class.java -> AccountViewModel(auth, requireNotNull(graph.accounts), FilePendingVerificationStore(noBackupFilesDir))
                 ProfileViewModel::class.java -> ProfileViewModel(auth, requireNotNull(graph.profiles))
-                RouteViewModel::class.java -> RouteViewModel(auth, requireNotNull(graph.quotes), graph.places, graph.location, graph.rideOptions)
+                RouteViewModel::class.java -> RouteViewModel(auth, requireNotNull(graph.quotes), graph.places, graph.location, graph.rideOptions,
+                    addresses = eu.taxido.customer.core.location.AndroidAddressResolver(applicationContext))
                 RideViewModel::class.java -> RideViewModel(auth, requireNotNull(graph.bookings),
                     trackingEnabled = graph.realtime == null && BuildConfig.DEBUG && BuildConfig.RIDE_TRACKING_ENABLED, realtime = graph.realtime)
                 BookingViewModel::class.java -> BookingViewModel(auth, requireNotNull(graph.bookings))
@@ -196,7 +195,7 @@ class MainActivity : ComponentActivity() {
                             HomeScreen(graph.map, navigation.sheet, shell::sheet,
                                 {
                                     if (paymentInProgress) shell.open(CustomerDestination.BOOKING_CONFIRMATION)
-                                    else { route.target("dropoff"); shell.open(CustomerDestination.ROUTE); route.openSearch() }
+                                    else { route.suggestPickup(); route.target("dropoff"); shell.open(CustomerDestination.ROUTE); route.openSearch() }
                                 },
                                 { shell.open(CustomerDestination.ACCOUNT) },
                                 if (booking.epoch == state.epoch && (booking.pending != null || booking.failure != null)) ({ shell.open(CustomerDestination.BOOKING_CONFIRMATION) }) else null,

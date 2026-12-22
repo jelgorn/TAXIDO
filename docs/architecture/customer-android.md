@@ -128,7 +128,7 @@ a [EncryptedSessionStore](../../mobile/customer-android/app/src/main/java/eu/tax
 a recovery marker. Používajú AtomicFile v `noBackupFilesDir`, AES-256-GCM s náhodným IV a
 kľúč Android Keystore. Nečitateľný záznam zlyhá bezpečne a nemôže autorizovať UI.
 [Manifest](../../mobile/customer-android/app/src/main/AndroidManifest.xml) vypína backup a
-Activity nastavuje `FLAG_SECURE`. Kód neposkytuje dôkaz hardvérovej úrovne Keystore.
+Activity už nenastavuje `FLAG_SECURE` (odstránené na žiadosť produktu; snímky obrazovky sú povolené). Kód neposkytuje dôkaz hardvérovej úrovne Keystore.
 
 - Bootstrap z platného READY rotuje refresh priamo a následne overí `/me`. Pred odoslaním
   jednorazového tokenu musí uložiť ROTATING. Po prerušenej rotácii alebo expirácii bootstrap
@@ -359,6 +359,26 @@ s pridelením vodiča. [Produktový kontrakt #45](../product/android-customer-ri
   spotrebu batérie na fyzickom zariadení. Upload polohy vlastní Driver APK.
   [I26 core](../product/i26-customer-tracking-core.md)
 
+### Výber miesta na mape (BOOKING-LOCATION-EXPERIENCE-02, 2026-12-22)
+
+Jeden komponent [LocationPicker](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/route/LocationPicker.kt)
+a [LocationPickerMap](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/maps/LocationPickerMap.kt)
+slúži pre nástup aj cieľ. Mapa sa posúva pod pevným špendlíkom, ktorého špička leží na strede mapy (camera target,
+bez map paddingu). Kandidát žije v `RouteViewModel`; `RouteDraft`, odhady a quote sa menia až potvrdením.
+
+- Bod hlási iba používateľské gesto, ktoré reálne posunie cieľ kamery. Programové centrovanie, prvé načítanie a
+  zoom bez posunu ho nemenia, preto nezneplatnia Place ID.
+- Pôvod: Places výsledok = `PLACES` s Place ID; jeho ručná korekcia = `PLACES` bez ID (súradnica je smerodajná,
+  dočasná retencia ostáva); nezávislý bod = `MAP`; poloha zariadenia = `GPS`.
+- Adresa pod špendlíkom je iba prezentačná: platformový `Geocoder` (bez ďalšieho kľúča), 500 ms debounce po
+  zastavení kamery, zastaraná odpoveď sa zahodí, bez odpovede ostáva „Vybrané miesto na mape“.
+- Počas posúvania sa nevolá Routes, ride-options ani quote.
+
+**Brána Places.** Reálny backend prijíma `PLACES` iba s `TAXIDO_LOCAL_PLACES_BOOKING_APPROVED=true`
+([demo](../demo/README.md), [ADR-006](adr-006-google-routing.md)). Bez nej odmietne požiadavku
+`ROUTE_POINT_SOURCE_UNSUPPORTED` a klient ju **neobchádza** prebalením súradníc na `MAP`; zobrazí návod
+vybrať nezávislý bod na mape alebo polohu zariadenia.
+
 ## 10. Platby a hranice parity
 
 Customer Android má durable CARD intent, capability kontrolu, hosted checkout cez Custom Tabs a GET-first recovery.
@@ -496,7 +516,7 @@ Nezobrazuje fake udalosti, počty, unread badge alebo falošnú operáciu mark-a
   renderovanie syntetického bodu nie je aktivácia produkčného trackingu.
 - Samostatné licenčné overenie distribuovaných vozidiel pred release; nahradiť glyph First Class iba schváleným originálom.
 
-MOBILE-BRAND-01 (splash, približne 150 dp logo, fade-out, launcher vrstvy) a FLAG_SECURE sa nemenia.
+MOBILE-BRAND-01 (splash, približne 150 dp logo, fade-out, launcher vrstvy) sa nemenia.
 Vykonané kontroly, source identity a vizuálne schválenie vlastní [STATUS](../STATUS.md#cust-ui-02).
 
 <a id="customer-rides-magicpath"></a>
@@ -542,7 +562,7 @@ Manuálne súradnicové vstupy plánovača sú dostupné iba pri `BuildConfig.DE
 testovom Activity extra `taxido.test.routeDiagnostics=true`. Normálny debug aj release tok
 ich skrývajú. Existujúce syntetické E2E testy opt-in zadávajú výslovne; bezpečnostné assertiony
 a provider flagy sa nemenili. Serverové quote/booking/payment a recovery pravidlá zostávajú pôvodné.
-Natívny splash, `FLAG_SECURE` a predchádzajúca IME oprava sú zachované.
+Natívny splash a predchádzajúca IME oprava sú zachované.
 Rozsah overení, dirty source identity a PREVIEW dôkazy: [STATUS](../STATUS.md#mobile-ux-polish-01).
 
 ## CUST-UX-03 — floating glass navigácia

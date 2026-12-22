@@ -26,7 +26,7 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 
-/** Synthetic composition/capture, never production FLAG_SECURE or a real credential. */
+/** Synthetic composition/capture, never a real credential. */
 class BookingConfirmationDeviceTest {
     @get:Rule val compose = createComposeRule()
     private val state = mutableStateOf(BookingState(ready = true, cardAvailable = true))

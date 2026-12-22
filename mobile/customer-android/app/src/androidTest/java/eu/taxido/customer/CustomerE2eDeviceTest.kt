@@ -62,7 +62,6 @@ class CustomerE2eDeviceTest {
     }
     @Test fun registerDeliveredCodeLoginCreateUpdateAndPrepareRealProcessDeath() = runBlocking<Unit> {
         val c = fixture(); privacy.stage = "registration"
-        assertTrue(compose.activity.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE != 0)
         waitText("Prihlásenie"); click("Vytvoriť účet")
         fill("E-mail", c.getString("email")); fill("Heslo", c.getString("password")); click("Zaregistrovať sa")
         waitText("Overte svoj e-mail")

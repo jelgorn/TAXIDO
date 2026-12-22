@@ -156,7 +156,7 @@ class CustomerRouteEditorVisualDeviceTest {
         compose.onNodeWithText("Vybrať na mape").performClick(); compose.waitForIdle()
         shot("30-map-mode")
         compose.onNodeWithText("Test mapa: potvrdiť bod").scrollToVisible().performClick(); compose.waitForIdle()
-        compose.onNodeWithText("Potvrdiť miesto nástupu").scrollToVisible().performClick(); compose.waitForIdle()
+        compose.onNodeWithText("Potvrdiť nástup").scrollToVisible().performClick(); compose.waitForIdle()
         assertNotNull(model.state.value.draft.pickup)
         shot("31-after-manual-correction")
         model.viewModelScope.cancel()

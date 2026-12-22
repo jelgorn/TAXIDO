@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
@@ -35,6 +36,18 @@ fun HomeScreen(map: CustomerMapAdapter, sheet: HomeSheet, changeSheet: (HomeShee
             shadowElevation = TaxidoDimensions.sheetElevation) {
             TaxidoIconButton(R.drawable.ui_bell, "Upozornenia", notifications)
         }
+        locate?.let { center ->
+            Surface(Modifier.align(Alignment.BottomEnd).padding(TaxidoSpacing.base),
+                shape = MaterialTheme.shapes.medium, shadowElevation = TaxidoDimensions.sheetElevation) {
+                if (location.loading) androidx.compose.material3.CircularProgressIndicator(Modifier.padding(TaxidoSpacing.md).size(24.dp), strokeWidth = 2.dp)
+                else TaxidoIconButton(R.drawable.ui_target, "Vycentrovať na moju polohu", center)
+            }
+        }
+    }
+    // Center the map on the user: one automatic request when Home opens (the explicit button stays for a retry).
+    var autoLocated by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(locate != null) {
+        if (!autoLocated && map.configured && locate != null && location.fix == null && !location.loading && location.failure == null) { autoLocated = true; locate() }
     }
     val panel: @Composable () -> Unit = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.md)) {
@@ -47,21 +60,6 @@ fun HomeScreen(map: CustomerMapAdapter, sheet: HomeSheet, changeSheet: (HomeShee
                     }
                 }
                 recovery?.let { TaxidoButton("Overiť objednávku", it, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY) }
-                locate?.let {
-                    TaxidoButton("Vycentrovať na moju polohu", it, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY,
-                        enabled = !location.loading, loading = location.loading)
-                    val status = when {
-                        location.loading -> "Získavame aktuálnu polohu…"
-                        location.failure == LocationFailure.DENIED -> "Prístup k polohe je odmietnutý. Cieľ môžete vyhľadať ručne."
-                        location.failure == LocationFailure.DISABLED -> "Poloha zariadenia je vypnutá."
-                        location.failure == LocationFailure.STALE -> "Posledná poloha už nie je aktuálna."
-                        location.failure != null -> "Aktuálnu polohu sa nepodarilo načítať."
-                        location.fix?.approximate == true -> "Približná vlastná poloha."
-                        location.fix != null -> "Aktuálna vlastná poloha."
-                        else -> null
-                    }
-                    status?.let { message -> eu.taxido.customer.feature.route.RouteStatusPanel(message, warning = location.failure != null) }
-                }
             }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {

@@ -103,6 +103,76 @@ class RouteViewModelTest {
     private fun ready(model: RouteViewModel) {
         model.target("pickup"); model.point(routePoint()); model.target("dropoff"); model.point(routePoint("48.2", "17.2")); model.step(3)
     }
+    @Test fun pickerEditsACandidateOnlyAndBackKeepsDraftAndQuote() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = CustomerApi()
+        val (_, model) = model(api)
+        try {
+            runCurrent(); ready(model)
+            api.respond = { _, _ -> quoteBody(model.state.value.draft, now = Instant.now()) }
+            model.price(); runCurrent()
+            val original = model.state.value
+            model.openPicker("dropoff")
+            assertEquals(original.draft.dropoff, model.state.value.pendingMapPoint)
+            model.previewMapPoint(routePoint("48.31", "17.31"))
+            // Search inside the picker must not drop the confirmed point, and recreation must not drop the candidate.
+            model.openSearch(); model.queryAddress("synthetic"); model.cancelEdit()
+            assertEquals(routePoint("48.31", "17.31").coordinates, model.state.value.pendingMapPoint!!.coordinates)
+            assertEquals(original.draft, model.state.value.draft)
+            model.cancelPicker()
+            assertFalse(model.state.value.picking); assertNull(model.state.value.pendingMapPoint)
+            assertEquals(original.draft, model.state.value.draft)
+            assertSame(original.quote, model.state.value.quote)
+            // Confirming the unchanged point is not an edit.
+            model.openPicker("dropoff"); model.confirmMapPoint()
+            assertEquals(original.draft, model.state.value.draft)
+            model.openPicker("dropoff"); model.previewMapPoint(routePoint("48.32", "17.32")); model.confirmMapPoint()
+            assertEquals("MAP", model.state.value.draft.dropoff!!.source)
+            assertEquals(original.draft.pickup, model.state.value.draft.pickup)
+            assertNull(model.state.value.draft.quoteReference)
+            assertEquals(1, api.mutations)
+        } finally { model.viewModelScope.cancel(); Dispatchers.resetMain() }
+    }
+    @Test fun addressLookupIsDebouncedAndAStaleAnswerNeverNamesAMovedPin() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val auth = AuthRepository(CustomerApi(), MemorySession()); auth.login("customer@example.test", "synthetic-password")
+        val asked = mutableListOf<Coordinates>()
+        val model = RouteViewModel(auth, QuoteRepository(auth), FakePlacesProvider(), FakeLocationProvider(),
+            addresses = { point -> asked += point; delay(1_000); if (asked.size == 1) "stará adresa" else "nová adresa" })
+        try {
+            runCurrent()
+            model.openPicker("pickup")
+            model.previewMapPoint(routePoint("48.1", "17.1")); advanceTimeBy(700); runCurrent()
+            model.previewMapPoint(routePoint("48.2", "17.2")); advanceTimeBy(100); runCurrent()
+            assertEquals(1, asked.size)
+            assertEquals("Vybrané miesto na mape", model.state.value.pendingMapPoint!!.label)
+            advanceTimeBy(2_000); runCurrent()
+            assertEquals("nová adresa", model.state.value.pendingMapPoint!!.label)
+            assertEquals(routePoint("48.2", "17.2").coordinates, model.state.value.pendingMapPoint!!.coordinates)
+            // A silent provider leaves the truthful fallback and the point stays confirmable.
+            model.previewMapPoint(routePoint("48.3", "17.3")); advanceTimeBy(600); runCurrent()
+            model.confirmMapPoint()
+            assertEquals(routePoint("48.3", "17.3").coordinates, model.state.value.draft.pickup!!.coordinates)
+        } finally { model.viewModelScope.cancel(); Dispatchers.resetMain() }
+    }
+    @Test fun homeSuggestsOnlyAFreshPrecisePickupAndNeverReplacesAChosenOne() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val location = FakeLocationProvider()
+        val (_, model) = model(CustomerApi(), location)
+        try {
+            runCurrent()
+            model.locate(home = true); runCurrent()
+            model.suggestPickup() // approximate fix
+            assertNull(model.state.value.draft.pickup)
+            location.fix = LocationFix(routePoint().coordinates, false, 10f, 0)
+            model.locate(home = true); runCurrent()
+            model.suggestPickup()
+            assertEquals("GPS", model.state.value.draft.pickup!!.source)
+            model.target("pickup"); model.point(routePoint("48.4", "17.4"))
+            model.suggestPickup()
+            assertEquals(routePoint("48.4", "17.4").coordinates, model.state.value.draft.pickup!!.coordinates)
+        } finally { model.viewModelScope.cancel(); Dispatchers.resetMain() }
+    }
     @Test fun onlyConfirmedPinReplacesPlacesAuthorityAndInvalidatesQuote() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val api = CustomerApi()

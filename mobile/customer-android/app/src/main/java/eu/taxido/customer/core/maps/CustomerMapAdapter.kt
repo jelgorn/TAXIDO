@@ -37,6 +37,10 @@ interface CustomerMapAdapter {
         BookingViewport(draft, modifier)
     }
     @Composable fun Content(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit)
+    /** Map under a fixed selection pin. The default (test adapters) reuses [Content] as the source of a moved point. */
+    @Composable fun PickerViewport(target: String, position: Coordinates?, cameraRequest: Long, moved: (Coordinates) -> Unit, modifier: Modifier) {
+        Column(modifier) { Content(RouteDraft(), target, {}, { moved(it.coordinates) }) }
+    }
     @Composable fun RouteViewport(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit, modifier: Modifier) {
         Column(modifier.verticalScroll(rememberScrollState())) { Content(draft, target, select, point) }
     }
@@ -57,22 +61,35 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
     @Composable override fun RouteViewport(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit, modifier: Modifier) {
         RouteMap(draft, target, select, point, modifier, false)
     }
+    @Composable override fun PickerViewport(target: String, position: Coordinates?, cameraRequest: Long, moved: (Coordinates) -> Unit, modifier: Modifier) {
+        LocationPickerMap(configured, position, cameraRequest, moved, modifier)
+    }
     @Composable override fun BookingViewport(draft: RouteDraft, modifier: Modifier) { RouteMap(draft, "", {}, {}, modifier, true) }
     @Composable override fun TrackedBookingViewport(draft: RouteDraft, location: DriverLocationSnapshot?, stale: Boolean, modifier: Modifier) {
         RouteMap(draft, "", {}, {}, modifier, true, location, stale)
     }
     @Composable private fun RouteMap(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit, modifier: Modifier, readOnly: Boolean,
         location: DriverLocationSnapshot? = null, stale: Boolean = false, road: List<Coordinates>? = null) {
-        var enabled by remember { mutableStateOf(false) }
+        var enabled by remember { mutableStateOf(configured) }
         var loaded by remember { mutableStateOf(false) }
         var failed by remember { mutableStateOf(false) }
         // SDK rememberCameraPositionState uses rememberSaveable; keep precise camera coordinates out of Bundle.
         val camera = remember { CameraPositionState(CameraPosition.fromLatLngZoom(LatLng(48.7, 19.5), 6f)) }
         val scope = rememberCoroutineScope()
+        val context = androidx.compose.ui.platform.LocalContext.current
+        // Same pins as the Driver app (drawables shared by value) so A and B look identical in both apps.
+        val pickupPin by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.pickup_marker)) } }
+        val dropoffPin by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.dropoff_marker)) } }
         var viewport by remember { mutableStateOf(IntSize.Zero) }
         val padding = with(LocalDensity.current) { 32.dp.roundToPx() }
         val line = remember(road) { road.orEmpty().map { LatLng(it.latitude.toDouble(), it.longitude.toDouble()) } }
         val lineColor = LocalTaxidoColors.current.primary
+        // The route draws itself from A to B (same route = one animation; a new route restarts it).
+        val progress = remember(line) { androidx.compose.animation.core.Animatable(if (line.isEmpty()) 1f else 0f) }
+        LaunchedEffect(line, loaded) {
+            if (loaded && line.isNotEmpty()) progress.animateTo(1f, androidx.compose.animation.core.tween(1400, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        }
+        val drawn = line.take(((line.size - 1) * progress.value).toInt() + 1).takeIf { line.size > 1 } ?: line
         val positions = (draft.entries().mapNotNull { it.point?.coordinates?.let { p -> LatLng(p.latitude.toDouble(), p.longitude.toDouble()) } } +
             listOfNotNull(location?.let { LatLng(it.latitude, it.longitude) }) + line).distinct()
         fun fit() {
@@ -99,7 +116,7 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
                     uiSettings = MapUiSettings(mapToolbarEnabled = false, myLocationButtonEnabled = false),
                     onMapLoaded = { loaded = true },
                     onMapClick = { latLng -> if (!readOnly) Coordinates.from(latLng.latitude, latLng.longitude)?.let { point(RoutePoint(it, "Bod na mape", source = "MAP")) } }) {
-                    if (line.isNotEmpty()) Polyline(points = line, color = lineColor, width = 8f)
+                    if (drawn.size > 1) Polyline(points = drawn, color = lineColor, width = 8f)
                     location?.let { driver ->
                         Marker(state = rememberUpdatedMarkerState(LatLng(driver.latitude, driver.longitude)),
                             title = if (stale) "Staršia potvrdená poloha vodiča" else "Potvrdená poloha vodiča",
@@ -109,7 +126,7 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
                     draft.entries().forEach { entry -> entry.point?.let { value ->
                         key(entry.id) {
                             Marker(state = rememberUpdatedMarkerState(LatLng(value.coordinates.latitude.toDouble(), value.coordinates.longitude.toDouble())),
-                                title = entry.title, icon = BitmapDescriptorFactory.defaultMarker(if (entry.id == "dropoff") BitmapDescriptorFactory.HUE_RED else BitmapDescriptorFactory.HUE_VIOLET), snippet = if (readOnly) "Potvrdený bod jazdy" else if (entry.id == target) "Aktuálne upravovaný bod" else "Vybrať tento bod",
+                                title = entry.title, icon = if (entry.id == "dropoff") dropoffPin else pickupPin, snippet = if (readOnly) "Potvrdený bod jazdy" else if (entry.id == target) "Aktuálne upravovaný bod" else "Vybrať tento bod",
                                 onClick = { select(entry.id); false })
                         }
                     } }
@@ -124,4 +141,12 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
         }
         }
     }
+}
+
+private fun pinBitmap(context: android.content.Context, @androidx.annotation.DrawableRes id: Int): android.graphics.Bitmap {
+    val drawable = requireNotNull(context.getDrawable(id))
+    val bitmap = android.graphics.Bitmap.createBitmap(drawable.intrinsicWidth, drawable.intrinsicHeight, android.graphics.Bitmap.Config.ARGB_8888)
+    drawable.setBounds(0, 0, bitmap.width, bitmap.height)
+    drawable.draw(android.graphics.Canvas(bitmap))
+    return bitmap
 }

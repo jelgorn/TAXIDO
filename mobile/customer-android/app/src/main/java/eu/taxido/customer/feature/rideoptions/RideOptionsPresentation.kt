@@ -78,7 +78,7 @@ fun RideOptionsFailure.text(): String = when (this) {
     RideOptionsFailure.RATE_LIMITED -> "Limit výpočtov bol dosiahnutý. Počkajte a skúste znova neskôr."
     RideOptionsFailure.ROUTE_NOT_FOUND -> "Nenašla sa overená cestná trasa. Skontrolujte miesto nástupu a cieľ."
     RideOptionsFailure.OUTSIDE_COVERAGE -> "Niektorý bod je mimo schváleného pokrytia služby."
-    RideOptionsFailure.POINT_SOURCE_UNSUPPORTED -> "Miesto z vyhľadávania tu zatiaľ nie je dostupné. Vyberte bod na mape alebo použite polohu zariadenia."
+    RideOptionsFailure.POINT_SOURCE_UNSUPPORTED -> "Miesto z vyhľadávania tu zatiaľ nie je dostupné. Vymažte ho krížikom a vyberte bod priamo na mape alebo použite polohu zariadenia."
     RideOptionsFailure.REJECTED -> "Server požiadavku odmietol. Skontrolujte trasu a skúste znova."
     RideOptionsFailure.INVALID_RESPONSE -> "Server nevrátil platný odhad. Žiadna cena nebola potvrdená."
 }

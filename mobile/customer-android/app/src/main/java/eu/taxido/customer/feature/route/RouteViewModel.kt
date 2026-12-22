@@ -19,7 +19,8 @@ data class RouteState(val draft: RouteDraft = RouteDraft(), val target: String =
     val searching: Boolean = false, val locating: Boolean = false, val busy: Boolean = false,
     val quote: QuoteView? = null, val knownQuoteId: UUID? = null, val expired: Boolean = false, val message: String? = null, val epoch: Long = -1,
     val quoteFailure: Failure? = null, val quoteFailureCode: String? = null,
-    val homeLocation: HomeLocation = HomeLocation(), val pendingMapPoint: RoutePoint? = null) {
+    val homeLocation: HomeLocation = HomeLocation(), val pendingMapPoint: RoutePoint? = null,
+    val picking: Boolean = false, val cameraRequest: Long = 0) {
     val editingDraft get() = draft
 }
 
@@ -30,6 +31,7 @@ data class HomeLocation(val fix: LocationFix? = null, val request: Long = 0, val
 class RouteViewModel(private val auth: AuthRepository, private val quotes: QuoteRepository,
     places: PlaceSearchProvider, private val location: CustomerLocationProvider,
     rideOptions: eu.taxido.customer.feature.rideoptions.RideOptionsClient? = null,
+    private val addresses: AddressResolver? = null,
     private val now: () -> Instant = Instant::now) : ViewModel() {
     private val mutable = MutableStateFlow(RouteState())
     val state = mutable.asStateFlow()
@@ -44,6 +46,7 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
     private var generation = 0L
     private var quoteJob: Job? = null
     private var locationJob: Job? = null
+    private var addressJob: Job? = null
     private var expiryJob: Job? = null
     private var homeExpiry: Job? = null
     private var locationGeneration = 0L
@@ -71,7 +74,9 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
     private fun cancelAll() { generation++; quoteJob?.cancel(); expiryJob?.cancel(); homeExpiry?.cancel(); cancelInput(); coordinator?.routeChanged(null) }
     fun cancelInput() {
         search.close(); locationGeneration++; locationJob?.cancel()
-        mutable.value = mutable.value.copy(searching = false, locating = false, pendingMapPoint = null,
+        // An open map picker keeps its candidate (activity recreation, search inside the picker); only cancelPicker drops it.
+        val candidate = mutable.value.pendingMapPoint.takeIf { mutable.value.picking }
+        mutable.value = mutable.value.copy(searching = false, locating = false, pendingMapPoint = candidate,
             homeLocation = mutable.value.homeLocation.copy(loading = false))
     }
     fun cancelEdit() { cancelInput() }
@@ -89,7 +94,7 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
         val current = mutable.value
         if (current.editingDraft.entries().none { it.id == id }) return
         cancelEdit()
-        mutable.value = mutable.value.copy(target = id, step = 1, message = null)
+        mutable.value = mutable.value.copy(target = id, step = 1, message = null, picking = false, pendingMapPoint = null)
     }
     fun point(value: RoutePoint) {
         val current = mutable.value
@@ -107,18 +112,63 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
         val current = mutable.value
         change(current.draft.swap())
     }
+    /** Opens the map picker for one end of the ride; the confirmed draft (and its quote) stays untouched until confirmation. */
+    fun openPicker(id: String = mutable.value.target) {
+        if (mutable.value.draft.entries().none { it.id == id }) return
+        target(id)
+        val current = mutable.value
+        val existing = current.draft.entries().first { it.id == id }.point
+        val fix = current.homeLocation.fix?.takeIf { id == "pickup" && it.valid() && !it.approximate }
+        mutable.value = current.copy(picking = true, cameraRequest = current.cameraRequest + 1,
+            pendingMapPoint = existing ?: fix?.let { RoutePoint(it.coordinates, "Aktuálna poloha", source = "GPS") })
+    }
+    fun cancelPicker() {
+        addressJob?.cancel()
+        mutable.value = mutable.value.copy(picking = false)
+        cancelInput()
+    }
+    /** A point the user moved the map to. A correction of a Places result keeps its provenance but never its Place ID. */
     fun previewMapPoint(value: RoutePoint) {
         val current = mutable.value
         if (current.step != 1 || current.searching || current.locating) return
-        val previous = current.editingDraft.entries().firstOrNull { it.id == current.target }?.point
+        val previous = current.pendingMapPoint ?: current.editingDraft.entries().firstOrNull { it.id == current.target }?.point
         val source = if (previous?.googlePlace == true || previous?.source == "PLACES") "PLACES" else "MAP"
-        mutable.value = current.copy(pendingMapPoint = RoutePoint(value.coordinates, "Bod vybraný na mape", source = source))
+        mutable.value = current.copy(pendingMapPoint = RoutePoint(value.coordinates, "Vybrané miesto na mape", source = source), message = null)
+        resolveAddress(value.coordinates)
+    }
+    private fun resolveAddress(coordinates: Coordinates) {
+        val resolver = addresses ?: return
+        addressJob?.cancel()
+        addressJob = viewModelScope.launch {
+            delay(500)
+            val text = try { withTimeoutOrNull(5_000) { resolver.address(coordinates) } }
+                catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
+            val candidate = mutable.value.pendingMapPoint
+            if (text != null && candidate?.coordinates == coordinates) mutable.value = mutable.value.copy(pendingMapPoint = candidate.copy(label = text))
+        }
+    }
+    /** A searched or located point inside the picker becomes the candidate and the camera moves to it. */
+    private fun candidate(value: RoutePoint) {
+        addressJob?.cancel()
+        cancelInput()
+        mutable.value = mutable.value.copy(pendingMapPoint = value, cameraRequest = mutable.value.cameraRequest + 1, message = null)
     }
     fun cancelMapPoint() {
+        addressJob?.cancel()
         mutable.value = mutable.value.copy(pendingMapPoint = null)
     }
     fun confirmMapPoint() {
-        mutable.value.pendingMapPoint?.let(::point)
+        val value = mutable.value.pendingMapPoint ?: return
+        addressJob?.cancel()
+        mutable.value = mutable.value.copy(picking = false, pendingMapPoint = null)
+        point(value)
+    }
+    /** Home "Kam cestujete?": a fresh precise fix is offered as the pickup; it never replaces a chosen one. */
+    fun suggestPickup() {
+        val current = mutable.value
+        val fix = current.homeLocation.fix ?: return
+        if (current.draft.pickup != null || !fix.valid() || fix.approximate) return
+        change(current.draft.point("pickup", RoutePoint(fix.coordinates, "Aktuálna poloha", source = "GPS")))
     }
     fun category(value: VehicleCategory) { change(mutable.value.draft.category(value)) }
     fun bookingCreated(quoteId: UUID) {
@@ -129,6 +179,7 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
     }
     fun step(value: Int) {
         cancelEdit()
+        mutable.value = mutable.value.copy(picking = false, pendingMapPoint = null)
         val error = if (value > 1) mutable.value.draft.error() else null
         mutable.value = mutable.value.copy(step = if (error == null) value.coerceIn(1, 3) else 1, message = error)
         // One public request for the four estimates per confirmed route; an unchanged route reuses what is held.
@@ -158,12 +209,15 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
     fun queryAddress(value: String) {
         val current = mutable.value
         if (!current.searching) return
-        if (search.state.value.query != value) change(current.draft.point(current.target, null), keepSearch = true)
+        // Searching inside the picker must not drop the confirmed point before the user confirms a new one.
+        if (!current.picking && search.state.value.query != value) change(current.draft.point(current.target, null), keepSearch = true)
         search.query(value)
     }
     fun suggestion(value: PlaceSuggestion) {
         val target = mutable.value.target; val epoch = mutable.value.epoch
-        search.select(value) { if (mutable.value.target == target && mutable.value.epoch == epoch) point(it) }
+        search.select(value) {
+            if (mutable.value.target == target && mutable.value.epoch == epoch) { if (mutable.value.picking) candidate(it) else point(it) }
+        }
     }
     fun permissionDenied() { mutable.value = mutable.value.copy(message = "Prístup k polohe ste nepovolili. Vyhľadajte adresu alebo použite mapu.") }
     fun locationPermissionRequest(home: Boolean = false): LocationPermissionRequest {
@@ -196,6 +250,8 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
                         delay(60_001 - fix.ageMillis)
                         if (mutable.value.homeLocation.request == ticket) homeLocationFailed(LocationFailure.STALE)
                     }
+                } else if (mutable.value.picking) {
+                    candidate(RoutePoint(fix.coordinates, if (fix.approximate) "Približná aktuálna poloha" else "Aktuálna poloha", source = "GPS"))
                 } else {
                     point(RoutePoint(fix.coordinates, if (fix.approximate) "Približná aktuálna poloha" else "Aktuálna poloha", source = "GPS"))
                     mutable.value = mutable.value.copy(message = if (fix.approximate) "Približná poloha · presnosť približne ${fix.accuracyMeters.toInt()} m. Skontrolujte bod na mape." else "Poloha je nastavená. Skontrolujte miesto vyzdvihnutia.")
