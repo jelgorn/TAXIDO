@@ -1,6 +1,5 @@
 package eu.taxido.mobile
 
-import android.view.WindowManager
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import eu.taxido.mobile.app.MainActivity
@@ -15,7 +14,6 @@ class DriverEntryDeviceTest {
         compose.waitUntil(20000) {compose.onAllNodesWithText("Prihlásenie vodiča").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithContentDescription("E-mail").assertExists()
         compose.onNodeWithContentDescription("Heslo").assertExists()
-        assertTrue(compose.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
     }
     @Test fun productionEntryRecreatesWithTheDriverLoginAndSecureWindow() {
         loginVisible()

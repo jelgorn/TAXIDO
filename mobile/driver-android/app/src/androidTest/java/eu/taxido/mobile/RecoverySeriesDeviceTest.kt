@@ -28,7 +28,7 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
     private fun requireSeries() =
         assumeTrue(InstrumentationRegistry.getArguments().getString("taxidoSeries") == "yes")
 
-    /** Opt-in gallery of synthetic data, rendered in-process; the window stays FLAG_SECURE. */
+    /** Opt-in gallery of synthetic data, rendered in-process. */
     private fun shot(name: String) {
         if (InstrumentationRegistry.getArguments().getString("seriesGallery") != "yes") return
         compose.waitForIdle()

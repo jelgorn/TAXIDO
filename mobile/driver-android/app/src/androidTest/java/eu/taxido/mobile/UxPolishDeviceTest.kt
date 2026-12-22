@@ -23,7 +23,7 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 
-/** Synthetic native preview host. Production Activity/FLAG_SECURE are untouched. */
+/** Synthetic native preview host. Production Activity is untouched. */
 class UxPolishDeviceTest {
     @get:Rule val compose = createComposeRule()
     private fun capture(name: String) {

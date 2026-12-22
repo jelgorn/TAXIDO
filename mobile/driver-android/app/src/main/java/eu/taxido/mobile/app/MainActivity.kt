@@ -7,7 +7,6 @@ import eu.taxido.mobile.feature.session.*
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import android.os.Bundle
 import android.content.Intent
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -60,7 +59,6 @@ class MainActivity : ComponentActivity() {
                 .withEndAction { provider.remove() }.start()
         }
         pushIntent = intent
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         // Compose owns system-bar and IME insets, including on Android versions before enforced edge-to-edge.
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         val auth = (application as TaxidoApplication).auth

@@ -120,14 +120,23 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
             if (!disposed) {
                 try {
                     map.isMyLocationEnabled = locationAllowed
+                    map.uiSettings.isMyLocationButtonEnabled = false // the app's own recenter button is the only one
                     // followMyLocation enables navigation UI; browsing must stay independent of Navigator.
                     @Suppress("DEPRECATION")
                     val location = if (locationAllowed) map.myLocation else null
                     if (location != null) map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(location.latitude, location.longitude), 15f))
+                    else if (locationAllowed) {
+                        // No fix yet right after login: center once on the first location the map receives.
+                        @Suppress("DEPRECATION")
+                        map.setOnMyLocationChangeListener { first ->
+                            map.setOnMyLocationChangeListener(null)
+                            if (!disposed) map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(first.latitude, first.longitude), 15f))
+                        }
+                    }
                 } catch (_: SecurityException) { onLocationUnavailable() }
             }
         }
-        onDispose { disposed = true }
+        onDispose { disposed = true; if (browsing) view.getMapAsync { map -> @Suppress("DEPRECATION") map.setOnMyLocationChangeListener(null) } }
     }
     AndroidView(factory = { view }, modifier = modifier)
 }
