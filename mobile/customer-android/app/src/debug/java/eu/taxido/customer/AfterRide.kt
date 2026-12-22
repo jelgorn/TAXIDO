@@ -185,9 +185,9 @@ private fun HistoryPreview(page: BookingCase, journey: Trip?, retry: () -> Unit,
             Text("Načítavame jazdy…", Modifier.padding(vertical = 16.dp))
         }
         HistoryError, HistoryEmpty -> Column(Modifier.verticalScroll(rememberScrollState())) {
-            if (page == HistoryError) TaxidoIllustratedEmpty(R.drawable.empty_rides, "História nie je dostupná",
+            if (page == HistoryError) TaxidoEmptyState("História nie je dostupná",
                 "Skontrolujte pripojenie a skúste to znova.") { TaxidoButton("Skúsiť znova", retry) }
-            else TaxidoIllustratedEmpty(R.drawable.empty_rides, "Zatiaľ žiadne jazdy", "Po prvej jazde tu nájdete jej detail aj stav platby.")
+            else TaxidoEmptyState("Zatiaľ žiadne jazdy", "Po prvej jazde tu nájdete jej detail aj stav platby.", illustration = R.drawable.illustration_ride_history)
         }
         else -> {
             val rows = remember(page) {

@@ -145,7 +145,7 @@ private fun HomePanel(page: BookingCase, navigate: (BookingCase) -> Unit) {
             if (tab == CustomerDestination.ACTIVE_BOOKINGS) {
                 Text("Moje jazdy", style = TaxidoType.pageHeading)
                 if (ride != null) RideCard(ride) { navigate(ride) }
-                else TaxidoIllustratedEmpty(R.drawable.empty_rides, "Žiadne aktívne jazdy")
+                else TaxidoEmptyState("Žiadne aktívne jazdy", illustration = R.drawable.illustration_ride_history)
             } else {
                 Text("Účet", style = TaxidoType.pageHeading)
                 TaxidoGlyph(TaxidoIcons.Account, Modifier.padding(vertical = 24.dp))
@@ -240,7 +240,7 @@ private fun RoutePanel(page: BookingCase, autofocus: Boolean, stops: Pair<String
                     ready -> Unit
                     !edited && page == Loading -> {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
-                        TaxidoLoadingSkeleton()
+                        TaxidoLoadingSkeleton { TaxidoSkeletonBlock(Modifier.fillMaxWidth().height(16.dp)) }
                     }
                     matches.isEmpty() -> TaxidoFormFeedback("Bez výsledkov. Skúste inú adresu.")
                     else -> matches.take(2).forEach { (name, address) ->

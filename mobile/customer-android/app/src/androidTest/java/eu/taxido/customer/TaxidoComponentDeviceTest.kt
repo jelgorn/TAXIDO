@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.Density
@@ -37,12 +38,16 @@ class TaxidoComponentDeviceTest {
         var enabled by mutableStateOf(true)
         compose.setContent { inputMode = LocalInputModeManager.current
             TaxidoDesignTheme { TaxidoSurface {
-            TaxidoButton("Pokračovať", { count++ }, Modifier.focusRequester(requester), loading = busy, enabled = enabled)
+            TaxidoButton("Pokračovať", { count++ }, Modifier.focusRequester(requester).testTag("action"), loading = busy, enabled = enabled, loadingLabel = "Načítavame ceny…")
         } } }
         compose.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard); requester.requestFocus() }
         compose.onNodeWithText("Pokračovať").assertIsFocused().performKeyInput { pressKey(Key.Enter); pressKey(Key.Spacebar) }
+        val idle = compose.onNodeWithTag("action").fetchSemanticsNode().size
         compose.runOnIdle { assertEquals(2, count); busy = true }
-        compose.onNodeWithText("Pokračovať · Načítava sa").assertIsNotEnabled()
+        // One natural text replaces the label and the button keeps its size.
+        compose.onNodeWithText("Pokračovať").assertDoesNotExist()
+        assertEquals(idle, compose.onNodeWithTag("action").fetchSemanticsNode().size)
+        compose.onNodeWithText("Načítavame ceny…").assertIsNotEnabled()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Načítava sa"))
             .performTouchInput { click() }
         compose.runOnIdle { assertEquals(2, count); busy = false; enabled = false }
@@ -96,7 +101,7 @@ class TaxidoComponentDeviceTest {
                 compose.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard); requester.requestFocus() }
                 compose.onNodeWithText("Pokračovať").assertIsFocused()
             }
-            compose.onNodeWithText(if (next == "disabled") "Nedostupné" else if (next == "loading") "Pokračovať · Načítava sa" else "Pokračovať")
+            compose.onNodeWithText(if (next == "disabled") "Nedostupné" else if (next == "loading") "Pokračovať" else "Pokračovať")
                 .performScrollTo().assertIsDisplayed()
             compose.waitForIdle()
             val name = "ds01-" + (if (theme) "dark" else "light") + "-$width-" + (font * 100).toInt() + "-$next.png"

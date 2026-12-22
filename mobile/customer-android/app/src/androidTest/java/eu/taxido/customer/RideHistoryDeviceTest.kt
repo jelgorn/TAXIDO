@@ -55,14 +55,14 @@ class RideHistoryDeviceTest {
                 .assert(hasContentDescription("Detail jazdy"))
             ride(hasText("Načítať ďalšie")).performScrollTo().assertIsDisplayed().assertHasClickAction()
                 .assertHeightIsAtLeast(48.dp)
-            ride(hasText("Obnoviť zoznam")).performScrollTo().assertIsDisplayed().assertHasClickAction()
+            compose.onNodeWithContentDescription("Obnoviť zoznam").assertIsDisplayed().assertHasClickAction().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
         }
     }
 
     @Test fun unavailableServerKeepsRetryReachable() {
         compose.setContent { Host { RideListScreen(state.value, BookingScope.HISTORY, {}, {}, {}, {}, {}) } }
         compose.runOnIdle { state.value = RideState(loaded = false, failure = eu.taxido.customer.core.network.Failure.NETWORK) }
-        compose.onNodeWithText("Obnoviť zoznam").performScrollTo().assertIsDisplayed().assertHasClickAction().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithText("Skúsiť znova").performScrollTo().assertIsDisplayed().assertHasClickAction().assertHeightIsAtLeast(48.dp)
     }
 
     @Test fun pullRefreshesOnceAndKeepsRidesWhileSkeletonIsForTheFirstLoadOnly() {

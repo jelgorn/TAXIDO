@@ -12,6 +12,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.taxido.customer.core.ui.design.TaxidoFeedbackTone
 import eu.taxido.customer.core.ui.design.TaxidoFormFeedback
+import eu.taxido.customer.core.ui.design.TaxidoIllustration
+import eu.taxido.customer.R
+import androidx.compose.ui.Alignment
 
 /** Truthful card-payment presentation. A completed ride is never, by itself, a paid ride. */
 internal enum class PaymentResultKind { UNCONFIRMED, HISTORICAL, UNDER_REVIEW, RELEASE_PENDING, RESERVED, PROCESSING, PAID, VOIDED, REFUNDED }
@@ -22,6 +25,20 @@ internal data class PaymentResult(val kind: PaymentResultKind, val headline: Str
         PaymentResultKind.UNDER_REVIEW, PaymentResultKind.RELEASE_PENDING, PaymentResultKind.UNCONFIRMED -> TaxidoFeedbackTone.WARNING
         else -> TaxidoFeedbackTone.INFO
     }
+    /** Success only for a confirmed capture. A receipt has no failed kind: a declined card never becomes a ride. */
+    val illustration get() = when (kind) {
+        PaymentResultKind.PAID -> R.drawable.illustration_payment_success
+        PaymentResultKind.UNDER_REVIEW, PaymentResultKind.PROCESSING, PaymentResultKind.UNCONFIRMED -> R.drawable.illustration_payment_pending
+        else -> null
+    }
+}
+
+/** Artwork of the checkout result. Pending until the outcome is known; failed only when the payment definitely did not happen. */
+internal fun PaymentIntent.illustration(): Int? = when (status) {
+    PaymentIntentStatus.REJECTED -> R.drawable.illustration_payment_failed
+    PaymentIntentStatus.EXPIRED -> if (checkoutResolved) R.drawable.illustration_payment_failed else R.drawable.illustration_payment_pending
+    PaymentIntentStatus.PENDING_AUTHORIZATION, PaymentIntentStatus.UNKNOWN, PaymentIntentStatus.AUTHORIZED -> R.drawable.illustration_payment_pending
+    PaymentIntentStatus.BOOKING_CREATED -> null
 }
 
 private val reviewStatuses = setOf("UNKNOWN", "RECONCILIATION_REQUIRED", "REVIEW")
@@ -45,7 +62,7 @@ internal fun BookingView.paymentResult(fresh: Boolean): PaymentResult? {
         receipt.reconciliation != null || receipt.status in reviewStatuses -> result(PaymentResultKind.UNDER_REVIEW, "Platbu overujeme",
             "Platbu overujeme. Úhrada zatiaľ nie je potvrdená.")
         receipt.status == "AUTHORIZED" && status in setOf(BookingStatus.CANCELLED, BookingStatus.EXPIRED, BookingStatus.ABORTED) ->
-            result(PaymentResultKind.RELEASE_PENDING, "Uvoľnenie sumy čaká na potvrdenie", "Uvoľnenie rezervovanej sumy ešte čaká na potvrdenie poskytovateľa.")
+            result(PaymentResultKind.RELEASE_PENDING, "Uvoľnenie sumy čaká na potvrdenie", "Uvoľnenie rezervovanej sumy ešte čaká na potvrdenie platobnej brány.")
         receipt.status == "AUTHORIZED" && status == BookingStatus.COMPLETED -> result(PaymentResultKind.PROCESSING, "Platba sa spracúva",
             "Jazda je dokončená. Suma je rezervovaná, úhrada zatiaľ nie je potvrdená.")
         receipt.status == "AUTHORIZED" -> result(PaymentResultKind.RESERVED, "Suma je rezervovaná", "Suma je rezervovaná. Úhrada zatiaľ nie je potvrdená.")
@@ -64,6 +81,7 @@ internal fun BookingView.awaitsPaymentOutcome(): Boolean = status == BookingStat
 internal fun PaymentResultSection(detail: BookingView, fresh: Boolean, modifier: Modifier = Modifier) {
     val result = detail.paymentResult(fresh) ?: return
     Column(modifier) {
+        result.illustration?.let { TaxidoIllustration(it, Modifier.align(Alignment.CenterHorizontally)) }
         if (result.sandbox) TaxidoFormFeedback("GoPay Sandbox · testovací platobný stav")
         Text(result.headline, fontSize = 17.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(bottom = 6.dp).semantics { heading() })
         TaxidoFormFeedback(result.body, result.tone)

@@ -164,7 +164,7 @@ internal fun BookingMap(modifier: Modifier, route: Boolean = false, back: (() ->
             }
         }
         if (back != null) Surface(Modifier.padding(12.dp), shape = CircleShape, shadowElevation = 3.dp) {
-            TaxidoIconButton(TaxidoIcons.Back, "Späť", back)
+            TaxidoIconButton(TaxidoIcons.Back, "Späť", action = back)
         }
         Surface(Modifier.align(Alignment.BottomEnd).padding(12.dp), shape = CircleShape, shadowElevation = 3.dp) {
             TaxidoIconButton(TaxidoIcons.MyLocation, "Centrovať mapu") { pan = Offset.Zero; onMove() }

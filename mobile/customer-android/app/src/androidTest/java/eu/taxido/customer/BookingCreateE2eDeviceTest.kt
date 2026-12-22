@@ -68,7 +68,7 @@ class BookingCreateE2eDeviceTest {
     private fun login(email: String, password: String) {
         waitText("Prihlásenie"); fill("E-mail", email); fill("Heslo", password); click("Prihlásiť sa"); waitHome()
     }
-    private fun logout() { click("Účet"); click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.") }
+    private fun logout() { click("Účet"); click("Odhlásiť sa"); waitText("Odhlásenie je potvrdené.") }
     private fun bookings() = ViewModelProvider(compose.activity)[BookingViewModel::class.java]
     /** The hosted gateway is never opened; only the intent launch is intercepted. */
     private fun <T> withoutGateway(block: () -> T): T {

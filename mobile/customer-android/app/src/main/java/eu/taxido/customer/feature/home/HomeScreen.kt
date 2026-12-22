@@ -42,7 +42,7 @@ fun HomeScreen(map: CustomerMapAdapter, sheet: HomeSheet, changeSheet: (HomeShee
             Surface(Modifier.align(Alignment.BottomEnd).padding(TaxidoSpacing.base),
                 shape = MaterialTheme.shapes.medium, shadowElevation = TaxidoDimensions.sheetElevation) {
                 if (location.loading) androidx.compose.material3.CircularProgressIndicator(Modifier.padding(TaxidoSpacing.md).size(24.dp), strokeWidth = 2.dp)
-                else TaxidoIconButton(TaxidoIcons.MyLocation, "Vycentrovať na moju polohu", center)
+                else TaxidoIconButton(TaxidoIcons.MyLocation, "Vycentrovať na moju polohu", action = center)
             }
         }
     }

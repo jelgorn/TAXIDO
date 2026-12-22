@@ -52,6 +52,21 @@ class RideHistoryPresentationTest {
         assertTrue(all.contains(PaymentResultKind.PAID))
     }
 
+    @Test fun paymentArtworkNeverClaimsMoreThanTheKnownOutcome() {
+        val success = R.drawable.illustration_payment_success; val pending = R.drawable.illustration_payment_pending; val failed = R.drawable.illustration_payment_failed
+        assertEquals(success, cardRide(paymentStatus = "CAPTURED").paymentResult(true)!!.illustration)
+        assertEquals(pending, cardRide(paymentStatus = "CAPTURED").paymentResult(false)!!.illustration)
+        for (s in listOf("UNKNOWN", "RECONCILIATION_REQUIRED", "AUTHORIZED", "UNSETTLED"))
+            assertEquals(s, pending, cardRide(paymentStatus = s).paymentResult(true)!!.illustration)
+        for (s in listOf("VOIDED", "REFUNDED")) assertNull(s, cardRide(paymentStatus = s).paymentResult(true)!!.illustration)
+        fun intent(status: PaymentIntentStatus, resolved: Boolean = false) = PaymentIntent(UUID.randomUUID(), UUID.randomUUID(), "2.46".toBigDecimal(), status,
+            Instant.now(), Instant.now(), null, null, 1, null, "SANDBOX", checkoutResolved = resolved).illustration()
+        for (s in listOf(PaymentIntentStatus.PENDING_AUTHORIZATION, PaymentIntentStatus.UNKNOWN, PaymentIntentStatus.AUTHORIZED)) assertEquals(pending, intent(s))
+        assertEquals(failed, intent(PaymentIntentStatus.REJECTED, true))
+        assertEquals(pending, intent(PaymentIntentStatus.EXPIRED)); assertEquals(failed, intent(PaymentIntentStatus.EXPIRED, true))
+        assertNull(intent(PaymentIntentStatus.BOOKING_CREATED))
+    }
+
     @Test fun cashRidesHaveNoCardPaymentClaimAndNeverShowPaidByCard() {
         val cash = BookingJson.view(customerDetailBody())
         assertNull(cash.paymentResult(true))

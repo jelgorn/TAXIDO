@@ -24,6 +24,7 @@ import eu.taxido.customer.core.maps.CustomerMapAdapter
 import eu.taxido.customer.core.network.BookingScope
 import eu.taxido.customer.core.ui.design.*
 import eu.taxido.customer.core.ui.message
+import eu.taxido.customer.core.ui.LoadFailure
 import eu.taxido.customer.feature.route.*
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -46,7 +47,8 @@ private fun java.time.Instant.display() = DateTimeFormatter.ofPattern("d. M. yyy
 
 @Composable
 fun RideScreen(state: RideState, scope: BookingScope, id: UUID?, model: RideViewModel,
-    map: CustomerMapAdapter, select: (UUID) -> Unit, list: (BookingScope) -> Unit, home: () -> Unit, help: () -> Unit) {
+    map: CustomerMapAdapter, select: (UUID) -> Unit, list: (BookingScope) -> Unit, home: () -> Unit, help: () -> Unit,
+    retry: () -> Unit = home) {
     val driverLocation by model.driverLocation.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current
     DisposableEffect(model, lifecycle, scope, id) {
@@ -65,7 +67,7 @@ fun RideScreen(state: RideState, scope: BookingScope, id: UUID?, model: RideView
         ActiveBookingScreen(state.takeIf { it.id == id } ?: RideState(), map, { cancel = true }, model::refresh, { list(scope) }, home,
             driverLocation.takeIf { scope == BookingScope.ACTIVE && state.id == id && state.detail?.id == id &&
                 it.bookingId == id && it.epoch == state.epoch && model.currentLocation(it) } ?: TrackingReading(), model::rate, help,
-            receipt = scope == BookingScope.HISTORY)
+            receipt = scope == BookingScope.HISTORY, retry = retry)
     }
 }
 
@@ -76,12 +78,23 @@ fun RideScreen(state: RideState, scope: BookingScope, id: UUID?, model: RideView
 @Composable
 fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () -> Unit, refresh: () -> Unit,
     back: () -> Unit, home: () -> Unit, tracking: TrackingReading = TrackingReading(),
-    rate: (Int) -> Unit = {}, help: (() -> Unit)? = null, receipt: Boolean = false) {
+    rate: (Int) -> Unit = {}, help: (() -> Unit)? = null, receipt: Boolean = false,
+    retry: () -> Unit = home) {
     val detail = state.detail
     if (receipt && detail == null && state.failure == null) {
         Column(Modifier.fillMaxSize()) {
             TaxidoTopBar("Detail jazdy", back)
             ReceiptSkeleton(map.configured)
+        }
+        return
+    }
+    if (detail == null && state.failure != null && !state.loading) {
+        Column(Modifier.fillMaxSize()) {
+            TaxidoTopBar("Detail jazdy", back)
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+                LoadFailure("Stav jazdy sa nepodarilo načítať", state.failure, refresh)
+                if (help != null) TaxidoButton("Pomoc a podpora", help, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT)
+            }
         }
         return
     }
@@ -102,7 +115,7 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
                     map.TrackedBookingViewport(draft, panel.mapDriverPoint, panel.mapDriverPointOld, Modifier.fillMaxSize())
                 }
                 ActiveRidePanel(panel, cancel, refresh, Modifier.align(Alignment.BottomCenter).heightIn(max = panelMax),
-                    onSupport = help, onHome = home.takeIf { !receipt }, driverPhoto = state.photo.takeIf { state.fresh })
+                    onSupport = help, onRetry = retry.takeIf { !receipt }, driverPhoto = state.photo.takeIf { state.fresh })
             }
         }
         return
@@ -196,8 +209,8 @@ fun BookingStatusPanel(state: RideState, cancel: () -> Unit, refresh: () -> Unit
             TaxidoGlyph(if (detail?.status == BookingStatus.COMPLETED) TaxidoIcons.Success else TaxidoIcons.Car)
             Text(detail?.status?.label() ?: "Overujeme stav jazdy…", style = TaxidoType.stepHeading,
                 modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite })
-            if (state.loading && detail == null) TaxidoLoadingSkeleton()
-            if (state.cancelling) TaxidoFormFeedback("Overujeme zrušenie. Výsledok potvrdí server.")
+            if (state.loading && detail == null) ActiveRideSkeleton()
+            if (state.cancelling) TaxidoFormFeedback("Overujeme zrušenie jazdy…")
             if (state.cancelUnknown) TaxidoFormFeedback("Výsledok zrušenia nie je potvrdený. Jazda mohla pokračovať alebo byť zrušená. Načítajte aktuálny stav.", TaxidoFeedbackTone.WARNING)
             state.failure?.let { TaxidoFormFeedback(it.message(), TaxidoFeedbackTone.ERROR) }
             if (detail != null) {

@@ -53,11 +53,11 @@ internal fun RideNotificationControls(push: AndroidPush) {
         PushPermission.ALLOWED -> {
             Text(when (registration) {
                 PushRegistration.REGISTERED -> "Upozornenia sú povolené."
-                PushRegistration.SYNCING -> "Overujeme registráciu zariadenia…"
-                else -> "Registrácia zariadenia zatiaľ nie je potvrdená."
+                PushRegistration.SYNCING -> "Zapíname upozornenia…"
+                else -> "Upozornenia sa zatiaľ nepodarilo zapnúť."
             })
             if (registration == PushRegistration.UNAVAILABLE)
-                TaxidoButton("Overiť registráciu", push::refresh, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY)
+                TaxidoButton("Skúsiť znova", push::refresh, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY)
         }
     }
 }

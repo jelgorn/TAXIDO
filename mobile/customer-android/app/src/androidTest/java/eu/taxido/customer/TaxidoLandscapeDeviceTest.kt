@@ -40,7 +40,7 @@ class TaxidoLandscapeDeviceTest {
         for (theme in listOf(false, true)) {
             compose.runOnIdle { dark = theme }
             compose.onNodeWithText("Nedostupné").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
-            compose.onNodeWithText("Čakajte · Načítava sa").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+            compose.onNodeWithText("Čakajte").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
             compose.onNodeWithText("Potvrdiť výber zastávky s veľmi dlhou slovenskou adresou").performScrollTo().assertIsDisplayed().performClick()
             java.io.File(context.noBackupFilesDir, "ds01-landscape-200-" + (if (theme) "dark" else "light") + ".png").outputStream().use {
                 compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)

@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import eu.taxido.customer.R
 import eu.taxido.customer.core.ui.design.*
 import eu.taxido.customer.core.ui.onBlur
+import eu.taxido.customer.core.ui.LoadFailure
 
 @Composable
 fun ProfileScreen(state: ProfileState, model: ProfileViewModel, home: () -> Unit = {}) {
@@ -44,11 +45,14 @@ fun ProfileScreen(state: ProfileState, model: ProfileViewModel, home: () -> Unit
     val phase = state.presentation()
     val title = if (state.loaded && state.profile == null) "Doplňte svoj profil" else if (state.editing) "Úprava profilu" else "Môj profil"
     Column(Modifier.fillMaxSize()) {
-    TaxidoTopBar(title, back)
+    TaxidoTopBar(title, back) {
+        if (state.loaded && !state.editing) TaxidoIconButton(TaxidoIcons.Refresh, "Obnoviť profil", enabled = !state.busy && !state.refreshing, action = model::reload)
+    }
     TaxidoFormLayout("", "", showBrand = false, refreshing = state.refreshing, refreshEnabled = !state.busy && !state.editing,
         refresh = model::reload) {
+        if (!state.loaded && state.failure != null) LoadFailure("Profil sa nepodarilo načítať", state.failure, model::reload)
         // The rules are explained at the fields; the summary only says that something needs attention.
-        TaxidoFormFeedback(if (state.failure == null && state.errors.isNotEmpty()) stringResource(R.string.auth_check_fields) else state.message,
+        TaxidoFormFeedback(if (state.failure == null && state.errors.isNotEmpty()) stringResource(R.string.auth_check_fields) else state.message?.takeIf { state.loaded },
             when (phase) {
                 ProfilePresentation.SAVED_CONFIRMED -> TaxidoFeedbackTone.SUCCESS
                 ProfilePresentation.SAVE_UNCONFIRMED -> TaxidoFeedbackTone.WARNING
@@ -79,8 +83,6 @@ fun ProfileScreen(state: ProfileState, model: ProfileViewModel, home: () -> Unit
                 }
             }
         }
-        TaxidoButton("Načítať profil znova", model::reload, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY,
-            !state.busy && !state.refreshing)
     }
     }
 }
@@ -135,7 +137,7 @@ private fun ProfileEditor(state: ProfileState, left: MutableSet<String>, change:
                     }
                 }
             }
-            TaxidoButton("Uložiť profil", save, Modifier.fillMaxWidth(), enabled = !state.busy, loading = state.busy)
+            TaxidoButton("Uložiť profil", save, Modifier.fillMaxWidth(), enabled = !state.busy, loading = state.busy, loadingLabel = "Ukladáme profil…")
         }
     }
 }

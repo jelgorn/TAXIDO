@@ -78,6 +78,18 @@ class RideOptionsPresentationTest {
         RideAvailability.entries.filter { it != RideAvailability.UNPRICED }.forEach { assertTrue(note(it).selectable) }
     }
 
+    @Test fun noDriversMarkNeedsAFreshAnswerWithoutADriverInEveryCategory() {
+        val all = VehicleCategory.entries.map { it to "8.90" }.toTypedArray()
+        val none = ready(estimateOf(*all, availability = RideAvailability.NO_NEARBY_DRIVER))
+        val ui = none.presentation(rideNow)
+        assertTrue(ui.noDrivers); assertEquals(4, ui.rows.count { it.selectable })
+        assertFalse(none.presentation(rideNow.plusSeconds(90)).noDrivers) // expired
+        assertFalse(ready(estimateOf(*all)).presentation(rideNow).noDrivers) // unknown is not "none"
+        assertFalse(ready(estimateOf(VehicleCategory.ECONOMY to "8.90", availability = RideAvailability.NO_NEARBY_DRIVER)).presentation(rideNow).noDrivers)
+        for (failure in listOf(RideOptionsFailure.OFFLINE, RideOptionsFailure.SERVER_UNAVAILABLE))
+            assertFalse(RideOfferModel().routeChanged(1).estimateRequested(1).estimateFailed(1, failure).presentation(rideNow).noDrivers)
+    }
+
     @Test fun noPricedCategoryOffersRouteEditing() {
         val ui = ready(estimateOf()).presentation(rideNow)
         assertEquals(VehicleSelectionStage.READY, ui.stage)

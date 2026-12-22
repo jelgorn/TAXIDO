@@ -167,7 +167,7 @@ class CrossAppE2eDeviceTest {
         scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
         control("/c/demo09/fail-me")
         scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
-        waitText("Server je dočasne nedostupný")
+        waitText("Služba je dočasne nedostupná")
         compose.onNodeWithText("Prihlásenie").assertDoesNotExist()
     }
     private fun fixturePoint(target: String, lat: String, lon: String) {
@@ -483,7 +483,7 @@ class CrossAppE2eDeviceTest {
             compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
             control("/c/demo09/fail-me")
             rideNotification(first).contentIntent.send()
-            waitText("Server je dočasne nedostupný")
+            waitText("Služba je dočasne nedostupná")
             compose.onNodeWithText("Jazda dokončená").assertDoesNotExist()
             click("Skúsiť znova")
             waitText("Jazda dokončená")

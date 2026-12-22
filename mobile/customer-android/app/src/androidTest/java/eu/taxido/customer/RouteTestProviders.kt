@@ -105,14 +105,19 @@ internal fun androidx.compose.ui.test.junit4.ComposeTestRule.awaitKeyboard(view:
 internal fun SemanticsNodeInteractionsProvider.listedRides(): Set<String> {
     val list = onNodeWithTag(eu.taxido.customer.feature.booking.RIDE_LIST_TAG)
     val found = mutableSetOf<String>()
-    fun shown(text: String) = onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    // The refresh action exists only for a loaded list; an unloaded one must not pass as empty.
+    onNodeWithContentDescription("Obnoviť zoznam").assertExists()
     var index = 0
-    do {
-        list.performScrollToIndex(index++)
+    while (true) {
+        try { list.performScrollToIndex(index) } catch (end: Throwable) {
+            // Only the list's own "out of bounds" ends the walk; anything else is a real failure.
+            if (index == 0 || generateSequence(end) { it.cause }.none { it.message?.contains("out of bounds") == true }) throw end
+            break
+        }
+        index++
         onAllNodes(hasContentDescription("Detail jazdy") and hasClickAction()).fetchSemanticsNodes()
             .mapNotNullTo(found) { it.config.getOrNull(SemanticsProperties.TestTag)?.removePrefix("booking-") }
-        // "Obnoviť zoznam" closes a list with rides, the empty state one without; an unloaded list must not pass as empty.
-    } while (!shown("Obnoviť zoznam") && !shown("Zatiaľ žiadne jazdy"))
+    }
     return found
 }
 internal fun SemanticsNodeInteractionsProvider.listedRide(matcher: SemanticsMatcher): SemanticsNodeInteraction {

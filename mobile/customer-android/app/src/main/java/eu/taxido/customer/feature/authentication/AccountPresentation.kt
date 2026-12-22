@@ -34,6 +34,16 @@ fun AccountPage.action() = when (this) {
     AccountPage.RESET_SENT -> R.string.auth_open_mail
     AccountPage.RESET_CONFIRM -> R.string.auth_save_password
 }
+/** The one text of the action while it runs; null where the action does not wait. */
+fun AccountPage.progress(): Int? = when (this) {
+    AccountPage.LOGIN -> R.string.auth_progress_sign_in
+    AccountPage.REGISTER -> R.string.auth_progress_register
+    AccountPage.VERIFY -> R.string.auth_progress_verify
+    AccountPage.CHANGE_EMAIL -> R.string.auth_progress_email
+    AccountPage.RESET_REQUEST -> R.string.auth_progress_link
+    AccountPage.RESET_CONFIRM -> R.string.auth_progress_password
+    AccountPage.VERIFIED, AccountPage.RESET_SENT, AccountPage.RESET_SUCCESS -> null
+}
 fun AccountForm.enabled(session: SessionState) = !busy && !session.busy
 fun AccountForm.previousPage(): AccountPage? = if (busy || page == AccountPage.LOGIN) null else if (page == AccountPage.CHANGE_EMAIL) AccountPage.VERIFY else AccountPage.LOGIN
 fun AccountForm.inputErrors(): Map<String, Int> = buildMap {
@@ -55,7 +65,7 @@ fun AccountForm.visibleErrors(left: Set<String>): Map<String, Int> = inputErrors
     "email" -> email; "newEmail" -> newEmail; "password" -> password; "confirmation" -> confirmation; "code" -> code; else -> ""
 }.isNotEmpty() } + errors
 fun LogoutResult.message() = when (this) {
-    LogoutResult.CONFIRMED -> "Server potvrdil odhlásenie."
-    LogoutResult.CREDENTIAL_REJECTED -> "Relácia už nie je platná."
-    LogoutResult.LOCAL_ONLY -> "Lokálna relácia bola odstránená. Serverové odhlásenie nebolo potvrdené."
+    LogoutResult.CONFIRMED -> "Odhlásenie je potvrdené."
+    LogoutResult.CREDENTIAL_REJECTED -> "Prihlásenie už nie je platné."
+    LogoutResult.LOCAL_ONLY -> "V tomto zariadení ste odhlásení. Úplné odhlásenie zo služby nebolo potvrdené."
 }

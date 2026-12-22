@@ -1,5 +1,10 @@
 package eu.taxido.customer.feature.booking
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,19 +31,19 @@ internal fun RideRatingSection(state: RideState, detail: BookingView, rate: (Int
             val enabled = state.fresh && !state.ratingBusy && !state.loading
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (score in 1..5) {
-                    FilterChip(selected = stars == score, onClick = {
+                    Box(Modifier.size(48.dp).clip(CircleShape).selectable(stars == score, enabled = enabled, role = Role.RadioButton) {
                         // Confirms the choice only; the saved rating is confirmed by the server.
                         if (stars != score) ViewCompat.performHapticFeedback(view, HapticFeedbackConstantsCompat.SEGMENT_TICK)
                         stars = score
-                    },
-                        label = { Text("★ $score") }, enabled = enabled,
-                        modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "$score z 5 hviezdičiek" })
+                    }.semantics { contentDescription = "$score z 5 hviezdičiek" }, contentAlignment = Alignment.Center) {
+                        TaxidoGlyph(if (score <= stars) TaxidoIcons.StarChosen else TaxidoIcons.Star, size = 28.dp)
+                    }
                 }
             }
-            TaxidoFormFeedback("Ukladáme hodnotenie…".takeIf { state.ratingBusy })
             TaxidoFormFeedback("Výsledok hodnotenia sa nepodarilo potvrdiť. Načítajte aktuálny stav jazdy."
                 .takeIf { state.ratingFailure != null }, TaxidoFeedbackTone.WARNING)
-            TaxidoButton("Potvrdiť hodnotenie", { rate(stars) }, Modifier.fillMaxWidth(), enabled = enabled && stars != 0)
+            TaxidoButton("Potvrdiť hodnotenie", { rate(stars) }, Modifier.fillMaxWidth(),
+                enabled = enabled && stars != 0, loading = state.ratingBusy, loadingLabel = "Ukladáme hodnotenie…")
             TaxidoButton("Preskočiť", { skipped = true; stars = 0 }, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT,
                 enabled = !state.ratingBusy)
         }

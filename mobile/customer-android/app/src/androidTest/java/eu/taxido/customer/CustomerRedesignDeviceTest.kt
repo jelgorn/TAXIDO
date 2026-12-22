@@ -120,10 +120,10 @@ class CustomerRedesignDeviceTest {
         } }
         for (status in BookingStatus.entries) {
             compose.runOnIdle { state.value = RideState(id = id, detail = detail(status), fresh = true) }
-            compose.onNodeWithText((if (status == BookingStatus.EXPIRED) "Nenašli sme vodiča." else if (status.active()) status.label() else status.receiptTitle())).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText((if (status == BookingStatus.EXPIRED) "Momentálne nie sú dostupní vodiči" else if (status.active()) status.label() else status.receiptTitle())).performScrollTo().assertIsDisplayed()
             if (status == BookingStatus.SEARCHING) compose.onNodeWithText("Zrušiť jazdu").performScrollTo().assertHasClickAction()
             else compose.onNodeWithText("Zrušiť jazdu").assertDoesNotExist()
-            compose.onNodeWithText((if (status == BookingStatus.EXPIRED) "Nenašli sme vodiča." else if (status.active()) status.label() else status.receiptTitle())).performScrollTo()
+            compose.onNodeWithText((if (status == BookingStatus.EXPIRED) "Momentálne nie sú dostupní vodiči" else if (status.active()) status.label() else status.receiptTitle())).performScrollTo()
             capture("ride-${status.name.lowercase()}-light-font100")
         }
         compose.runOnIdle { state.value = RideState(id = id, detail = detail(BookingStatus.SEARCHING), fresh = true) }
@@ -157,7 +157,9 @@ class CustomerRedesignDeviceTest {
         compose.onNodeWithText("Načítavame jazdy…").assertIsDisplayed()
         capture("rides-loading-light-font100")
         compose.runOnIdle { state.value = RideState(failure = eu.taxido.customer.core.network.Failure.NETWORK) }
-        compose.onNodeWithText("Obnoviť zoznam").assertHasClickAction()
+        compose.onNodeWithText("Jazdy sa nepodarilo načítať").assertIsDisplayed()
+        compose.onNodeWithText("Zatiaľ žiadne jazdy").assertDoesNotExist() // a failed read is not an empty history
+        compose.onNodeWithText("Skúsiť znova").assertHasClickAction()
         capture("rides-error-light-font100")
         val older = trip.copy(id = UUID.fromString("73e4567e-e89b-12d3-a456-426614174000"),
             status = BookingStatus.CANCELLED, createdAt = now.minusSeconds(31L * 86400))

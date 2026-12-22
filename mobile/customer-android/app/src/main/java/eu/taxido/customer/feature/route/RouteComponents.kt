@@ -40,13 +40,13 @@ internal fun fieldLabel(entry: RouteEntry) = when (entry.id) { "pickup" -> "Nás
 /** Compact connected address fields. Tapping a field opens search for that exact point; the active one is highlighted. */
 @Composable
 internal fun RouteFields(state: RouteState, search: PlaceSearchState, open: (String) -> Unit, clear: (String) -> Unit,
-    query: (String) -> Unit, swap: () -> Unit) {
+    query: (String) -> Unit, swap: () -> Unit, queryFocus: FocusRequester = remember { FocusRequester() }) {
     val draft = state.editingDraft
     Column(verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
         draft.entries().forEachIndexed { position, entry ->
             key(entry.id) {
                 val active = entry.id == state.target
-                if (state.searching && active) RouteQueryField(fieldLabel(entry), search.query, query, entry.id)
+                if (state.searching && active) RouteQueryField(fieldLabel(entry), search.query, query, entry.id, queryFocus)
                 else RouteAddressField(entry, active, { open(entry.id) }, { clear(entry.id) })
             }
             if (position == 0) {
@@ -81,14 +81,13 @@ private fun RouteAddressField(entry: RouteEntry, active: Boolean, open: () -> Un
                 Text(entry.point?.label ?: "Vyberte miesto", style = MaterialTheme.typography.bodyLarge,
                     color = if (entry.point == null) c.mutedForeground else c.foreground)
             }
-            if (entry.point != null) TaxidoIconButton(TaxidoIcons.Close, "Vymazať: $label", clear)
+            if (entry.point != null) TaxidoIconButton(TaxidoIcons.Close, "Vymazať: $label", action = clear)
         }
     }
 }
 
 @Composable
-private fun RouteQueryField(label: String, value: String, change: (String) -> Unit, id: String) {
-    val focus = remember(id) { FocusRequester() }
+private fun RouteQueryField(label: String, value: String, change: (String) -> Unit, id: String, focus: FocusRequester) {
     LaunchedEffect(id) { focus.requestFocus() }
     val focusManager = LocalFocusManager.current
     TaxidoTextField(value, change, label, Modifier.fillMaxWidth().testTag("route-query"), focus,
@@ -111,10 +110,13 @@ internal fun RouteActionRow(icon: Int, label: String, enabled: Boolean = true, o
 
 /** Place search state only; provider requests stay in PlaceSearchController, never in composition. */
 @Composable
-internal fun PlaceResults(state: PlaceSearchState, select: (PlaceSuggestion) -> Unit, google: Boolean) {
+internal fun PlaceResults(state: PlaceSearchState, select: (PlaceSuggestion) -> Unit, google: Boolean, edit: () -> Unit) {
     if (state.query.trim().length < 3) Text("Zadajte aspoň 3 znaky.", style = MaterialTheme.typography.bodyMedium)
     if (state.busy) RouteStatusPanel("Overujeme miesto…")
-    if (state.noResults) TaxidoIllustratedEmpty(eu.taxido.customer.R.drawable.empty_search, "Adresa sa nenašla", "Skúste iný názov alebo ulicu.")
+    if (state.noResults) TaxidoEmptyState("Adresu sme nenašli", "Skúste iný názov alebo ulicu.",
+        illustration = eu.taxido.customer.R.drawable.illustration_address_not_found) {
+        TaxidoButton("Upraviť vyhľadávanie", edit, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY)
+    }
     else state.message?.let { RouteStatusPanel(it, warning = true) }
     val muted = LocalTaxidoColors.current.mutedForeground
     state.suggestions.forEach { suggestion ->
@@ -143,7 +145,8 @@ internal fun AddressPicker(state: PlaceSearchState, query: (String) -> Unit, sel
     val focusManager = LocalFocusManager.current
     TaxidoTextField(state.query, query, "Adresa alebo miesto", Modifier.fillMaxWidth(), focus,
         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }))
-    PlaceResults(state, select, google)
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    PlaceResults(state, select, google) { focus.requestFocus(); keyboard?.show() }
 }
 
 @Composable
@@ -176,7 +179,7 @@ internal fun QuoteReview(state: RouteState, recover: (UUID) -> Unit, category: (
         QuotePresentation.REQUEST_UNKNOWN -> "Výsledok výpočtu nie je potvrdený. Požiadavku automaticky neopakujeme."
         QuotePresentation.UNAVAILABLE -> "Cenová ponuka nie je dostupná."
         QuotePresentation.PROTOCOL_ERROR -> "Ponuku nemožno bezpečne zobraziť."
-        QuotePresentation.SESSION_CHANGED -> "Relácia sa zmenila. Overte zákaznícky účet."
+        QuotePresentation.SESSION_CHANGED -> "Vaše prihlásenie sa zmenilo. Otvorte trasu znova."
         else -> "Cenu, cestnú vzdialenosť a čas vypočítame podľa platnej tarify. Výpočet spustíte potvrdením."
     }, warning = status !in listOf(QuotePresentation.LOADING, QuotePresentation.NOT_REQUESTED))
     Text("Vaša trasa", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
@@ -189,7 +192,7 @@ internal fun QuoteReview(state: RouteState, recover: (UUID) -> Unit, category: (
     Text("Kategória: ${state.draft.vehicleCategory.displayName()}")
     if (state.quote == null && state.knownQuoteId != null) TaxidoButton("Obnoviť známu ponuku", { recover(state.knownQuoteId) }, variant = TaxidoButtonVariant.SECONDARY, enabled = !state.busy)
     if (status == QuotePresentation.VALID) state.quote?.let { quote ->
-        if (quote.road == null) Text("Cestná geometria nie je dostupná. Potvrdené body trasy zostávajú v prehľade.")
+        if (quote.road == null) Text("Trasu sa nepodarilo zobraziť na mape. Miesto nástupu a cieľ zostávajú v prehľade.")
         Text(when (quote.availability) {
             eu.taxido.customer.feature.quote.QuoteAvailability.NO_NEARBY_DRIVER -> "Pri overení sa nenašiel vhodný vodič v okolí."
             eu.taxido.customer.feature.quote.QuoteAvailability.SERVICE_NOT_READY -> "Dostupnosť tejto kategórie sa teraz nedá overiť."

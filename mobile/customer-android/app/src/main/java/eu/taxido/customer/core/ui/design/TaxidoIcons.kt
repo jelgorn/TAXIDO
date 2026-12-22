@@ -38,4 +38,14 @@ object TaxidoIcons {
     // Ride and states
     val Car = R.drawable.ph_car_profile_regular
     val Success = R.drawable.ph_check_circle_regular
+    val Info = R.drawable.ph_info_regular
+    val Warning = R.drawable.ph_warning_regular
+    val Error = R.drawable.ph_warning_circle_regular
+    val Refresh = R.drawable.ph_arrow_clockwise_regular
+    val Star = R.drawable.ph_star_regular
+    val StarChosen = R.drawable.ph_star_fill
+    // Empty and error states without approved artwork
+    val NoNotifications = R.drawable.ph_bell_slash_duotone
+    val Offline = R.drawable.ph_wifi_slash_duotone
+    val LoadFailed = R.drawable.ph_warning_circle_duotone
 }

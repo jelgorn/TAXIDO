@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import eu.taxido.customer.R
 import eu.taxido.customer.core.ui.design.*
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -41,7 +42,7 @@ internal const val ACTIVE_RIDE_PANEL_TAG = "active-ride-panel"
  */
 @Composable
 internal fun ActiveRidePanel(model: ActiveRidePanelModel, onCancel: () -> Unit, onRefresh: () -> Unit,
-    modifier: Modifier = Modifier, onSupport: (() -> Unit)? = null, onHome: (() -> Unit)? = null,
+    modifier: Modifier = Modifier, onSupport: (() -> Unit)? = null, onRetry: (() -> Unit)? = null,
     driverPhoto: Bitmap? = null, zone: ZoneId = ZoneId.systemDefault()) {
     val c = LocalTaxidoColors.current
     val radius = TaxidoDimensions.sheetRadius
@@ -50,7 +51,11 @@ internal fun ActiveRidePanel(model: ActiveRidePanelModel, onCancel: () -> Unit, 
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(horizontal = TaxidoSpacing.gutter, vertical = TaxidoSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.md), verticalAlignment = Alignment.Top) {
+            // The server ended the search: the ride is over, so this is an empty state with one way forward.
+            if (model.phase == ActiveRidePhase.NO_DRIVER_FOUND) TaxidoEmptyState(model.title, model.supporting,
+                illustration = R.drawable.illustration_no_drivers, illustrationSize = 160.dp,
+                action = onRetry?.let { { TaxidoButton("Skúsiť znova", it, Modifier.fillMaxWidth()) } })
+            else Row(horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.md), verticalAlignment = Alignment.Top) {
                 TaxidoGlyph(TaxidoIcons.Car, Modifier.padding(top = 3.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.xs)) {
                     Text(model.title, style = TaxidoType.stepHeading,
@@ -58,7 +63,7 @@ internal fun ActiveRidePanel(model: ActiveRidePanelModel, onCancel: () -> Unit, 
                     model.supporting?.let { Text(it, style = TaxidoType.body, color = c.mutedForeground) }
                 }
             }
-            if (model.showLoadingSkeleton) TaxidoLoadingSkeleton()
+            if (model.showLoadingSkeleton) ActiveRideSkeleton()
             model.notices.forEach { TaxidoFormFeedback(it.text, it.tone.feedback()) }
             model.vehicle?.let { ActiveRideVehicleBlock(it) }
             if (model.vehicleUnverified) Text("Údaje o pridelenom vozidle sa momentálne nedajú overiť.", style = TaxidoType.body)
@@ -74,12 +79,22 @@ internal fun ActiveRidePanel(model: ActiveRidePanelModel, onCancel: () -> Unit, 
             Column(verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
                 if (model.cancelOffered) TaxidoButton("Zrušiť jazdu", onCancel, Modifier.fillMaxWidth(),
                     TaxidoButtonVariant.DESTRUCTIVE, enabled = model.cancelEnabled)
-                if (model.phase == ActiveRidePhase.NO_DRIVER_FOUND && onHome != null)
-                    TaxidoButton("Späť na úvod", onHome, Modifier.fillMaxWidth())
                 TaxidoButton("Načítať aktuálny stav", onRefresh, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY,
-                    enabled = model.refreshEnabled, loading = model.refreshing)
+                    enabled = model.refreshEnabled, loading = model.refreshing, loadingLabel = "Obnovujeme stav…")
                 onSupport?.let { TaxidoButton("Pomoc a podpora", it, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT) }
             }
+        }
+    }
+}
+
+/** The route block every phase ends with; the status above it is still unknown. */
+@Composable
+internal fun ActiveRideSkeleton() = TaxidoLoadingSkeleton(label = null) {
+    TaxidoSkeletonBlock(Modifier.width(64.dp).height(20.dp))
+    repeat(2) {
+        Row(horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.md), verticalAlignment = Alignment.CenterVertically) {
+            TaxidoSkeletonBlock(Modifier.size(24.dp))
+            TaxidoSkeletonBlock(Modifier.fillMaxWidth(.7f).height(20.dp))
         }
     }
 }

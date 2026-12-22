@@ -37,10 +37,10 @@ fun TaxidoGlyph(@DrawableRes icon: Int, modifier: Modifier = Modifier, descripti
 }
 
 @Composable
-fun TaxidoIconButton(@DrawableRes icon: Int, label: String, action: () -> Unit) {
+fun TaxidoIconButton(@DrawableRes icon: Int, label: String, enabled: Boolean = true, action: () -> Unit) {
     val interactions = remember { MutableInteractionSource() }
     IconButton(action, Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).taxidoFocusRing(interactions, CircleShape)
-        .taxidoPressScale(interactions), interactionSource = interactions) { TaxidoGlyph(icon, description = label) }
+        .taxidoPressScale(interactions), enabled = enabled, interactionSource = interactions) { TaxidoGlyph(icon, description = label) }
 }
 
 @Composable
@@ -48,7 +48,7 @@ fun TaxidoTopBar(title: String, back: (() -> Unit)? = null, end: @Composable () 
     Surface(color = LocalTaxidoColors.current.background) {
         Row(Modifier.fillMaxWidth().padding(horizontal = TaxidoSpacing.base),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
-            back?.let { TaxidoIconButton(TaxidoIcons.Back, "Späť", it) }
+            back?.let { TaxidoIconButton(TaxidoIcons.Back, "Späť", action = it) }
             Text(title, Modifier.weight(1f).padding(vertical = TaxidoSpacing.base).semantics { heading() }, style = TaxidoType.sectionHeading)
             end()
         }
@@ -80,7 +80,7 @@ fun TaxidoMenuRow(@DrawableRes icon: Int, title: String, supporting: String? = n
  */
 @Composable
 fun TaxidoLoadingSkeleton(modifier: Modifier = Modifier, label: String? = "Načítava sa",
-    content: @Composable ColumnScope.() -> Unit = { listOf(1f, .72f, .48f).forEach { TaxidoSkeletonBlock(Modifier.fillMaxWidth(it).height(16.dp)) } }) {
+    content: @Composable ColumnScope.() -> Unit) {
     var onScreen by remember { mutableStateOf(false) }
     // Starts and ends at full opacity: no jump on start, and reduced motion rests on the plain geometry.
     val pulse = if (onScreen) rememberInfiniteTransition(label = "skeleton").animateFloat(1f, 1f, infiniteRepeatable(keyframes {

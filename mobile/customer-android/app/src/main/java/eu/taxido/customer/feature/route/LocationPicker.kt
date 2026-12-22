@@ -36,7 +36,7 @@ internal fun LocationPicker(state: RouteState, search: PlaceSearchState, model: 
                     { model.previewMapPoint(RoutePoint(it, "", source = "MAP")) }, Modifier.fillMaxSize())
                 Surface(Modifier.align(Alignment.BottomEnd).padding(TaxidoSpacing.base), shape = MaterialTheme.shapes.medium,
                     shadowElevation = TaxidoDimensions.sheetElevation) {
-                    TaxidoIconButton(TaxidoIcons.MyLocation, "Vycentrovať na moju polohu", locate)
+                    TaxidoIconButton(TaxidoIcons.MyLocation, "Vycentrovať na moju polohu", action = locate)
                 }
             }
             Column(Modifier.fillMaxWidth().padding(TaxidoSpacing.base), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {

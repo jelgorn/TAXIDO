@@ -125,7 +125,8 @@ fun AccountScreen(form: AccountForm, session: SessionState, model: AccountViewMo
                             catch (_: ActivityNotFoundException) { mailUnavailable = true }
                             catch (_: SecurityException) { mailUnavailable = true }
                         } else submit()
-                    }, Modifier.fillMaxWidth(), enabled = enabled, loading = form.busy || session.busy)
+                    }, Modifier.fillMaxWidth(), enabled = enabled, loading = form.busy || session.busy,
+                        loadingLabel = form.page.progress()?.let { stringResource(it) })
                 }
                 if (form.page in setOf(AccountPage.VERIFY, AccountPage.RESET_SENT)) {
                     TaxidoButton(if (remaining > 0) stringResource(R.string.auth_resend_countdown, remaining.toInt()) else stringResource(R.string.auth_resend), model::resend,

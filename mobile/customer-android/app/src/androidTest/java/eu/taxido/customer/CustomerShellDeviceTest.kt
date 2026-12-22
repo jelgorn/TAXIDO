@@ -56,7 +56,7 @@ class CustomerShellDeviceTest {
             CompositionLocalProvider(LocalDensity provides Density(density.density, font.floatValue)) {
                 TaxidoDesignTheme(dark.value) {
                     val navigation by shell.navigation.collectAsState()
-                    if (!backendConfigured.value) CustomerSessionPanel("Pripojenie nie je nastavené", "Customer API nie je nakonfigurované. Skúste to po nastavení pripojenia.")
+                    if (!backendConfigured.value) CustomerSessionPanel("Pripojenie nie je nastavené", "Aplikácia zatiaľ nie je pripojená k službe TAXIDO.")
                     else CustomerAppShell(session.value, navigation, shell,
                         logout = { session.value = SessionState(SessionStatus.ANONYMOUS, epoch = 11, logoutResult = LogoutResult.CONFIRMED) },
                         recover = { session.value = SessionState(SessionStatus.AUTHENTICATED, identity, 12) },
@@ -129,8 +129,8 @@ class CustomerShellDeviceTest {
         open()
         compose.runOnIdle { dark.value = true; font.floatValue = 2f }
         val actions = mapOf(
-            SessionStatus.SESSION_EXPIRED to listOf("Obnoviť reláciu", "Prejsť na prihlásenie"),
-            SessionStatus.LOGOUT_UNCONFIRMED to listOf("Zopakovať odhlásenie", "Vymazať iba lokálnu reláciu"),
+            SessionStatus.SESSION_EXPIRED to listOf("Obnoviť prihlásenie", "Prejsť na prihlásenie"),
+            SessionStatus.LOGOUT_UNCONFIRMED to listOf("Zopakovať odhlásenie", "Odhlásiť sa iba v tomto zariadení"),
             SessionStatus.ROLE_DENIED to listOf("Odhlásiť sa"))
         for ((status, labels) in actions) {
             compose.runOnIdle { session.value = SessionState(status, epoch = 11) }
@@ -155,7 +155,7 @@ class CustomerShellDeviceTest {
         }
         compose.runOnIdle { session.value = SessionState(SessionStatus.LOGOUT_UNCONFIRMED, epoch = 11) }
         compose.onNodeWithText("Zopakovať odhlásenie").assertHasClickAction()
-        compose.onNodeWithText("Vymazať iba lokálnu reláciu").performScrollTo().performClick()
+        compose.onNodeWithText("Odhlásiť sa iba v tomto zariadení").performScrollTo().performClick()
         compose.onNodeWithText("Prihlásenie").assertExists()
     }
     @Test fun offlineRecoveryHidesProtectedContentAndRestoresSameOwnerNavigation() {
@@ -164,7 +164,7 @@ class CustomerShellDeviceTest {
         compose.onNodeWithText("Súkromný testovací profil").assertExists()
         for ((failure, title) in listOf(
             eu.taxido.customer.core.network.Failure.NETWORK to "Bez internetového pripojenia",
-            eu.taxido.customer.core.network.Failure.UNAVAILABLE to "Server je dočasne nedostupný",
+            eu.taxido.customer.core.network.Failure.UNAVAILABLE to "Služba je dočasne nedostupná",
         )) {
             compose.runOnIdle { session.value = SessionState(SessionStatus.UNAVAILABLE, epoch = 10, failure = failure) }
             compose.onNodeWithText(title).performScrollTo().assertIsDisplayed()

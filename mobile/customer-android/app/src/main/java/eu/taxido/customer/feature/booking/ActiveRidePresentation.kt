@@ -97,7 +97,7 @@ fun activeRidePanelModel(state: RideState, tracking: TrackingReading = TrackingR
     }
     val assigned = detail?.status?.assigned() == true
     // EXPIRED is reachable only from SEARCHING by the server search deadline: dispatch found no driver.
-    val title = if (phase == ActiveRidePhase.NO_DRIVER_FOUND) "Nenašli sme vodiča." else detail?.status?.label() ?: "Overujeme stav jazdy…"
+    val title = if (phase == ActiveRidePhase.NO_DRIVER_FOUND) "Momentálne nie sú dostupní vodiči" else detail?.status?.label() ?: "Overujeme stav jazdy…"
     val vehicle = if (detail == null || !assigned) null else detail.vehicle?.let { v ->
         ActiveRideVehicle(v.registration, "${v.brand} ${v.model}",
             listOfNotNull(v.color, v.category.displayName()).joinToString(" · "))
@@ -107,7 +107,7 @@ fun activeRidePanelModel(state: RideState, tracking: TrackingReading = TrackingR
     val supporting = when (phase) {
         ActiveRidePhase.VERIFYING -> "Stav jazdy potvrdí služba TAXIDO."
         ActiveRidePhase.SEARCHING -> "Objednávku sme prijali. Vodiča prideľuje služba TAXIDO."
-        ActiveRidePhase.NO_DRIVER_FOUND -> "Žiadny vodič jazdu počas hľadania neprijal."
+        ActiveRidePhase.NO_DRIVER_FOUND -> "Jazdu zatiaľ nikto neprijal. Trasa zostáva pripravená."
         ActiveRidePhase.ASSIGNED -> if (vehicle != null) "Vozidlo spoznáte podľa EČV." else null
         ActiveRidePhase.ARRIVED -> "Vodič čaká na mieste nástupu."
         ActiveRidePhase.IN_PROGRESS -> null
@@ -140,15 +140,15 @@ fun activeRidePanelModel(state: RideState, tracking: TrackingReading = TrackingR
         when (val failure = state.failure) {
             null -> Unit
             Failure.NETWORK -> add(ActiveRideNotice(ActiveRideNoticeKind.OFFLINE,
-                "Ste offline alebo sa spojenie prerušilo. Zobrazujeme posledný potvrdený stav jazdy.", ActiveRideTone.ERROR))
+                "Ste offline alebo sa spojenie prerušilo. " + if (detail == null) "Skontrolujte pripojenie." else "Zobrazujeme posledný potvrdený stav jazdy.", ActiveRideTone.ERROR))
             Failure.UNAVAILABLE, Failure.RATE_LIMITED -> add(ActiveRideNotice(ActiveRideNoticeKind.SERVER_UNAVAILABLE,
-                "Služba TAXIDO je dočasne nedostupná. Zobrazujeme posledný potvrdený stav jazdy.", ActiveRideTone.ERROR))
+                "Služba TAXIDO je dočasne nedostupná. " + if (detail == null) "Skúste to o chvíľu." else "Zobrazujeme posledný potvrdený stav jazdy.", ActiveRideTone.ERROR))
             else -> add(ActiveRideNotice(ActiveRideNoticeKind.FAILURE, failure.message(), ActiveRideTone.ERROR))
         }
         if (state.cancelUnknown) add(ActiveRideNotice(ActiveRideNoticeKind.CANCEL_UNKNOWN,
             "Výsledok zrušenia nie je potvrdený. Jazda mohla pokračovať alebo byť zrušená. Načítajte aktuálny stav.", ActiveRideTone.WARNING))
         if (state.cancelling) add(ActiveRideNotice(ActiveRideNoticeKind.CANCELLING,
-            "Overujeme zrušenie. Výsledok potvrdí server.", ActiveRideTone.INFO))
+            "Overujeme zrušenie jazdy…", ActiveRideTone.INFO))
         if (detail != null && state.loading) add(ActiveRideNotice(ActiveRideNoticeKind.REFRESHING,
             "Obnovujeme stav jazdy. Akcie sú do overenia nedostupné.", ActiveRideTone.INFO))
         else if (detail != null && !state.fresh && !state.cancelling) add(ActiveRideNotice(ActiveRideNoticeKind.NOT_VERIFIED,
@@ -157,7 +157,7 @@ fun activeRidePanelModel(state: RideState, tracking: TrackingReading = TrackingR
             add(ActiveRideNotice(ActiveRideNoticeKind.MAP_UNAVAILABLE,
                 "Mapa nie je dostupná. Stav jazdy sa zobrazuje aj bez nej.", ActiveRideTone.INFO))
         if (restoredAfterRecovery && detail != null) add(if (state.fresh)
-            ActiveRideNotice(ActiveRideNoticeKind.RESTORED, "Jazdu sme po prerušení obnovili. Stav potvrdil server.", ActiveRideTone.SUCCESS)
+            ActiveRideNotice(ActiveRideNoticeKind.RESTORED, "Jazdu sme po prerušení obnovili. Stav je potvrdený.", ActiveRideTone.SUCCESS)
             else ActiveRideNotice(ActiveRideNoticeKind.RESTORED, "Jazdu obnovujeme po prerušení. Stav ešte overujeme.", ActiveRideTone.INFO))
     }
 

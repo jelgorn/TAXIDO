@@ -50,6 +50,7 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
     val lifecycle = LocalLifecycleOwner.current
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    val queryFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     DisposableEffect(lifecycle, model) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) model.cancelEdit() }
         lifecycle.lifecycle.addObserver(observer)
@@ -63,7 +64,7 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
         permissionRequest = null
     }
     if (state.epoch != session.epoch || session.status != SessionStatus.AUTHENTICATED) {
-        RouteStatusPanel("Overujeme zákaznícku reláciu…")
+        RouteStatusPanel("Overujeme vaše prihlásenie…")
         return
     }
     fun closeInput() { keyboard?.hide(); focus.clearFocus(); model.cancelEdit() }
@@ -129,16 +130,16 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
                 }
                 priceChangePending -> Unit // The price-change card below owns the single confirm action.
                 else -> TaxidoButton(if (state.quote != null || state.message != null) "Vyžiadať novú cenu" else "Potvrdiť výpočet ceny",
-                    { model.price() }, Modifier.fillMaxWidth(), loading = state.busy)
+                    { model.price() }, Modifier.fillMaxWidth(), loading = state.busy, loadingLabel = "Overujeme cenu…")
             }
         }) {
         RouteStatusPanel(state.message, warning = true)
         when {
             state.step == 1 -> {
                 RouteFields(state, search, open = { id -> model.target(id); model.openSearch() },
-                    clear = model::clear, query = model::queryAddress, swap = model::swap)
+                    clear = model::clear, query = model::queryAddress, swap = model::swap, queryFocus = queryFocus)
                 // Suggestions sit directly under the fields so the on-screen keyboard never hides them behind the action rows.
-                if (state.searching) PlaceResults(search, { model.suggestion(it) }, model.search.googleAttribution)
+                if (state.searching) PlaceResults(search, { model.suggestion(it) }, model.search.googleAttribution) { queryFocus.requestFocus(); keyboard?.show() }
                 if (map.configured) RouteActionRow(TaxidoIcons.ChooseOnMap, "Vybrať na mape") { model.openPicker(state.target) }
                 RouteActionRow(TaxidoIcons.MyLocation, "Použiť moju polohu", enabled = !state.locating, onClick = ::requestLocation)
                 if (state.locating) {

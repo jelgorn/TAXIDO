@@ -128,7 +128,7 @@ class CustomerUiDeviceTest {
         }
         compose.onNodeWithText("Token z e-mailu").assertDoesNotExist()
         compose.onNodeWithText("Nové heslo").assertIsNotEnabled()
-        compose.onNodeWithText("Zmeniť heslo", substring = true).performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Ukladáme heslo…").performScrollTo().assertIsNotEnabled()
         assertFalse(AccountForm(password = "private-password", token = "private-token").toString().contains("private"))
     }
 

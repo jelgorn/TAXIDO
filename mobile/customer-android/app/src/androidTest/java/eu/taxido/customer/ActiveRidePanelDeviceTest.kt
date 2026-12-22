@@ -35,7 +35,7 @@ class ActiveRidePanelDeviceTest {
     private var cancels = 0
     private var refreshes = 0
     private var supports = 0
-    private var homes = 0
+    private var retries = 0
     private val id = UUID.fromString("63e4567e-e89b-12d3-a456-426614174222")
     private val now = Instant.parse("2026-10-29T12:00:00Z")
     private val heading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
@@ -66,7 +66,7 @@ class ActiveRidePanelDeviceTest {
                 TaxidoDesignTheme(dark.value) {
                     model.value?.let {
                         ActiveRidePanel(it, { cancels++ }, { refreshes++ }, Modifier.align(Alignment.BottomCenter).heightIn(max = size.value.second.dp),
-                            onSupport = { supports++ }, onHome = { homes++ }, driverPhoto = photo.value, zone = ZoneOffset.UTC)
+                            onSupport = { supports++ }, onRetry = { retries++ }, driverPhoto = photo.value, zone = ZoneOffset.UTC)
                     }
                 }
             }
@@ -79,7 +79,7 @@ class ActiveRidePanelDeviceTest {
             BookingStatus.ARRIVED, BookingStatus.IN_PROGRESS, BookingStatus.UNKNOWN)) {
             compose.runOnIdle { dark.value = isDark }
             show(ride(status), reading(TrackingStatus.CONFIRMED))
-            compose.onNode(hasText(if (status == BookingStatus.EXPIRED) "Nenašli sme vodiča." else status.label()) and heading and polite).performScrollTo().assertIsDisplayed()
+            compose.onNode(hasText(if (status == BookingStatus.EXPIRED) "Momentálne nie sú dostupní vodiči" else status.label()) and heading and polite).performScrollTo().assertIsDisplayed()
             compose.onNode(hasText("Trasa") and heading).performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("Hlavná stanica").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("Letisko").performScrollTo().assertIsDisplayed()
@@ -96,7 +96,7 @@ class ActiveRidePanelDeviceTest {
         }
         show(RideState(id = id, loading = true))
         compose.onNode(hasText("Overujeme stav jazdy…") and heading).assertIsDisplayed()
-        compose.onNodeWithText("Načítať aktuálny stav · Načítava sa").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Obnovujeme stav…").performScrollTo().assertIsNotEnabled()
     }
 
     @Test fun callbacksFireOnlyFromEnabledActions() {
@@ -105,16 +105,16 @@ class ActiveRidePanelDeviceTest {
         compose.onNodeWithText("Zrušiť jazdu").performScrollTo().performClick()
         compose.onNodeWithText("Načítať aktuálny stav").performScrollTo().performClick()
         compose.onNodeWithText("Pomoc a podpora").performScrollTo().performClick()
-        compose.runOnIdle { assertEquals(listOf(1, 1, 1, 0), listOf(cancels, refreshes, supports, homes)) }
+        compose.runOnIdle { assertEquals(listOf(1, 1, 1, 0), listOf(cancels, refreshes, supports, retries)) }
         show(ride(BookingStatus.SEARCHING, fresh = false))
         compose.onNodeWithText("Zrušiť jazdu").performScrollTo().assertIsNotEnabled().performClick()
         show(ride(BookingStatus.SEARCHING).copy(cancelling = true, fresh = false))
-        compose.onNodeWithText("Overujeme zrušenie. Výsledok potvrdí server.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Overujeme zrušenie jazdy…").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Načítať aktuálny stav").performScrollTo().assertIsNotEnabled().performClick()
         compose.runOnIdle { assertEquals(1, cancels); assertEquals(1, refreshes) }
         show(ride(BookingStatus.EXPIRED))
-        compose.onNodeWithText("Späť na úvod").performScrollTo().performClick()
-        compose.runOnIdle { assertEquals(1, homes) }
+        compose.onNodeWithText("Skúsiť znova").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1, retries) }
     }
 
     @Test fun assignedRideShowsPlateVehicleAndDriverWithoutInventedPhotoOrEta() {
@@ -150,7 +150,7 @@ class ActiveRidePanelDeviceTest {
         show(ride(BookingStatus.ARRIVED), reading(TrackingStatus.STALE), map = false, restored = true)
         compose.onNodeWithText("Posledná potvrdená poloha vodiča je staršia", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Mapa nie je dostupná. Stav jazdy sa zobrazuje aj bez nej.").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Jazdu sme po prerušení obnovili. Stav potvrdil server.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Jazdu sme po prerušení obnovili. Stav je potvrdený.").performScrollTo().assertIsDisplayed()
         compose.onAllNodesWithText("aktuálna poloha", substring = true, ignoreCase = true).assertCountEquals(0)
         show(ride(BookingStatus.ARRIVED), reading(TrackingStatus.EXPIRED))
         compose.onNodeWithText("Platnosť poslednej potvrdenej polohy vodiča vypršala.").performScrollTo().assertIsDisplayed()
@@ -173,7 +173,7 @@ class ActiveRidePanelDeviceTest {
             compose.onNodeWithText("Pomoc a podpora").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
             compose.onNode(hasText(BookingStatus.ASSIGNED.label()) and heading).performScrollTo().assertIsDisplayed()
             show(ride(BookingStatus.EXPIRED, longText = true))
-            compose.onNodeWithText("Späť na úvod").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            compose.onNodeWithText("Skúsiť znova").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         }
         // The panel keeps its bounded height and scrolls inside it instead of overflowing the host.
         val panel = compose.onNodeWithTag(ACTIVE_RIDE_PANEL_TAG).fetchSemanticsNode().boundsInRoot

@@ -123,7 +123,7 @@ class RouteE2eDeviceTest {
         assertNotEquals(economy, changed.quoteId); assertNotNull(model().state.value.draft.quoteReference)
         assertEquals(changed.quoteId, model().state.value.draft.quoteReference)
         assertEquals(0, control(config, "/counts").getInt("bookings")); control(config, "/assert-business")
-        privacy.stage = "i24-account-switch"; click("Späť"); waitText("Vyberte vozidlo"); click("Späť"); click("Späť"); waitHome(); click("Účet"); click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
+        privacy.stage = "i24-account-switch"; click("Späť"); waitText("Vyberte vozidlo"); click("Späť"); click("Späť"); waitHome(); click("Účet"); click("Odhlásiť sa"); waitText("Odhlásenie je potvrdené.")
         fill("E-mail", config.getString("otherEmail")); fill("Heslo", config.getString("password")); click("Prihlásiť sa"); waitHome()
         click("Kam cestujete?"); click("Zrušiť vyhľadávanie"); click("Nástup"); assertNull(model().state.value.draft.pickup); assertNull(model().state.value.quote)
         fixturePoint("48.1", "17.1") // A new private draft must disappear on true process death.

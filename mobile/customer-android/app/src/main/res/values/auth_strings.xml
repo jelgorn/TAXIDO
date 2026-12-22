@@ -27,7 +27,7 @@
     <string name="auth_open_mail">Otvoriť e-mailovú aplikáciu</string>
     <string name="auth_mail_unavailable">E-mailovú aplikáciu sa nepodarilo otvoriť. Skontrolujte poštu vo svojom prehliadači.</string>
     <string name="auth_new_password_title">Nastavte nové heslo</string>
-    <string name="auth_new_password_description">Zvoľte si nové heslo. Po zmene budú všetky existujúce relácie zneplatnené.</string>
+    <string name="auth_new_password_description">Zvoľte si nové heslo. Po zmene sa odhlásia všetky vaše zariadenia.</string>
     <string name="auth_save_password">Zmeniť heslo</string>
     <string name="auth_reset_success_title">Heslo je zmenené</string>
     <string name="auth_reset_success_description">Heslo bolo zmenené. Prihláste sa novým heslom.</string>
@@ -56,4 +56,10 @@
     <string name="auth_rate_error">Príliš veľa pokusov. Počkajte a skúste to neskôr.</string>
     <string name="auth_credentials_error">Prihlásenie sa nepodarilo. Skontrolujte e-mail a heslo.</string>
     <string name="auth_service_error">Požiadavku sa nepodarilo dokončiť. Skúste to neskôr.</string>
+    <string name="auth_progress_sign_in">Prihlasujeme vás…</string>
+    <string name="auth_progress_register">Vytvárame účet…</string>
+    <string name="auth_progress_verify">Overujeme kód…</string>
+    <string name="auth_progress_email">Meníme e-mail…</string>
+    <string name="auth_progress_link">Odosielame odkaz…</string>
+    <string name="auth_progress_password">Ukladáme heslo…</string>
 </resources>

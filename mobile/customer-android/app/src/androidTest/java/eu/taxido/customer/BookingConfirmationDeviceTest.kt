@@ -83,7 +83,7 @@ class BookingConfirmationDeviceTest {
         compose.onNodeWithText("Späť").performClick()
         compose.onNodeWithText("Načítať stav objednávky").performScrollTo().assertIsDisplayed(); capture("unknown")
         compose.runOnIdle { state.value = BookingState(failure = Failure.STORAGE) }
-        compose.onNodeWithText("Bezpečný záznam objednávky sa nedá overiť.", substring = true).performScrollTo().assertExists(); capture("storage-blocker")
+        compose.onNodeWithText("Uložená objednávka sa nedá overiť, preto teraz nemôžete objednať ďalšiu.", substring = true).performScrollTo().assertExists(); capture("storage-blocker")
     }
     @Test fun compactCheckoutShowsVehicleRouteVatAndOnePaymentActionWithLoadingInsideIt() {
         open()
@@ -99,7 +99,7 @@ class BookingConfirmationDeviceTest {
         // Creating the payment shows its progress inside the action; a second click cannot start another command.
         compose.runOnIdle { state.value = BookingState(ready = true, cardAvailable = true, busy = true, committing = true) }
         compose.onNodeWithText("Overujeme objednávku", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("Pokračovať k platbe · Načítava sa").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Pripravujeme platbu…").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText("Upraviť trasu").assertIsNotEnabled()
     }
     @Test fun authorizedCardIsNeverPresentedAsPaidOrAsAConfirmedRide() {
@@ -108,11 +108,11 @@ class BookingConfirmationDeviceTest {
         fun intent(status: PaymentIntentStatus, provider: String? = null) = PaymentIntent(UUID.randomUUID(), UUID.randomUUID(), "2.46".toBigDecimal(), status,
             now, now.plusSeconds(600), null, null, 1, null, "SANDBOX", provider)
         compose.runOnIdle { state.value = BookingState(ready = true, cardAvailable = true, payment = intent(PaymentIntentStatus.AUTHORIZED)) }
-        compose.onNodeWithText("Karta je autorizovaná. Server vytvára objednávku.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Karta je overená. Vytvárame objednávku…").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Zaplatené", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Objednávka je potvrdená").assertDoesNotExist()
         compose.runOnIdle { state.value = BookingState(ready = true, cardAvailable = true, payment = intent(PaymentIntentStatus.UNKNOWN)) }
-        compose.onNodeWithText("Overenie platby prebieha. Nevytvárajte náhradný zámer.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Overujeme výsledok platby. Neplaťte znova, pôvodná platba zostáva zachovaná.").performScrollTo().assertIsDisplayed()
         compose.runOnIdle { state.value = BookingState(ready = true, cardAvailable = true, payment = intent(PaymentIntentStatus.REJECTED, "CANCELED")) }
         compose.onNodeWithText("Platba bola zrušená. Objednávka nevznikla.").performScrollTo().assertIsDisplayed()
     }

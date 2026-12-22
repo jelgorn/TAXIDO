@@ -167,7 +167,7 @@ class CheckoutPaymentE2eDeviceTest {
             privacy.stage = "i24-checkout-account-switch"
             compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
             compose.waitUntil(15000) { compose.onAllNodes(hasText("Účet") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
-            click("Účet"); click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
+            click("Účet"); click("Odhlásiť sa"); waitText("Odhlásenie je potvrdené.")
             fill("E-mail", config.getString("otherEmail")); fill("Heslo", config.getString("password")); click("Prihlásiť sa")
             compose.waitUntil(30000) { compose.onAllNodesWithTag("customer-home-search").fetchSemanticsNodes().isNotEmpty() }
             assertNull(bookings().state.value.pending); assertNull(bookings().state.value.payment)

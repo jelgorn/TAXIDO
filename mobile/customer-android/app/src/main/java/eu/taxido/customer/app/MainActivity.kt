@@ -114,7 +114,7 @@ class MainActivity : ComponentActivity() {
                     controller.isAppearanceLightNavigationBars = light
                 }
                 if (model == null || profiles == null || route == null || bookings == null || rides == null) {
-                    CustomerSessionPanel("Pripojenie nie je nastavené", "Customer API nie je nakonfigurované. Skúste to po nastavení pripojenia.")
+                    CustomerSessionPanel("Pripojenie nie je nastavené", "Aplikácia zatiaľ nie je pripojená k službe TAXIDO.")
                 } else {
                     val state by model.session.collectAsStateWithLifecycle()
                     val form by model.form.collectAsStateWithLifecycle()
@@ -234,7 +234,9 @@ class MainActivity : ComponentActivity() {
                             editRoute = { shell.open(CustomerDestination.ROUTE) }) },
                         rides = { RideScreen(if (ride.epoch == state.epoch) ride else RideState(), navigation.bookingScope, navigation.bookingId,
                             rides, graph.map, shell::detail, shell::rides, { shell.open(CustomerDestination.HOME) },
-                            { shell.open(CustomerDestination.SUPPORT) }) }, revalidate = model::revalidate)
+                            { shell.open(CustomerDestination.SUPPORT) },
+                            // The confirmed places are still in memory; a new order only needs a fresh price.
+                            retry = { route.step(if (routeState.draft.error() == null) 2 else 1); shell.open(CustomerDestination.ROUTE) }) }, revalidate = model::revalidate)
                 }
             }
         }

@@ -1,5 +1,10 @@
 package eu.taxido.customer.core.ui.design
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.Alignment
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -28,11 +33,14 @@ import androidx.compose.ui.unit.dp
 
 enum class TaxidoButtonVariant { PRIMARY, SECONDARY, TEXT, DESTRUCTIVE }
 
-/** No API, session, command or service ownership. Busy blocks all activation. */
+/**
+ * No API, session, command or service ownership. Busy blocks all activation. While loading, [loadingLabel] ("Ukladáme profil…")
+ * is the only text; both labels are measured from the start, so the button keeps its size.
+ */
 @Composable
 fun TaxidoButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     variant: TaxidoButtonVariant = TaxidoButtonVariant.PRIMARY,
-    enabled: Boolean = true, loading: Boolean = false) {
+    enabled: Boolean = true, loading: Boolean = false, loadingLabel: String? = null) {
     val c = LocalTaxidoColors.current
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
@@ -71,10 +79,17 @@ fun TaxidoButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifi
             contentPadding = PaddingValues(horizontal = TaxidoSpacing.base, vertical = TaxidoSpacing.md),
             colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = content,
                 disabledContainerColor = container, disabledContentColor = content)) {
-            // Decorative; the label and the state description carry the meaning.
-            if (loading) CircularProgressIndicator(Modifier.padding(end = TaxidoSpacing.sm).size(18.dp).clearAndSetSemantics {},
-                color = content, strokeWidth = 2.dp)
-            Text(if (loading) "$label · Načítava sa" else label, Modifier.weight(1f, fill = false), style = TaxidoType.button)
+            Box(contentAlignment = Alignment.Center) {
+                Text(label, if (loading) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier, style = TaxidoType.button, textAlign = TextAlign.Center)
+                if (loading || loadingLabel != null) Row(if (loading) Modifier else Modifier.alpha(0f).clearAndSetSemantics {},
+                    verticalAlignment = Alignment.CenterVertically) {
+                    // Decorative; the label and the state description carry the meaning.
+                    if (loading) CircularProgressIndicator(Modifier.size(18.dp).clearAndSetSemantics {}, color = content, strokeWidth = 2.dp)
+                    else Spacer(Modifier.size(18.dp))
+                    Text(loadingLabel ?: label, Modifier.padding(start = TaxidoSpacing.sm).weight(1f, fill = false), style = TaxidoType.button,
+                        textAlign = TextAlign.Center)
+                }
+            }
         }
     }
 }

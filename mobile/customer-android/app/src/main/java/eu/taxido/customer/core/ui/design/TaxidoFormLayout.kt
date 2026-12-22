@@ -64,6 +64,15 @@ private fun FeedbackPanel(message: String, tone: TaxidoFeedbackTone) {
         TaxidoFeedbackTone.ERROR -> c.dangerBackground to c.danger
     }
     Surface(color = background, contentColor = foreground, shape = MaterialTheme.shapes.small) {
-        Text(message, Modifier.fillMaxWidth().padding(TaxidoSpacing.base).semantics { liveRegion = LiveRegionMode.Polite })
+        Row(Modifier.fillMaxWidth().padding(TaxidoSpacing.md), horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
+            // The shape names the tone without relying on colour.
+            TaxidoGlyph(when (tone) {
+                TaxidoFeedbackTone.INFO -> TaxidoIcons.Info
+                TaxidoFeedbackTone.SUCCESS -> TaxidoIcons.Success
+                TaxidoFeedbackTone.WARNING -> TaxidoIcons.Warning
+                TaxidoFeedbackTone.ERROR -> TaxidoIcons.Error
+            }, size = 20.dp)
+            Text(message, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+        }
     }
 }

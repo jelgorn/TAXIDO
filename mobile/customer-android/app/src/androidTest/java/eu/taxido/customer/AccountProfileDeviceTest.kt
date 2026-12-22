@@ -107,7 +107,7 @@ class AccountProfileDeviceTest {
                         }
                         else if (profileState.value != null) ProfileScreen(profileState.value!!, profiles, { wentHome = true })
                         else if (session.value.status == SessionStatus.LOGOUT_UNCONFIRMED) CustomerSessionPanel("Odhlásenie nebolo potvrdené", "Zákaznícke údaje sú skryté.") {
-                            TaxidoButton("Zopakovať odhlásenie", {}); TaxidoButton("Vymazať iba lokálnu reláciu", {}, variant = TaxidoButtonVariant.TEXT)
+                            TaxidoButton("Zopakovať odhlásenie", {}); TaxidoButton("Odhlásiť sa iba v tomto zariadení", {}, variant = TaxidoButtonVariant.TEXT)
                         }
                         else {
                             val form by model.form.collectAsState()
@@ -176,7 +176,7 @@ class AccountProfileDeviceTest {
         compose.onNode(hasSetTextAction() and hasText("E-mail")).assert(SemanticsMatcher.expectValue(SemanticsProperties.Error, "Zadajte platný e-mail."))
         capture("field-validation", text(AccountPage.REGISTER.title()))
         compose.runOnIdle { accountState.value = AccountForm(busy = true) }
-        compose.onNodeWithText("Prihlásiť sa · Načítava sa").performScrollTo().assertIsNotEnabled(); capture("login-loading", text(AccountPage.LOGIN.title()))
+        compose.onNodeWithText("Prihlasujeme vás…").performScrollTo().assertIsNotEnabled(); capture("login-loading", text(AccountPage.LOGIN.title()))
         compose.runOnIdle { accountState.value = AccountForm(email = "synthetic-long-email-address-".repeat(3) + "@example.test", failure = Failure.NETWORK,
             message = R.string.auth_invalid_code); font.floatValue = 2f }
         compose.onNodeWithText("Prihlásiť sa").performScrollTo().assertIsDisplayed(); capture("long-email-server-error-font200", text(AccountPage.LOGIN.title()))
@@ -185,7 +185,7 @@ class AccountProfileDeviceTest {
         compose.onNodeWithText("Upraviť profil").performScrollTo().assertIsDisplayed(); capture("long-name-save-unconfirmed-font200", "Môj profil")
         compose.runOnIdle { profileState.value = ProfileState(busy = true) }; compose.onNodeWithText("Načítavame profil…").performScrollTo().assertIsDisplayed(); capture("profile-loading", "Môj profil")
         compose.runOnIdle { profileState.value = null; session.value = SessionState(SessionStatus.LOGOUT_UNCONFIRMED) }
-        compose.onNodeWithText("Vymazať iba lokálnu reláciu").performScrollTo().assertIsDisplayed(); capture("logout-unconfirmed-font200", "Odhlásenie nebolo potvrdené")
+        compose.onNodeWithText("Odhlásiť sa iba v tomto zariadení").performScrollTo().assertIsDisplayed(); capture("logout-unconfirmed-font200", "Odhlásenie nebolo potvrdené")
     }
     private val noError = SemanticsMatcher.keyNotDefined(SemanticsProperties.Error)
     @Test fun errorAppearsAfterLeavingAFilledFieldAndClearsWhileTyping() {
@@ -371,7 +371,7 @@ class AccountProfileDeviceTest {
         phone.performImeAction()
         compose.waitUntil(5000) { api.profileWrites == 1 }
         compose.onNodeWithText("Telefón").assertIsNotEnabled()
-        compose.onNodeWithText("Uložiť profil", substring = true).assertIsNotEnabled()
+        compose.onNodeWithText("Ukladáme profil…").assertIsNotEnabled()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Načítava sa"))
         compose.runOnIdle { profiles.save(); assertEquals(1, api.profileWrites) }
         api.hold!!.complete(Unit)

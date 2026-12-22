@@ -46,6 +46,7 @@ import eu.taxido.customer.core.ui.design.TaxidoDimensions
 import eu.taxido.customer.core.ui.design.TaxidoFeedbackTone
 import eu.taxido.customer.core.ui.design.TaxidoFormFeedback
 import eu.taxido.customer.core.ui.design.TaxidoGlyph
+import eu.taxido.customer.core.ui.design.TaxidoIllustration
 import eu.taxido.customer.core.ui.design.TaxidoLoadingSkeleton
 import eu.taxido.customer.core.ui.design.TaxidoMotionTokens
 import eu.taxido.customer.core.ui.design.TaxidoSkeletonBlock
@@ -87,6 +88,8 @@ fun VehicleSelectionPanel(ui: VehicleSelectionUi, onSelect: (VehicleCategory) ->
             verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
             ui.rows.forEach { row -> VehicleOptionRow(row, shared == null, onSelect) }
         }
+        // Below the list, so all four categories keep their place; the shared note above carries the meaning.
+        if (ui.noDrivers) TaxidoIllustration(R.drawable.illustration_no_drivers, Modifier.align(Alignment.CenterHorizontally), 160.dp)
         // Placeholders keep the panel's size while the four estimates load; they never carry a price.
         // The message below already announces the loading.
         if (ui.rows.isEmpty() && ui.stage == VehicleSelectionStage.LOADING) TaxidoLoadingSkeleton(label = null) {
@@ -105,8 +108,9 @@ fun VehicleSelectionPanel(ui: VehicleSelectionUi, onSelect: (VehicleCategory) ->
 @Composable
 fun VehicleSelectionAction(ui: VehicleSelectionUi, onAction: (VehicleAction) -> Unit, checking: Boolean = false) {
     // While the binding quote is being fetched the button shows it and cannot be tapped again.
-    TaxidoButton(if (checking) "Overujeme cenu…" else ui.cta.label, { onAction(ui.cta.action) }, Modifier.fillMaxWidth(),
-        enabled = !checking && ui.cta.enabled && ui.cta.action != VehicleAction.NONE, loading = checking || ui.cta.busy)
+    val label = if (checking) "Overujeme cenu…" else ui.cta.label
+    TaxidoButton(label, { onAction(ui.cta.action) }, Modifier.fillMaxWidth(),
+        enabled = !checking && ui.cta.enabled && ui.cta.action != VehicleAction.NONE, loading = checking || ui.cta.busy, loadingLabel = label)
 }
 
 @Composable

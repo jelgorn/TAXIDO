@@ -240,7 +240,7 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
             nameFoundPlace(chosen.coordinates)
         }
     }
-    fun permissionDenied() { mutable.value = mutable.value.copy(message = "Prístup k polohe ste nepovolili. Vyhľadajte adresu alebo použite mapu.") }
+    fun permissionDenied() { mutable.value = mutable.value.copy(message = "Prístup k polohe ste nepovolili. Vyhľadajte adresu.") }
     fun locationPermissionRequest(home: Boolean = false): LocationPermissionRequest {
         cancelInput()
         return LocationPermissionRequest(mutable.value.epoch, mutable.value.target, locationGeneration, home)
@@ -275,7 +275,7 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
                     candidate(RoutePoint(fix.coordinates, if (fix.approximate) "Približná aktuálna poloha" else "Aktuálna poloha", source = "GPS"))
                 } else {
                     point(RoutePoint(fix.coordinates, if (fix.approximate) "Približná aktuálna poloha" else "Aktuálna poloha", source = "GPS"))
-                    mutable.value = mutable.value.copy(message = if (fix.approximate) "Približná poloha · presnosť približne ${fix.accuracyMeters.toInt()} m. Skontrolujte bod na mape." else "Poloha je nastavená. Skontrolujte miesto vyzdvihnutia.")
+                    mutable.value = mutable.value.copy(message = if (fix.approximate) "Približná poloha · presnosť približne ${fix.accuracyMeters.toInt()} m. Skontrolujte miesto nástupu." else "Poloha je nastavená. Skontrolujte miesto vyzdvihnutia.")
                 }
             } catch (_: TimeoutCancellationException) { locationFailure(ticket, LocationFailure.TIMEOUT, home) }
             catch (cancelled: CancellationException) { throw cancelled }
@@ -295,11 +295,11 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
         if (ticket != locationGeneration) return
         if (home) { homeLocationFailed(reason); return }
         mutable.value = mutable.value.copy(locating = false, message = when (reason) {
-            LocationFailure.DENIED -> "Prístup k polohe ste nepovolili. Použite adresu alebo mapu."
+            LocationFailure.DENIED -> "Prístup k polohe ste nepovolili. Vyhľadajte adresu."
             LocationFailure.DISABLED -> "Poloha zariadenia je vypnutá. Zapnite ju v nastaveniach alebo vyberte adresu."
             LocationFailure.TIMEOUT -> "Poloha neprišla včas. Vyhľadajte adresu alebo skúste znova."
-            LocationFailure.STALE -> "Poloha je stará alebo nepresná. Vyberte adresu alebo bod na mape."
-            LocationFailure.UNAVAILABLE -> "Poskytovateľ polohy nie je dostupný. Použite adresu alebo mapu."
+            LocationFailure.STALE -> "Poloha je stará alebo nepresná. Vyhľadajte adresu."
+            LocationFailure.UNAVAILABLE -> "Poloha teraz nie je dostupná. Vyhľadajte adresu."
         })
     }
     fun price(existing: UUID? = null) {

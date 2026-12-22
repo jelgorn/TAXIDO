@@ -89,22 +89,22 @@ fun CustomerAppShell(
                 layout(content.width, content.height + reserved) { content.place(0, 0) }
             }) {
             when (session.status) {
-                SessionStatus.BOOTSTRAPPING, SessionStatus.REFRESHING -> CustomerSessionPanel("Overujeme prihlásenie", "Bezpečne overujeme reláciu…", busy = true)
+                SessionStatus.BOOTSTRAPPING, SessionStatus.REFRESHING -> CustomerSessionPanel("Overujeme prihlásenie", "Chvíľu strpenia, overujeme vaše prihlásenie.", busy = true)
                 SessionStatus.REVALIDATING -> CustomerSessionPanel("Obnovujeme pripojenie", when (navigation.destination) {
                     CustomerDestination.BOOKING_DETAIL -> "Overujeme aktuálny stav jazdy."
                     CustomerDestination.BOOKING_CONFIRMATION -> "Overujeme výsledok platby."
-                    else -> "Bezpečne overujeme reláciu…"
+                    else -> "Chvíľu strpenia, overujeme vaše prihlásenie."
                 }, busy = true)
                 SessionStatus.UNAVAILABLE -> CustomerSessionPanel(
                     when (session.failure) {
                         eu.taxido.customer.core.network.Failure.NETWORK -> "Bez internetového pripojenia"
-                        else -> "Server je dočasne nedostupný"
-                    }, "Po obnovení pripojenia overíme reláciu a nadviažeme tam, kde ste skončili.",
+                        else -> "Služba je dočasne nedostupná"
+                    }, "Vaše údaje zostávajú zachované. Po obnovení pripojenia budete pokračovať tam, kde ste skončili.",
                 ) {
                     TaxidoButton("Skúsiť znova", revalidate)
                     TaxidoButton("Odhlásiť sa", logout, variant = TaxidoButtonVariant.TEXT)
                 }
-                SessionStatus.LOGGING_OUT -> CustomerSessionPanel("Odhlasujeme vás", "Bezpečne ukončujeme reláciu…", busy = true)
+                SessionStatus.LOGGING_OUT -> CustomerSessionPanel("Odhlasujeme vás", "Chvíľu strpenia, ukončujeme vaše prihlásenie.", busy = true)
                 SessionStatus.AUTHENTICATED -> if (session.customerAccess()) key(session.epoch) {
                     BackHandler(visibleNavigation.destination != CustomerDestination.HOME) { shell.back() }
                     val destination = visibleNavigation.destination
@@ -165,16 +165,16 @@ fun CustomerAppShell(
                     }
                 } else CustomerSessionPanel("Zákaznícky účet nie je dostupný", "Prihláste sa zákazníckym účtom.") { TaxidoButton("Odhlásiť sa", logout) }
                 SessionStatus.ROLE_DENIED -> CustomerSessionPanel("Zákaznícky účet nie je dostupný", "Tento účet nemá zákaznícky prístup. Prihláste sa zákazníckym účtom.") { TaxidoButton("Odhlásiť sa", logout) }
-                SessionStatus.SESSION_EXPIRED -> CustomerSessionPanel("Reláciu treba obnoviť", session.failure?.message() ?: "Prihlásenie už nie je platné.") {
-                    TaxidoButton("Obnoviť reláciu", recover)
+                SessionStatus.SESSION_EXPIRED -> CustomerSessionPanel("Prihlásenie treba obnoviť", session.failure?.message() ?: "Prihlásenie už nie je platné.") {
+                    TaxidoButton("Obnoviť prihlásenie", recover)
                     TaxidoButton("Prejsť na prihlásenie", forget, variant = TaxidoButtonVariant.TEXT)
                 }
-                SessionStatus.ROTATION_UNCERTAIN -> CustomerSessionPanel("Reláciu treba obnoviť", "Obnovenie relácie sa nepodarilo potvrdiť. Prihláste sa znova.") {
+                SessionStatus.ROTATION_UNCERTAIN -> CustomerSessionPanel("Prihlásenie treba obnoviť", "Obnovenie prihlásenia sa nepodarilo potvrdiť. Prihláste sa znova.") {
                     TaxidoButton("Prejsť na prihlásenie", forget)
                 }
                 SessionStatus.LOGOUT_UNCONFIRMED -> CustomerSessionPanel("Odhlásenie nebolo potvrdené", "Zákaznícke údaje sú skryté. Zopakujte odhlásenie po obnovení pripojenia.") {
                     TaxidoButton("Zopakovať odhlásenie", logout)
-                    TaxidoButton("Vymazať iba lokálnu reláciu", forget, variant = TaxidoButtonVariant.TEXT)
+                    TaxidoButton("Odhlásiť sa iba v tomto zariadení", forget, variant = TaxidoButtonVariant.TEXT)
                 }
                 SessionStatus.ANONYMOUS -> account()
             }

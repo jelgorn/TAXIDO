@@ -156,8 +156,8 @@ private fun Details(screen: Concept) {
             TaxidoFormFeedback("Miesto sa nenašlo", TaxidoFeedbackTone.ERROR)
         }
         Concept.Feedback -> {
-            TaxidoIllustratedEmpty(R.drawable.empty_rides, "Zatiaľ žiadne jazdy")
-            TaxidoLoadingSkeleton()
+            TaxidoEmptyState("Zatiaľ žiadne jazdy", illustration = R.drawable.illustration_ride_history)
+            TaxidoLoadingSkeleton { TaxidoSkeletonBlock(Modifier.fillMaxWidth().height(16.dp)) }
             Snackbar { Text("Pripojenie sa prerušilo") }
             Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceVariant) {
                 Column(Modifier.padding(16.dp)) {

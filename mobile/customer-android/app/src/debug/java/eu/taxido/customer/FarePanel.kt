@@ -58,7 +58,7 @@ internal fun FarePanel(page: BookingCase, selected: Fare, select: (Fare) -> Unit
                             Pricing -> {
                                 LinearProgressIndicator(Modifier.fillMaxWidth())
                                 Text("Načítavame ponuky…")
-                                TaxidoLoadingSkeleton()
+                                TaxidoLoadingSkeleton { TaxidoSkeletonBlock(Modifier.fillMaxWidth().height(16.dp)) }
                             }
                             RouteError -> {
                                 TaxidoFormFeedback("Trasu sa nepodarilo načítať.", TaxidoFeedbackTone.ERROR)

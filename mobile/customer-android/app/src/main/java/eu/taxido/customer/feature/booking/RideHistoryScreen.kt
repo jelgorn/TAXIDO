@@ -24,6 +24,7 @@ import eu.taxido.customer.R
 import eu.taxido.customer.core.network.BookingScope
 import eu.taxido.customer.core.ui.design.*
 import eu.taxido.customer.core.ui.message
+import eu.taxido.customer.core.ui.LoadFailure
 import eu.taxido.customer.feature.route.displayName
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -168,10 +169,12 @@ fun RideListScreen(state: RideState, scope: BookingScope, select: (UUID) -> Unit
     Surface(Modifier.fillMaxSize(), color = c.background) {
         Column {
             Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Moje jazdy", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.foreground, modifier = Modifier.semantics { heading() })
+                Text("Moje jazdy", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.foreground, modifier = Modifier.weight(1f).semantics { heading() })
+                // The same refresh for users who cannot make the pull gesture.
+                if (state.loaded) TaxidoIconButton(TaxidoIcons.Refresh, "Obnoviť zoznam", enabled = !state.loading, action = refresh)
             }
             // Above the list, so a failed refresh is visible without scrolling and the previous rides stay in place.
-            Box(Modifier.padding(horizontal = 20.dp)) { TaxidoFormFeedback(state.failure?.message(), TaxidoFeedbackTone.ERROR) }
+            Box(Modifier.padding(horizontal = 20.dp)) { TaxidoFormFeedback(state.failure?.message()?.takeIf { state.loaded || active.isNotEmpty() }, TaxidoFeedbackTone.ERROR) }
             TaxidoPullToRefresh(state.refreshing, refresh, Modifier.weight(1f)) {
                 LazyColumn(Modifier.fillMaxSize().testTag(RIDE_LIST_TAG),
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 13.dp, bottom = 30.dp),
@@ -181,27 +184,23 @@ fun RideListScreen(state: RideState, scope: BookingScope, select: (UUID) -> Unit
                         Text("Načítavame jazdy…", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = c.mutedForeground)
                         TaxidoLoadingSkeleton(label = null) { repeat(3) { BookingRowSkeleton() } }
                     }
+                    // A failed first read is never shown as an empty history.
+                    if (!state.loaded && !state.loading && state.failure != null) item("failure") {
+                        LoadFailure(if (active.isEmpty()) "Jazdy sa nepodarilo načítať" else "Históriu sa nepodarilo načítať", state.failure, refresh)
+                    }
                     if (state.loaded && months.isEmpty()) item("empty") {
-                        Column(Modifier.fillMaxWidth().heightIn(min = if (active.isEmpty()) 400.dp else 290.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
-                            TaxidoIllustratedEmpty(R.drawable.empty_rides, if (active.isEmpty()) "Zatiaľ žiadne jazdy" else "Zatiaľ bez histórie",
-                                "Dokončené jazdy nájdete tu.") {
-                                if (active.isEmpty()) TaxidoButton("Objednať jazdu", home, Modifier.widthIn(max = 320.dp).fillMaxWidth())
-                            }
-                        }
+                        // A current ride leaves no reason to offer another order here.
+                        TaxidoEmptyState(if (active.isEmpty()) "Zatiaľ žiadne jazdy" else "Zatiaľ bez histórie", "Dokončené jazdy nájdete tu.",
+                            illustration = R.drawable.illustration_ride_history,
+                            action = if (active.isEmpty()) { { TaxidoButton("Objednať jazdu", home, Modifier.fillMaxWidth()) } } else null)
                     }
                     months.forEachIndexed { index, (month, rides) ->
                         val title = month.format(DateTimeFormatter.ofPattern("LLLL yyyy", slovak)).replaceFirstChar { it.titlecase(slovak) }
                         rideSection(month.toString(), title, index == 0 && active.isEmpty(), rides, open)
                     }
-                    item("actions") {
-                        Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
-                            if (state.cursor != null || state.activeCursor != null) TaxidoButton("Načítať ďalšie", more, Modifier.fillMaxWidth(),
-                                TaxidoButtonVariant.SECONDARY, enabled = !state.loading, loading = state.loadingMore)
-                            // The same refresh for users who cannot make the pull gesture, and the retry after a failure.
-                            if (state.failure != null || active.isNotEmpty() || months.isNotEmpty()) TaxidoButton("Obnoviť zoznam", refresh,
-                                Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT, enabled = !state.loading)
-                        }
+                    if (state.cursor != null || state.activeCursor != null) item("more") {
+                        TaxidoButton("Načítať ďalšie", more, Modifier.fillMaxWidth().padding(top = 16.dp),
+                            TaxidoButtonVariant.SECONDARY, enabled = !state.loading, loading = state.loadingMore, loadingLabel = "Načítavame ďalšie…")
                     }
                 }
             }
