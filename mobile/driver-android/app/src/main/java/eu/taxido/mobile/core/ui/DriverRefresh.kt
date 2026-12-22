@@ -3,6 +3,7 @@ package eu.taxido.mobile.core.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -38,6 +39,6 @@ internal fun DriverRefreshFailure(failure: Failure, retry: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (failure == Failure.NETWORK) DriverFeedback("connection", "Bez pripojenia. Zobrazené sú predchádzajúce údaje.")
         else DriverFeedback("server", "Údaje sa nepodarilo obnoviť. Zobrazené sú predchádzajúce.")
-        DriverTextButton("Skúsiť znova", retry)
+        DriverTextButton("Skúsiť znova", retry, Modifier.offset(x = (-12).dp))
     }
 }

@@ -115,7 +115,7 @@ class DriverWorkspaceDeviceTest {
         waitText("Môj účet")
         compose.onNodeWithContentDescription("Späť").assertDoesNotExist()
         compose.openDriverSection("Zárobky")
-        waitText("Evidovaný zárobok za celé obdobie")
+        waitText("Za celé obdobie")
         compose.onNodeWithTag("earnings-today").assertIsDisplayed()
         capture("earnings")
         compose.onNodeWithText("História jázd").assertDoesNotExist()
@@ -243,6 +243,29 @@ class DriverWorkspaceDeviceTest {
         } finally {
             api.presenceGate?.complete(Unit)
         }
+    }
+
+    @Test fun losingTheOnlineStateWithoutAskingIsExplained() {
+        val api = ScriptedApi().apply { online = true }
+        val auth = AuthRepository(api, object : SessionStore {
+            private var saved: StoredRefresh? = null
+            override fun load() = saved
+            override fun save(value: StoredRefresh) { saved = value }
+            override fun clear() { saved = null }
+        })
+        val commands = DriverCommands(object : PendingCommandStore {
+            override fun load() = api.pending
+            override fun save(value: PendingCommand) { api.pending = value }
+            override fun clear() { api.pending = null }
+        })
+        runBlocking { auth.login(api.identity.email, "test-only") }
+        val epoch = auth.state.value.epoch
+        compose.setContent { DriverWorkspace(auth, api.identity, epoch, commands, push = null) }
+        waitText("Ste online")
+        api.online = false
+        waitText("Ste offline")
+        waitText("Prijímanie jázd sa skončilo. Skontrolujte polohu a pripojenie a znova prejdite online.")
+        assertTrue(api.calls.none { it == "PATCH presence" })
     }
 
     @Test fun singleTapDeclineWaitsForServerThenReturnsToWaiting() {
@@ -762,7 +785,7 @@ class DriverWorkspaceDeviceTest {
         api.completionPaymentStatus = "CAPTURED"
         compose.onNodeWithText("Obnoviť úhradu a zárobok").reveal().performClick()
         waitText("Úhrada potvrdená")
-        waitText("Evidovaný demo zárobok · " + eu.taxido.mobile.feature.earnings.formatEarnings(java.math.BigDecimal("2.21")))
+        waitText("Zárobok · " + eu.taxido.mobile.feature.earnings.formatEarnings(java.math.BigDecimal("2.21")))
         if (androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("captureRide06") == "true") {
             File(context.noBackupFilesDir, "driver-ride-06-completed.png").outputStream().use {
                 check(compose.onNodeWithTag("driver-screen").captureToImage().asAndroidBitmap()

@@ -131,7 +131,10 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
         query: OfferQuery? = null, accept: String = "application/json", admit: () -> Unit = {}, cursor: String? = null,
         stream: Boolean = false, transport: OkHttpClient = if (stream) streaming else client, decode: (Response) -> T): T {
         val url = base.newBuilder().encodedPath(path).apply {
-            query?.let { addQueryParameter("page", it.page.toString()); addQueryParameter("size", it.size.toString()) }
+            query?.let {
+                if (it.date != null) addQueryParameter("date", it.date.toString())
+                else { addQueryParameter("page", it.page.toString()); addQueryParameter("size", it.size.toString()) }
+            }
         }.build()
         val request = Request.Builder().url(url)
             .tag(Long::class.javaObjectType, epoch).header("Accept", accept)

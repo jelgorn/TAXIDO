@@ -327,7 +327,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         if (rideHistory) {
             if (earnings) {
                 compose.waitUntil(15_000) { compose.onAllNodesWithTag("completion-earning").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithTag("completion-earning").reveal().assertTextEquals("Evidovaný demo zárobok · ${formatEarnings(BigDecimal("2.21"))}")
+                compose.onNodeWithTag("completion-earning").reveal().assertTextEquals("Zárobok · ${formatEarnings(BigDecimal("2.21"))}")
                 compose.onNodeWithTag("completion-commission").assertDoesNotExist()
             }
             privacy.stage = "demo04-pending-history"
@@ -467,7 +467,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         compose.onNodeWithTag("history-ride-$second").assertDoesNotExist()
         if (earnings) {
             backFromHistory()
-            waitText("Zatiaľ bez evidovaného zárobku")
+            waitText("Zatiaľ bez zárobkov")
         }
         File(context.noBackupFilesDir, "i25-c-driver-results.json").writeText(
             "{\"status\":\"PASS\",\"driverHistoryRestart\":true,\"twoCompletedRides\":true,\"pendingThenCaptured\":true,\"ownerSwitchClearedHistory\":true}")

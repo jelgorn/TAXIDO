@@ -37,8 +37,8 @@ import eu.taxido.mobile.feature.ride.ArrivalMode
 @Composable
 fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier = Modifier,
     map: @Composable (Modifier, Int, Int) -> Unit = { m, _, _ -> Box(m) },
-    earnings: @Composable (() -> Unit) -> Unit = { back ->
-        EarningsScreen(EarningsState.Initial, back, {}, {})
+    earnings: @Composable (() -> Unit) -> Unit = { _ ->
+        EarningsScreen(EarningsState.Initial, {}, {}, {})
     },
     history: @Composable (() -> Unit) -> Unit = { DriverAccountScreen(ui, actions) },
     completionEarning: @Composable () -> Unit = {},
@@ -383,16 +383,32 @@ private fun ColumnScope.AvailabilityContent(ui: DriverUiState, actions: DriverAc
     Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())
         .padding(start = horizontal, end = horizontal, top = 14.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        DriverHeading(when {
-            !ui.availabilityVerified || issue?.action in setOf(ReadinessAction.RETRY, ReadinessAction.RECOVERY) ->
-                if (online) "Naposledy online" else "Dostupnosť sa overuje"
-            online -> "Ste online"
-            else -> "Ste offline"
-        }, heavy = true, color = colors.onSurface,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        val unverified = !ui.availabilityVerified || issue?.action in setOf(ReadinessAction.RETRY, ReadinessAction.RECOVERY)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Decorative: the heading and the line below say the same in words, so large text gets the room.
+            if (LocalDensity.current.fontScale < 1.5f) DriverIcon(when {
+                ui.feedback == "connection" -> DriverIcons.offline
+                issue?.action in setOf(ReadinessAction.PERMISSION, ReadinessAction.GPS, ReadinessAction.RESUME_LOCATION) -> DriverIcons.locationOff
+                issue != null -> DriverIcons.error
+                unverified -> DriverIcons.info
+                online -> DriverIcons.online
+                else -> DriverIcons.offlineShift
+            }, 28, when {
+                issue != null -> DriverStyle.palette.warning
+                online && !unverified -> DriverStyle.palette.success
+                else -> colors.onSurfaceVariant
+            })
+            DriverHeading(when {
+                unverified -> if (online) "Naposledy online" else "Dostupnosť sa overuje"
+                online -> "Ste online"
+                else -> "Ste offline"
+            }, heavy = true, color = colors.onSurface,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        }
         DriverText(issue?.message ?: when {
             ui.feedback.isNotEmpty() -> "Overujeme dostupnosť…"
             online -> "Čakáte na objednávky"
+            ui.availabilityNotice != null -> ui.availabilityNotice
             else -> "Prejdite online a prijímajte objednávky."
         }, 15, color = colors.onSurfaceVariant, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         ui.confirmedEarningsToday?.let {
@@ -405,7 +421,7 @@ private fun ColumnScope.AvailabilityContent(ui: DriverUiState, actions: DriverAc
             actions.offers?.let { DriverTextButton("Ponuky jázd", it, enabled = ui.busy.isEmpty()) }
     }
     val remedy = issue?.action?.takeUnless { canGoOffline || loading }
-    DriverButton(remedy?.label ?: if (online) "Prejsť offline" else "Prejsť online",
+    DriverButton(remedy?.label ?: ui.busy.takeIf { loading } ?: if (online) "Prejsť offline" else "Prejsť online",
         if (remedy != null) ::fixIssue else actions.presence,
         Modifier.padding(start = horizontal, end = horizontal, bottom = 12.dp + bottomInset).testTag("driver-availability-action"),
         secondary = online && remedy == null, enabled = if (remedy != null) ui.busy.isEmpty() else ui.enabled, loading = loading)
@@ -420,9 +436,9 @@ private fun ColumnScope.IncomingOfferContent(ui: DriverUiState, a: DriverActions
         DriverHeading("Nová ponuka jazdy", 22, bold = true)
         DriverText("Odhad zárobku nie je dostupný", 15, color = colors.onSurfaceVariant)
         HorizontalDivider(color = colors.outlineVariant)
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(stopSpacing)) {
             RouteStopRow("K nástupu", ui.pickupMetric ?: "Čas a vzdialenosť nie sú dostupné",
-                metric = "Oblasť nástupu · Názov nie je dostupný", compact = true)
+                metric = "Oblasť nástupu · Názov nie je dostupný", compact = true, connected = true)
             RouteStopRow("Jazda", ui.tripMetric ?: "Čas a vzdialenosť nie sú dostupné", destination = true,
                 metric = "Oblasť cieľa · Názov nie je dostupný", compact = true)
         }

@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
@@ -14,18 +15,21 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.GoogleMap
 import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.MapColorScheme
 import com.google.android.gms.maps.model.Marker
 import com.google.android.gms.maps.model.MarkerOptions
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import eu.taxido.mobile.R
 import eu.taxido.mobile.feature.ride.ActiveRide
 import eu.taxido.mobile.feature.ride.scope
+import com.google.android.libraries.navigation.ForceNightMode
 import com.google.android.libraries.navigation.NavigationView
 
 /** Provider UI stays inside the platform adapter package. Never restored without conscious route start. */
 @Composable
 fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = Modifier, browsing: Boolean = false, ride: ActiveRide? = null, contentBottom: Int = 0, contentRight: Int = 0, recenterToken: Int = 0, locationAllowed: Boolean = false, onLocationUnavailable: () -> Unit = {}) {
     val view = remember(activity, browsing) { NavigationView(activity) }
+    val night = isSystemInDarkTheme()
     var stopMarkers by remember(view) { mutableStateOf<RideStopMarkers<Marker>?>(null) }
     DisposableEffect(view, activity, browsing) {
         var started = false
@@ -98,6 +102,15 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
             activity.savedStateRegistry.unregisterSavedStateProvider(saveKey)
             destroy()
         }
+    }
+    DisposableEffect(view, night, browsing) {
+        var disposed = false
+        // The guidance UI may still switch to night by itself after dark; a dark app always keeps it dark.
+        view.setForceNightMode(if (night) ForceNightMode.FORCE_NIGHT else if (browsing) ForceNightMode.FORCE_DAY else ForceNightMode.AUTO)
+        if (browsing) view.getMapAsync { map ->
+            if (!disposed) map.mapColorScheme = if (night) MapColorScheme.DARK else MapColorScheme.LIGHT
+        }
+        onDispose { disposed = true }
     }
     val markers = stopMarkers
     LaunchedEffect(markers, ride?.scope, ride?.stops) {

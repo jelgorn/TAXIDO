@@ -175,10 +175,10 @@ fun DriverTextButton(label: String, onClick: () -> Unit, modifier: Modifier = Mo
 /** [error] marks the field; [showError] also prints it below. Leave it off when the form shows one shared message. */
 @Composable
 fun DriverTextField(label: String, value: String, onValue: (String) -> Unit, modifier: Modifier = Modifier,
-    placeholder: String = "", password: Boolean = false, enabled: Boolean = true, profile: Boolean = false,
+    placeholder: String = "", password: Boolean = false, enabled: Boolean = true,
     keyboardType: KeyboardType = KeyboardType.Text, imeAction: ImeAction = ImeAction.Done,
     keyboardActions: KeyboardActions = KeyboardActions.Default, error: String? = null,
-    focusRequester: FocusRequester? = null, showError: Boolean = false) {
+    focusRequester: FocusRequester? = null, showError: Boolean = false, onBlur: () -> Unit = {}) {
     var visible by remember { mutableStateOf(false) }
     val requester = focusRequester ?: remember { FocusRequester() }
     val interactions = remember { MutableInteractionSource() }
@@ -193,25 +193,31 @@ fun DriverTextField(label: String, value: String, onValue: (String) -> Unit, mod
         focused -> palette.focus
         else -> palette.scheme.outline
     }, DriverMotion.state(), label = "fieldBorder")
+    val left by rememberUpdatedState(onBlur)
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(focused) {
+        if (entered && !focused) left()
+        entered = focused
+    }
     LaunchedEffect(focused, imeBottom, error) {
         if (focused) bringIntoView.bringIntoView()
     }
     Column(modifier.fillMaxWidth().bringIntoViewRequester(bringIntoView)) {
-        DriverText(label, 14, !profile, if (enabled) DriverStyle.text else palette.onDisabled,
+        DriverText(label, 14, true, if (enabled) DriverStyle.text else palette.onDisabled,
             Modifier.clip(RoundedCornerShape(4.dp)).clickable(enabled = enabled) { requester.requestFocus() })
         Spacer(Modifier.height(8.dp))
         val shape = RoundedCornerShape(10.dp)
-        Row(Modifier.fillMaxWidth().heightIn(min = if (profile) 52.dp else 56.dp)
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
             .background(if (enabled) DriverStyle.surface else palette.disabled, shape).border(if (focused && enabled) 2.dp else 1.dp, borderColor, shape).padding(start = 14.dp, end = if (!password) 14.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             BasicTextField(value, onValue, Modifier.weight(1f).focusRequester(requester).padding(vertical = 14.dp).semantics { contentDescription = label; error?.let { error(it) }; if(password) contentType = ContentType.Password else if(keyboardType == KeyboardType.Email) contentType = ContentType.EmailAddress },
-                enabled = enabled, singleLine = true, textStyle = DriverStyle.style(14, color = if (enabled) DriverStyle.text else DriverStyle.muted),
+                enabled = enabled, singleLine = true, textStyle = DriverStyle.style(16, color = if (enabled) DriverStyle.text else DriverStyle.muted),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(DriverStyle.accent),
                 interactionSource = interactions,
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
                 keyboardActions = keyboardActions,
                 visualTransformation = if (password && !visible) PasswordVisualTransformation() else VisualTransformation.None,
-                decorationBox = { inner -> Box { if (value.isEmpty()) DriverText(placeholder, 14, color = DriverStyle.muted); inner() } })
+                decorationBox = { inner -> Box { if (value.isEmpty()) DriverText(placeholder, 16, color = DriverStyle.muted); inner() } })
             if (password) PasswordVisibilityToggle(visible, enabled) { visible = !visible }
         }
         if (showError && error != null) {
@@ -227,14 +233,25 @@ fun VehicleIllustration(category: String = "Economy", width: Int = 56, height: I
         null, Modifier.size(width.dp, height.dp), colorFilter = DriverStyle.neutralArtwork)
 }
 
+/** Distance between two connected stops. */
+val stopSpacing = 12.dp
+
 /** Pickup is a circle with an inner dot, the destination a pin. It never stands for the driver's own position. */
 @Composable
 fun StopMarker(destination: Boolean, size: Int = 28) =
     DriverIcon(if (destination) DriverIcons.destination else DriverIcons.pickup, size)
 
+/** [connected] draws a quiet dashed line down to the next stop, which must follow after [stopSpacing]. */
 @Composable
-fun RouteStopRow(label: String, value: String, destination: Boolean = false, metric: String? = null, modifier: Modifier = Modifier, compact: Boolean = false) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if(compact) 10.dp else 12.dp)) {
+fun RouteStopRow(label: String, value: String, destination: Boolean = false, metric: String? = null, modifier: Modifier = Modifier, compact: Boolean = false,
+    connected: Boolean = false) {
+    val line = DriverStyle.palette.scheme.outline
+    val marker = if (compact) 24.dp else 28.dp
+    Row(modifier.fillMaxWidth().then(if (!connected) Modifier else Modifier.drawBehind {
+        val x = marker.toPx() / 2
+        drawLine(line, androidx.compose.ui.geometry.Offset(x, marker.toPx() + 6.dp.toPx()), androidx.compose.ui.geometry.Offset(x, size.height + stopSpacing.toPx()), 1.5.dp.toPx(),
+            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx())))
+    }), horizontalArrangement = Arrangement.spacedBy(if(compact) 10.dp else 12.dp)) {
         Box(Modifier.padding(top=if(compact) 2.dp else 0.dp)) { StopMarker(destination,if(compact) 24 else 28) }
         Column(Modifier.weight(1f)) {
             DriverText(label, 13, color = DriverStyle.muted); Spacer(Modifier.height(if(compact) 2.dp else 4.dp)); DriverText(value, 16, true, height = 1.4f)

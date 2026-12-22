@@ -1,23 +1,44 @@
 package eu.taxido.mobile.core.navigation.google
 
+import android.animation.ValueAnimator
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Bundle
+import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.GoogleMap
+import com.google.android.gms.maps.model.BitmapDescriptor
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.Marker
 import com.google.android.gms.maps.model.MarkerOptions
 import eu.taxido.mobile.R
 
-/** GPS bearing is noise while standing, so the marker keeps pointing where the car last drove. */
-internal fun heading(previous: Float, hasBearing: Boolean, bearing: Float, speedMetersPerSecond: Float) =
+/**
+ * GPS bearing is noise while standing, so the marker keeps pointing where the car last drove.
+ * Null until the car has really moved: an unknown heading is never drawn as north.
+ */
+internal fun heading(previous: Float?, hasBearing: Boolean, bearing: Float, speedMetersPerSecond: Float): Float? =
     if (hasBearing && speedMetersPerSecond >= 1.5f) bearing else previous
+
+/** Turns the shorter way round, also across north. [fraction] 0..1, result 0 until 360. */
+internal fun turned(from: Float, to: Float, fraction: Float): Float {
+    val shortest = ((to - from) % 360f + 540f) % 360f - 180f
+    return ((from + shortest * fraction) % 360f + 360f) % 360f
+}
+
+internal enum class PositionAge { CURRENT, STALE, LOST }
+
+/** A driving car is somewhere else after a few seconds; after two minutes the place says nothing about it. */
+internal fun positionAge(ageNanos: Long): PositionAge = when {
+    ageNanos < 15_000_000_000L -> PositionAge.CURRENT
+    ageNanos < 120_000_000_000L -> PositionAge.STALE
+    else -> PositionAge.LOST
+}
 
 /**
  * The driver's own position on the browsing map, drawn instead of the SDK's blue dot.
@@ -25,11 +46,18 @@ internal fun heading(previous: Float, hasBearing: Boolean, bearing: Float, speed
  */
 internal class DriverPosition(private val activity: ComponentActivity) : LocationListener {
     private val manager = activity.getSystemService(LocationManager::class.java)
+    private val main = Handler(Looper.getMainLooper())
+    private val ageing = Runnable { latest?.let(::draw) }
+    private val arrow by lazy { icon(R.drawable.driver_position) }
+    private val still by lazy { icon(R.drawable.driver_position_still) }
     private var map: GoogleMap? = null
     private var marker: Marker? = null
+    private var directed = false
+    private var turning: ValueAnimator? = null
     private var latest: Location? = null
-    private var bearing = 0f
+    private var bearing: Float? = null
     private var follow = true
+    private var cameraAt: Location? = null
     private var listening = false
 
     fun attach(map: GoogleMap) {
@@ -37,15 +65,17 @@ internal class DriverPosition(private val activity: ComponentActivity) : Locatio
         map.setOnCameraMoveStartedListener { reason ->
             if (reason == GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE) follow = false
         }
-        latest?.let(::draw) ?: cached()?.let {
-            latest = it
-            // An old cached position may aim the camera, but must not be shown as where the car is.
-            if (SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos < 120_000_000_000L) draw(it)
-        }
+        if (latest == null) latest = cached()
+        latest?.let(::draw)
     }
 
     fun listen() {
         if (listening) return
+        // After a pause the car may stand elsewhere and point elsewhere.
+        latest?.let {
+            if (age(it) == PositionAge.LOST) bearing = null
+            draw(it)
+        }
         try {
             manager?.getProviders(true)?.filter { it == LocationManager.GPS_PROVIDER || it == LocationManager.NETWORK_PROVIDER }
                 ?.forEach { manager.requestLocationUpdates(it, 1_000L, 0f, this, Looper.getMainLooper()) }
@@ -55,6 +85,8 @@ internal class DriverPosition(private val activity: ComponentActivity) : Locatio
 
     fun stop() {
         manager?.removeUpdates(this)
+        main.removeCallbacks(ageing)
+        turning?.cancel()
         listening = false
     }
 
@@ -65,12 +97,11 @@ internal class DriverPosition(private val activity: ComponentActivity) : Locatio
         map = null
     }
 
-    /** Centres now on what is known, and once more on the first fix if nothing is, unless the driver drags the map. */
+    /** Centres on what is known and follows the car again until the driver moves the map. */
     fun centre(animate: Boolean) {
         follow = true
-        val known = latest ?: cached() ?: return
-        move(known, animate)
-        if (latest != null && marker != null) follow = false
+        cameraAt = null
+        (latest ?: cached())?.let { move(it, animate) }
     }
 
     override fun onLocationChanged(location: Location) {
@@ -81,7 +112,7 @@ internal class DriverPosition(private val activity: ComponentActivity) : Locatio
         latest = location
         bearing = heading(bearing, location.hasBearing(), location.bearing, location.speed)
         draw(location)
-        if (follow && map != null) { follow = false; move(location, animate = true) }
+        if (follow && map != null) move(location, animate = true)
     }
 
     @Deprecated("Required before API 30")
@@ -93,22 +124,60 @@ internal class DriverPosition(private val activity: ComponentActivity) : Locatio
         manager?.getProviders(true)?.mapNotNull(manager::getLastKnownLocation)?.maxByOrNull { it.elapsedRealtimeNanos }
     } catch (_: SecurityException) { null }
 
+    private fun age(location: Location) = positionAge(SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos)
+
+    /** The first move sets the zoom; later ones keep the zoom and skip movements too small to see. */
     private fun move(location: Location, animate: Boolean) {
-        val target = CameraUpdateFactory.newLatLngZoom(LatLng(location.latitude, location.longitude), 15f)
-        if (animate && android.animation.ValueAnimator.areAnimatorsEnabled()) map?.animateCamera(target, 600, null)
-        else map?.moveCamera(target)
+        val previous = cameraAt
+        if (previous != null && previous.distanceTo(location) < 10f) return
+        cameraAt = location
+        val target = LatLng(location.latitude, location.longitude)
+        val update = if (previous == null) CameraUpdateFactory.newLatLngZoom(target, 15f) else CameraUpdateFactory.newLatLng(target)
+        if (animate && ValueAnimator.areAnimatorsEnabled()) map?.animateCamera(update, 600, null)
+        else map?.moveCamera(update)
     }
 
+    /** Fresh with a heading: arrow. Standing since the start, or stale: a dot without direction, faded when stale. Lost: nothing. */
     private fun draw(location: Location) {
         val map = map ?: return
-        val position = LatLng(location.latitude, location.longitude)
-        marker?.let { it.position = position; it.rotation = bearing } ?: run {
-            val drawable = requireNotNull(activity.getDrawable(R.drawable.driver_position))
-            val bitmap = android.graphics.Bitmap.createBitmap(drawable.intrinsicWidth, drawable.intrinsicHeight, android.graphics.Bitmap.Config.ARGB_8888)
-            drawable.setBounds(0, 0, bitmap.width, bitmap.height)
-            drawable.draw(android.graphics.Canvas(bitmap))
-            marker = map.addMarker(MarkerOptions().position(position).icon(BitmapDescriptorFactory.fromBitmap(bitmap))
-                .anchor(0.5f, 0.5f).flat(true).rotation(bearing).zIndex(2f).title("Vaša poloha"))
+        main.removeCallbacks(ageing)
+        val age = age(location)
+        if (age == PositionAge.LOST) {
+            turning?.cancel()
+            marker?.remove()
+            marker = null
+            return
         }
+        main.postDelayed(ageing, 5_000L)
+        val position = LatLng(location.latitude, location.longitude)
+        val heading = bearing.takeIf { age == PositionAge.CURRENT }
+        val shown = marker ?: map.addMarker(MarkerOptions().position(position).icon(if (heading == null) still else arrow)
+            .anchor(0.5f, 0.5f).flat(true).rotation(heading ?: 0f).zIndex(2f))?.also { marker = it; directed = heading != null } ?: return
+        shown.position = position
+        shown.alpha = if (age == PositionAge.STALE) .55f else 1f
+        shown.title = if (age == PositionAge.STALE) "Posledná známa poloha" else "Vaša poloha"
+        val hadDirection = directed
+        if (hadDirection != (heading != null)) {
+            directed = heading != null
+            shown.setIcon(if (heading == null) still else arrow)
+        }
+        turning?.cancel()
+        val from = shown.rotation
+        when {
+            heading == null -> shown.rotation = 0f
+            !hadDirection || from == heading || !ValueAnimator.areAnimatorsEnabled() -> shown.rotation = heading
+            else -> turning = ValueAnimator.ofFloat(0f, 1f).setDuration(300).apply {
+                addUpdateListener { if (marker === shown) shown.rotation = turned(from, heading, it.animatedFraction) }
+                start()
+            }
+        }
+    }
+
+    private fun icon(resource: Int): BitmapDescriptor {
+        val drawable = requireNotNull(activity.getDrawable(resource))
+        val bitmap = android.graphics.Bitmap.createBitmap(drawable.intrinsicWidth, drawable.intrinsicHeight, android.graphics.Bitmap.Config.ARGB_8888)
+        drawable.setBounds(0, 0, bitmap.width, bitmap.height)
+        drawable.draw(android.graphics.Canvas(bitmap))
+        return BitmapDescriptorFactory.fromBitmap(bitmap)
     }
 }

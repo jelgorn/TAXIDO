@@ -79,6 +79,7 @@ fun DriverState.toDriverUiState(destination: DriverDestination, identity: Identi
         seconds = if (offer != null && !offer.terminal && remaining > Duration.ZERO) remaining.seconds + if (remaining.nano > 0) 1 else 0 else 0,
         lifetime = offer?.let { Duration.between(it.createdAt, it.expiresAt).seconds.coerceAtLeast(1) } ?: 15,
         busy = when { busy && arrivalSubmitting -> "Potvrdzujeme príchod…"
+            busy && phase in setOf(DriverPage.OFFLINE, DriverPage.ONLINE) -> "Overujeme dostupnosť…"
             busy -> "Overujeme stav jazdy…"; else -> "" },
         arrivalOutcome = displayedRide?.let { arrivalOutcome(it) } ?: ArrivalOutcome.GPS_UNAVAILABLE,
         enabled = when(phase) { DriverPage.OFFER -> visibleFailure == null && canDecideOffer() && offer?.canDecline(now, elapsedNanos) == true; DriverPage.PICKUP,DriverPage.ARRIVED,DriverPage.ACTIVE -> canPrepareRide(); DriverPage.COMPLETED, DriverPage.ABORTED, DriverPage.CANCELLED -> pending == null && !busy; else -> canChangePresence() },

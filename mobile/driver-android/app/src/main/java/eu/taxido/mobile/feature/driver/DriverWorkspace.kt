@@ -288,6 +288,18 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         }
     }
     val missingOffer = state.fresh && state.selectedId == null && state.failure == Failure.NOT_FOUND
+    var availabilityNotice by remember(epoch) { mutableStateOf<String?>(null) }
+    val requestedOffline = remember(epoch) { booleanArrayOf(false) }
+    val wasOnline = remember(epoch) { booleanArrayOf(false) }
+    LaunchedEffect(epoch, state.profile?.online) {
+        val online = state.profile?.online ?: return@LaunchedEffect
+        if (online) {
+            availabilityNotice = null
+            requestedOffline[0] = false
+        } else if (wasOnline[0] && !requestedOffline[0] && state.active == null && state.completion == null)
+            availabilityNotice = "Prijímanie jázd sa skončilo. Skontrolujte polohu a pripojenie a znova prejdite online."
+        wasOnline[0] = online
+    }
     fun continueSetup() {
       try {
         setupError = ""
@@ -319,6 +331,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         startAfterSetup = start
         onlineRequestSubmitted = false
         setupError = ""
+        if (start) availabilityNotice = null
         // The Android system permission prompt is the only location consent step (no second in-app dialog).
         if (start && disclosure.choice() == null) {
             try { disclosure.acknowledge(false); continueSetup() }
@@ -339,7 +352,10 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 pendingStart = false
                 DriverLocationService.start(activity, model.shift, disclosure.choice() == true)
             } else if (state.profile?.online == false && state.canChangePresence()) {
-                if (onlineRequestSubmitted) pendingStart = false
+                if (onlineRequestSubmitted) {
+                    pendingStart = false
+                    availabilityNotice = "Prechod online sa nepotvrdil. Skúste to znova."
+                }
                 else {
                     onlineRequestSubmitted = true
                     model.presence(true)
@@ -532,7 +548,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 }
             }
             presentation.copy(homeReadinessIssue = presentation.homeReadinessIssue ?: locationIssue,
-                confirmedEarningsToday = confirmedEarningsToday,
+                confirmedEarningsToday = confirmedEarningsToday, availabilityNotice = availabilityNotice,
                 busy = if (setupBusy) "Pripájame vás…" else presentation.busy)
         } else if (presentation.page == DriverPage.OFFER) {
             val permissionAction = if (preciseLocationGranted) "Obnoviť polohu" else "Povoliť presnú polohu"
@@ -592,6 +608,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 if (current.canChangePresence()) {
                     if (presentation.page == DriverPage.ONLINE && current.profile?.online == true) {
                         pendingStart = false
+                        requestedOffline[0] = true
                         model.presence(false)
                     } else if (presentation.page == DriverPage.OFFLINE && current.profile?.online == false) beginSetup()
                 }
@@ -639,8 +656,8 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                     if (showGuidance) navigation.stop(NavigationStatus.LOCATION_UNAVAILABLE)
                 }
             }
-        }, earnings = { back ->
-            EarningsRoute(repository, back, bottomInset)
+        }, earnings = { _ ->
+            EarningsRoute(repository, { navigate(DriverDestination.HOME) }, state.profile?.online == true, bottomInset)
         }, history = { back ->
             DriverHistoryRoute(repository, model.readState, { navigate(DriverDestination.HOME) },
                 state.profile?.online == true, bottomInset) { historyDetailOpen = it }

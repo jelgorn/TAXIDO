@@ -74,8 +74,11 @@ class DriverScreenDeviceTest {
             assertEquals(0, padding.get().second)
             ui = ui.copy(busy = "Pripájame vás…", enabled = false)
         }
-        action.assert(loading).assertIsNotEnabled()
+        action.assert(loading).assertIsNotEnabled().assertTextEquals("Pripájame vás…")
         compose.onNodeWithText("Ste online").assertDoesNotExist()
+        compose.runOnIdle { ui = ui.copy(busy = "", availabilityNotice = "Prijímanie jázd sa skončilo.") }
+        compose.onNodeWithText("Ste offline").assertIsDisplayed()
+        compose.onNodeWithText("Prijímanie jázd sa skončilo.").assertExists()
         compose.runOnIdle {
             ui = ui.copy(busy = "", homeReadinessIssue = HomeReadinessIssue("Priradené vozidlo nie je schválené.", ReadinessAction.VEHICLE))
         }

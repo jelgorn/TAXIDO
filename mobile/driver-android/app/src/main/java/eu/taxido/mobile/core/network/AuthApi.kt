@@ -6,9 +6,11 @@ import eu.taxido.mobile.core.model.Tokens
 enum class Failure { BAD_REQUEST, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, UNPROCESSABLE, RATE_LIMITED, UNAVAILABLE, NETWORK, PROTOCOL, STORAGE, STALE }
 
 /** No arbitrary query names or encoded URL fragments cross the mobile boundary. */
-data class OfferQuery(val page: Int, val size: Int = 20) {
-    init { require(page in 0..10000 && size in 1..100) }
+data class OfferQuery(val page: Int, val size: Int = 20, val date: java.time.LocalDate? = null) {
+    init { require(page in 0..10000 && size in 1..100 && (date == null || page == 0 && date.year in 2000..9999)) }
+    /** A [date] selects one accounting day of the earnings summary and is never combined with paging. */
     fun validate(method: String, path: String) {
+        if (date != null) return require(method == "GET" && path == "/api/v1/drivers/me/earnings/sandbox/summary")
         require(method == "GET" && path in setOf("/api/v1/drivers/me/offers", "/api/v1/drivers/me/earnings",
             "/api/v1/drivers/me/bookings/history", "/api/v1/drivers/me/earnings/sandbox"))
     }

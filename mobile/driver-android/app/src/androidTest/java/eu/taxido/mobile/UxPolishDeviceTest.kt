@@ -63,8 +63,8 @@ class UxPolishDeviceTest {
         compose.onNodeWithTag("earnings-list").performScrollToNode(hasTestTag("earnings-pending"))
         compose.onNodeWithTag("earnings-pending").assertExists()
         compose.runOnIdle { font.floatValue=2f }
-        compose.onNodeWithTag("earnings-list").performScrollToNode(hasText("Obnoviť zárobky"))
-        compose.onNodeWithText("Obnoviť zárobky").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithTag("earnings-list").performScrollToNode(hasContentDescription("Obnoviť zárobky"))
+        compose.onNodeWithContentDescription("Obnoviť zárobky").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         capture("earnings-large")
     }
     @Test fun offersEmptyIsShownOnlyAfterSuccessfulRead() {

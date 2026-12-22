@@ -31,6 +31,8 @@ data class DriverUiState(val page: DriverPage, val name: String = "—", val ema
     val feedback: String = "", val snackbar: String = "", val completedAt: String = "—",
     val vehicleLocked: Boolean = true, val feedbackMessage: String? = null,
     val locationWarning: String = "", val locationRecovery: Boolean = false,
+    /** Why the driver is offline again without asking for it. */
+    val availabilityNotice: String? = null,
     val routePreview: Boolean = false, val profilePhoto: android.graphics.Bitmap? = null,
     val driverRating: String? = null, val tripEstimate: String? = null,
     val canAbort: Boolean = false, val abortBookingId: UUID? = null,

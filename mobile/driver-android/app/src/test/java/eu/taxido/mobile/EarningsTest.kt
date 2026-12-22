@@ -154,6 +154,103 @@ class EarningsTest {
         }
     }
 
+    /** A ledger that has one ride of the given value on each listed day. */
+    private class Ledger(val today: java.time.LocalDate, val rides: MutableMap<java.time.LocalDate, String>) {
+        val asked = mutableListOf<java.time.LocalDate>()
+        var failure: Failure? = null
+        fun totals(values: Collection<String>): EarningsSummary {
+            val sum = values.fold(BigDecimal("0.00")) { a, b -> a + BigDecimal(b) }
+            return EarningsSummary("EUR", values.size.toLong(), sum, BigDecimal("0.00"), sum, BigDecimal("0.00"), sum)
+        }
+        fun day(date: java.time.LocalDate) = totals(rides.values).copy(
+            sandbox = SandboxEarningsScope(date, totals(listOfNotNull(rides[date])), 0))
+        fun read(date: java.time.LocalDate): EarningsSummary {
+            failure?.let { throw AuthException(it) }
+            asked += date
+            return day(date)
+        }
+    }
+    private fun EarningsOwner.ready() = state.value as EarningsState.Ready
+    private fun EarningsOwner.sum() = ready().periodDays?.map { it.second }?.total()?.totalDriverEarnings
+
+    @Test fun periodsStartOnMondayAndOnTheFirstAndEndToday() {
+        val thursday = java.time.LocalDate.of(2026, 11, 26)
+        assertEquals(listOf(thursday), EarningsPeriod.DAY.days(thursday))
+        assertEquals((23..26).map { java.time.LocalDate.of(2026, 11, it) }, EarningsPeriod.WEEK.days(thursday))
+        assertEquals((1..26).map { java.time.LocalDate.of(2026, 11, it) }, EarningsPeriod.MONTH.days(thursday))
+        assertEquals(java.time.LocalDate.of(2026, 11, 30), EarningsPeriod.WEEK.days(java.time.LocalDate.of(2026, 12, 2)).first())
+    }
+
+    @Test fun periodTotalsComeFromCompleteServerDaysAndNeverFromThePagedHistory() = runTest {
+        val today = java.time.LocalDate.of(2026, 11, 26)
+        val ledger = Ledger(today, mutableMapOf(today to "5.00", today.minusDays(3) to "7.00", today.minusDays(20) to "11.00"))
+        val owner = EarningsOwner(this, { ledger.day(today) }, { _, _ -> page.copy(hasMore = true) }, {}, ledger::read)
+        owner.refresh(); runCurrent()
+        assertEquals(BigDecimal("5.00"), owner.sum())
+        assertTrue(ledger.asked.isEmpty())
+        owner.select(EarningsPeriod.WEEK)
+        assertNull(owner.sum())
+        runCurrent()
+        assertEquals(BigDecimal("12.00"), owner.sum())
+        assertEquals((23..25).toSet(), ledger.asked.map { it.dayOfMonth }.toSet())
+        owner.select(EarningsPeriod.MONTH); runCurrent()
+        assertEquals(BigDecimal("23.00"), owner.sum())
+        assertEquals(25, ledger.asked.size)
+        owner.select(EarningsPeriod.WEEK); runCurrent()
+        owner.refresh(); runCurrent()
+        assertEquals("unchanged ledger keeps its days", 25, ledger.asked.size)
+
+        ledger.rides[today.minusDays(1)] = "1.00"
+        owner.refresh(); runCurrent()
+        assertEquals(BigDecimal("13.00"), owner.sum())
+        assertEquals(28, ledger.asked.size)
+    }
+
+    @Test fun incompletePeriodShowsAFailureAndRetriesWithoutLosingTheRest() = runTest {
+        val today = java.time.LocalDate.of(2026, 11, 26)
+        val ledger = Ledger(today, mutableMapOf(today to "5.00"))
+        val owner = EarningsOwner(this, { ledger.day(today) }, { _, _ -> page }, {}, ledger::read)
+        owner.refresh(); runCurrent()
+        ledger.failure = Failure.NETWORK
+        owner.select(EarningsPeriod.WEEK); runCurrent()
+        assertNull(owner.sum())
+        assertEquals(Failure.NETWORK, owner.ready().periodFailure)
+        assertEquals(page, owner.ready().history)
+        owner.select(EarningsPeriod.DAY); runCurrent()
+        assertEquals(BigDecimal("5.00"), owner.sum())
+        assertNull(owner.ready().periodFailure)
+        ledger.failure = null
+        owner.select(EarningsPeriod.WEEK); runCurrent()
+        assertEquals(BigDecimal("5.00"), owner.sum())
+        ledger.failure = Failure.UNAUTHORIZED
+        owner.select(EarningsPeriod.MONTH); runCurrent()
+        assertEquals(EarningsState.Failed(Failure.UNAUTHORIZED), owner.state.value)
+    }
+
+    @Test fun daysReadFromAChangedLedgerAreReloadedTogether() = runTest {
+        val today = java.time.LocalDate.of(2026, 11, 26)
+        val ledger = Ledger(today, mutableMapOf(today to "5.00"))
+        val owner = EarningsOwner(this, { ledger.day(today) }, { _, _ -> page }, {}, ledger::read)
+        owner.refresh(); runCurrent()
+        ledger.rides[today.minusDays(1)] = "2.00"
+        owner.select(EarningsPeriod.WEEK); runCurrent()
+        assertEquals(BigDecimal("7.00"), owner.sum())
+        assertEquals(BigDecimal("7.00"), owner.ready().summary.totalDriverEarnings)
+    }
+
+    @Test fun periodStaysSelectedAfterReturningFromBackground() = runTest {
+        val today = java.time.LocalDate.of(2026, 11, 26)
+        val ledger = Ledger(today, mutableMapOf(today.minusDays(1) to "2.00"))
+        val owner = EarningsOwner(this, { ledger.day(today) }, { _, _ -> page }, {}, ledger::read)
+        owner.refresh(); runCurrent()
+        owner.select(EarningsPeriod.WEEK); runCurrent()
+        owner.clear()
+        assertEquals(EarningsState.Initial, owner.state.value)
+        owner.refresh(); runCurrent()
+        assertEquals(EarningsPeriod.WEEK, owner.ready().period)
+        assertEquals(BigDecimal("2.00"), owner.sum())
+    }
+
     @Test fun successfulPageRetryRemovesThePageFailure() = runTest {
         var failure: Failure? = Failure.NETWORK
         val owner = EarningsOwner(this, { totals }, { number, _ ->

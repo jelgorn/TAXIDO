@@ -60,9 +60,10 @@ object EarningsJson {
         }
     }
 
-    fun sandboxSummary(body: String): EarningsSummary = parse(body) { value ->
+    fun sandboxSummary(body: String, requested: LocalDate? = null): EarningsSummary = parse(body) { value ->
         require(value.text("timeZone") == "Europe/Bratislava")
         val date = LocalDate.parse(value.text("date"))
+        require(requested == null || date == requested)
         val currency = value.currency()
         val all = value.getValue("allTime").jsonObject
         val day = value.getValue("day").jsonObject

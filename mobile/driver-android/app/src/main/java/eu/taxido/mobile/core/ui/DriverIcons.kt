@@ -37,6 +37,8 @@ object DriverIcons {
     val destination = R.drawable.ph_map_pin_fill
 
     // States
+    val online = R.drawable.ph_check_circle_regular
+    val offlineShift = R.drawable.ph_power_regular
     val info = R.drawable.ph_info_regular
     val error = R.drawable.ph_warning_circle_regular
     val offline = R.drawable.ph_wifi_slash_regular

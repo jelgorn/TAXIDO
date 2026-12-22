@@ -26,9 +26,12 @@ class EarningsUiDeviceTest {
 
     @Test fun loadingFailureRetryAndEmptySummaryAreDistinct() {
         val state = mutableStateOf<EarningsState>(EarningsState.Loading)
+        var refreshed = 0
+        var driven = 0
         compose.setContent {
             TaxidoTheme {
-                EarningsScreen(state.value, {}, {
+                EarningsScreen(state.value, { driven++ }, {
+                    refreshed++
                     state.value = EarningsState.Ready(EarningsSummary("EUR", 0, zero, zero, zero, zero, zero),
                         EarningsPage(emptyList(), 0, 20, false))
                 }, {})
@@ -38,9 +41,13 @@ class EarningsUiDeviceTest {
         compose.runOnIdle { state.value = EarningsState.Failed(Failure.UNAVAILABLE) }
         compose.onNodeWithText("Služba zárobkov je dočasne nedostupná.").assertIsDisplayed()
         compose.onNodeWithTag("earnings-total").assertDoesNotExist()
+        compose.onNodeWithText("Zatiaľ bez zárobkov").assertDoesNotExist()
+        compose.onNodeWithText("Začať jazdiť").assertDoesNotExist()
         compose.onNodeWithText("Skúsiť znova").performClick()
         compose.onNodeWithTag("earnings-total").assertTextEquals(formatEarnings(zero))
         reveal("Zatiaľ bez zárobkov").assertIsDisplayed()
+        reveal("Začať jazdiť").performClick()
+        compose.runOnIdle { org.junit.Assert.assertEquals(1 to 1, refreshed to driven) }
         val ready = state.value as EarningsState.Ready
         for (kept in listOf(ready.copy(refreshing = true), ready.copy(refreshFailure = Failure.NETWORK))) {
             compose.runOnIdle { state.value = kept }
@@ -80,8 +87,8 @@ class EarningsUiDeviceTest {
         reveal("Čaká na potvrdenie").assertIsDisplayed()
         reveal("Načítať ďalšie").assertHasClickAction().performClick()
         reveal("Karta").assertIsDisplayed()
-        reveal("Obnoviť zárobky").assertIsDisplayed()
-        reveal("Obnoviť zárobky").performClick()
+        compose.onNodeWithTag("earnings-list").performScrollToNode(hasContentDescription("Obnoviť zárobky"))
+        compose.onNodeWithContentDescription("Obnoviť zárobky").assertIsDisplayed().performClick()
         compose.onNodeWithTag("earnings-list").performScrollToNode(hasContentDescription("Obnovujeme zárobky…"))
         compose.onNodeWithContentDescription("Obnovujeme zárobky…").assertIsDisplayed().assert(hasClickAction().not())
         compose.onNodeWithText("Karta").assertDoesNotExist()
@@ -90,20 +97,22 @@ class EarningsUiDeviceTest {
     @Test fun sandboxShowsDailyNetAndRefundBreakdownWithLegacySwitch() {
         val booking = UUID.randomUUID()
         val day = EarningsSummary("EUR", 1, zero, zero, zero, zero, zero)
-        val totals = day.copy(sandbox = SandboxEarningsScope(java.time.LocalDate.of(2026, 11, 26), day, 0))
+        val date = java.time.LocalDate.of(2026, 11, 26)
+        val totals = day.copy(sandbox = SandboxEarningsScope(date, day, 0))
         val record = DriverEarning(booking, booking, Instant.parse("2026-11-26T12:00:00Z"),
             EarningsPaymentMethod.CARD, "EUR", BigDecimal("2.46"), BigDecimal("0.25"), BigDecimal("2.21"),
             EarningsStatus.REFUNDED, SandboxEarningTerms(1, BigDecimal("0.10"), "REFUNDED", BigDecimal("-2.21"), zero))
         val switched = mutableStateOf(false)
         compose.setContent { TaxidoTheme {
-            EarningsScreen(EarningsState.Ready(totals, EarningsPage(listOf(record), 0, 20, false)),
+            EarningsScreen(EarningsState.Ready(totals, EarningsPage(listOf(record), 0, 20, false), days = mapOf(date to day)),
                 {}, {}, {}, sandboxSelected = true) { switched.value = true }
         } }
-        reveal("Historická DEMO evidencia").performClick()
+        reveal("Zobraziť historickú evidenciu").performClick()
         compose.runOnIdle { org.junit.Assert.assertTrue(switched.value) }
         compose.onNodeWithTag("earnings-list").performScrollToNode(hasTestTag("earnings-today"))
         compose.onNodeWithTag("earnings-today").assertTextEquals(formatEarnings(zero))
-        reveal("Rozpis jazdy").performClick()
+        compose.onNodeWithTag("earnings-list").performScrollToNode(hasTestTag("earnings-entry"))
+        compose.onNode(hasText("Platba vrátená") and hasClickAction()).performClick()
         reveal("Korekcia").assertIsDisplayed()
         compose.onNodeWithTag("earnings-list").performScrollToNode(hasTestTag("sandbox-entry-status"))
         compose.onNodeWithTag("sandbox-entry-status").assertTextEquals("Platba vrátená")

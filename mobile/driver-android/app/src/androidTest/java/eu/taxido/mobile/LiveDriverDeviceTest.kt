@@ -286,7 +286,7 @@ class LiveDriverDeviceTest {
     private fun demoEarnings() {
         waitText("Ste offline")
         compose.openDriverSection("Zárobky")
-        waitText("Evidovaný zárobok za celé obdobie")
+        waitText("Za celé obdobie")
     }
 
     private fun demoAmount(tag: String, value: java.math.BigDecimal) {
@@ -310,9 +310,9 @@ class LiveDriverDeviceTest {
     }
 
     private fun refreshDemoEarnings() {
-        compose.onNodeWithTag("earnings-list").performScrollToNode(hasText("Obnoviť zárobky"))
-        press("Obnoviť zárobky")
-        waitText("Evidovaný zárobok za celé obdobie")
+        compose.onNodeWithTag("earnings-list").performScrollToNode(hasContentDescription("Obnoviť zárobky"))
+        compose.onNodeWithContentDescription("Obnoviť zárobky").performClick()
+        waitText("Za celé obdobie")
     }
 
     @Test fun browserBookingsCompleteAndSettleInActualDriverWorkspace() = runBlocking<Unit> {
@@ -388,7 +388,7 @@ class LiveDriverDeviceTest {
             refreshDemoEarnings()
             confirmed += amount
             demoAmount("earnings-confirmed", confirmed)
-            demoRow(method, "Potvrdené v DEMO", amount)
+            demoRow(method, "Potvrdené", amount)
             compose.openDriverSection("Jazdiť")
             demo(fixture, "phase/$method/android-confirmed/$booking")
         }
@@ -404,7 +404,7 @@ class LiveDriverDeviceTest {
             demo(fixture, "ride/$booking").getString("driver_share").toBigDecimal()
         }
         demoAmount("earnings-confirmed", rides.values.reduce(java.math.BigDecimal::add))
-        for ((method, amount) in rides) demoRow(method, "Potvrdené v DEMO", amount)
+        for ((method, amount) in rides) demoRow(method, "Potvrdené", amount)
         auth.logout()
         waitText("Prihlásenie vodiča")
         compose.onNodeWithTag("earnings-list").assertDoesNotExist()
