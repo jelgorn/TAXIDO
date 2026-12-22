@@ -49,8 +49,9 @@ internal fun CustomerRouteLayout(state: RouteState, imeVisible: Boolean, mapAvai
         Box(Modifier.weight(1f).fillMaxWidth()) {
             CustomerMapSheet("panel trasy", expanded, { expanded = it },
                 // The category step is as tall as its content, keeping a usable strip of map above it.
+                // Every step leaves room for the map controls and, above them, the Google logo.
                 collapsedContent = if (vehicles) Dp.Infinity else 112.dp,
-                collapsedMap = if (vehicles) TaxidoDimensions.touchMin * 3 else TaxidoDimensions.touchMin, expandedMap = TaxidoDimensions.touchMin,
+                collapsedMap = if (vehicles) TaxidoDimensions.touchMin * 3 else TaxidoDimensions.touchMin * 2, expandedMap = TaxidoDimensions.touchMin,
                 background = colors.surfaceAlt, map = mapContent, sheetModifier = Modifier.semantics { paneTitle = state.stepTitle() }, scroll = scroll,
                 header = {
                     Column(Modifier.padding(horizontal = TaxidoSpacing.lg).padding(bottom = TaxidoSpacing.base)) {

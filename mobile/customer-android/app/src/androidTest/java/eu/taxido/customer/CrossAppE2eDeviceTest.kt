@@ -141,10 +141,13 @@ class CrossAppE2eDeviceTest {
         waitText(if (status == TrackingStatus.STALE) "Posledná potvrdená poloha vodiča je staršia a nemusí zodpovedať skutočnej polohe vozidla."
             else "Posledná potvrdená poloha vodiča je známa, mapa ju však teraz nemôže zobraziť.")
     }
+    private fun waitRideList() {
+        privacy.stage = "i25-c-wait-ride-list"
+        compose.waitUntil(30_000) { rides.state.value.let { it.overview && it.loaded && !it.loading } }
+    }
     private fun openRide(id: String) {
-        click("Moje jazdy")
-        compose.waitUntil(30_000) { compose.onAllNodesWithTag("booking-$id").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("booking-$id").performScrollTo().performClick()
+        click("Moje jazdy"); waitRideList()
+        compose.listedRide(hasTestTag("booking-$id")).performScrollTo().performClick()
     }
     private fun saveProcess(id: String) {
         File(context.noBackupFilesDir, "i25-c-prepared.json").writeText(JSONObject().put("pid", android.os.Process.myPid())
@@ -433,7 +436,7 @@ class CrossAppE2eDeviceTest {
         waitText("Prihlásenie"); assertNull(rides.driverLocation.value.point)
         withContext(Dispatchers.IO) { auth.login(c.getString("foreignCustomerEmail"), c.getString("password")) }
         waitHome(); assertNull(rides.driverLocation.value.point)
-        click("Moje jazdy"); compose.onNodeWithTag("booking-$id").assertDoesNotExist()
+        click("Moje jazdy"); waitRideList(); assertFalse(id in compose.listedRides())
         withContext(Dispatchers.IO) {
             auth.logout()
             auth.login(c.getString("customerEmail"), c.getString("password"))
@@ -469,10 +472,10 @@ class CrossAppE2eDeviceTest {
             waitHome()
             assertEquals(eu.taxido.customer.app.CustomerDestination.HOME, navigation.navigation.value.destination)
         }
-        click("Moje jazdy"); waitText("Dokončená")
-        compose.onNodeWithTag("booking-$first").performScrollTo().performClick(); waitText("Jazda dokončená"); control("/c/history")
+        click("Moje jazdy"); waitText("Dokončená"); waitRideList()
+        compose.listedRide(hasTestTag("booking-$first")).performScrollTo().performClick(); waitText("Jazda dokončená"); control("/c/history")
         if (recovery) {
-            click("Úvod")
+            click("Domov") // a receipt keeps the pill and has no second way home
             privacy.stage = "demo09-captured-payload"
             val payload = pushPayload("CAPTURED", first)
             injectRidePush(payload)
@@ -498,8 +501,8 @@ class CrossAppE2eDeviceTest {
             assertNull(rides.state.value.detail)
             assertNull(rides.state.value.photo)
             withContext(Dispatchers.IO) { auth.login(c.getString("foreignCustomerEmail"), c.getString("password")) }
-            waitHome(); click("Moje jazdy")
-            compose.onNodeWithTag("booking-$first").assertDoesNotExist()
+            waitHome(); click("Moje jazdy"); waitRideList()
+            assertFalse(first in compose.listedRides())
             withContext(Dispatchers.IO) {
                 auth.logout()
                 auth.login(c.getString("customerEmail"), c.getString("password"))
@@ -508,7 +511,7 @@ class CrossAppE2eDeviceTest {
             openRide(first)
             waitText("Uložené hodnotenie · 4 z 5")
         }
-        click("Úvod"); awaitState { it.getBoolean("raceShiftReady") }
+        click("Domov"); awaitState { it.getBoolean("raceShiftReady") }
         val race = create(second = true)
         if (customerRoutes) assertNotEquals(before.getString("quoteId"), lastRouteQuote)
         control("/c/race-adopt/$race")

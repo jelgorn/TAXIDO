@@ -28,11 +28,13 @@ class RouteUiDeviceTest {
     @get:Rule val compose = createComposeRule()
     private lateinit var auth: AuthRepository
     private lateinit var model: RouteViewModel
+    private lateinit var view: android.view.View
     private fun open(api: RouteDeviceApi = RouteDeviceApi(), map: CustomerMapAdapter = FakeMapProvider(), dark: Boolean = false, font: Float = 1f) {
         auth = AuthRepository(api, RouteTestStore()); runBlocking { auth.login("synthetic@example.test", "synthetic-password") }
         model = RouteViewModel(auth, QuoteRepository(auth), DeviceFakePlacesProvider(), DeviceFakeLocationProvider())
         compose.setContent {
             val density = LocalDensity.current
+            view = androidx.compose.ui.platform.LocalView.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, font)) {
                 TaxidoDesignTheme(dark) { Surface(Modifier.fillMaxSize()) {
                     RouteScreen(model, map) {}
@@ -47,6 +49,7 @@ class RouteUiDeviceTest {
         compose.onNodeWithTag("route-field-pickup").assertExists()
     }
     private fun click(text: String) { compose.onNodeWithText(text, substring = false).scrollToVisible().performClick() }
+    private fun openDropoff() { click("Cieľ"); compose.awaitKeyboard(view) }
     private fun snapshot(name: String) {
         if (androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("taxido.capture") != "true") return
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
@@ -54,7 +57,7 @@ class RouteUiDeviceTest {
     }
     private fun ready() {
         click("Vybrať na mape"); click("Test mapa: potvrdiť bod"); click("Potvrdiť nástup")
-        click("Cieľ"); click("Vybrať na mape"); click("Test mapa: potvrdiť bod"); click("Potvrdiť cieľ")
+        openDropoff(); click("Vybrať na mape"); click("Test mapa: potvrdiť bod"); click("Potvrdiť cieľ")
         click("Pokračovať ku kategórii")
         assertEquals("Route primary action must advance a valid draft", 2, model.state.value.step)
         click("Skontrolovať trasu a cenu")
@@ -67,7 +70,7 @@ class RouteUiDeviceTest {
         compose.onNodeWithContentDescription("Späť").performClick(); compose.waitForIdle(); assertNull(model.state.value.draft.pickup); assertNull(model.state.value.pendingMapPoint)
         click("Vybrať na mape")
         click("Test mapa: potvrdiť bod"); click("Potvrdiť nástup"); assertNotNull(model.state.value.draft.pickup)
-        click("Cieľ"); click("Vybrať na mape"); click("Test mapa: potvrdiť bod"); click("Potvrdiť cieľ"); assertNotNull(model.state.value.draft.dropoff)
+        openDropoff(); click("Vybrať na mape"); click("Test mapa: potvrdiť bod"); click("Potvrdiť cieľ"); assertNotNull(model.state.value.draft.dropoff)
         snapshot("location-android-confirmed.png")
         model.viewModelScope.cancel()
     }

@@ -142,7 +142,11 @@ class FloatingNavigationDeviceTest {
         }
         for(state in listOf(SessionState(SessionStatus.REVALIDATING,epoch=2),SessionState(SessionStatus.SESSION_EXPIRED,epoch=2),
             SessionState(SessionStatus.LOGGING_OUT,epoch=2))) {
-            compose.runOnIdle { session.value=signedIn };tab("Domov").assertExists()
+            // A new epoch must not inherit the previous map camera; within one epoch the host asserts it is retained.
+            val changed=session.value.epoch!=signedIn.epoch
+            val previous=compose.runOnIdle { mapState.also { mapState=null;session.value=signedIn } }
+            tab("Domov").performClick()
+            compose.runOnIdle { assertNotNull(mapState);assertEquals(changed,previous!==mapState) }
             compose.runOnIdle { session.value=state };compose.onAllNodes(isSelectable()).assertCountEquals(0)
         }
     }

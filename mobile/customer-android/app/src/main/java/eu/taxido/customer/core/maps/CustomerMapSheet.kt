@@ -26,6 +26,9 @@ import eu.taxido.customer.core.ui.design.*
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
+/** Lower part of the map that an expanded sheet covers; the map lifts the Google logo above it. */
+internal val LocalMapCovered = compositionLocalOf { 0.dp }
+
 /** A clear fling wins, then the direction of the whole drag; a touch that barely moved changes nothing. Down is positive. */
 internal fun sheetExpands(expanded: Boolean, travelled: Float, velocity: Float, minTravel: Float, minVelocity: Float): Boolean = when {
     velocity <= -minVelocity -> true
@@ -74,10 +77,13 @@ internal fun CustomerMapSheet(name: String, expanded: Boolean, changeExpanded: (
             var settled by remember { mutableStateOf(false) }
             var dragging by remember { mutableStateOf(false) }
             var covered by remember { mutableIntStateOf(-1) }
+            var overlap by remember { mutableIntStateOf(0) }
             LaunchedEffect(measured, collapsed, target, dragging) {
                 if (!measured || dragging) return@LaunchedEffect
                 // Launched outside this effect, so a new target takes over the running spring with its velocity.
                 scope.launch {
+                    // Lifted before the sheet grows and lowered once it is down, so the logo is not under it on the way.
+                    overlap = maxOf(overlap, target - collapsed)
                     if (settled) {
                         // A growing sheet first slides over the map; the map gives up the space once it is covered.
                         covered = minOf(collapsed, height.value.roundToInt())
@@ -87,11 +93,14 @@ internal fun CustomerMapSheet(name: String, expanded: Boolean, changeExpanded: (
                         settled = true
                     }
                     covered = collapsed
+                    overlap = target - collapsed
                 }
             }
 
             val mapHeight = (viewport - if (covered >= 0) covered else collapsed).coerceIn(0, viewport)
-            map(Modifier.fillMaxWidth().height(with(density) { mapHeight.toDp() }))
+            CompositionLocalProvider(LocalMapCovered provides with(density) { overlap.toDp() }) {
+                map(Modifier.fillMaxWidth().height(with(density) { mapHeight.toDp() }))
+            }
             Box(Modifier.fillMaxWidth().layout { measurable, limits ->
                 val edge = if (settled) minOf(height.value.roundToInt(), collapsed) else collapsed
                 val free = (viewport - edge).coerceIn(0, viewport)

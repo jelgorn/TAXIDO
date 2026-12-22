@@ -116,7 +116,11 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
             else -> {
                 LaunchedEffect(enabled) { delay(15_000); if (!loaded) failed = true }
                 LaunchedEffect(loaded, draft.revision, location != null, line, viewport) { if (loaded) fit() }
+                var controls by remember { mutableIntStateOf(0) }
+                // Google terms: the logo stays visible while any of the map is.
+                val covered = with(LocalDensity.current) { (LocalMapCovered.current - controls.toDp()).coerceAtLeast(0.dp) }
                 GoogleMap(Modifier.fillMaxWidth().weight(1f).onSizeChanged { viewport = it }, cameraPositionState = camera,
+                    contentPadding = PaddingValues(bottom = covered),
                     uiSettings = MapUiSettings(mapToolbarEnabled = false, myLocationButtonEnabled = false, zoomControlsEnabled = false),
                     onMapLoaded = { loaded = true },
                     onMapClick = { latLng -> if (!readOnly) Coordinates.from(latLng.latitude, latLng.longitude)?.let { point(RoutePoint(it, "Bod na mape", source = "MAP")) } }) {
@@ -136,10 +140,12 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
                         }
                     } }
                 }
-                if (!loaded) Text("Načítavame mapu… Vyhľadávanie adresy zostáva dostupné.")
-                Row {
-                    TextButton({ scope.launch { fit() } }, enabled = loaded) { Text("Všetky body") }
-                    TextButton({ enabled = false; loaded = false }) { Text(if (readOnly) "Skryť mapu" else "Späť do formulára") }
+                Column(Modifier.onSizeChanged { controls = it.height }) {
+                    if (!loaded) Text("Načítavame mapu… Vyhľadávanie adresy zostáva dostupné.")
+                    Row {
+                        TextButton({ scope.launch { fit() } }, enabled = loaded) { Text("Všetky body") }
+                        TextButton({ enabled = false; loaded = false }) { Text(if (readOnly) "Skryť mapu" else "Späť do formulára") }
+                    }
                 }
             }
         }

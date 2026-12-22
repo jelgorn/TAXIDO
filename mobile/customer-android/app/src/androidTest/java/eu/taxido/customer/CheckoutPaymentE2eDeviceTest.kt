@@ -51,6 +51,7 @@ class CheckoutPaymentE2eDeviceTest {
         }
     }
     private fun click(text: String) {
+        if (text == "Zrušiť vyhľadávanie") compose.awaitKeyboard(compose.activity.window.decorView)
         compose.waitUntil(30000) { compose.onAllNodes((hasText(text, substring = true) or hasContentDescription(text)) and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode((hasText(text, substring = true) or hasContentDescription(text)) and hasClickAction()).scrollToVisible().performClick()
     }
