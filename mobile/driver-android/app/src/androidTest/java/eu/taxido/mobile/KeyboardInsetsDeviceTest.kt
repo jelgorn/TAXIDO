@@ -51,7 +51,7 @@ class KeyboardInsetsDeviceTest {
         compose.onNodeWithContentDescription("Heslo").assertIsFocused()
         visibleAboveIme("Heslo")
         compose.onNodeWithContentDescription("Heslo").performImeAction()
-        compose.onNodeWithText("Zadajte platný e-mail a heslo.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Zadajte heslo.").performScrollTo().assertIsDisplayed()
         assertEquals(0, requests)
         compose.onNodeWithContentDescription("E-mail").performScrollTo().performTextInput("synthetic@example.test")
         compose.onNodeWithContentDescription("E-mail").performImeAction()

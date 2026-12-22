@@ -16,8 +16,8 @@ fun PasswordVisibilityToggle(visible: Boolean, enabled: Boolean, toggle: () -> U
         contentDescription = if (visible) "Skryť heslo" else "Zobraziť heslo"
     }) {
         Crossfade(visible, animationSpec = DriverMotion.state(), label = "passwordVisibility") {
-            DriverIcon(if (it) DriverIcons.passwordVisible else DriverIcons.passwordHidden,
-                color = if (enabled) DriverStyle.text else DriverStyle.palette.onDisabled)
+            DriverIcon(if (it) DriverIcons.passwordVisible else DriverIcons.passwordHidden, 20,
+                if (enabled) DriverStyle.text else DriverStyle.palette.onDisabled)
         }
     }
 }
