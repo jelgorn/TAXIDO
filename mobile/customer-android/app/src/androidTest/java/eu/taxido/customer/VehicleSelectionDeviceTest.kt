@@ -54,9 +54,9 @@ class VehicleSelectionDeviceTest {
 
     @Test fun fourCategoriesShowCustomerNamesServerPricesAndTheContextualAction() {
         ready(VehicleCategory.ECONOMY); compose.setContent { Host() }
-        for (name in listOf("Comfort", "Business", "First Class", "XXL")) compose.onNodeWithText(name).assertIsDisplayed()
-        compose.onNodeWithText("Vybrať Comfort").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        compose.onNodeWithText("Vybrať Comfort").performClick()
+        for (name in listOf("Economy", "Business", "First Class", "XXL")) compose.onNodeWithText(name).assertIsDisplayed()
+        compose.onNodeWithText("Vybrať Economy").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithText("Vybrať Economy").performClick()
         assertEquals(listOf(VehicleAction.REQUEST_OFFER), actions)
     }
 
@@ -95,7 +95,7 @@ class VehicleSelectionDeviceTest {
     @Test fun darkThemeAndTwoHundredPercentFontKeepEveryActionReachableByScrolling() {
         dark.value = true; font.floatValue = 2f
         ready(VehicleCategory.ECONOMY); compose.setContent { Host() }
-        compose.onNodeWithText("Vybrať Comfort").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithText("Vybrať Economy").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         compose.onNodeWithText("XXL").performScrollTo().assertIsDisplayed()
     }
 }

@@ -51,7 +51,7 @@ internal fun RideCard(ride: BookingCase, open: () -> Unit) {
         Assigned -> "O 4 min · AA 000 AA · Nivy"
         Arrived -> "AA 000 AA · Nivy"
         Riding -> "Hlavná stanica · o 8 min"
-        Searching -> "Nivy · Comfort · 8,90 €"
+        Searching -> "Nivy · Economy · 8,90 €"
         else -> "Kontrolujeme poslednú objednávku"
     }
     TaxidoMenuRow(TaxidoIcons.Car, ride.title(), context, open)

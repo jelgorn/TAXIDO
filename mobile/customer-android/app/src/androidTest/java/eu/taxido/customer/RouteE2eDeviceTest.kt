@@ -73,7 +73,7 @@ class RouteE2eDeviceTest {
         click("Pokračovať ku kategórii"); waitText("Orientačný odhad ceny.")
         compose.onNodeWithText("Skontrolovať trasu a cenu").assertDoesNotExist() // the vehicle panel owns the only action
         assertEquals(0, control(config, "/counts").getInt("posts"))
-        privacy.stage = "i24-economy"; click("Vybrať Comfort"); checkout("1.23 € s DPH"); control(config, "/assert-economy")
+        privacy.stage = "i24-economy"; click("Vybrať Economy"); checkout("1.23 € s DPH"); control(config, "/assert-economy")
         // INT-04: the production panel priced all four categories from public ride-options requests that carried
         // neither Authorization nor Cookie; the binding quote exists only for the selected category.
         val publicCounts = control(config, "/counts")

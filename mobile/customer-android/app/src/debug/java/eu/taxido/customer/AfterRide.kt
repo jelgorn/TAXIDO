@@ -26,7 +26,7 @@ import java.util.UUID
 // Only explicit synthetic outcomes. No inference from ride completion or elapsed time.
 internal data class Trip(
     val destination: String, val date: String, val amount: String?,
-    val origin: String = "Nivy", val category: String = "Comfort",
+    val origin: String = "Nivy", val category: String = "Economy",
     val stop: String? = null, val metrics: String? = null,
     val status: BookingStatus = BookingStatus.COMPLETED, val outcome: BookingCase = Paid
 )

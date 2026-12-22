@@ -82,7 +82,7 @@ class BookingCreateE2eDeviceTest {
         login(c.getString("email"), c.getString("password"))
         click("Kam cestujete?"); compose.closeSearch(compose.activity.window.decorView); click("Nástup"); fixturePoint("48.1", "17.1"); click("Cieľ"); fixturePoint("48.2", "17.2")
         // The binding offer for the selected category opens checkout by itself.
-        click("Pokračovať ku kategórii"); click("Vybrať Comfort"); waitText("Potvrďte svoju jazdu"); waitText("1.23 € s DPH")
+        click("Pokračovať ku kategórii"); click("Vybrať Economy"); waitText("Potvrďte svoju jazdu"); waitText("1.23 € s DPH")
         compose.onNodeWithText("Platba kartou cez GoPay").assertExists(); compose.onNodeWithText("Hotovosť").assertDoesNotExist()
         control(c, "/counts").let { assertEquals(0, it.getInt("posts")); assertEquals(0, it.getInt("intents")); assertEquals(1, it.getInt("quotes")) }
         control(c, "/loss"); privacy.stage = "i25-a-committed-loss"

@@ -6,9 +6,9 @@ import java.time.Instant
 
 /* Pure presentation mapping (no Compose, no resources) so every state is JVM-testable. */
 
-/** Customer-facing names. Backend enums stay unchanged: ECONOMY=Comfort, BUSINESS=Business, FIRST_CLASS=First Class, XX7=XXL. */
+/** Customer-facing names. Backend enums stay unchanged: ECONOMY=Economy, BUSINESS=Business, FIRST_CLASS=First Class, XX7=XXL. */
 fun VehicleCategory.rideOptionName(): String = when (this) {
-    VehicleCategory.ECONOMY -> "Comfort"
+    VehicleCategory.ECONOMY -> "Economy"
     VehicleCategory.BUSINESS -> "Business"
     VehicleCategory.FIRST_CLASS -> "First Class"
     VehicleCategory.XX7 -> "XXL"

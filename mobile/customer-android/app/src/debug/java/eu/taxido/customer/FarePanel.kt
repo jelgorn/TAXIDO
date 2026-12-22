@@ -23,7 +23,7 @@ import eu.taxido.customer.BookingCase.*
 internal data class Fare(val name: String, val description: String, val image: Int, val price: String)
 
 internal val fares = listOf(
-    Fare("Comfort", "Na každý deň", R.drawable.vehicle_comfort_v2, "8,90 €"),
+    Fare("Economy", "Na každý deň", R.drawable.vehicle_comfort_v2, "8,90 €"),
     Fare("Business", "Vyššia trieda", R.drawable.vehicle_business_v2, "12,40 €"),
     Fare("First Class", "Najvyššia trieda", R.drawable.vehicle_first_class_v2, "18,60 €"),
     Fare("XXL", "Viac batožiny", R.drawable.vehicle_xxl_v2, "14,20 €"),

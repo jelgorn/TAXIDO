@@ -91,7 +91,7 @@ class BookingConfirmationDeviceTest {
     }
     @Test fun compactCheckoutShowsVehicleRouteVatAndOnePaymentActionWithLoadingInsideIt() {
         open()
-        compose.onNodeWithText("Comfort").assertExists()
+        compose.onNodeWithText("Economy").assertExists()
         compose.onNodeWithText("Miesto nástupu").assertExists(); compose.onNodeWithText("Cieľ jazdy").assertExists()
         compose.onNodeWithText("2.46 € s DPH").assertExists()
         compose.onNodeWithText("z toho DPH 0.46 € (23 %)").assertExists()

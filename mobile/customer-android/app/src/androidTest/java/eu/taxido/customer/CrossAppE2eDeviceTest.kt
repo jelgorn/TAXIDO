@@ -197,7 +197,7 @@ class CrossAppE2eDeviceTest {
         click("Pokračovať ku kategórii", invokeSemantics = true)
         privacy.stage = "i25-c-verify-category-step"
         compose.runOnIdle { assertEquals(2, route.state.value.step) }
-        waitText("Vybrať Comfort"); click("Vybrať Comfort")
+        waitText("Vybrať Economy"); click("Vybrať Economy")
         waitText("Potvrďte svoju jazdu"); waitText("2.46 € s DPH") // the binding offer opens checkout by itself
         if (recovery && !second) {
             val before = route.state.value
@@ -335,7 +335,7 @@ class CrossAppE2eDeviceTest {
             if (status != "COMPLETED") waitVehicle("I22TESTA")
             if (customerDetail && status == "ASSIGNED") {
                 privacy.stage = "demo05-active-identity-photo-tracking"
-                waitText("Testovací vodič A"); waitText("Modrá · Comfort")
+                waitText("Testovací vodič A"); waitText("Modrá · Economy")
                 compose.waitUntil(25_000) { compose.onAllNodesWithContentDescription("Fotografia vodiča").fetchSemanticsNodes().isNotEmpty() }
                 waitPoint(id, 48.1235)
             }
@@ -520,7 +520,7 @@ class CrossAppE2eDeviceTest {
             awaitState { it.getBoolean("historySecond") }
             click("Načítať aktuálny stav"); waitText("Platba bola potvrdená.")
             if (customerDetail) {
-                waitText("Testovací vodič A po zmene"); waitText("EČV I22NEW05"); waitText("Biela · Comfort")
+                waitText("Testovací vodič A po zmene"); waitText("EČV I22NEW05"); waitText("Biela · Economy")
                 compose.onNodeWithText("Uložené hodnotenie · 4 z 5").assertDoesNotExist()
             }
             File(context.noBackupFilesDir, "i25-c-customer-results.json").writeText(

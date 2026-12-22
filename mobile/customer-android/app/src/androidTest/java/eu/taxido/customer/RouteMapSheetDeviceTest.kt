@@ -96,7 +96,7 @@ class RouteMapSheetDeviceTest {
         open(2)
         assertLogoAboveTheSheet("loading", "Rozbaliť panel trasy")
         estimates.complete(Unit)
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Vybrať Comfort").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Vybrať Economy").fetchSemanticsNodes().isNotEmpty() }
         for (category in VehicleCategory.entries) {
             val name = category.displayName()
             compose.onNode(hasText(name) and isSelectable()).scrollToVisible().performClick(); compose.waitForIdle()

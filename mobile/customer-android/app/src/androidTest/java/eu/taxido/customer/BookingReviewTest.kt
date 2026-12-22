@@ -124,7 +124,7 @@ class BookingReviewTest {
                     compose.onNodeWithText("XXL").performScrollTo().assertIsDisplayed().performClick()
                     compose.onNodeWithText("Vybrať XXL").assertIsDisplayed()
                     compose.onNodeWithTag("sheet").performClick()
-                    compose.onNodeWithText("Comfort").performScrollTo().assertIsDisplayed()
+                    compose.onNodeWithText("Economy").performScrollTo().assertIsDisplayed()
                 }
             }
         }
@@ -171,7 +171,7 @@ class BookingReviewTest {
         compose.onNodeWithText("Odsúhlasiť novú cenu").performClick()
         compose.onNodeWithText("9,60 €").assertIsDisplayed()
         compose.onNodeWithContentDescription("Späť").performClick()
-        compose.onNodeWithText("Comfort").assertIsSelected()
+        compose.onNodeWithText("Economy").assertIsSelected()
         compose.onNodeWithText("9,60 €").assertIsDisplayed()
         privacy.stage = "expired offer"
         compose.runOnIdle { scene.value = BookingCase.Expired }

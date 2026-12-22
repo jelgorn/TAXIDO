@@ -104,7 +104,7 @@ class ActiveRidePresentationTest {
         val assignment = BookingAssignment(id, BookingStatus.ASSIGNED, driver.id, UUID.randomUUID(), "KE999AA", "Toyota", "Corolla", VehicleCategory.ECONOMY)
         val fallback = activeRidePanelModel(RideState(id = id, detail = noVehicle, assignment = assignment, fresh = true))!!
         assertEquals("KE999AA", fallback.vehicle!!.registration)
-        assertEquals("Comfort", fallback.vehicle!!.details)
+        assertEquals("Economy", fallback.vehicle!!.details)
         // An assignment for another booking is never presented.
         val foreign = activeRidePanelModel(RideState(id = id, detail = noVehicle, assignment = assignment.copy(bookingId = UUID.randomUUID()), fresh = true))!!
         assertNull(foreign.vehicle); assertTrue(foreign.vehicleUnverified)

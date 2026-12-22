@@ -14,7 +14,7 @@ class RideOptionsPresentationTest {
     private fun row(ui: VehicleSelectionUi, category: VehicleCategory) = ui.rows.first { it.category == category }
 
     @Test fun categoryNamesKeepBackendEnumsButUseCustomerNames() {
-        assertEquals(listOf("Comfort", "Business", "First Class", "XXL"), VehicleCategory.entries.map { it.rideOptionName() })
+        assertEquals(listOf("Economy", "Business", "First Class", "XXL"), VehicleCategory.entries.map { it.rideOptionName() })
         assertEquals("ECONOMY", VehicleCategory.ECONOMY.name); assertEquals("XX7", VehicleCategory.XX7.name)
         VehicleCategory.entries.forEach { assertTrue(it.rideOptionDescription().isNotBlank()) }
     }

@@ -70,7 +70,7 @@ class CheckoutPaymentE2eDeviceTest {
         privacy.stage = "i24-checkout-route"
         click("Kam cestujete?"); compose.closeSearch(compose.activity.window.decorView); click("Nástup"); point("48.1", "17.1"); click("Cieľ"); point("48.2", "17.2")
         click("Pokračovať ku kategórii")
-        waitText("Vybrať Comfort"); click("Vybrať Comfort")
+        waitText("Vybrať Economy"); click("Vybrať Economy")
         // The binding offer opens checkout by itself; there is no separate summary step.
         waitText("Potvrďte svoju jazdu"); waitText("1.23 € s DPH")
     }

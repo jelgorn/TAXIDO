@@ -41,7 +41,7 @@ fun CustomerPreview(@PreviewParameter(Concepts::class) screen: Concept) {
 private data class Option(val image: Int, val name: String, val price: String)
 
 private val options = listOf(
-    Option(R.drawable.vehicle_comfort_v2, "Comfort", "8,90 €"),
+    Option(R.drawable.vehicle_comfort_v2, "Economy", "8,90 €"),
     Option(R.drawable.vehicle_business_v2, "Business", "12,40 €"),
     Option(R.drawable.vehicle_first_class_v2, "First Class", "18,60 €"),
     Option(R.drawable.vehicle_xxl_v2, "XXL", "14,20 €"),
@@ -106,8 +106,8 @@ private fun Details(screen: Concept) {
             TaxidoButton("Pokračovať · " + choice.price, {}, full)
         }
         Concept.Checkout, Concept.Done -> {
-            Image(painterResource(options.first().image), "Comfort", full.height(128.dp))
-            Text("Comfort", style = TaxidoType.sectionHeading)
+            Image(painterResource(options.first().image), "Economy", full.height(128.dp))
+            Text("Economy", style = TaxidoType.sectionHeading)
             Stops()
             HorizontalDivider()
             Text(if (screen == Concept.Done) "Zaplatené kartou" else "Platba kartou")
@@ -134,7 +134,7 @@ private fun Details(screen: Concept) {
         Concept.History -> {
             Text("Dnes · 14:32", style = TaxidoType.supporting)
             Stops()
-            Text("Comfort   ·   8,90 €", style = TaxidoType.button)
+            Text("Economy   ·   8,90 €", style = TaxidoType.button)
             HorizontalDivider()
             TaxidoFormFeedback("Jazda dokončená", TaxidoFeedbackTone.SUCCESS)
         }
