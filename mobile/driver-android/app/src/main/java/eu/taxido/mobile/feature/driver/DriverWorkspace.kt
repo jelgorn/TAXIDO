@@ -136,19 +136,27 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         onDispose { lifecycle.removeObserver(observer); update(false) }
     }
     val state by model.state.collectAsStateWithLifecycle()
-    val ownProfileId = state.profile?.takeIf {
+    val shownProfileId = state.profile?.takeIf {
         destination == DriverDestination.PROFILE && lifecycleState.isAtLeast(Lifecycle.State.RESUMED) &&
-            state.fresh && it.accountId == identity.accountId
+            it.accountId == identity.accountId
     }?.driverId
-    var driverProfile by remember(epoch, ownProfileId) { mutableStateOf<DriverView?>(null) }
-    var profilePhoto by remember(epoch, ownProfileId) { mutableStateOf<android.graphics.Bitmap?>(null) }
-    LaunchedEffect(auth, epoch, ownProfileId) {
-        if (ownProfileId == null) return@LaunchedEffect
+    val ownProfileId = shownProfileId.takeIf { state.fresh }
+    var driverProfile by remember(epoch, shownProfileId) { mutableStateOf<DriverView?>(null) }
+    var profilePhoto by remember(epoch, shownProfileId) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var profileFailed by remember(epoch, shownProfileId) { mutableStateOf(false) }
+    var profileReading by remember(epoch, shownProfileId) { mutableStateOf(false) }
+    var accountRefreshing by remember(epoch) { mutableStateOf(false) }
+    suspend fun readProfile(id: java.util.UUID) {
+        if (profileReading) return
+        profileReading = true
+        var detailsRead = false
         try {
             val profile = DriverJson.driver(auth.request("GET", "/api/v1/drivers/me/profile", expectedEpoch = epoch), identity.accountId)
-            if (profile.driverId != ownProfileId) return@LaunchedEffect
+            if (profile.driverId != id) return
             driverProfile = profile
-            if (!profile.hasPhoto) return@LaunchedEffect
+            detailsRead = true
+            profileFailed = false
+            if (!profile.hasPhoto) { profilePhoto = null; return }
             profilePhoto = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val bytes = auth.profileImage(epoch)
                 val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -156,7 +164,22 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 if (bounds.outMimeType == "image/png" && bounds.outWidth in 1..1024 && bounds.outHeight in 1..1024)
                     android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) else null
             }
-        } catch (_: eu.taxido.mobile.core.network.AuthException) { profilePhoto = null }
+        } catch (error: eu.taxido.mobile.core.network.AuthException) {
+            // A failed refresh keeps the last content; lost access removes it.
+            if (error.failure.deniedRead) { driverProfile = null; profilePhoto = null }
+            profileFailed = !detailsRead
+        } finally { profileReading = false }
+    }
+    LaunchedEffect(auth, epoch, ownProfileId) { ownProfileId?.let { readProfile(it) } }
+    LaunchedEffect(accountRefreshing) {
+        if (!accountRefreshing) return@LaunchedEffect
+        try {
+            if (model.state.value.canPullAccount()) {
+                model.refresh()
+                withTimeoutOrNull(8_000) { model.state.first { !it.refreshing } }
+                if (model.state.value.fresh) ownProfileId?.let { readProfile(it) }
+            }
+        } finally { accountRefreshing = false }
     }
     if (push != null) {
         val tap by push.tap.collectAsStateWithLifecycle()
@@ -221,8 +244,9 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
     val service = model.shift?.state?.collectAsStateWithLifecycle()?.value ?: ShiftState()
     val rideTracking = model.shift?.location?.rideState?.collectAsStateWithLifecycle()?.value ?: RideTrackingState()
     var vehicleOrigin by remember(epoch) { mutableStateOf(DriverDestination.HOME) }
+    var historyOrigin by remember(epoch) { mutableStateOf(DriverDestination.HOME) }
     var offerNotice by remember(epoch) { mutableStateOf<String?>(null) }
-    fun navigate(target: DriverDestination) {
+    fun navigate(target: DriverDestination, fromPill: Boolean = false) {
         val current = model.state.value
         if (current.busy || target == destination) return
         if (current.active != null && target in setOf(DriverDestination.PROFILE, DriverDestination.VEHICLE,
@@ -230,6 +254,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         if (target != DriverDestination.OFFER_LIST) offerNotice = null
         if (target == DriverDestination.ACTIVE_RIDE) rideBookingId = model.state.value.active?.bookingId ?: rideBookingId
         if (target == DriverDestination.VEHICLE) vehicleOrigin = if (destination == DriverDestination.PROFILE) DriverDestination.PROFILE else DriverDestination.HOME
+        if (target == DriverDestination.HISTORY) historyOrigin = if (destination == DriverDestination.EARNINGS && !fromPill) DriverDestination.EARNINGS else DriverDestination.HOME
         destination = target
         model.section(target.section)
     }
@@ -442,36 +467,22 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             delay(Duration.between(accountingNow, midnight).toMillis().coerceAtLeast(1))
         }
     }
+    val consentAllowed = state.active == null && state.pending == null &&
+        destination in setOf(DriverDestination.HOME, DriverDestination.SETTINGS, DriverDestination.OFFERS)
+    val setupBusy = pendingStart || awaitingSetupResult || consentOpen || service.status == ShiftStatus.STARTING
+    val nested = when {
+        destination == DriverDestination.OFFER_LIST || closeOffer -> DriverDestination.OFFER_LIST
+        destination == DriverDestination.SETTINGS && state.active == null -> DriverDestination.SETTINGS
+        else -> null
+    }
+    DriverNavigationHost(state.navigationSection(destination, dialogOpen = consentOpen && consentAllowed, keyboardOpen = driverKeyboardOpen()),
+        enabled = !state.busy && !(destination == DriverDestination.HOME && setupBusy),
+        navigate = { navigate(it, fromPill = true) }) { bottomInset ->
     if (state.profile == null && !state.fresh && state.pending == null && destination == DriverDestination.HOME) {
         val failure = state.failure
         if (failure == null) SessionStatusScreen("Overujeme stav jazdy…", "", loading = true)
         else SessionStatusScreen("Stav vodiča sa nepodarilo overiť", readinessFailure(failure), "Obnoviť stav", model::refresh,
             loading = state.refreshing)
-    } else if (destination == DriverDestination.OFFER_LIST || closeOffer) {
-        BackHandler { navigate(DriverDestination.HOME) }
-        DriverOfferList(state, now, elapsedNanos, { navigate(DriverDestination.HOME) },
-            { if (model.state.value.pending != null) navigate(DriverDestination.RECOVERY) else model.refresh() },
-            model::page, if (closeOffer) closeNotice else offerNotice) { id ->
-            val current = model.state.value
-            if (current.fresh && current.offerFailure == null && !current.busy && current.pending == null && current.active == null &&
-                current.offers?.items?.any { it.offerId == id && it.canRespond(offerClock.now(), offerClock.elapsedNanos()) } == true) {
-                model.selectOffer(id)
-                destination = DriverDestination.OFFERS
-            }
-        }
-    } else if (destination == DriverDestination.SETTINGS && state.active == null) {
-        BackHandler { navigate(DriverDestination.PROFILE) }
-        DriverSettingsScreen(state,if (rideTracking.active) location.copy(status = rideTracking.status, consent = true) else location,service,permissionState.first,permissionState.second,
-            model.shift != null && activity != null,{ beginSetup() },{ pendingStart = false; model.shift?.stop() },
-            { navigate(DriverDestination.PROFILE) },onRevalidate,
-            onDisclosure = if (automaticRideTracking) null else ({ pendingStart = false; model.shift?.stop(); consentOpen = true }),
-            onOffline = { pendingStart = false; model.presence(false) }, tracking = rideTracking,
-            onLocationSettings = if (automaticRideTracking) ({
-                settingsLauncher.launch(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    android.net.Uri.parse("package:" + context.packageName)))
-            }) else null) {
-            if(push!=null) eu.taxido.mobile.feature.notifications.NotificationSettings(push)
-        }
     } else if (destination == DriverDestination.RECOVERY) {
         BackHandler { navigate(DriverDestination.HOME) }
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -484,7 +495,12 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             state.copy(profile = state.profile?.copy(displayName = details.displayName, hasPhoto = details.hasPhoto,
                 ratingAverage = details.ratingAverage, ratingCount = details.ratingCount))
         } ?: state
-        val presentation = profileState.toDriverUiState(destination, identity, now, rideBookingId, elapsedNanos)
+        val mapped = profileState.toDriverUiState(destination, identity, now, rideBookingId, elapsedNanos)
+        // While readiness is unverified the mapper hides the name; the account keeps the last one it read.
+        val presentation = if (mapped.page != DriverPage.PROFILE) mapped else mapped.copy(
+            name = if (mapped.name == "—") driverProfile?.displayName ?: "—" else mapped.name,
+            feedback = if (profileFailed && state.failure == null) "server" else mapped.feedback,
+            feedbackMessage = if (profileFailed && state.failure == null) "Profil sa nepodarilo načítať." else mapped.feedbackMessage)
         val home = presentation.page == DriverPage.OFFLINE || presentation.page == DriverPage.ONLINE
         val visiblePresentation = if (presentation.page in setOf(DriverPage.PICKUP, DriverPage.ARRIVED, DriverPage.ACTIVE)) {
             val locationProblem = DriverLocationService.problem(context)
@@ -499,7 +515,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 else -> ""
             }, locationRecovery = permissionMissing || locationDisabled, locationRecoveryLabel =
                 if (permissionMissing) "Povoliť presnú polohu" else "Zapnúť polohu")
-        } else if (home) {
+        } else if (home && nested == null) {
             val locationIssue = when (DriverLocationService.problem(context)) {
                 LocationStatus.DENIED -> HomeReadinessIssue("Povoľte prístup k presnej polohe.", ReadinessAction.PERMISSION)
                 LocationStatus.INACCURATE -> HomeReadinessIssue("Povolená je iba približná poloha.", ReadinessAction.PERMISSION)
@@ -512,7 +528,6 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                     else -> null
                 }
             }
-            val setupBusy = pendingStart || awaitingSetupResult || consentOpen || service.status == ShiftStatus.STARTING
             presentation.copy(homeReadinessIssue = presentation.homeReadinessIssue ?: locationIssue,
                 confirmedEarningsToday = confirmedEarningsToday,
                 busy = if (setupBusy) "Pripájame vás…" else presentation.busy)
@@ -529,6 +544,8 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 },
                 offerLocationAction = permissionAction.takeIf { !offerLocationReady && !recoveringOfferLocation && liveOffer })
         } else presentation
+        // The same value on home and on the pages above it, so a visit to another section does not reset the map.
+        val rideMap = destination == DriverDestination.OFFERS || destination == DriverDestination.ACTIVE_RIDE || state.active != null
         val hasMap = demoMap || navigationViewport != null || activity != null && BuildConfig.NAVIGATION_API_KEY.isNotBlank()
         val navState = navigation?.state?.collectAsStateWithLifecycle()?.value
         val integratedNavigation = navigation != null && navState != null && destination == DriverDestination.ACTIVE_RIDE &&
@@ -557,7 +574,8 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 else -> DriverDestination.HOME
             }) }, back = { navigate(when (destination) {
                 DriverDestination.VEHICLE -> vehicleOrigin
-                DriverDestination.HISTORY -> DriverDestination.EARNINGS
+                DriverDestination.HISTORY -> historyOrigin
+                DriverDestination.SETTINGS, DriverDestination.HELP -> DriverDestination.PROFILE
                 else -> DriverDestination.HOME
             }) }, logout = {
                 val current = model.state.value
@@ -615,21 +633,50 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 GoogleNavigationViewport(requireNotNull(activity), viewportModifier, browsing = !showGuidance,
                     ride = mapRide.takeUnless { showGuidance },
                     contentBottom = bottom, contentRight = right, recenterToken = recenterToken,
-                    locationAllowed = permissionState.first && (!home || !permissionState.second)) {
+                    locationAllowed = permissionState.first && (rideMap || !permissionState.second)) {
                     if (showGuidance) navigation.stop(NavigationStatus.LOCATION_UNAVAILABLE)
                 }
             }
         }, earnings = { back ->
-            EarningsRoute(repository, back) { navigate(DriverDestination.HISTORY) }
+            EarningsRoute(repository, back, bottomInset) { navigate(DriverDestination.HISTORY) }
         }, history = { back ->
-            DriverHistoryRoute(repository, model.readState, back)
+            DriverHistoryRoute(repository, model.readState, back, bottomInset)
         }, completionEarning = {
             state.completion?.bookingId?.let { CompletionFinancialPanel(repository, it, model.readState) }
         }, navigationControls = navigationControls, navigationMapAvailable = hasMap,
-            stopNavigationOnBack = if (integratedNavigation && currentPlan != null) ({ navigation.stop() }) else null)
+            stopNavigationOnBack = if (integratedNavigation && currentPlan != null) ({ navigation.stop() }) else null,
+            bottomInset = bottomInset, nested = nested, nestedPage = { page ->
+                if (page == DriverDestination.OFFER_LIST) DriverOfferList(state, now, elapsedNanos, { navigate(DriverDestination.HOME) },
+                    { if (model.state.value.pending != null) navigate(DriverDestination.RECOVERY) else model.refresh() },
+                    model::page, if (closeOffer) closeNotice else offerNotice, bottomInset) { id ->
+                    val current = model.state.value
+                    if (current.fresh && current.offerFailure == null && !current.busy && current.pending == null && current.active == null &&
+                        current.offers?.items?.any { it.offerId == id && it.canRespond(offerClock.now(), offerClock.elapsedNanos()) } == true) {
+                        model.selectOffer(id)
+                        destination = DriverDestination.OFFERS
+                    }
+                } else Box(Modifier.padding(bottom = bottomInset)) {
+                    DriverSettingsScreen(state,if (rideTracking.active) location.copy(status = rideTracking.status, consent = true) else location,service,permissionState.first,permissionState.second,
+                        model.shift != null && activity != null,{ beginSetup() },{ pendingStart = false; model.shift?.stop() },
+                        { navigate(DriverDestination.PROFILE) },onRevalidate,
+                        onDisclosure = if (automaticRideTracking) null else ({ pendingStart = false; model.shift?.stop(); consentOpen = true }),
+                        onOffline = { pendingStart = false; model.presence(false) }, tracking = rideTracking,
+                        onLocationSettings = if (automaticRideTracking) ({
+                            settingsLauncher.launch(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.parse("package:" + context.packageName)))
+                        }) else null) {
+                        if(push!=null) eu.taxido.mobile.feature.notifications.NotificationSettings(push)
+                    }
+                }
+            },
+            accountLoading = when {
+                state.failure != null -> false
+                state.profile == null -> !state.fresh
+                else -> shownProfileId != null && driverProfile == null && !profileFailed
+            }, accountRefreshing = accountRefreshing,
+            refreshAccount = if (state.canPullAccount()) ({ accountRefreshing = true }) else null)
     }
-    val consentAllowed = state.active == null && state.pending == null &&
-        destination in setOf(DriverDestination.HOME, DriverDestination.SETTINGS, DriverDestination.OFFERS)
+    }
     LaunchedEffect(consentAllowed) { if (!consentAllowed) consentOpen = false }
     if (consentOpen && consentAllowed) LocationConsentDialog({ customer ->
         consentOpen = false

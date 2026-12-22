@@ -17,6 +17,12 @@ class DriverOffersPresentationTest {
             ready.copy(detail = offer.copy(actionable = false))))
             assertFalse(state.canDecideOffer())
     }
+    @Test fun pullToRefreshIsOffWhileACommandIsBusyOrPending() {
+        assertTrue(ready.canPullOffers())
+        assertTrue(ready.copy(fresh = false).canPullOffers())
+        assertFalse(ready.copy(busy = true).canPullOffers())
+        assertFalse(ready.copy(pending = f.intent()).canPullOffers())
+    }
     @Test fun optionalTripEstimatePreservesLegacyOffersAndIgnoresInvalidValues() {
         fun withEstimate(value: String) =
             DriverJson.offer(f.offer().dropLast(1) + ",\"tripEstimate\":$value}", f.offer)

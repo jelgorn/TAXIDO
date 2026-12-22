@@ -36,7 +36,7 @@ class DriverHistoryDeviceTest {
         compose.setContent {
             TaxidoTheme { DriverHistoryScreen(state.value, {}, { refreshed++ }, { more++ }, {}, {}) }
         }
-        compose.onNodeWithText("Načítavame históriu…").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Načítavame históriu…").assertIsDisplayed()
         compose.runOnIdle { state.value = DriverHistoryState(failure = Failure.NETWORK) }
         compose.onNodeWithText("Skúsiť znova").reveal().performClick()
         compose.runOnIdle {
@@ -48,6 +48,37 @@ class DriverHistoryDeviceTest {
         compose.onNodeWithTag("driver-history").performScrollToNode(hasText("Načítať ďalšie jazdy"))
         compose.onNodeWithText("Načítať ďalšie jazdy").performClick()
         compose.runOnIdle { assertEquals(1, more) }
+    }
+
+    @Test fun pullRefreshesTheListOnceKeepsRidesOnFailureAndIsOffInTheDetail() {
+        val state = mutableStateOf(DriverHistoryState(page = page))
+        var refreshed = 0
+        compose.setContent {
+            TaxidoTheme { DriverHistoryScreen(state.value, {}, { refreshed++ }, {}, {}, {}) }
+        }
+        fun pull() = compose.onNodeWithTag("driver-history").performTouchInput { swipeDown() }
+        pull()
+        compose.runOnIdle {
+            assertEquals(1, refreshed)
+            state.value = DriverHistoryState(page = page, refreshing = true)
+        }
+        compose.onNodeWithTag("history-ride-$id").assertIsDisplayed()
+        pull()
+        compose.runOnIdle {
+            assertEquals(1, refreshed)
+            state.value = DriverHistoryState(page = page, refreshFailure = Failure.NETWORK)
+        }
+        compose.onNodeWithTag("history-ride-$id").assertIsDisplayed()
+        compose.onNodeWithText("Bez pripojenia. Zobrazené sú predchádzajúce údaje.").assertIsDisplayed()
+        compose.onNodeWithText("Skúsiť znova").performClick()
+        compose.runOnIdle {
+            assertEquals(2, refreshed)
+            state.value = DriverHistoryState(page = page, selected = id,
+                detail = DriverHistoryDetail(ride, null, DriverHistoryPayment("CAPTURED", "GOPAY", "SANDBOX", null)))
+        }
+        pull()
+        compose.runOnIdle { assertEquals(2, refreshed) }
+        compose.onNodeWithTag("history-detail-$id").assertExists()
     }
 
     @Test fun tripMetricsAtTwoHundredPercentAndPaymentRemainIndependentOfRideState() {

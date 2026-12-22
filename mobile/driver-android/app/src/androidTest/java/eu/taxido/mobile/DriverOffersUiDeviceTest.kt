@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import eu.taxido.mobile.core.ui.*
 import eu.taxido.mobile.feature.driver.*
+import eu.taxido.mobile.feature.offers.OfferPage
 import java.io.File
 import org.junit.Assert.*
 import org.junit.Rule
@@ -43,6 +44,22 @@ class DriverOffersUiDeviceTest {
         compose.setContent {TaxidoTheme {DriverScreen(DriverUiState(DriverPage.OFFER,enabled=false,seconds=15),DriverActions(accept={calls++},decline={calls++}))}}
         compose.onNodeWithText("Prijať jazdu").assertIsNotEnabled();compose.onNodeWithText("Odmietnuť").assertIsNotEnabled()
         compose.onNodeWithText("Zostávajúci čas · 15 s").assertIsDisplayed();assertEquals(0,calls)
+    }
+
+    @Test fun offerListShowsSkeletonFirstAndPullsOnlyWithoutACommand() {
+        var state by mutableStateOf(DriverState(refreshing = true))
+        var refreshed = 0
+        compose.setContent { TaxidoTheme {
+            DriverOfferList(state, java.time.Instant.now(), 0L, {}, { refreshed++ }, {}, open = {})
+        } }
+        fun pull() = compose.onNodeWithTag("offer-list").performTouchInput { swipeDown() }
+        compose.onNodeWithContentDescription("Overujeme ponuky…").assertIsDisplayed()
+        compose.runOnIdle { state = DriverState(fresh = true, offers = OfferPage(emptyList(), 0, 20, false)) }
+        compose.onNodeWithContentDescription("Overujeme ponuky…").assertDoesNotExist()
+        pull()
+        compose.runOnIdle { assertEquals(1, refreshed); state = state.copy(busy = true) }
+        pull()
+        compose.runOnIdle { assertEquals(1, refreshed) }
     }
 
     @Test fun estimateFallbackLoadingAndExpiry() {

@@ -23,6 +23,33 @@ enum class DriverDestination(val title: String, val section: DriverSection) {
 
 }
 
+/** Main sections in the order of the navigation pill. */
+internal val driverSections = listOf(DriverDestination.HOME, DriverDestination.HISTORY, DriverDestination.EARNINGS, DriverDestination.PROFILE)
+
+/** Pages opened from a main section. They slide in and slide back out. */
+internal val DriverDestination.nested: Boolean get() = this in setOf(DriverDestination.OFFER_LIST, DriverDestination.VEHICLE,
+    DriverDestination.SETTINGS, DriverDestination.HELP)
+
+/**
+ * The only visibility rule of the navigation pill: the section to mark, or null while the pill is hidden.
+ * Signed-out and session screens never compose the workspace, so they have no pill at all.
+ */
+internal fun DriverState.navigationSection(destination: DriverDestination, dialogOpen: Boolean = false,
+    keyboardOpen: Boolean = false): DriverDestination? = when {
+    dialogOpen || keyboardOpen || active != null || ride != null || rideDecision != null -> null
+    destination in setOf(DriverDestination.OFFERS, DriverDestination.ACTIVE_RIDE, DriverDestination.RECOVERY) -> null
+    // The first readiness read may still find an active ride.
+    destination == DriverDestination.HOME && profile == null && !fresh && pending == null -> null
+    destination == DriverDestination.OFFER_LIST -> DriverDestination.HOME
+    destination.nested -> DriverDestination.PROFILE
+    // Without a driver profile every section shows the account.
+    profile == null && fresh -> DriverDestination.PROFILE
+    else -> destination
+}
+
+/** A failed readiness refresh stops navigation, so a manual one is offered only without a ride or an open command. */
+internal fun DriverState.canPullAccount(): Boolean = active == null && ride == null && pending == null && !busy
+
 
 fun DriverState.canChangePresence(): Boolean = fresh && !busy && pending == null && active == null && profile != null &&
     (profile.online || profile.approvalStatus == Approval.APPROVED && vehicleReady())

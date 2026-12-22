@@ -79,8 +79,7 @@ class LiveDriverDeviceTest {
         waitText("Ste online")
         control(c, "/assert-location")
 
-        compose.onNodeWithContentDescription("Otvoriť menu").performClick()
-        press("Môj účet")
+        compose.openDriverSection("Účet")
         press("Poloha a upozornenia")
         press("Zastaviť zdieľanie")
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
@@ -286,8 +285,7 @@ class LiveDriverDeviceTest {
 
     private fun demoEarnings() {
         waitText("Ste offline")
-        compose.onNodeWithContentDescription("Otvoriť menu").performClick()
-        press("Zárobky")
+        compose.openDriverSection("Zárobky")
         waitText("Evidovaný zárobok za celé obdobie")
     }
 

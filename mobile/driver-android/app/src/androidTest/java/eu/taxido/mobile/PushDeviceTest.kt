@@ -64,8 +64,7 @@ class PushDeviceTest {
         compose.onNode(hasText(value) and hasClickAction()).reveal().performClick()
     }
     private fun settings() {
-        compose.onNodeWithContentDescription("Otvoriť menu").performClick()
-        click("Môj účet"); click("Poloha a upozornenia")
+        compose.openDriverSection("Účet"); click("Poloha a upozornenia")
     }
     private fun home() {
         compose.onNodeWithContentDescription("Späť").performClick()

@@ -63,8 +63,8 @@ class DriverShellUiDeviceTest {
     }
     @Test fun typedMenuAndSystemBackNeverMutateBusinessState() {
         var ui by mutableStateOf(DriverUiState(DriverPage.OFFLINE));var writes=0;var backs=0
-        compose.setContent {TaxidoTheme {DriverScreen(ui,DriverActions(navigate={ui=ui.copy(page=it)},back={backs++;ui=ui.copy(page=DriverPage.OFFLINE)},presence={writes++},accept={writes++}))}}
-        compose.onNodeWithContentDescription("Otvoriť menu").performClick();compose.onNodeWithText("Môj účet").performClick()
+        compose.setContent {TaxidoTheme {DriverScreenWithNavigation(ui,DriverActions(navigate={ui=ui.copy(page=it)},back={backs++;ui=ui.copy(page=DriverPage.OFFLINE)},presence={writes++},accept={writes++}))}}
+        compose.openDriverSection("Účet");compose.driverTab("Účet").assertIsSelected()
         compose.onNodeWithText("Môj účet").assertIsDisplayed();androidx.test.espresso.Espresso.pressBack()
         compose.onNodeWithText("Ste offline").assertIsDisplayed();assertEquals(1,backs);assertEquals(0,writes)
     }

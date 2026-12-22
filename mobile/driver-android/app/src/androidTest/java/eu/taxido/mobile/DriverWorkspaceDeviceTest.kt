@@ -85,7 +85,6 @@ class DriverWorkspaceDeviceTest {
             }
         }
         fun back() = compose.onNodeWithContentDescription("Späť").performClick()
-        fun menu() = compose.onNodeWithContentDescription("Otvoriť menu").performClick()
         fun capture(section: String) {
             if (InstrumentationRegistry.getArguments().getString("captureScreenshots") != "true") return
             File(InstrumentationRegistry.getInstrumentation().targetContext.noBackupFilesDir, "driver-exp07-$section.png").outputStream().use {
@@ -94,15 +93,16 @@ class DriverWorkspaceDeviceTest {
             }
         }
         waitText("Ste offline")
-        menu()
-        for (label in listOf("Jazdiť", "Zárobky", "Môj účet", "Pomoc")) compose.onNodeWithText(label).assertIsDisplayed()
+        for (label in listOf("Jazdiť", "História", "Zárobky", "Účet")) compose.driverTab(label).assertIsDisplayed()
+        compose.driverTab("Jazdiť").assertIsSelected()
         for (label in listOf("História jázd", "Moje vozidlo", "Odhlásiť sa")) compose.onNodeWithText(label).assertDoesNotExist()
-        capture("menu")
-        click("Pomoc")
+        capture("navigation")
+        compose.openDriverSection("Účet")
+        compose.onNodeWithText("Pomoc").reveal().performClick()
         compose.onNodeWithText("Kontakt pri jazde").assertIsDisplayed()
+        compose.driverTab("Účet").assertIsSelected()
         back()
-        menu()
-        click("Môj účet")
+        waitText("Testovací vodič")
         compose.onNodeWithText("Schválený vodič").assertIsDisplayed()
         compose.onNodeWithText("Vozidlo schválené").assertExists()
         compose.onNodeWithText("Oprávnenia aplikácie v Androide").assertHasClickAction()
@@ -113,8 +113,7 @@ class DriverWorkspaceDeviceTest {
         back()
         waitText("Môj účet")
         back()
-        menu()
-        click("Zárobky")
+        compose.openDriverSection("Zárobky")
         waitText("Evidovaný zárobok za celé obdobie")
         compose.onNodeWithTag("earnings-today").assertIsDisplayed()
         capture("earnings")
@@ -133,14 +132,15 @@ class DriverWorkspaceDeviceTest {
         back()
         ride.assertIsDisplayed()
         back()
-        waitText("Zárobky")
+        compose.waitUntil(30000) { compose.onAllNodes(hasText("Zárobky") and isHeading()).fetchSemanticsNodes().isNotEmpty() }
+        compose.driverTab("Zárobky").assertIsSelected()
         api.booking = UUID.randomUUID()
         api.phase = "ASSIGNED"
         // A foreground readiness refresh delivers the existing server assignment.
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         waitText("Na ceste k zákazníkovi")
-        compose.onNodeWithContentDescription("Otvoriť menu").assertDoesNotExist()
+        compose.assertNoDriverNavigation()
         compose.onNodeWithText("Odhlásiť sa").assertDoesNotExist()
         assertTrue(api.calls.isEmpty())
     }

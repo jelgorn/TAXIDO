@@ -79,8 +79,7 @@ class LiveEarningsDeviceTest {
     private fun openEarnings() {
         await("Ste offline")
         assertEquals(SessionStatus.AUTHENTICATED, auth.state.value.status)
-        compose.onNodeWithContentDescription("Otvoriť menu").performClick()
-        compose.onNodeWithText("Zárobky").performClick()
+        compose.openDriverSection("Zárobky")
         await("Evidovaný zárobok za celé obdobie")
     }
 

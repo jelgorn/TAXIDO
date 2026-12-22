@@ -95,8 +95,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         clickHistoryIcon("Späť")
     }
     private fun openHistory() {
-        clickHistoryIcon("Otvoriť menu")
-        click("Zárobky")
+        compose.openDriverSection("Zárobky")
         click("História jázd")
         waitText("História jázd")
     }
@@ -224,7 +223,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         assertEquals(c.getString("email"), auth.state.value.identity?.email)
         if (customerRoutes) {
             privacy.stage = "demo06-driver-own-profile"
-            clickHistoryIcon("Otvoriť menu"); click("Môj účet")
+            compose.openDriverSection("Účet")
             waitText("Testovací vodič A")
             waitText("Hodnotení 0")
             compose.waitUntil(20_000) {
@@ -435,8 +434,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
             privacy.stage = "demo05-driver-reassignment-offline"
             waitText("Ste offline")
             // The redesigned Driver shows the assigned vehicle in the account, not on the offline home.
-            privacy.stage = "demo05-driver-reassignment-menu"; clickHistoryIcon("Otvoriť menu")
-            privacy.stage = "demo05-driver-reassignment-account"; click("Môj účet")
+            privacy.stage = "demo05-driver-reassignment-account"; compose.openDriverSection("Účet")
             privacy.stage = "demo05-driver-reassignment-plate"; waitText("I22NEW05", substring = true)
             privacy.stage = "demo05-driver-reassignment-home"; clickHistoryIcon("Späť"); waitText("Ste offline")
         }
@@ -459,7 +457,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         if (earnings) assertEarning("Potvrdené v Sandboxe")
         privacy.stage = "demo04-driver-owner-switch"
         returnHomeFromHistoryDetail()
-        clickHistoryIcon("Otvoriť menu"); click("Môj účet"); click("Odhlásiť sa")
+        compose.openDriverSection("Účet"); click("Odhlásiť sa")
         waitText("Prihlásenie vodiča")
         compose.onNode(hasSetTextAction() and hasContentDescription("E-mail")).performTextReplacement(c.getString("otherEmail"))
         compose.onNode(hasSetTextAction() and hasContentDescription("Heslo")).performTextReplacement(c.getString("password"))

@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -28,9 +29,11 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
+import kotlinx.coroutines.launch
 
 @Composable
-internal fun DriverHistoryRoute(repository: DriverRepository, reads: kotlinx.coroutines.flow.StateFlow<DriverReadState>, back: () -> Unit) {
+internal fun DriverHistoryRoute(repository: DriverRepository, reads: kotlinx.coroutines.flow.StateFlow<DriverReadState>, back: () -> Unit,
+    bottomPadding: Dp = 0.dp) {
     val session by repository.auth.state.collectAsState()
     val scope = rememberCoroutineScope()
     val owner = remember(repository, scope) {
@@ -62,7 +65,7 @@ internal fun DriverHistoryRoute(repository: DriverRepository, reads: kotlinx.cor
     }
     val state by owner.state.collectAsState()
     DriverHistoryScreen(if (current && observedGeneration != generation) DriverHistoryState(loading = true) else if (current) state else DriverHistoryState(failure = Failure.STALE),
-        back, owner::refresh, owner::more, owner::open, owner::closeDetail) { booking ->
+        back, owner::refresh, owner::more, owner::open, owner::closeDetail, bottomPadding) { booking ->
         key(generation, booking) { DriverPanel { SandboxBookingEarning(repository, booking) } }
     }
 }
@@ -70,49 +73,62 @@ internal fun DriverHistoryRoute(repository: DriverRepository, reads: kotlinx.cor
 private val historyDate = DateTimeFormatter.ofPattern("d. MMM yyyy · HH:mm", Locale.forLanguageTag("sk-SK"))
     .withZone(ZoneId.of("Europe/Bratislava"))
 
+/** [bottomPadding] is the height covered by the floating navigation; the list adds its own spacing to it. */
 @Composable
 internal fun DriverHistoryScreen(state: DriverHistoryState, back: () -> Unit, refresh: () -> Unit,
     more: () -> Unit, open: (UUID) -> Unit, closeDetail: () -> Unit,
-    earning: @Composable (UUID) -> Unit = {}) {
+    bottomPadding: Dp = 0.dp, earning: @Composable (UUID) -> Unit = {}) {
     val selected = state.selected
     val detail = state.detail
     val listState = rememberLazyListState()
     val scroll = if (selected == null) listState else key(selected) { rememberLazyListState() }
     val goBack = if (selected == null) back else closeDetail
+    val scope = rememberCoroutineScope()
     BackHandler(selected != null, onBack = goBack)
-    LazyColumn(Modifier.fillMaxSize().testTag("driver-history"), state = scroll,
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item { DriverSectionHeader(if (selected == null) "História jázd" else "Detail jazdy", goBack) }
-        val page = state.page
-        val failure = state.failure
-        when {
-            state.loading && (selected != null || page == null) -> item { HistoryProgress() }
-            selected != null && detail != null -> {
-                item { HistoryDetails(detail) }
-                item { earning(selected) }
-                item { DriverTextButton("Obnoviť detail", { open(selected) }) }
-            }
-            selected != null && failure != null -> item { HistoryError(failure) { open(selected) } }
-            page == null && failure != null -> item { HistoryError(failure, refresh) }
-            page == null -> item { HistoryProgress() }
-            else -> {
-                if (page.items.isEmpty()) item {
-                    DriverEmptyState(R.drawable.empty_rides, "Zatiaľ bez jázd",
-                        "Tu sa zobrazia dokončené a ukončené priradené jazdy.")
+    // No gesture in the detail: refresh() reloads the list and would close it.
+    DriverRefreshBox(state.refreshing, refresh, Modifier.fillMaxSize(),
+        enabled = selected == null && state.failure?.deniedRead != true) {
+        LazyColumn(Modifier.fillMaxSize().testTag("driver-history"), state = scroll,
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp + bottomPadding),
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            item { DriverSectionHeader(if (selected == null) "História jázd" else "Detail jazdy", goBack) }
+            val page = state.page
+            val failure = state.failure
+            when {
+                state.loading && selected != null -> item { HistoryDetailSkeleton() }
+                selected != null && detail != null -> {
+                    item { HistoryDetails(detail) }
+                    item { earning(selected) }
+                    item { DriverTextButton("Obnoviť detail", { open(selected) }) }
                 }
-                items(page.items, key = { it.bookingId }) { ride ->
-                    DriverPanel(Modifier.fillMaxWidth().testTag("history-ride-${ride.bookingId}")
-                        .clickable(role = Role.Button) { open(ride.bookingId) }) {
-                        RideHeader(ride)
-                        Spacer(Modifier.height(8.dp))
-                        DriverText("Cena jazdy · ${formatEarnings(ride.grossTotal)}", 16, true)
+                selected != null && failure != null -> item { HistoryError(failure) { open(selected) } }
+                page == null && failure != null -> item { HistoryError(failure, refresh) }
+                page == null -> item { HistorySkeleton() }
+                else -> {
+                    state.refreshFailure?.let { item { DriverRefreshFailure(it, refresh) } }
+                    if (page.items.isEmpty()) item {
+                        DriverEmptyState(R.drawable.empty_rides, "Zatiaľ bez jázd",
+                            "Tu sa zobrazia dokončené a ukončené priradené jazdy.")
+                    }
+                    items(page.items, key = { it.bookingId }) { ride ->
+                        DriverPanel(Modifier.fillMaxWidth().testTag("history-ride-${ride.bookingId}")
+                            .clickable(role = Role.Button) { open(ride.bookingId) }) {
+                            RideHeader(ride)
+                            Spacer(Modifier.height(8.dp))
+                            DriverText("Cena jazdy · ${formatEarnings(ride.grossTotal)}", 16, true)
+                        }
+                    }
+                    if (failure != null) item { HistoryError(failure, more) }
+                    else if (state.loading) item { HistoryProgress() }
+                    else if (page.hasMore) item { DriverButton("Načítať ďalšie jazdy", more, secondary = true) }
+                    item {
+                        DriverTextButton("Obnoviť históriu", {
+                            // The progress and a possible failure are shown at the top.
+                            scope.launch { listState.animateScrollToItem(0) }
+                            refresh()
+                        }, enabled = !state.refreshing)
                     }
                 }
-                if (failure != null) item { HistoryError(failure, more) }
-                else if (state.loading) item { HistoryProgress() }
-                else if (page.hasMore) item { DriverButton("Načítať ďalšie jazdy", more, secondary = true) }
-                item { DriverTextButton("Obnoviť históriu", refresh) }
             }
         }
     }
@@ -172,6 +188,38 @@ internal fun paymentLabel(payment: DriverHistoryPayment): String = when (payment
 
 @Composable private fun HistoryTime(label: String, time: Instant?) {
     if (time != null) DriverText("$label · ${historyDate.format(time)}", 14, color = DriverStyle.muted)
+}
+
+/** Same panels and lines as the ride cards. */
+@Composable private fun HistorySkeleton() {
+    DriverSkeleton(label = "Načítavame históriu…", spacing = 16.dp) {
+        repeat(3) {
+            DriverPanel {
+                DriverSkeletonLine(18, .5f)
+                DriverSkeletonLine(14, .6f)
+                Spacer(Modifier.height(8.dp))
+                DriverSkeletonLine(16, .45f)
+            }
+        }
+    }
+}
+
+@Composable private fun HistoryDetailSkeleton() {
+    DriverSkeleton(label = "Načítavame detail jazdy…", spacing = 16.dp) {
+        DriverPanel {
+            DriverSkeletonLine(18, .5f)
+            DriverSkeletonLine(14, .6f)
+            DriverSkeletonLine(16, .55f)
+            DriverSkeletonLine(14, .7f)
+            DriverSkeletonLine(14, .6f)
+        }
+        DriverPanel {
+            DriverSkeletonLine(18, .3f)
+            DriverSkeletonLine(16, .5f)
+            DriverSkeletonLine(16, .25f)
+            DriverSkeletonLine(16, .6f)
+        }
+    }
 }
 
 @Composable private fun HistoryProgress() {

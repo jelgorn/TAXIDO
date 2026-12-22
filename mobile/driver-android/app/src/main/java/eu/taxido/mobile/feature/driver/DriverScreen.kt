@@ -1,6 +1,8 @@
 package eu.taxido.mobile.feature.driver
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.*
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -8,11 +10,13 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
@@ -26,6 +30,10 @@ import eu.taxido.mobile.feature.earnings.EarningsState
 import eu.taxido.mobile.feature.ride.AbortReason
 import eu.taxido.mobile.feature.ride.ArrivalMode
 
+/**
+ * The map stays outside every page transition, so there is one map view and it survives a visit to another section.
+ * [bottomInset] is the height covered by the navigation pill. [nested] shows [nestedPage] instead of the page of [ui].
+ */
 @Composable
 fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier = Modifier,
     map: @Composable (Modifier, Int, Int) -> Unit = { m, _, _ -> Box(m) },
@@ -36,36 +44,55 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
     completionEarning: @Composable () -> Unit = {},
     navigationControls: (@Composable () -> Unit)? = null,
     navigationMapAvailable: Boolean = true,
-    stopNavigationOnBack: (() -> Unit)? = null) {
-    var drawer by remember { mutableStateOf(false) }
+    stopNavigationOnBack: (() -> Unit)? = null,
+    bottomInset: Dp = 0.dp,
+    nested: DriverDestination? = null,
+    nestedPage: @Composable (DriverDestination) -> Unit = {},
+    accountLoading: Boolean = false,
+    accountRefreshing: Boolean = false,
+    refreshAccount: (() -> Unit)? = null) {
     var expanded by remember(ui.page) { mutableStateOf(false) }
     var callAction by remember(ui.page, ui.rideBookingId, ui.customer != null) { mutableStateOf<(() -> Unit)?>(null) }
     var backNotice by remember(ui.page) { mutableStateOf("") }
     val notice = ui.snackbar.ifEmpty { backNotice }
     var measuredSheet by remember { mutableIntStateOf(0) }
-    val secondaryPage = ui.page in setOf(DriverPage.PROFILE, DriverPage.VEHICLE, DriverPage.EARNINGS, DriverPage.HISTORY, DriverPage.HELP)
-    val home = ui.page in setOf(DriverPage.OFFLINE, DriverPage.ONLINE)
+    val layer = nested ?: when (ui.page) {
+        DriverPage.PROFILE -> DriverDestination.PROFILE
+        DriverPage.VEHICLE -> DriverDestination.VEHICLE
+        DriverPage.EARNINGS -> DriverDestination.EARNINGS
+        DriverPage.HISTORY -> DriverDestination.HISTORY
+        DriverPage.HELP -> DriverDestination.HELP
+        else -> null
+    }
+    val secondaryPage = layer != null
+    val layers = updateTransition(layer, label = "driverPage")
+    val pages = rememberSaveableStateHolder()
+    // Plain holders: the last home panel stays under a page that is still coming in, and the map stays under all pages.
+    val lastHome = remember { arrayOfNulls<DriverUiState>(1) }
+    val mapUsed = remember { booleanArrayOf(false) }
+    if (!secondaryPage) {
+        lastHome[0] = ui.takeIf { it.page in setOf(DriverPage.OFFLINE, DriverPage.ONLINE) }
+        mapUsed[0] = navigationControls == null && ui.page != DriverPage.SESSION
+    }
+    val panelUi = if (!secondaryPage) ui else lastHome[0].takeIf { layers.currentState == null }
+    val home = panelUi != null && panelUi.page in setOf(DriverPage.OFFLINE, DriverPage.ONLINE)
     val homeColors = if (home) DriverStyle.palette.scheme else null
     val mapControlShape = RoundedCornerShape(12.dp)
     val mapControlSurface = if (homeColors == null) Modifier else Modifier
         .background(homeColors.surface, mapControlShape).border(1.dp, homeColors.outline, mapControlShape)
-    LaunchedEffect(ui.page) { drawer = false }
-    BackHandler(drawer || callAction != null || expanded || secondaryPage || ui.page in setOf(DriverPage.OFFER,DriverPage.PICKUP,DriverPage.ARRIVED,DriverPage.ACTIVE,DriverPage.COMPLETED,DriverPage.CANCELLED,DriverPage.ABORTED)) {
-        when { drawer -> drawer = false; callAction != null -> callAction = null; expanded -> expanded = false; stopNavigationOnBack != null -> stopNavigationOnBack(); secondaryPage || ui.page in setOf(DriverPage.COMPLETED,DriverPage.ABORTED,DriverPage.CANCELLED) -> actions.back(); ui.page==DriverPage.OFFER -> actions.offers?.invoke() ?: run { backNotice="Použite Prijať jazdu alebo Odmietnuť" }; ui.page in setOf(DriverPage.PICKUP,DriverPage.ARRIVED,DriverPage.ACTIVE) -> backNotice=if (ui.rideStale) "Stav jazdy sa overuje." else "Jazda pokračuje"; else -> Unit }
+    BackHandler(callAction != null || expanded || secondaryPage || ui.page in setOf(DriverPage.OFFER,DriverPage.PICKUP,DriverPage.ARRIVED,DriverPage.ACTIVE,DriverPage.COMPLETED,DriverPage.CANCELLED,DriverPage.ABORTED)) {
+        when { callAction != null -> callAction = null; expanded -> expanded = false; stopNavigationOnBack != null -> stopNavigationOnBack(); secondaryPage || ui.page in setOf(DriverPage.COMPLETED,DriverPage.ABORTED,DriverPage.CANCELLED) -> actions.back(); ui.page==DriverPage.OFFER -> actions.offers?.invoke() ?: run { backNotice="Použite Prijať jazdu alebo Odmietnuť" }; ui.page in setOf(DriverPage.PICKUP,DriverPage.ARRIVED,DriverPage.ACTIVE) -> backNotice=if (ui.rideStale) "Stav jazdy sa overuje." else "Jazda pokračuje"; else -> Unit }
     }
     BoxWithConstraints(modifier.fillMaxSize().background(homeColors?.background ?: DriverStyle.background).semantics { testTagsAsResourceId = true }.testTag("driver-screen")) {
         val landscape = maxWidth > maxHeight
         val short = maxHeight < 640.dp
-        val sideSheetWidth = if (home) minOf(316.dp, maxWidth * .6f) else 316.dp
-        if (navigationControls == null && !secondaryPage && ui.page != DriverPage.SESSION) {
-            map(Modifier.fillMaxSize(), if(landscape) 0 else measuredSheet, if(landscape) with(LocalDensity.current) { sideSheetWidth.roundToPx() } else 0)
+        val sideSheetWidth = if (home || secondaryPage) minOf(316.dp, maxWidth * .6f) else 316.dp
+        if (mapUsed[0]) {
+            map(Modifier.fillMaxSize(), if(landscape) with(LocalDensity.current) { bottomInset.roundToPx() } else measuredSheet, if(landscape) with(LocalDensity.current) { sideSheetWidth.roundToPx() } else 0)
         }
-        if (ui.page == DriverPage.OFFER) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 2f/15f)))
-        if (ui.page == DriverPage.EARNINGS) earnings(actions.back)
-        else if (ui.page == DriverPage.HISTORY) history(actions.back)
-        else if (ui.page == DriverPage.HELP) DriverHelpScreen(actions.back)
-        else if (secondaryPage) DriverAccountScreen(ui, actions)
-        else if (ui.page == DriverPage.SESSION) Column(Modifier.fillMaxSize().padding(start=20.dp,end=20.dp,top=32.dp,bottom=24.dp)) {
+        if (panelUi?.page == DriverPage.OFFER) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 2f/15f)))
+        if (panelUi == null) Unit
+        else if (panelUi.page == DriverPage.SESSION) Column(Modifier.fillMaxSize().padding(start=20.dp,end=20.dp,top=32.dp,bottom=24.dp)) {
             DriverBrand(28)
             Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
                 Column(Modifier.fillMaxWidth()) { DriverHeading("Prihlásenie vypršalo",24,heavy=true); Spacer(Modifier.height(24.dp)); DriverButton("Prihlásiť sa", actions.back) }
@@ -114,9 +141,6 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
                         DriverText(if (ui.page == DriverPage.ARRIVED) "Miesto vyzdvihnutia" else ui.instructionDetail ?: "Pokyny sa načítavajú", 14, color = DriverStyle.muted) }
                 }
             }
-            if (homeColors != null) DriverIconButton("menu", "Otvoriť menu", { drawer = true },
-                Modifier.align(Alignment.TopStart).padding(top = 16.dp, start = 16.dp).then(mapControlSurface),
-                enabled = ui.busy.isEmpty(), color = homeColors.onSurface)
             if (landscape && ui.page != DriverPage.OFFER) actions.recenter?.let {
                 DriverIconButton("target", "Vycentrovať mapu na vozidlo", it,
                     Modifier.align(Alignment.TopStart).offset(x=(maxWidth - sideSheetWidth - 64.dp).coerceAtLeast(16.dp), y=108.dp)
@@ -133,15 +157,53 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
                     actions.recenter?.let { DriverIconButton("target", "Vycentrovať mapu na vozidlo", it,
                         mapControlSurface, filled = !home, color = homeColors?.onSurface ?: DriverStyle.text) }
                 }
-                DriverBottomSheet(ui, actions, expanded, { expanded = !expanded }, { callAction = actions.call }, landscape, short,
-                    completionEarning, homeColors)
+                DriverBottomSheet(panelUi, actions, expanded, { expanded = !expanded }, { callAction = actions.call }, landscape, short,
+                    completionEarning, homeColors, bottomInset = bottomInset)
             }
         }
-        if (drawer && home) DriverDrawer(ui, { drawer = false }, actions)
-        if (ui.abortBookingId != null) key(ui.abortBookingId) {
+        // Pages crossfade over their own background instead of showing the map through.
+        if (secondaryPage && layers.currentState != null) Box(Modifier.fillMaxSize().background(DriverStyle.background))
+        layers.AnimatedContent(Modifier.fillMaxSize(), transitionSpec = {
+            val opened = targetState?.nested == true && initialState?.nested != true
+            val closed = initialState?.nested == true && targetState?.nested != true
+            when {
+                // An offer or a ride replaces the page at once.
+                targetState == null && !home -> EnterTransition.None togetherWith ExitTransition.None
+                opened -> slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, DriverMotion.screen()) { it / 4 } +
+                    fadeIn(DriverMotion.screen()) togetherWith fadeOut(DriverMotion.screen())
+                closed -> fadeIn(DriverMotion.screen()) togetherWith
+                    slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, DriverMotion.screen()) { it / 4 } +
+                    fadeOut(DriverMotion.screen())
+                else -> fadeIn(DriverMotion.screen()) togetherWith fadeOut(DriverMotion.screen())
+            }
+        }) { page ->
+            // An empty layer has no pointer input, so the map and the panel below stay usable.
+            if (page == null) Box(Modifier.fillMaxSize())
+            else Box(Modifier.fillMaxSize().background(DriverStyle.background).pointerInput(Unit) {}) {
+                // A leaving page keeps its last content.
+                val last = remember { arrayOf(ui) }
+                if (page == layer) last[0] = ui
+                val content: @Composable () -> Unit = {
+                    when (page) {
+                        DriverDestination.EARNINGS -> earnings(actions.back)
+                        DriverDestination.HISTORY -> history(actions.back)
+                        DriverDestination.HELP -> DriverHelpScreen(actions.back, bottomInset)
+                        DriverDestination.PROFILE, DriverDestination.VEHICLE -> DriverAccountScreen(last[0], actions, bottomInset,
+                            accountLoading, accountRefreshing, refreshAccount)
+                        else -> nestedPage(page)
+                    }
+                }
+                // Main sections keep their scroll position; nested pages always open at the top.
+                if (page.nested) content() else pages.SaveableStateProvider(page.name) { content() }
+            }
+        }
+        val abort = remember { arrayOfNulls<java.util.UUID>(1) }
+        ui.abortBookingId?.let { abort[0] = it }
+        val abortOpen = ui.abortBookingId != null
+        DialogLayer(abortOpen) { key(abort[0]) {
             var selected by remember { mutableStateOf<AbortReason?>(null) }
             DriverDialog("Zrušiť jazdu?", "Vyberte dôvod. Server ukončí jazdu a uvoľní rezervované vozidlo.",
-                "Potvrdiť zrušenie", { selected?.let(actions.confirmAbort) }, actions.cancel, ui.busy,
+                "Potvrdiť zrušenie", { if (abortOpen) selected?.let(actions.confirmAbort) }, { if (abortOpen) actions.cancel() }, ui.busy,
                 confirmEnabled = selected != null, destructive = true) {
                 Column(Modifier.selectableGroup()) {
                     AbortReason.entries.forEach { reason ->
@@ -154,15 +216,24 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
                     }
                 }
             }
-        } else if (callAction != null) DriverDialog("Zavolať zákazníkovi", "Kontakt je dostupný až po pridelení jazdy.",
-            "Rozumiem", { callAction?.invoke(); callAction = null }, { callAction = null }, ui.busy)
+        } }
+        DialogLayer(callAction != null && !abortOpen) {
+            DriverDialog("Zavolať zákazníkovi", "Kontakt je dostupný až po pridelení jazdy.",
+                "Rozumiem", { callAction?.invoke(); callAction = null }, { callAction = null }, ui.busy)
+        }
     }
+}
+
+/** The dialog brings its own entrance. While it fades out its callbacks must do nothing. */
+@Composable
+private fun DialogLayer(open: Boolean, content: @Composable () -> Unit) {
+    AnimatedVisibility(open, enter = EnterTransition.None, exit = fadeOut(DriverMotion.state())) { content() }
 }
 
 @Composable
 private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boolean, expand: () -> Unit, call: () -> Unit,
     landscape: Boolean, short: Boolean, completionEarning: @Composable () -> Unit, homeColors: ColorScheme?,
-    navigationControls: (@Composable () -> Unit)? = null, scrollOutside: Boolean = false) {
+    navigationControls: (@Composable () -> Unit)? = null, scrollOutside: Boolean = false, bottomInset: Dp = 0.dp) {
     val horizontal = if(landscape) 16.dp else 20.dp
     val shape = RoundedCornerShape(topStart = if(landscape) 16.dp else 20.dp, topEnd = if(landscape) 0.dp else 20.dp)
     val offer = ui.page == DriverPage.OFFER
@@ -173,7 +244,7 @@ private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boo
         .background(homeColors?.surface ?: DriverStyle.surface)
         .border(1.dp, DriverStyle.border, shape)) {
         if (homeColors != null) {
-            AvailabilityContent(ui, a, homeColors, horizontal)
+            AvailabilityContent(ui, a, homeColors, horizontal, bottomInset)
             return@Column
         }
         Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.TopCenter) {
@@ -295,7 +366,7 @@ private fun RideLocationStatus(ui: DriverUiState, actions: DriverActions) {
 }
 
 @Composable
-private fun ColumnScope.AvailabilityContent(ui: DriverUiState, actions: DriverActions, colors: ColorScheme, horizontal: Dp) {
+private fun ColumnScope.AvailabilityContent(ui: DriverUiState, actions: DriverActions, colors: ColorScheme, horizontal: Dp, bottomInset: Dp) {
     val online = ui.page == DriverPage.ONLINE
     val issue = ui.homeReadinessIssue
     val loading = ui.busy.isNotEmpty() && issue?.action != ReadinessAction.RECOVERY
@@ -337,7 +408,7 @@ private fun ColumnScope.AvailabilityContent(ui: DriverUiState, actions: DriverAc
     val remedy = issue?.action?.takeUnless { canGoOffline || loading }
     DriverButton(remedy?.label ?: if (online) "Prejsť offline" else "Prejsť online",
         if (remedy != null) ::fixIssue else actions.presence,
-        Modifier.padding(start = horizontal, end = horizontal, bottom = 12.dp).testTag("driver-availability-action"),
+        Modifier.padding(start = horizontal, end = horizontal, bottom = 12.dp + bottomInset).testTag("driver-availability-action"),
         secondary = online && remedy == null, enabled = if (remedy != null) ui.busy.isEmpty() else ui.enabled, loading = loading)
 }
 

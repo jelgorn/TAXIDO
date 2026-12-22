@@ -34,7 +34,7 @@ class EarningsUiDeviceTest {
                 }, {})
             }
         }
-        compose.onNodeWithText("Načítavame zárobky…").assertIsDisplayed().assert(hasClickAction().not())
+        compose.onNodeWithContentDescription("Načítavame zárobky…").assertIsDisplayed().assert(hasClickAction().not())
         compose.runOnIdle { state.value = EarningsState.Failed(Failure.UNAVAILABLE) }
         compose.onNodeWithText("Služba zárobkov je dočasne nedostupná.").assertIsDisplayed()
         compose.onNodeWithTag("earnings-total").assertDoesNotExist()
@@ -47,6 +47,11 @@ class EarningsUiDeviceTest {
             compose.onNodeWithTag("earnings-list").performScrollToNode(hasTestTag("earnings-total"))
             compose.onNodeWithTag("earnings-total").assertTextEquals(formatEarnings(zero))
         }
+        compose.onNodeWithTag("earnings-list").performScrollToIndex(0)
+        compose.onNodeWithText("Bez pripojenia. Zobrazené sú predchádzajúce údaje.").assertIsDisplayed()
+        compose.onNodeWithTag("earnings-list").performTouchInput { swipeDown() }
+        compose.onNodeWithText("Bez pripojenia. Zobrazené sú predchádzajúce údaje.").assertDoesNotExist()
+        compose.onNodeWithTag("earnings-total").assertTextEquals(formatEarnings(zero))
         compose.runOnIdle { state.value = EarningsState.Failed(Failure.STALE) }
         compose.onNodeWithTag("earnings-total").assertDoesNotExist()
         reveal("Na zobrazenie zárobkov sa znova prihláste.").assertIsDisplayed()
@@ -77,7 +82,8 @@ class EarningsUiDeviceTest {
         reveal("Karta").assertIsDisplayed()
         reveal("Obnoviť zárobky").assertIsDisplayed()
         reveal("Obnoviť zárobky").performClick()
-        reveal("Obnovujeme zárobky…").assert(hasClickAction().not())
+        compose.onNodeWithTag("earnings-list").performScrollToNode(hasContentDescription("Obnovujeme zárobky…"))
+        compose.onNodeWithContentDescription("Obnovujeme zárobky…").assertIsDisplayed().assert(hasClickAction().not())
         compose.onNodeWithText("Karta").assertDoesNotExist()
     }
 

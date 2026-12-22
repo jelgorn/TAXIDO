@@ -8,25 +8,42 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.taxido.mobile.core.ui.*
 import eu.taxido.mobile.feature.driver.*
 import eu.taxido.mobile.feature.vehicle.DriverVehicleScreen
 
+/** [bottomPadding] is the height covered by the floating navigation. [refresh] is null while a refresh is not safe. */
 @Composable
-fun DriverAccountScreen(ui: DriverUiState, a: DriverActions) {
-    Column(Modifier.fillMaxSize().background(DriverStyle.background).verticalScroll(rememberScrollState()).padding(start = 20.dp,end = 20.dp,top = 12.dp,bottom = 20.dp)) {
+fun DriverAccountScreen(ui: DriverUiState, a: DriverActions, bottomPadding: Dp = 0.dp, loading: Boolean = false,
+    refreshing: Boolean = false, refresh: (() -> Unit)? = null) = DriverRefreshBox(refreshing, { refresh?.invoke() },
+    Modifier.fillMaxSize().background(DriverStyle.background), enabled = refresh != null) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp,end = 20.dp,top = 12.dp,bottom = 20.dp + bottomPadding)) {
         DriverSectionHeader(when (ui.page) {
             DriverPage.PROFILE -> "Môj účet"
             DriverPage.VEHICLE -> "Moje vozidlo"
             else -> "História jázd"
         }, a.back)
         Spacer(Modifier.height(16.dp))
+        if (ui.feedback in setOf("connection", "server")) {
+            DriverFeedback(ui.feedback, ui.feedbackMessage)
+            refresh?.let { DriverTextButton("Skúsiť znova", it, enabled = !refreshing) }
+            Spacer(Modifier.height(12.dp))
+        }
         when(ui.page) {
             DriverPage.PROFILE -> {
                 DriverHeading("Profil vodiča", 18, Modifier.semantics { heading() }, bold = true)
                 Spacer(Modifier.height(12.dp))
-                Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (loading) DriverSkeleton(label = "Načítavame profil…") {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        DriverSkeletonBlock(Modifier.size(52.dp), 26.dp)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            DriverSkeletonLine(22, .6f)
+                            DriverSkeletonLine(13, .4f)
+                        }
+                    }
+                } else Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (ui.profilePhoto == null) DriverAvatar(ui.name)
                     else Image(ui.profilePhoto.asImageBitmap(), "Profilová fotografia vodiča",
                         Modifier.size(52.dp).clip(androidx.compose.foundation.shape.CircleShape),
@@ -60,6 +77,8 @@ fun DriverAccountScreen(ui: DriverUiState, a: DriverActions) {
                 DriverHeading("Nastavenia", 18, Modifier.semantics { heading() }, bold = true)
                 a.settings?.let { DriverTextButton("Poloha a upozornenia", it) }
                 a.permissions?.let { DriverTextButton("Oprávnenia aplikácie v Androide", it) }
+                DriverTextButton("Pomoc", { a.navigate(DriverPage.HELP) })
+                refresh?.let { DriverTextButton("Obnoviť údaje", it, enabled = !refreshing) }
                 Spacer(Modifier.height(12.dp))
                 DriverText("Vzhľad", 16, true)
                 DriverText(if (isSystemInDarkTheme()) "Tmavý · podľa systému" else "Svetlý · podľa systému",
@@ -74,9 +93,9 @@ fun DriverAccountScreen(ui: DriverUiState, a: DriverActions) {
 }
 
 @Composable
-internal fun DriverHelpScreen(back: () -> Unit) {
+internal fun DriverHelpScreen(back: () -> Unit, bottomPadding: Dp = 0.dp) {
     Column(Modifier.fillMaxSize().background(DriverStyle.background).verticalScroll(rememberScrollState())
-        .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
+        .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp + bottomPadding),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         DriverSectionHeader("Pomoc", back)
         DriverPanel {
