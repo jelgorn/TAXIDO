@@ -63,11 +63,11 @@ class DriverMotionDeviceTest {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
                 TaxidoTheme { Box(Modifier.size(320.dp, 240.dp)) {
                     SessionStatusScreen("Odhlásenie nie je potvrdené", "Chránený obsah zostáva skrytý.",
-                        "Zopakovať odhlásenie", {}, "Vymazať iba lokálne prihlásenie", { secondary++ })
+                        "Zopakovať odhlásenie", {}, "Odhlásiť iba toto zariadenie", { secondary++ })
                 } }
             }
         }
-        compose.onNodeWithText("Vymazať iba lokálne prihlásenie").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("Odhlásiť iba toto zariadenie").performScrollTo().assertIsDisplayed().performClick()
         assertEquals(1, secondary)
     }
 

@@ -105,7 +105,7 @@ class ActiveRideUiDeviceTest {
         compose.setContent {
             TaxidoTheme {
                 DriverScreen(s.toDriverUiState(DriverDestination.ACTIVE_RIDE, identity, time, id),
-                    DriverActions(navigate = { if (it == DriverPage.HISTORY) opens++ }), Modifier.safeDrawingPadding())
+                    DriverActions(back = { opens++ }), Modifier.safeDrawingPadding())
             }
         }
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -119,7 +119,9 @@ class ActiveRideUiDeviceTest {
                 }
             }
         }
-        compose.onNodeWithText("História jázd").reveal().performClick()
+        // The sections stay behind the map; the receipt offers one way back.
+        compose.onNodeWithText("História jázd").assertDoesNotExist()
+        compose.onNodeWithText("Späť na mapu").assertIsDisplayed().performClick()
         assertEquals(1, opens)
     }
     @Test fun expandedRouteShowsAToBAndAuthorizedCallWithoutAdvancingRide() {
@@ -142,7 +144,7 @@ class ActiveRideUiDeviceTest {
             if (index % 2 == 0) compose.onNodeWithText("Posledné overené údaje jazdy").assertIsDisplayed()
         }
         compose.runOnIdle {s=state().copy(pending=PendingCommand(id,id,DriverOperation.COMPLETE,time,bookingId=id,vehicleId=id))}
-        compose.onNodeWithText("Overiť pôvodný príkaz").performClick();assertEquals(1,reads);assertEquals(0,writes)
+        compose.onNodeWithText("Overiť poslednú zmenu").performClick();assertEquals(1,reads);assertEquals(0,writes)
     }
 
     @Test fun arrivalUsesOneSliderAndAlwaysRequiresAnExplicitAction() {

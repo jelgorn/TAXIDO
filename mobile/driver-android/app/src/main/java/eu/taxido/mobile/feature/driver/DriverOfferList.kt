@@ -39,20 +39,22 @@ internal fun DriverOfferList(state: DriverState, now: Instant, elapsedNanos: Lon
     DriverRefreshBox(state.refreshing && result != null && state.canPullOffers(), refresh,
         Modifier.fillMaxSize().background(DriverStyle.background).safeDrawingPadding(), enabled = state.canPullOffers()) {
         LazyColumn(Modifier.fillMaxSize().testTag("offer-list"),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 20.dp + bottomPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { DriverTextButton("Späť na mapu", back); DriverHeading("Ponuky jázd") }
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp + bottomPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item { DriverSectionHeader("Ponuky jázd", back) {
+                if (state.pending == null) DriverRefreshAction("Obnoviť ponuky", refresh, !state.busy && !state.refreshing)
+            } }
             item {
                 notice?.let { DriverText(it, 15, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                 when {
                     state.pending != null -> DriverFeedback("pending", PENDING_COMMAND_MESSAGE)
+                    failure != null && result == null -> DriverErrorState(failure, "Ponuky sa nenačítali", readinessFailure(failure), refresh)
                     failure != null -> DriverFeedback(if (failure == Failure.NETWORK) "connection" else "server",
                         readinessFailure(failure))
                     result == null -> OffersSkeleton()
                     !state.fresh -> DriverText("Overujeme ponuky…", 15)
-                    result.items.isEmpty() -> DriverEmptyState(eu.taxido.mobile.R.drawable.empty_inbox, "Žiadne ponuky", "Nové ponuky sa zobrazia tu.")
+                    result.items.isEmpty() -> DriverEmptyState("Žiadne ponuky", "Nové ponuky sa zobrazia tu.", DriverIcons.noOffers)
                 }
-                DriverTextButton(if (state.pending == null) "Obnoviť ponuky" else "Overiť pôvodný príkaz",
-                    refresh, enabled = !state.busy && !state.refreshing)
+                if (state.pending != null) DriverTextButton("Overiť poslednú zmenu", refresh, enabled = !state.busy && !state.refreshing)
             }
             items(result?.items.orEmpty(), key = { it.offerId }) { offer ->
                 val remaining = offer.remaining(now, elapsedNanos)

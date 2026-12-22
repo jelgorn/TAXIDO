@@ -101,7 +101,7 @@ class DriverWorkspaceDeviceTest {
         compose.openDriverSection("Účet")
         compose.onNodeWithText("Pomoc").reveal().performClick()
         compose.onNodeWithText("Kontakt pri jazde").assertIsDisplayed()
-        compose.driverTab("Účet").assertIsSelected()
+        compose.assertNoDriverNavigation()
         back()
         waitText("Testovací vodič")
         compose.onNodeWithText("Schválený vodič").assertIsDisplayed()
@@ -113,12 +113,13 @@ class DriverWorkspaceDeviceTest {
         waitText("Vybrané vozidlo")
         back()
         waitText("Môj účet")
-        back()
+        compose.onNodeWithContentDescription("Späť").assertDoesNotExist()
         compose.openDriverSection("Zárobky")
         waitText("Evidovaný zárobok za celé obdobie")
         compose.onNodeWithTag("earnings-today").assertIsDisplayed()
         capture("earnings")
-        click("História jázd")
+        compose.onNodeWithText("História jázd").assertDoesNotExist()
+        compose.openDriverSection("História")
         waitText("História sa nenačítala")
         api.historyUnavailable = false
         click("Skúsiť znova")
@@ -127,12 +128,15 @@ class DriverWorkspaceDeviceTest {
         capture("history")
         ride.performClick()
         waitText("Detail jazdy")
+        compose.assertNoDriverNavigation()
         compose.onNodeWithTag("driver-history").performScrollToNode(hasTestTag("history-payment-status"))
         compose.onNodeWithTag("history-payment-status").assertTextEquals("Úhrada potvrdená")
         compose.onNodeWithTag("driver-history").performScrollToIndex(0)
         back()
         ride.assertIsDisplayed()
-        back()
+        compose.onNodeWithContentDescription("Späť").assertDoesNotExist()
+        compose.driverTab("História").assertIsSelected()
+        compose.openDriverSection("Zárobky")
         compose.waitUntil(30000) { compose.onAllNodes(hasText("Zárobky") and isHeading()).fetchSemanticsNodes().isNotEmpty() }
         compose.driverTab("Zárobky").assertIsSelected()
         api.booking = UUID.randomUUID()
@@ -187,8 +191,8 @@ class DriverWorkspaceDeviceTest {
         }
         fun assertOneMap() = compose.runOnIdle { assertEquals(1 to 0, mapsCreated to mapsDisposed) }
         val action = compose.onNodeWithTag("driver-availability-action")
-        val loading = SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Načítava sa")
-        val confirmed = "Dnes potvrdené v sandboxe · " +
+        val loading = isLoadingButton
+        val confirmed = "Dnes potvrdené v testovacej evidencii · " +
             eu.taxido.mobile.feature.earnings.formatEarnings(java.math.BigDecimal("10.00"))
         waitText(confirmed)
         compose.onNodeWithText("Ponuky jázd").assertDoesNotExist()
@@ -231,6 +235,9 @@ class DriverWorkspaceDeviceTest {
             api.closedOffer = "REVOKED"
             waitText("Ponuka bola stiahnutá.")
             compose.onNodeWithText("Prijať jazdu").assertDoesNotExist()
+            compose.assertNoDriverNavigation()
+            compose.onNodeWithContentDescription("Späť").performClick()
+            waitText("Ste online")
             compose.driverTab("Jazdiť").assertIsDisplayed()
             assertTrue(api.calls.none { it.startsWith("POST") })
         } finally {
@@ -502,7 +509,7 @@ class DriverWorkspaceDeviceTest {
         compose.waitUntil(10000) { api.meReads.get() > before }
         api.losePresence = true
         click("Prejsť offline")
-        waitText("Overiť pôvodný príkaz")
+        waitText("Overiť poslednú zmenu")
         gate.complete(Unit)
         compose.waitUntil(10000) { push.tap.value == null }
         compose.onNodeWithText("Nová ponuka jazdy").assertDoesNotExist()
@@ -743,7 +750,7 @@ class DriverWorkspaceDeviceTest {
         waitText("GPS poloha už nie je aktuálna.")
         api.arrivalOutcome = "INSIDE_ZONE"
         compose.onNodeWithText("Obnoviť GPS polohu").reveal().performClick()
-        waitText("Server potvrdil polohu pri mieste nástupu.")
+        waitText("Poloha pri mieste nástupu je potvrdená.")
         assertTrue(api.arrivalBodies.isEmpty())
         compose.confirmArrival();waitText("Čakáte na zákazníka")
         assertEquals(listOf("""{"mode":"STANDARD"}"""),api.arrivalBodies)
@@ -799,14 +806,14 @@ class DriverWorkspaceDeviceTest {
         compose.runOnIdle { generation++ }; waitText("Prebieha jazda")
         api.loseComplete=true
         compose.confirmCompletion()
-        waitText("Overiť pôvodný príkaz")
+        waitText("Overiť poslednú zmenu")
         assertEquals(DriverOperation.COMPLETE,saved!!.operation)
         assertEquals(1,api.calls.count {it=="POST complete"})
-        compose.runOnIdle {generation++};waitText("Overiť pôvodný príkaz")
+        compose.runOnIdle {generation++};waitText("Overiť poslednú zmenu")
         assertEquals(1,api.calls.count {it=="POST complete"})
-        click("Overiť pôvodný príkaz");waitText("Výsledok posledného príkazu zatiaľ nevieme potvrdiť.")
-        compose.onNodeWithText("Zopakovať pôvodný príkaz").performScrollTo().performClick()
-        compose.onNodeWithText("Áno, zopakovať pôvodný príkaz").performScrollTo().performClick()
+        click("Overiť poslednú zmenu");waitText("Poslednú zmenu zatiaľ nevieme potvrdiť.")
+        compose.onNodeWithText("Zopakovať zmenu").performScrollTo().performClick()
+        compose.onNodeWithText("Áno, zopakovať zmenu").performScrollTo().performClick()
         waitText("Potvrdený výsledok")
         assertNull(saved);assertEquals(2,api.calls.count {it=="POST complete"})
         compose.onNodeWithText("Zobraziť aktívnu jazdu").performScrollTo().performClick()

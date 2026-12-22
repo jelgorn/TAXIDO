@@ -62,7 +62,7 @@ class DriverScreenDeviceTest {
             }
         }
         val action = compose.onNodeWithTag("driver-availability-action")
-        val loading = SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Načítava sa")
+        val loading = isLoadingButton
         compose.onNodeWithContentDescription("Otvoriť menu").assertDoesNotExist()
         compose.onNodeWithText("Ste offline").assertIsDisplayed()
         compose.onNodeWithText("Škoda Octavia").assertDoesNotExist()
@@ -239,7 +239,13 @@ class DriverScreenDeviceTest {
                 compose.onNodeWithText("Tento týždeň").assertDoesNotExist()
                 compose.onNodeWithText("Dnes").assertDoesNotExist()
             }
-            compose.onNodeWithContentDescription("Späť").performClick()
+            if (page == DriverPage.HELP) {
+                compose.assertNoDriverNavigation()
+                compose.onNodeWithContentDescription("Späť").performClick()
+            } else {
+                compose.onNodeWithContentDescription("Späť").assertDoesNotExist()
+                androidx.test.espresso.Espresso.pressBack()
+            }
         }
         assertEquals(4,backed)
         compose.onNodeWithContentDescription("Vycentrovať mapu na vozidlo").performClick();assertEquals(1,recentered)

@@ -91,12 +91,10 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
     }
     private fun returnHomeFromHistoryDetail() {
         backFromHistory()
-        backFromHistory()
-        clickHistoryIcon("Späť")
+        compose.openDriverSection("Jazdiť")
     }
     private fun openHistory() {
-        compose.openDriverSection("Zárobky")
-        click("História jázd")
+        compose.openDriverSection("História")
         waitText("História jázd")
     }
     private fun historyDetail(booking: String, payment: String) {
@@ -229,7 +227,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
             compose.waitUntil(20_000) {
                 compose.onAllNodesWithContentDescription("Profilová fotografia vodiča").fetchSemanticsNodes().isNotEmpty()
             }
-            clickHistoryIcon("Späť")
+            compose.openDriverSection("Jazdiť")
         }
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         for (permission in listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS))
@@ -333,8 +331,8 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
                 compose.onNodeWithTag("completion-commission").assertDoesNotExist()
             }
             privacy.stage = "demo04-pending-history"
-            val shortcut = compose.onAllNodesWithText("História jázd").fetchSemanticsNodes()
-            if (shortcut.isNotEmpty()) click("História jázd") else openHistory()
+            if (compose.onAllNodesWithText("Späť na mapu").fetchSemanticsNodes().isNotEmpty()) click("Späť na mapu", false)
+            openHistory()
             privacy.stage = "demo04-pending-history-detail"
             historyDetail(booking, "Autorizovaná · úhrada nepotvrdená")
             if (earnings) {
@@ -425,7 +423,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
             backFromHistory()
         }
         historyDetail(first, "Úhrada potvrdená")
-        if (earnings) assertEarning("Potvrdené v Sandboxe")
+        if (earnings) assertEarning("Potvrdené")
         control(c, "/c/driver-history/reloaded")
         privacy.stage = "demo04-driver-return-from-history"
         returnHomeFromHistoryDetail()
@@ -438,7 +436,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
             // The redesigned Driver shows the assigned vehicle in the account, not on the offline home.
             privacy.stage = "demo05-driver-reassignment-account"; compose.openDriverSection("Účet")
             privacy.stage = "demo05-driver-reassignment-plate"; waitText("I22NEW05", substring = true)
-            privacy.stage = "demo05-driver-reassignment-home"; clickHistoryIcon("Späť"); waitText("Ste offline")
+            privacy.stage = "demo05-driver-reassignment-home"; compose.openDriverSection("Jazdiť"); waitText("Ste offline")
         }
         privacy.stage = "demo04-driver-restart-shift"
         consent(); waitText("Ste online"); awaitFreshLocation()
@@ -456,7 +454,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         compose.onNodeWithTag("history-ride-$first").assertHasClickAction()
         control(c, "/c/driver-history/second")
         historyDetail(second, "Úhrada potvrdená")
-        if (earnings) assertEarning("Potvrdené v Sandboxe")
+        if (earnings) assertEarning("Potvrdené")
         privacy.stage = "demo04-driver-owner-switch"
         returnHomeFromHistoryDetail()
         compose.openDriverSection("Účet"); click("Odhlásiť sa")
@@ -464,7 +462,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         compose.onNode(hasSetTextAction() and hasContentDescription("E-mail")).performTextReplacement(c.getString("otherEmail"))
         compose.onNode(hasSetTextAction() and hasContentDescription("Heslo")).performTextReplacement(c.getString("password"))
         click("Prihlásiť sa"); waitText("Ste offline")
-        openHistory(); waitText("Zatiaľ bez jázd")
+        openHistory(); waitText("Zatiaľ žiadne jazdy")
         compose.onNodeWithTag("history-ride-$first").assertDoesNotExist()
         compose.onNodeWithTag("history-ride-$second").assertDoesNotExist()
         if (earnings) {

@@ -35,23 +35,23 @@ fun NotificationSettings(push: AndroidPush) {
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    DriverText(if (allowed) "Systémové upozornenia sú povolené." else "Systémové upozornenia sú blokované. ONLINE nezaručuje príjem ponúk na pozadí.",14,color=DriverStyle.muted)
+    DriverText(if (allowed) "Systémové upozornenia sú povolené." else "Upozornenia sú v Androide vypnuté. Ponuku na pozadí nemusíte zachytiť.",14,color=DriverStyle.muted)
     if (!push.configured && status != RegistrationStatus.NOT_CONFIGURED)
-        DriverText("Firebase nie je nakonfigurovaný. Reálne push doručovanie nie je dostupné.",14,color=DriverStyle.muted)
+        DriverText("Upozornenia na ponuky nie sú v tejto verzii dostupné. Ponuky nájdete v aplikácii.",14,color=DriverStyle.muted)
     DriverText(when (status) {
-        RegistrationStatus.NOT_CONFIGURED -> "Firebase nie je nakonfigurovaný. Reálne push doručovanie nie je dostupné."
-        RegistrationStatus.REGISTERED -> "Registrácia zariadenia potvrdená. Doručenie konkrétnej správy nie je potvrdené."
-        RegistrationStatus.PENDING -> "Overovanie registrácie zariadenia…"
-        RegistrationStatus.FAILED -> "Registrácia nebola potvrdená. Obnovte ju po pripojení."
-        RegistrationStatus.REVOCATION_UNCONFIRMED -> "Odvolanie registrácie nebolo potvrdené. Starý lokálny obsah je skrytý."
-        RegistrationStatus.SIGNED_OUT -> "Push vyžaduje potvrdenú DRIVER session."
+        RegistrationStatus.NOT_CONFIGURED -> "Upozornenia na ponuky nie sú v tejto verzii dostupné. Ponuky nájdete v aplikácii."
+        RegistrationStatus.REGISTERED -> "Zariadenie je pripravené na upozornenia. Ich doručenie závisí od pripojenia."
+        RegistrationStatus.PENDING -> "Pripravujeme upozornenia…"
+        RegistrationStatus.FAILED -> "Upozornenia sa nepodarilo zapnúť. Skúste to po obnovení pripojenia."
+        RegistrationStatus.REVOCATION_UNCONFIRMED -> "Vypnutie upozornení sa nepodarilo potvrdiť. Staré upozornenia sú skryté."
+        RegistrationStatus.SIGNED_OUT -> "Upozornenia vyžadujú prihlásený účet vodiča."
     },14,color=DriverStyle.muted)
     if (!allowed) {
-        DriverText("Upozornenia slúžia na nové ponuky jázd. Každú ponuku po otvorení overí server; prijatie potvrdíte vy.",14,color=DriverStyle.muted)
+        DriverText("Upozorníme vás na nové ponuky jázd. Prijatie ponuky vždy potvrdíte vy.",14,color=DriverStyle.muted)
         DriverButton(if (requested) "Nastavenia upozornení" else "Povoliť upozornenia", {
             if (Build.VERSION.SDK_INT >= 33 && !requested) launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
             else context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
         },secondary=true)
     }
-    if (status == RegistrationStatus.FAILED) DriverButton("Obnoviť registráciu",push::refresh,secondary=true)
+    if (status == RegistrationStatus.FAILED) DriverButton("Skúsiť znova",push::refresh,secondary=true)
 }

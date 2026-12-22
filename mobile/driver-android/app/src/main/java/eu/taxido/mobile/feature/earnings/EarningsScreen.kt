@@ -36,7 +36,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 @Composable
-internal fun EarningsRoute(repository: DriverRepository, back: () -> Unit, bottomPadding: Dp = 0.dp, openHistory: () -> Unit) {
+internal fun EarningsRoute(repository: DriverRepository, back: () -> Unit, bottomPadding: Dp = 0.dp) {
     val session by repository.auth.state.collectAsState()
     if (session.status != SessionStatus.AUTHENTICATED || session.epoch != repository.epoch || session.identity != repository.identity) {
         EarningsScreen(EarningsState.Failed(Failure.STALE), back, {}, {}, bottomPadding = bottomPadding)
@@ -65,7 +65,7 @@ internal fun EarningsRoute(repository: DriverRepository, back: () -> Unit, botto
     }
     key(owner) {
         val state by owner.state.collectAsState()
-        EarningsScreen(state, back, owner::refresh, owner::more, sandbox, openHistory, bottomPadding) { sandbox = !sandbox }
+        EarningsScreen(state, back, owner::refresh, owner::more, sandbox, bottomPadding) { sandbox = !sandbox }
     }
 }
 
@@ -75,8 +75,7 @@ internal fun formatEarnings(amount: BigDecimal): String = NumberFormat.getCurren
 /** [bottomPadding] is the height covered by the floating navigation; the list adds its own spacing to it. */
 @Composable
 fun EarningsScreen(state: EarningsState, back: () -> Unit, refresh: () -> Unit, loadMore: () -> Unit,
-    sandboxSelected: Boolean = false, openHistory: (() -> Unit)? = null,
-    bottomPadding: Dp = 0.dp, switchLedger: (() -> Unit)? = null) {
+    sandboxSelected: Boolean = false, bottomPadding: Dp = 0.dp, switchLedger: (() -> Unit)? = null) {
     val date = remember(sandboxSelected) { DateTimeFormatter.ofPattern("d. MMM · HH:mm", slovak)
         .withZone(if (sandboxSelected) ZoneId.of("Europe/Bratislava") else ZoneId.systemDefault()) }
     var breakdown by remember { mutableStateOf(false) }
@@ -87,8 +86,7 @@ fun EarningsScreen(state: EarningsState, back: () -> Unit, refresh: () -> Unit, 
         LazyColumn(Modifier.fillMaxSize().testTag("earnings-list"), state = listState,
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp + bottomPadding),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            item { DriverSectionHeader("Zárobky", back) }
-            openHistory?.let { item { DriverButton("História jázd", it, secondary = true) } }
+            item { DriverSectionHeader("Zárobky") }
             if (state !is EarningsState.Failed || !state.failure.deniedRead) item {
                 DriverText(if (sandboxSelected) "Sandbox · demo evidencia, nevyplatiteľná"
                     else "Historická DEMO evidencia · nevyplatiteľná", 14, color = DriverStyle.muted)
@@ -101,9 +99,7 @@ fun EarningsScreen(state: EarningsState, back: () -> Unit, refresh: () -> Unit, 
                     EarningsSkeleton(if (state == EarningsState.Refreshing) "Obnovujeme zárobky…" else "Načítavame zárobky…")
                 }
                 is EarningsState.Failed -> item {
-                    DriverEmptyState(eu.taxido.mobile.R.drawable.empty_earnings, "Zárobky sa nenačítali", failureText(state.failure)) {
-                        if (!state.failure.deniedRead) DriverButton("Skúsiť znova", refresh, secondary = true)
-                    }
+                    DriverErrorState(state.failure, "Zárobky sa nenačítali", failureText(state.failure), refresh.takeUnless { state.failure.deniedRead })
                 }
                 is EarningsState.Ready -> {
                     state.refreshFailure?.let { item { DriverRefreshFailure(it, refresh) } }
@@ -147,7 +143,8 @@ fun EarningsScreen(state: EarningsState, back: () -> Unit, refresh: () -> Unit, 
                     }
                     item { DriverHeading("Evidencia zárobkov", 18, Modifier.semantics { heading() }) }
                     if (state.history.items.isEmpty()) item {
-                        DriverEmptyState(eu.taxido.mobile.R.drawable.empty_earnings, "Zatiaľ bez záznamov", "Evidované zárobky sa zobrazia tu.")
+                        DriverEmptyState("Zatiaľ bez zárobkov", "Zárobky z dokončených jázd sa zobrazia tu.",
+                            illustration = eu.taxido.mobile.R.drawable.illustration_driver_wallet)
                     }
                     items(state.history.items, key = { it.earningId.toString() }) { earning ->
                         var expanded by remember(earning.bookingId) { mutableStateOf(false) }
@@ -311,7 +308,7 @@ internal fun CompletionFinancialPanel(repository: DriverRepository, booking: UUI
     }
     current.payment?.let { payment ->
         DriverText(paymentLabel(payment), 13, modifier = Modifier.testTag("completion-payment-status"))
-        if (payment.environment == "SANDBOX") DriverText("GoPay Sandbox · testovací platobný stav", 13, color = DriverStyle.muted)
+        if (payment.environment == "SANDBOX") DriverText("GoPay · testovacia platba", 13, color = DriverStyle.muted)
         if (payment.reconciliation != null || payment.status == "RECONCILIATION_REQUIRED")
             DriverText("Platobná operácia čaká na overenie.", 13, color = DriverStyle.muted)
     } ?: DriverText("Stav úhrady sa nepodarilo overiť.", 13, color = DriverStyle.muted)
@@ -351,7 +348,7 @@ private fun formatRate(rate: BigDecimal): String =
 private fun earningStatus(status: EarningsStatus) = when (status) {
     EarningsStatus.PAYMENT_CONFIRMED_DEMO -> "Potvrdené v DEMO"
     EarningsStatus.EARNING_RECORDED, EarningsStatus.PENDING -> "Čaká na potvrdenie"
-    EarningsStatus.CONFIRMED -> "Potvrdené v Sandboxe"
+    EarningsStatus.CONFIRMED -> "Potvrdené"
     EarningsStatus.UNKNOWN -> "Výsledok platby zatiaľ nepotvrdený"
     EarningsStatus.REVIEW -> "Čaká na kontrolu platby"
     EarningsStatus.VOIDED -> "Autorizácia uvoľnená"

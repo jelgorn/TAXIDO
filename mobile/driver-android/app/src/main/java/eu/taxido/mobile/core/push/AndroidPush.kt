@@ -59,7 +59,7 @@ class AndroidPush(private val context: Context, private val auth: AuthRepository
     val configured: Boolean
     init {
         notifications.createNotificationChannel(NotificationChannel(CHANNEL, "Ponuky jázd", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Upozornenie na novú ponuku; jej platnosť vždy overí server."
+            description = "Nové ponuky jázd. Platnosť ponuky sa overí po otvorení."
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         })
         configured = try {

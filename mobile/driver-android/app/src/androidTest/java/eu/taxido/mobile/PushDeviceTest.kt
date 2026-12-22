@@ -69,7 +69,7 @@ class PushDeviceTest {
     private fun home() {
         // The page may still be scrolled to its last control, so the header has to come back first.
         compose.onNodeWithContentDescription("Späť").reveal().performClick()
-        compose.onNodeWithContentDescription("Späť").reveal().performClick()
+        compose.openDriverSection("Jazdiť")
     }
     private fun deliver(pending: PendingIntent, composeIdle: Boolean = true) {
         val delivered = CountDownLatch(1)

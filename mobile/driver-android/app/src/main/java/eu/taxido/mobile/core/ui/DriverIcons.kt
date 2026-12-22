@@ -21,6 +21,7 @@ object DriverIcons {
     // Controls
     val back = R.drawable.ph_arrow_left_regular
     val open = R.drawable.ph_caret_right_regular
+    val refresh = R.drawable.ph_arrow_clockwise_regular
     val recenter = R.drawable.ph_gps_fix_regular
     val passwordVisible = R.drawable.ph_eye_regular
     val passwordHidden = R.drawable.ph_eye_slash_regular
@@ -43,9 +44,7 @@ object DriverIcons {
     val confirmed = R.drawable.ph_check_circle_regular
     val selected = R.drawable.ph_check_bold
 
-    // Empty states
-    val noRides = R.drawable.ph_clock_counter_clockwise_duotone
-    val noEarnings = R.drawable.ph_wallet_duotone
+    // Empty states without an approved illustration
     val noOffers = R.drawable.ph_tray_duotone
 
     /** Small icon of system notifications; Android uses only its shape. */

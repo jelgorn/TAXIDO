@@ -51,13 +51,20 @@ object DriverStyle {
         lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None))
 }
 
+/** Main sections have no [back]: the navigation pill is their only navigation. */
 @Composable
-internal fun DriverSectionHeader(title: String, back: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        DriverIconButton(DriverIcons.back, "Späť", back)
+internal fun DriverSectionHeader(title: String, back: (() -> Unit)? = null, action: @Composable () -> Unit = {}) {
+    Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (back != null) DriverIconButton(DriverIcons.back, "Späť", back)
         DriverHeading(title, 22, Modifier.weight(1f).semantics { heading() }, heavy = true)
+        action()
     }
 }
+
+/** The one visible alternative to the pull gesture, so nobody depends on a swipe. */
+@Composable
+internal fun DriverRefreshAction(label: String, refresh: () -> Unit, enabled: Boolean = true) =
+    DriverIconButton(DriverIcons.refresh, label, refresh, enabled = enabled)
 
 @Composable
 fun DriverPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
@@ -105,6 +112,7 @@ fun DriverIconButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit,
     }
 }
 
+/** While [loading], [label] says what is happening; the button keeps its size and ignores taps. */
 @Composable
 fun DriverButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     secondary: Boolean = false, enabled: Boolean = true, loading: Boolean = false, destructive: Boolean = false) {
@@ -136,7 +144,7 @@ fun DriverButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifi
     Row(modifier.fillMaxWidth().heightIn(min = 56.dp)
         .clickable(interactionSource = interactions, indication = null,
             enabled = enabled && !loading, role = Role.Button, onClick = onClick)
-        .semantics { if (loading) stateDescription = "Načítava sa" }
+        .semantics { if (loading) { liveRegion = LiveRegionMode.Polite; progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate } }
         .driverPress(pressed).clip(shape)
         .drawBehind { drawRect(lerp(container, pressedContainer, pressed.value)) }
         .border(if (focused) 2.dp else 1.dp, when {
@@ -145,7 +153,7 @@ fun DriverButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifi
             else -> Color.Transparent
         }, shape)
         .padding(14.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        if (loading) { CircularProgressIndicator(Modifier.size(16.dp), color = foreground, strokeWidth = 2.dp); Spacer(Modifier.width(10.dp)) }
+        if (loading) { CircularProgressIndicator(Modifier.size(20.dp).clearAndSetSemantics { }, color = foreground, strokeWidth = 2.dp); Spacer(Modifier.width(10.dp)) }
         DriverText(label, 17, true, foreground, height = 1.4f)
     }
 }
@@ -244,7 +252,7 @@ fun DriverFeedback(kind: String, message: String? = null) {
         "connection" -> "Bez pripojenia"
         "server" -> "Služba je dočasne nedostupná."
         "gps" -> "Poloha nie je dostupná."
-        "pending" -> "Výsledok príkazu čaká na potvrdenie."
+        "pending" -> "Poslednú zmenu sa zatiaľ nepodarilo potvrdiť."
         "expired" -> "Čas na prijatie ponuky uplynul."
         else -> "Overujeme stav jazdy…"
     }
@@ -280,7 +288,7 @@ fun RideDetailsButton(expanded: Boolean, click: () -> Unit) {
 fun RetryAction(kind: String, retry: () -> Unit, gps: () -> Unit, enabled: Boolean = true) {
     if(kind in setOf("connection","server","gps","pending")) Box(Modifier.fillMaxWidth().heightIn(min=48.dp)
         .driverClickable(RoundedCornerShape(8.dp), enabled, onClick=if(kind=="gps") gps else retry),contentAlignment=Alignment.CenterStart) {
-        DriverText(when(kind) { "connection", "server" -> "Obnoviť stav"; "gps" -> "Zapnúť polohu"; else -> "Overiť pôvodný príkaz" },14,true,
+        DriverText(when(kind) { "connection", "server" -> "Obnoviť stav"; "gps" -> "Zapnúť polohu"; else -> "Overiť poslednú zmenu" },14,true,
             if (enabled) DriverStyle.accent else DriverStyle.muted)
     }
 }

@@ -14,18 +14,19 @@ class DriverSectionTest {
     private val ride = ActiveBooking(UUID(0, 3), "ASSIGNED", null, null, UUID(0, 1), UUID(0, 4))
 
     @Test fun pillPolicyCoversEveryDestination() {
-        val expected = mapOf(HOME to HOME, OFFER_LIST to HOME, HISTORY to HISTORY, EARNINGS to EARNINGS, PROFILE to PROFILE,
-            VEHICLE to PROFILE, SETTINGS to PROFILE, HELP to PROFILE, OFFERS to null, ACTIVE_RIDE to null, RECOVERY to null)
+        val expected = mapOf(HOME to HOME, HISTORY to HISTORY, EARNINGS to EARNINGS, PROFILE to PROFILE,
+            OFFER_LIST to null, VEHICLE to null, SETTINGS to null, HELP to null, OFFERS to null, ACTIVE_RIDE to null, RECOVERY to null)
         for (destination in DriverDestination.entries) {
             assertTrue("$destination", destination in expected)
             assertEquals("$destination", expected[destination], ready.navigationSection(destination))
         }
     }
-    @Test fun rideDialogAndKeyboardHideThePillEverywhere() {
+    @Test fun rideDetailDialogAndKeyboardHideThePillEverywhere() {
         for (destination in DriverDestination.entries) {
             assertNull("$destination", ready.copy(active = ride).navigationSection(destination))
             assertNull("$destination", ready.navigationSection(destination, dialogOpen = true))
             assertNull("$destination", ready.navigationSection(destination, keyboardOpen = true))
+            assertNull("$destination", ready.navigationSection(destination, detailOpen = true))
         }
     }
     @Test fun unverifiedStartHidesThePillButALaterFailureKeepsItReachable() {

@@ -19,7 +19,7 @@ data class DriverVehicleUi(val name: String = "—", val plate: String = "—", 
 enum class ReadinessAction(val label: String) {
     PROFILE("Môj profil"), VEHICLE("Moje vozidlo"), PERMISSION("Povoliť presnú polohu"),
     GPS("Zapnúť polohu"), RESUME_LOCATION("Obnoviť polohu"), RETRY("Obnoviť stav"),
-    RECOVERY("Overiť pôvodný príkaz")
+    RECOVERY("Overiť poslednú zmenu")
 }
 data class HomeReadinessIssue(val message: String, val action: ReadinessAction)
 

@@ -18,13 +18,13 @@ class DriverBindingDeviceTest {
     @get:Rule val compose=createComposeRule()
     @Test fun uncertaintyAndApprovalHaveDifferentGuardedActions() {
         var ui by mutableStateOf(DriverUiState(DriverPage.ONLINE, busy = "Overujeme stav jazdy…",
-            homeReadinessIssue = HomeReadinessIssue("Výsledok posledného príkazu čaká na potvrdenie servera.", ReadinessAction.RECOVERY)))
+            homeReadinessIssue = HomeReadinessIssue("Poslednú zmenu sa zatiaľ nepodarilo potvrdiť. Zostáva uložená, overte jej výsledok.", ReadinessAction.RECOVERY)))
         var recoveries=0;var profiles=0;var gps=0;var writes=0
         compose.setContent {DriverScreen(ui,DriverActions(retry={recoveries++},navigate={profiles++},gps={gps++},presence={writes++}))}
         // While the outcome is still being read the action stays visible, but it is not tappable.
-        compose.onNodeWithText("Overiť pôvodný príkaz").assertIsDisplayed().assertIsNotEnabled().performClick()
+        compose.onNodeWithText("Overiť poslednú zmenu").assertIsDisplayed().assertIsNotEnabled().performClick()
         compose.runOnIdle { assertEquals(0, recoveries); assertEquals(0, writes); ui = ui.copy(busy = "") }
-        compose.onNodeWithText("Overiť pôvodný príkaz").assertIsEnabled().performClick()
+        compose.onNodeWithText("Overiť poslednú zmenu").assertIsEnabled().performClick()
         assertEquals(1,recoveries);assertEquals(0,writes)
         compose.runOnIdle { ui = DriverUiState(DriverPage.OFFLINE,
             homeReadinessIssue = HomeReadinessIssue("Účet je pozastavený.", ReadinessAction.PROFILE)) }

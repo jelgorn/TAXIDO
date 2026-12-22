@@ -14,7 +14,7 @@ fun navigationPresentation(status: NavigationStatus): NavigationPresentation = w
     NavigationStatus.ROUTE_LOADING -> NavigationPresentation("Načítavame trasu", "Hľadáme trasu podľa zastávok jazdy.", loading = true)
     NavigationStatus.ROUTE_READY -> NavigationPresentation("Trasa je pripravená", "Google pripravil trasu. Čakáme na spustenie pokynov.", loading = true)
     NavigationStatus.GUIDING -> NavigationPresentation("Navigácia prebieha", "Riaďte sa natívnymi pokynmi Google a aktuálnymi dopravnými podmienkami.")
-    NavigationStatus.ARRIVED_AT_WAYPOINT -> NavigationPresentation("Navigačná zastávka dosiahnutá", "Navigačný príchod nemení serverový stav jazdy.")
+    NavigationStatus.ARRIVED_AT_WAYPOINT -> NavigationPresentation("Navigačná zastávka dosiahnutá", "Príchod v navigácii nemení stav jazdy.")
     NavigationStatus.PAUSED -> NavigationPresentation("Navigácia je pozastavená", "Google podmienky neboli prijaté. Ďalší pokus vyžaduje vedomý štart.")
     NavigationStatus.LOCATION_UNAVAILABLE -> NavigationPresentation("Presná poloha nie je dostupná", "Skontrolujte nastavenia polohy. Jazdu môžete ovládať v tomto paneli.", error = true)
     NavigationStatus.NETWORK_UNAVAILABLE -> NavigationPresentation("Navigácia nemá pripojenie", "Keď sa spojenie obnoví, spustite navigáciu pri bezpečnom státí.", error = true)

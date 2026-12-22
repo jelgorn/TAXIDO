@@ -24,7 +24,7 @@ class LiveActiveRideDeviceTest : ActiveRideDeviceSupport() {
         privacy.stage = "normal_arrive_confirm_back"
         compose.checkUnfinishedArrival(); compose.confirmArrival(); current(first, "ARRIVED")
         privacy.stage = "real_start_response_loss"; control(c, "/lose-start")
-        action("Začať jazdu", "Potvrdiť"); waitText("Overiť pôvodný príkaz")
+        action("Začať jazdu", "Potvrdiť"); waitText("Overiť poslednú zmenu")
         assertEquals(DriverOperation.START, pendingStore().load()!!.operation); absent("Synthetic I22A")
         control(c, "/assert-start-loss")
         val startMutations = control(c, "/transport").getInt("mobileMutations")
@@ -45,12 +45,12 @@ class LiveActiveRideDeviceTest : ActiveRideDeviceSupport() {
         privacy.stage = "committed_complete_loss_and_404"; control(c, "/lose-complete")
         action("Dokončiť jazdu", "Potvrdiť dokončenie")
         privacy.stage = "complete_loss_pending_control"
-        waitText("Overiť pôvodný príkaz")
+        waitText("Overiť poslednú zmenu")
         privacy.stage = "complete_loss_recovery_panel"
         recovery()
         privacy.stage = "complete_loss_uncertainty"
-        waitText("Výsledok posledného príkazu zatiaľ nevieme potvrdiť.")
-        waitText("Dokončenie a stav úhrady vyžadujú potvrdenie servera.")
+        waitText("Poslednú zmenu zatiaľ nevieme potvrdiť.")
+        waitText("Dokončenie a stav úhrady čakajú na potvrdenie.")
         noActive(); absent("Jazda dokončená"); absent("Synthetic I22A")
         val pending = pendingStore().load()!!
         assertEquals(DriverOperation.COMPLETE, pending.operation); assertEquals(UUID.fromString(original), pending.bookingId)

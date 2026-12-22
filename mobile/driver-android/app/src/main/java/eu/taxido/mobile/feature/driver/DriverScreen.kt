@@ -38,7 +38,7 @@ import eu.taxido.mobile.feature.ride.ArrivalMode
 fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier = Modifier,
     map: @Composable (Modifier, Int, Int) -> Unit = { m, _, _ -> Box(m) },
     earnings: @Composable (() -> Unit) -> Unit = { back ->
-        EarningsScreen(EarningsState.Initial, back, {}, {}, openHistory = { actions.navigate(DriverPage.HISTORY) })
+        EarningsScreen(EarningsState.Initial, back, {}, {})
     },
     history: @Composable (() -> Unit) -> Unit = { DriverAccountScreen(ui, actions) },
     completionEarning: @Composable () -> Unit = {},
@@ -202,7 +202,7 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
         val abortOpen = ui.abortBookingId != null
         DialogLayer(abortOpen) { key(abort[0]) {
             var selected by remember { mutableStateOf<AbortReason?>(null) }
-            DriverDialog("Zrušiť jazdu?", "Vyberte dôvod. Server ukončí jazdu a uvoľní rezervované vozidlo.",
+            DriverDialog("Zrušiť jazdu?", "Vyberte dôvod. Po potvrdení sa jazda ukončí a vozidlo sa uvoľní.",
                 "Potvrdiť zrušenie", { if (abortOpen) selected?.let(actions.confirmAbort) }, { if (abortOpen) actions.cancel() }, ui.busy,
                 confirmEnabled = selected != null, destructive = true) {
                 Column(Modifier.selectableGroup()) {
@@ -262,18 +262,17 @@ private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boo
                         DriverText(listOfNotNull("Dokončené o ${ui.completedAt}".takeUnless { ui.completedAt == "—" },
                             ui.completedTripTime).joinToString(" · "), 14, color = DriverStyle.muted)
                         Spacer(Modifier.height(12.dp)); completionEarning()
-                        DriverTextButton("História jázd", { a.navigate(DriverPage.HISTORY) })
                     }
                     DriverPage.CANCELLED -> {
                         Spacer(Modifier.height(8.dp))
                         DriverHeading("Jazda už nie je aktívna", heavy = true)
-                        DriverText("Server potvrdil, že táto jazda už nie je pridelená ako aktívna.", 15)
+                        DriverText("Táto jazda vám už nie je pridelená.", 15)
                         Spacer(Modifier.height(12.dp))
                     }
                     DriverPage.ABORTED -> {
                         DriverHeading("Zrušenie potvrdené", heavy = true)
                         Spacer(Modifier.height(8.dp))
-                        DriverText("Server potvrdil ukončenie jazdy a uvoľnil vozidlo.", 15, height = 1.5f)
+                        DriverText("Jazda je ukončená a vozidlo je voľné.", 15, height = 1.5f)
                     }
                     else -> {
                         Row(Modifier.fillMaxWidth().heightIn(min=28.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -397,7 +396,7 @@ private fun ColumnScope.AvailabilityContent(ui: DriverUiState, actions: DriverAc
             else -> "Prejdite online a prijímajte objednávky."
         }, 15, color = colors.onSurfaceVariant, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         ui.confirmedEarningsToday?.let {
-            DriverText("Dnes potvrdené v sandboxe · $it", 14, color = colors.onSurfaceVariant)
+            DriverText("Dnes potvrdené v testovacej evidencii · $it", 14, color = colors.onSurfaceVariant)
         }
         if (canGoOffline && issue != null && !loading) {
             DriverTextButton(issue.action.label, ::fixIssue, color = colors.onSurface, size = 15)

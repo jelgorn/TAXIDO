@@ -39,6 +39,29 @@ class DriverPillDeviceTest {
         assertEquals(10, changes)
     }
 
+    @Test fun lastContentOfEverySectionScrollsClearOfThePill() {
+        var page by mutableStateOf(DriverPage.HISTORY); var height by mutableIntStateOf(640); var font by mutableFloatStateOf(1f)
+        val emptyHistory = DriverHistoryState(page = DriverHistoryPage(emptyList(), 0, 10, false))
+        compose.setContent { CompositionLocalProvider(LocalDensity provides Density(1f, font)) { TaxidoTheme {
+            Box(Modifier.requiredSize(360.dp, height.dp)) {
+                DriverNavigationHost(if (page == DriverPage.HISTORY) DriverDestination.HISTORY else DriverDestination.PROFILE, true, {},
+                    Modifier.consumeWindowInsets(WindowInsets.safeDrawing)) { inset ->
+                    DriverScreen(DriverUiState(page), DriverActions(), bottomInset = inset,
+                        history = { DriverHistoryScreen(emptyHistory, {}, {}, {}, {}, {}, inset) })
+                }
+            }
+        } } }
+        for ((shown, label) in listOf(DriverPage.HISTORY to "Začať jazdiť", DriverPage.PROFILE to "Odhlásiť sa"))
+            for (h in listOf(640, 360)) for (scale in listOf(1f, 2f)) {
+                compose.runOnIdle { page = shown; height = h; font = scale }
+                compose.waitForIdle()
+                compose.onNode(hasScrollAction()).performTouchInput { repeat(8) { swipeUp() } }
+                val last = compose.onNodeWithText(label).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                val pill = compose.onNodeWithTag("driver-navigation").fetchSemanticsNode().boundsInRoot
+                assertTrue("$shown $h @ $scale", last.bottom <= pill.top)
+            }
+    }
+
     @Test fun mapIsCreatedOnceAcrossSectionsAndAnOffer() {
         var ui by mutableStateOf(DriverUiState(DriverPage.OFFLINE, enabled = true))
         var created = 0; var disposed = 0

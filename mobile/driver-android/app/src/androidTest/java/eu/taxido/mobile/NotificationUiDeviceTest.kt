@@ -26,7 +26,7 @@ class NotificationUiDeviceTest {
                 TaxidoTheme { Column(Modifier.verticalScroll(rememberScrollState())) { NotificationSettings(push) } }
             }
         }
-        compose.onNodeWithText("Firebase nie je nakonfigurovaný.", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Upozornenia na ponuky nie sú v tejto verzii dostupné.", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Systémové upozornenia", substring = true).performScrollTo().assertIsDisplayed()
     }
 }

@@ -55,7 +55,7 @@ class LiveEarningsDeviceTest {
         compose.onNodeWithTag("earnings-list").assertDoesNotExist()
         auth.login(fixture.getString("otherEmail"), fixture.getString("password"))
         openEarnings()
-        reveal("Zatiaľ bez záznamov").assertIsDisplayed()
+        reveal("Zatiaľ bez zárobkov").assertIsDisplayed()
         assertTrue(control(fixture, "/earnings-verify").getBoolean("foreignOwnerIsolated"))
     }
 

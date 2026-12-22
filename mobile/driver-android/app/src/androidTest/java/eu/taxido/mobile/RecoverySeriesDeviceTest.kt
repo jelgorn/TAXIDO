@@ -359,24 +359,24 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
             attempts++
             val offered = runCatching {
                 compose.waitUntil(60_000) {
-                    compose.onAllNodes(hasText("Zopakovať pôvodný príkaz") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+                    compose.onAllNodes(hasText("Zopakovať zmenu") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
                 }
             }
             if (offered.isFailure) {
                 // Which of the reasons hid or disabled the retry, without any ride or account data.
                 fun nodes(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).fetchSemanticsNodes().size
                 record(ride, "retryUnavailable", "status=${nodes(hasTestTag("recovery-status"))} " +
-                    "retry=${nodes(hasText("Zopakovať pôvodný príkaz"))} verify=${nodes(hasText("Overiť výsledok") and isEnabled())} " +
+                    "retry=${nodes(hasText("Zopakovať zmenu"))} verify=${nodes(hasText("Overiť výsledok") and isEnabled())} " +
                     "failure=${uiState().failure?.name} busy=${uiState().busy} " +
                     "pending=${idleStored()?.let { it.second ?: "none" } ?: "busy"}")
                 offered.getOrThrow()
             }
             eu.taxido.mobile.feature.offers.CommandDiagnostics.record("test.retryClick ride=$ride attempt=$attempts")
             val posts = control(c, "/c/series/state").getString("completePosts")
-            click("Zopakovať pôvodný príkaz")
+            click("Zopakovať zmenu")
             // The 15-minute access token can expire at any moment of the recovery; here, just before the confirmation.
             if (expireAccess && attempts == 1) { control(c, "/c/series/fault/expire-driver-access"); record(ride, "accessExpiredBeforeRetry", true) }
-            click("Áno, zopakovať pôvodný príkaz", false)
+            click("Áno, zopakovať zmenu", false)
             resolved = runCatching {
                 awaitStored(null)
             }.isSuccess
@@ -434,7 +434,7 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
         assertEquals("COMPLETE", storedOperation())
         compose.waitUntil(60_000) {
             compose.onAllNodesWithTag("recovery-status").fetchSemanticsNodes().isNotEmpty() ||
-                compose.onAllNodesWithText("Overiť pôvodný príkaz").fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodesWithText("Overiť poslednú zmenu").fetchSemanticsNodes().isNotEmpty()
         }
         // Restoring read the state only: no COMPLETE was replayed before the driver confirmed the retry.
         assertEquals(saved.getString("completePosts"), control(c, "/c/series/state").getString("completePosts"))

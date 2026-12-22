@@ -70,7 +70,7 @@ class DriverShellUiDeviceTest {
     }
     @Test fun unknownLogoutKeepsProtectedUiAbsentAndRequiresExplicitActions() {
         var reads=0;var forgets=0
-        compose.setContent {TaxidoTheme {SessionStatusScreen("Odhlásenie nie je potvrdené","Chránený obsah zostáva skrytý.","Zopakovať odhlásenie",{reads++},"Vymazať iba lokálne prihlásenie",{forgets++})}}
+        compose.setContent {TaxidoTheme {SessionStatusScreen("Odhlásenie nie je potvrdené","Chránený obsah zostáva skrytý.","Zopakovať odhlásenie",{reads++},"Odhlásiť iba toto zariadenie",{forgets++})}}
         compose.onNodeWithText("Ste online").assertDoesNotExist();assertEquals(0,reads);assertEquals(0,forgets)
         compose.onNodeWithText("Zopakovať odhlásenie").performClick();assertEquals(1,reads);assertEquals(0,forgets)
     }

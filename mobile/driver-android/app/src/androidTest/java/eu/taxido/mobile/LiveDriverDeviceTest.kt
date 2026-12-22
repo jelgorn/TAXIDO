@@ -50,7 +50,7 @@ class LiveDriverDeviceTest {
         try { compose.waitUntil(timeout) { compose.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty() } }
         catch (error: ComposeTimeoutException) {
             val state = (context.applicationContext as TaxidoApplication).auth!!.state.value
-            val messages = listOf("Údaje čakajú na aktuálne serverové overenie.", "Údaje alebo výsledok sa nepodarilo bezpečne overiť.", "Serverový stav sa zmenil. Obnovte údaje.",
+            val messages = listOf("Údaje čakajú na aktuálne serverové overenie.", "Údaje alebo výsledok sa nepodarilo bezpečne overiť.", "Stav sa medzitým zmenil. Obnovte údaje.",
                 "Pending úložisko nie je dostupné. Nový príkaz sa neodošle.", "Výsledok príkazu nie je potvrdený", "Zatiaľ nemáte ponuky jázd.")
                 .filter { compose.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
             throw AssertionError("Device wait failed; session=${state.status}; states=$messages", error)
@@ -89,7 +89,7 @@ class LiveDriverDeviceTest {
         activateTestShift(compose) { press("Začať ONLINE službu") }
         control(c, "/assert-location")
         compose.onNodeWithContentDescription("Späť").performClick()
-        compose.onNodeWithContentDescription("Späť").performClick()
+        compose.openDriverSection("Jazdiť")
 
         compose.openDriverOffersMenu()
         control(c, "/book")
@@ -106,17 +106,17 @@ class LiveDriverDeviceTest {
         assertTrue(snapshot.items.any { it.offerId.toString() == declinedOffer })
         openOffer(declinedOffer)
         press("Odmietnuť")
-        waitText("Overiť pôvodný príkaz")
+        waitText("Overiť poslednú zmenu")
         val pendingStore = EncryptedCommandStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "driver-command.v1")),
             AndroidSecretKeyProvider("taxido.driver-command.v1"))
         assertEquals(UUID.fromString(declinedOffer), pendingStore.load()!!.offerId)
         assertEquals(DriverOperation.DECLINE, pendingStore.load()!!.operation)
-        press("Overiť pôvodný príkaz")
+        press("Overiť poslednú zmenu")
         control(c, "/recover")
-        waitText("Server potvrdil odmietnutie ponuky $declinedOffer.")
+        waitText("Odmietnutie ponuky je potvrdené $declinedOffer.")
         assertNull(pendingStore.load())
         control(c, "/assert-decline")
-        press("Späť")
+        compose.onNodeWithContentDescription("Späť").performClick()
         compose.openDriverOffersMenu()
 
         control(c, "/book")
@@ -124,7 +124,7 @@ class LiveDriverDeviceTest {
         control(c, "/lose-accept")
         openOffer(acceptedOffer)
         press("Prijať jazdu")
-        waitText("Overiť pôvodný príkaz")
+        waitText("Overiť poslednú zmenu")
         compose.onNodeWithText("Na ceste k zákazníkovi").assertDoesNotExist()
         assertEquals(UUID.fromString(acceptedOffer), pendingStore.load()!!.offerId)
         control(c, "/recover")
@@ -134,7 +134,7 @@ class LiveDriverDeviceTest {
         compose.onNodeWithText("Začať jazdu").assertDoesNotExist()
         completeSystemRide(c)
         auth.logout()
-        waitText("Server potvrdil odhlásenie.")
+        waitText("Odhlásenie prebehlo úspešne.")
         File(context.noBackupFilesDir, "i21-device-results.json").writeText(control(c, "/evidence").toString())
     }
     private fun press(label: String) {
@@ -170,7 +170,7 @@ class LiveDriverDeviceTest {
         waitText("Nová ponuka jazdy")
         press("Prijať jazdu")
         if (mode == "lose-accept") {
-            waitText("Overiť pôvodný príkaz")
+            waitText("Overiť poslednú zmenu")
             val pending = EncryptedCommandStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "driver-command.v1")),
                 AndroidSecretKeyProvider("taxido.driver-command.v1")).load()
             assertEquals(offer, pending?.offerId)
@@ -219,7 +219,7 @@ class LiveDriverDeviceTest {
         awaitFullAppPhase(c, "BOOKING_SEEN")
         val offer = UUID.fromString(control(c, "/offer").getString("offerId"))
         control(c, "/lose-accept"); press("Otvoriť ponuku"); waitText("Nová ponuka jazdy")
-        press("Prijať jazdu"); waitText("Overiť pôvodný príkaz")
+        press("Prijať jazdu"); waitText("Overiť poslednú zmenu")
         val pending = EncryptedCommandStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "driver-command.v1")), AndroidSecretKeyProvider("taxido.driver-command.v1")).load()
         assertEquals(offer, pending?.offerId); assertEquals(DriverOperation.ACCEPT, pending?.operation)
         File(context.noBackupFilesDir, "full-app-first-pid").writeText(android.os.Process.myPid().toString())
@@ -353,16 +353,16 @@ class LiveDriverDeviceTest {
             if (method == "CARD") {
                 val store = EncryptedCommandStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "driver-command.v1")),
                     AndroidSecretKeyProvider("taxido.driver-command.v1"))
-                waitText("Overiť pôvodný príkaz")
+                waitText("Overiť poslednú zmenu")
                 assertEquals(DriverOperation.COMPLETE, store.load()?.operation)
                 assertEquals(UUID.fromString(booking), store.load()?.bookingId)
                 compose.onNodeWithText("Jazda dokončená").assertDoesNotExist()
                 val incomplete = demo(fixture, "ride/$booking")
                 assertEquals("IN_PROGRESS", incomplete.getString("status"))
                 assertEquals(0, incomplete.getInt("earnings"))
-                press("Overiť pôvodný príkaz")
+                press("Overiť poslednú zmenu")
                 press("Overiť výsledok")
-                confirm("Zopakovať pôvodný príkaz", "Zopakovať pôvodný príkaz?", "Áno, zopakovať pôvodný príkaz")
+                confirm("Zopakovať zmenu", "Zopakovať zmenu?", "Áno, zopakovať zmenu")
                 waitText("Jazda dokončená")
                 assertNull(store.load())
                 compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
@@ -389,8 +389,7 @@ class LiveDriverDeviceTest {
             confirmed += amount
             demoAmount("earnings-confirmed", confirmed)
             demoRow(method, "Potvrdené v DEMO", amount)
-            compose.onNodeWithTag("earnings-list").performScrollToIndex(0)
-            compose.onNodeWithContentDescription("Späť").performClick()
+            compose.openDriverSection("Jazdiť")
             demo(fixture, "phase/$method/android-confirmed/$booking")
         }
     }
@@ -411,8 +410,8 @@ class LiveDriverDeviceTest {
         compose.onNodeWithTag("earnings-list").assertDoesNotExist()
         auth.login(fixture.getString("otherEmail"), fixture.getString("password"))
         demoEarnings()
-        compose.onNodeWithTag("earnings-list").performScrollToNode(hasText("Zatiaľ bez záznamov"))
-        compose.onNodeWithText("Zatiaľ bez záznamov").assertIsDisplayed()
+        compose.onNodeWithTag("earnings-list").performScrollToNode(hasText("Zatiaľ bez zárobkov"))
+        compose.onNodeWithText("Zatiaľ bez zárobkov").assertIsDisplayed()
     }
 
     @Test fun preparePendingProcessDeath() = runBlocking {

@@ -19,10 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -67,18 +64,14 @@ internal fun driverKeyboardOpen(): Boolean {
     return open
 }
 
-/** Translucent tint only: no blur, no map copy and no extra window. */
+/** Solid neutral panel: the page or map below never changes its colour. The border separates it, so it needs no shadow. */
 @Composable
 private fun DriverBottomNavigation(selected: DriverDestination, enabled: Boolean, navigate: (DriverDestination) -> Unit) {
     val colors = DriverStyle.palette.scheme
     val shape = RoundedCornerShape(50)
     val view = LocalView.current
-    val highlight = Color.White.copy(alpha = if (colors.surface.luminance() > .5f) .65f else .18f)
     BoxWithConstraints(Modifier.widthIn(max = 520.dp).fillMaxWidth()
-        .shadow(8.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = .10f), spotColor = Color.Black.copy(alpha = .12f))
-        .clip(shape)
-        .background(Brush.verticalGradient(listOf(colors.surface.copy(alpha = .94f), colors.surfaceVariant.copy(alpha = .92f))))
-        .border(1.dp, Brush.verticalGradient(listOf(highlight, colors.outlineVariant)), shape)
+        .clip(shape).background(colors.surface).border(1.dp, colors.outlineVariant, shape)
         .padding(6.dp).selectableGroup().testTag("driver-navigation")) {
         val cell = maxWidth / driverSections.size
         val position by animateDpAsState(cell * driverSections.indexOf(selected),
@@ -99,7 +92,7 @@ private fun DriverBottomNavigation(selected: DriverDestination, enabled: Boolean
                 val active = section == selected
                 val interactions = remember { MutableInteractionSource() }
                 val focused by interactions.collectIsFocusedAsState()
-                val tint by animateColorAsState(if (active) colors.primary else colors.onSurfaceVariant,
+                val tint by animateColorAsState(if (active) colors.onSurface else colors.onSurfaceVariant,
                     DriverMotion.state(), label = "navigationTint")
                 Column(Modifier.weight(1f).heightIn(min = 56.dp).clip(shape)
                     .selectable(active, interactionSource = interactions, indication = null, enabled = enabled, role = Role.Tab) {

@@ -89,7 +89,7 @@ class MainActivity : ComponentActivity() {
                             (application as TaxidoApplication).push?.let { push ->
                                 val pushStatus by push.state.collectAsStateWithLifecycle()
                                 if (state.status != SessionStatus.AUTHENTICATED && pushStatus == eu.taxido.mobile.core.push.RegistrationStatus.REVOCATION_UNCONFIRMED)
-                                    DriverText("Revokácia zariadenia nebola potvrdená. Pri ďalšom prihlásení sa registrácia overí znovu.",14,color=DriverStyle.muted)
+                                    DriverText("Vypnutie upozornení na tomto zariadení sa nepodarilo potvrdiť. Overíme ho pri ďalšom prihlásení.",14,color=DriverStyle.muted)
                             }
                             LaunchedEffect(pushIntent, state.status, state.epoch) {
                                 if (state.status == SessionStatus.AUTHENTICATED && pushIntent?.action?.startsWith(eu.taxido.mobile.core.push.AndroidPush.TAP + ":") == true) {
@@ -150,8 +150,8 @@ class MainActivity : ComponentActivity() {
                                         }, "Chránený obsah čaká na bezpečné overenie.", loading = true)
                                     }
                                     DriverSessionPresentation.LOGOUT_UNCONFIRMED -> {
-                                        SessionStatusScreen("Odhlásenie nie je potvrdené", "Serverové odhlásenie nebolo potvrdené. Chránený obsah zostáva skrytý.",
-                                            "Zopakovať odhlásenie", model::logout, "Vymazať iba lokálne prihlásenie", model::forgetLocal)
+                                        SessionStatusScreen("Odhlásenie nie je potvrdené", "Odhlásenie sa zatiaľ nepodarilo potvrdiť. Vaše údaje zostávajú skryté.",
+                                            "Zopakovať odhlásenie", model::logout, "Odhlásiť iba toto zariadenie", model::forgetLocal)
                                     }
                                     DriverSessionPresentation.SESSION_EXPIRED -> if (expiredLogin) LoginScreen(state, model::login, Modifier.fillMaxSize().safeDrawingPadding())
                                         else DriverScreen(DriverUiState(DriverPage.SESSION), DriverActions(back = { expiredLogin = true }), Modifier.fillMaxSize().safeDrawingPadding())

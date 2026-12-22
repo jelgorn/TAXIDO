@@ -20,17 +20,21 @@ fun DriverAccountScreen(ui: DriverUiState, a: DriverActions, bottomPadding: Dp =
     refreshing: Boolean = false, refresh: (() -> Unit)? = null) = DriverRefreshBox(refreshing, { refresh?.invoke() },
     Modifier.fillMaxSize().background(DriverStyle.background), enabled = refresh != null) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp,end = 20.dp,top = 12.dp,bottom = 20.dp + bottomPadding)) {
-        DriverSectionHeader(when (ui.page) {
-            DriverPage.PROFILE -> "Môj účet"
-            DriverPage.VEHICLE -> "Moje vozidlo"
-            else -> "História jázd"
-        }, a.back)
+        when (ui.page) {
+            DriverPage.PROFILE -> DriverSectionHeader("Môj účet") {
+                refresh?.let { DriverRefreshAction("Obnoviť údaje", it, !refreshing) }
+            }
+            DriverPage.VEHICLE -> DriverSectionHeader("Moje vozidlo", a.back)
+            else -> DriverSectionHeader("História jázd")
+        }
         Spacer(Modifier.height(16.dp))
         if (ui.feedback in setOf("connection", "server")) {
             DriverFeedback(ui.feedback, ui.feedbackMessage)
             refresh?.let { DriverTextButton("Skúsiť znova", it, enabled = !refreshing) }
             Spacer(Modifier.height(12.dp))
         }
+        // Without a verified read "no vehicle" would be a guess.
+        val vehicleKnown = ui.vehicle.name != "—" || ui.availabilityVerified
         when(ui.page) {
             DriverPage.PROFILE -> {
                 DriverHeading("Profil vodiča", 18, Modifier.semantics { heading() }, bold = true)
@@ -40,7 +44,8 @@ fun DriverAccountScreen(ui: DriverUiState, a: DriverActions, bottomPadding: Dp =
                         DriverSkeletonBlock(Modifier.size(52.dp), 26.dp)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             DriverSkeletonLine(22, .6f)
-                            DriverSkeletonLine(13, .4f)
+                            DriverSkeletonLine(13, .35f)
+                            DriverSkeletonLine(13, .5f)
                         }
                     }
                 } else Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -68,7 +73,7 @@ fun DriverAccountScreen(ui: DriverUiState, a: DriverActions, bottomPadding: Dp =
                     Column(Modifier.weight(1f)) {
                         DriverText("Moje vozidlo", 16, true)
                         if (ui.vehicle.name != "—") DriverText("${ui.vehicle.name} · ${ui.vehicle.plate}", 13, color = DriverStyle.muted)
-                        DriverText(ui.vehicle.approvalLabel, 13, color = DriverStyle.muted)
+                        DriverText(if (vehicleKnown) ui.vehicle.approvalLabel else "Údaje vozidla sa overujú", 13, color = DriverStyle.muted)
                     }
                     DriverIcon(DriverIcons.open)
                 }
@@ -78,7 +83,6 @@ fun DriverAccountScreen(ui: DriverUiState, a: DriverActions, bottomPadding: Dp =
                 a.settings?.let { DriverTextButton("Poloha a upozornenia", it) }
                 a.permissions?.let { DriverTextButton("Oprávnenia aplikácie v Androide", it) }
                 DriverTextButton("Pomoc", { a.navigate(DriverPage.HELP) })
-                refresh?.let { DriverTextButton("Obnoviť údaje", it, enabled = !refreshing) }
                 Spacer(Modifier.height(12.dp))
                 DriverText("Vzhľad", 16, true)
                 DriverText(if (isSystemInDarkTheme()) "Tmavý · podľa systému" else "Svetlý · podľa systému",
@@ -86,10 +90,17 @@ fun DriverAccountScreen(ui: DriverUiState, a: DriverActions, bottomPadding: Dp =
                 Spacer(Modifier.height(24.dp))
                 DriverButton("Odhlásiť sa", a.logout, secondary = true, enabled = a.canLogout)
             }
-            DriverPage.VEHICLE -> DriverVehicleScreen(ui)
-            else -> DriverEmptyState(eu.taxido.mobile.R.drawable.empty_rides, "História jázd zatiaľ nie je dostupná")
+            DriverPage.VEHICLE -> if (vehicleKnown) DriverVehicleScreen(ui) else if (loading) VehicleSkeleton()
+            else -> Unit
         }
     }
+}
+
+/** Same card as the selected vehicle. */
+@Composable
+private fun VehicleSkeleton() = DriverSkeleton(label = "Načítavame vozidlo…") {
+    DriverSkeletonLine(14, .4f)
+    DriverSkeletonBlock(Modifier.fillMaxWidth().height(150.dp), 12.dp)
 }
 
 @Composable

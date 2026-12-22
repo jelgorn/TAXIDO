@@ -50,7 +50,7 @@ class UxPolishDeviceTest {
         capture("earnings-unavailable")
         compose.runOnIdle { state.value = EarningsState.Ready(EarningsSummary("EUR",0,zero,zero,zero,zero,zero), EarningsPage(emptyList(),0,20,false)) }
         compose.onNodeWithTag("earnings-total").assertTextEquals(formatEarnings(zero))
-        compose.onNodeWithTag("earnings-list").performScrollToNode(hasText("Zatiaľ bez záznamov"))
+        compose.onNodeWithTag("earnings-list").performScrollToNode(hasText("Zatiaľ bez zárobkov"))
         capture("earnings-empty")
         val amount=BigDecimal("9.00")
         val entry=DriverEarning(UUID.randomUUID(),UUID.randomUUID(),Instant.parse("2026-11-24T10:00:00Z"),EarningsPaymentMethod.CARD,"EUR",BigDecimal("10.00"),BigDecimal("1.00"),amount,EarningsStatus.EARNING_RECORDED)

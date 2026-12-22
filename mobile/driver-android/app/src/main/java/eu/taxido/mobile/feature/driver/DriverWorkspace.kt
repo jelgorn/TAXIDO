@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.*
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -244,9 +245,9 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
     val service = model.shift?.state?.collectAsStateWithLifecycle()?.value ?: ShiftState()
     val rideTracking = model.shift?.location?.rideState?.collectAsStateWithLifecycle()?.value ?: RideTrackingState()
     var vehicleOrigin by remember(epoch) { mutableStateOf(DriverDestination.HOME) }
-    var historyOrigin by remember(epoch) { mutableStateOf(DriverDestination.HOME) }
+    var historyDetailOpen by remember(epoch) { mutableStateOf(false) }
     var offerNotice by remember(epoch) { mutableStateOf<String?>(null) }
-    fun navigate(target: DriverDestination, fromPill: Boolean = false) {
+    fun navigate(target: DriverDestination) {
         val current = model.state.value
         if (current.busy || target == destination) return
         if (current.active != null && target in setOf(DriverDestination.PROFILE, DriverDestination.VEHICLE,
@@ -254,7 +255,6 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         if (target != DriverDestination.OFFER_LIST) offerNotice = null
         if (target == DriverDestination.ACTIVE_RIDE) rideBookingId = model.state.value.active?.bookingId ?: rideBookingId
         if (target == DriverDestination.VEHICLE) vehicleOrigin = if (destination == DriverDestination.PROFILE) DriverDestination.PROFILE else DriverDestination.HOME
-        if (target == DriverDestination.HISTORY) historyOrigin = if (destination == DriverDestination.EARNINGS && !fromPill) DriverDestination.EARNINGS else DriverDestination.HOME
         destination = target
         model.section(target.section)
     }
@@ -424,10 +424,10 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             val ride = read?.ride?.takeIf { it.bookingId == pickupId && it.status == RideStatus.ASSIGNED }
             val outcome = if (read != null && read.rideFresh && ride != null) read.arrivalOutcome(ride) else null
             arrivalLocationResult = outcome to when (outcome) {
-                ArrivalOutcome.INSIDE_ZONE -> "Server potvrdil polohu pri mieste nástupu."
+                ArrivalOutcome.INSIDE_ZONE -> "Poloha pri mieste nástupu je potvrdená."
                 ArrivalOutcome.OUTSIDE_ZONE -> "Poloha bola overená. Ste mimo miesta nástupu."
                 null -> "Pri mieste nástupu sa polohu nepodarilo overiť."
-                else -> "Server zatiaľ nepotvrdil aktuálnu presnú polohu."
+                else -> "Aktuálna presná poloha zatiaľ nie je potvrdená."
             }
         } finally {
             checkingArrivalLocation = false
@@ -475,18 +475,21 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         destination == DriverDestination.SETTINGS && state.active == null -> DriverDestination.SETTINGS
         else -> null
     }
-    DriverNavigationHost(state.navigationSection(destination, dialogOpen = consentOpen && consentAllowed, keyboardOpen = driverKeyboardOpen()),
+    DriverNavigationHost(state.navigationSection(destination, dialogOpen = consentOpen && consentAllowed, keyboardOpen = driverKeyboardOpen(),
+        detailOpen = historyDetailOpen),
         enabled = !state.busy && !(destination == DriverDestination.HOME && setupBusy),
-        navigate = { navigate(it, fromPill = true) }) { bottomInset ->
+        navigate = { navigate(it) }) { bottomInset ->
     if (state.profile == null && !state.fresh && state.pending == null && destination == DriverDestination.HOME) {
         val failure = state.failure
         if (failure == null) SessionStatusScreen("Overujeme stav jazdy…", "", loading = true)
-        else SessionStatusScreen("Stav vodiča sa nepodarilo overiť", readinessFailure(failure), "Obnoviť stav", model::refresh,
-            loading = state.refreshing)
+        else SessionStatusScreen("Stav vodiča sa nepodarilo overiť", readinessFailure(failure),
+            if (state.refreshing) "Overujeme stav…" else "Obnoviť stav", model::refresh, primaryLoading = state.refreshing)
     } else if (destination == DriverDestination.RECOVERY) {
         BackHandler { navigate(DriverDestination.HOME) }
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            DriverTextButton("Späť", { navigate(DriverDestination.HOME) })
+            Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
+                DriverSectionHeader("Posledná zmena", { navigate(DriverDestination.HOME) })
+            }
             DriverRecoveryScreen(state, identity.accountId, model::reconcile,
                 { original -> if (model.state.value.pending == original) model.retryPending() }, { navigate(DriverDestination.ACTIVE_RIDE) })
         }
@@ -537,7 +540,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 offerLocationMessage = when {
                     recoveringOfferLocation -> "Obnovujeme vašu polohu"
                     offerLocationReady && selectedOffer?.actionable == false && liveOffer ->
-                        "Server momentálne nepotvrdil dostupnosť ponuky."
+                        "Dostupnosť ponuky sa teraz nepodarilo potvrdiť."
                     offerLocationReady -> null
                     !preciseLocationGranted -> "Na prijatie jazdy povoľte presnú polohu."
                     else -> "Aktuálna poloha zatiaľ nie je potvrdená."
@@ -574,7 +577,6 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 else -> DriverDestination.HOME
             }) }, back = { navigate(when (destination) {
                 DriverDestination.VEHICLE -> vehicleOrigin
-                DriverDestination.HISTORY -> historyOrigin
                 DriverDestination.SETTINGS, DriverDestination.HELP -> DriverDestination.PROFILE
                 else -> DriverDestination.HOME
             }) }, logout = {
@@ -638,9 +640,10 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 }
             }
         }, earnings = { back ->
-            EarningsRoute(repository, back, bottomInset) { navigate(DriverDestination.HISTORY) }
+            EarningsRoute(repository, back, bottomInset)
         }, history = { back ->
-            DriverHistoryRoute(repository, model.readState, back, bottomInset)
+            DriverHistoryRoute(repository, model.readState, { navigate(DriverDestination.HOME) },
+                state.profile?.online == true, bottomInset) { historyDetailOpen = it }
         }, completionEarning = {
             state.completion?.bookingId?.let { CompletionFinancialPanel(repository, it, model.readState) }
         }, navigationControls = navigationControls, navigationMapAvailable = hasMap,

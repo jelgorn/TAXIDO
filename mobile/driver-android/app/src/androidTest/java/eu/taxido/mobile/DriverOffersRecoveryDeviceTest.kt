@@ -35,7 +35,7 @@ class DriverOffersRecoveryDeviceTest : ActiveRideDeviceSupport() {
         val pending = requireNotNull(pendingStore().load())
         assertEquals(operation, pending.operation); assertEquals(offer, pending.offerId.toString())
         assertEquals(booking, pending.bookingId.toString())
-        absent("Na ceste k zákazníkovi"); absent("Server potvrdil odmietnutie ponuky.")
+        absent("Na ceste k zákazníkovi"); absent("Odmietnutie ponuky je potvrdené.")
         // The original next-driver gate requires B's OFFERED state within its unchanged 20-second window.
         // Assert it before spending time replacing processes; A's committed DECLINED remains reconcilable afterwards.
         privacy.stage = "drv02a-prepare-${operation.name}-sql"
@@ -60,7 +60,7 @@ class DriverOffersRecoveryDeviceTest : ActiveRideDeviceSupport() {
         // Release reads only after this Activity's owner is mounted, so an earlier owner cannot consume the receipt.
         control(c, "/recover"); click("Overiť výsledok")
         privacy.stage = "drv02a-recover-${operation.name}-receipt"
-        val receipt = if (operation == DriverOperation.ACCEPT) "Server potvrdil prijatie ponuky." else "Server potvrdil odmietnutie ponuky."
+        val receipt = if (operation == DriverOperation.ACCEPT) "Prijatie ponuky je potvrdené." else "Odmietnutie ponuky je potvrdené."
         if (operation == DriverOperation.ACCEPT) {
             // Authoritative ACCEPT activates the ride automatically; the original references remain server-correlated.
             current(original.getString("bookingId"), "ASSIGNED")
@@ -81,7 +81,7 @@ class DriverOffersRecoveryDeviceTest : ActiveRideDeviceSupport() {
             assertEquals("DECLINED", owned.getString("status"))
             assertEquals(original.getString("bookingId"), owned.getString("bookingId"))
             assertEquals(original.getString("vehicleId"), owned.getString("vehicleId"))
-            click("Späť"); waitText("Ste online")
+            compose.onNodeWithContentDescription("Späť").performClick(); waitText("Ste online")
             compose.onNodeWithText("Prejsť offline").assertIsEnabled()
         }
         File(context.noBackupFilesDir, "drv02a-recovery-result.json").writeText(JSONObject(mapOf(

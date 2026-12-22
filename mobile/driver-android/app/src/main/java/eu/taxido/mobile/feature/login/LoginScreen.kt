@@ -57,12 +57,12 @@ fun LoginScreen(state: SessionState, onLogin: (String,String) -> Unit,
                 state.logoutResult?.let { result ->
                     Spacer(Modifier.height(20.dp))
                     DriverText(when (result) {
-                        LogoutResult.CONFIRMED -> "Server potvrdil odhlásenie."
+                        LogoutResult.CONFIRMED -> "Odhlásenie prebehlo úspešne."
                         LogoutResult.CREDENTIAL_REJECTED -> "Prihlásenie už neplatí. Účet bol z tohto zariadenia odhlásený."
-                        LogoutResult.LOCAL_ONLY -> "Účet bol z tohto zariadenia odhlásený. Potvrdenie zo servera nie je dostupné."
+                        LogoutResult.LOCAL_ONLY -> "Toto zariadenie je odhlásené. Odhlásenie účtu sa nepodarilo potvrdiť."
                     }, 14, color = DriverStyle.muted)
                 }
-                state.failure?.let { failure -> Spacer(Modifier.height(20.dp)); DriverText(when(failure) { Failure.UNAUTHORIZED -> "Nesprávny e-mail alebo heslo."; Failure.NETWORK -> "Pripojenie zlyhalo. Skontrolujte sieť a skúste to znova."; Failure.UNAVAILABLE -> "Server je dočasne nedostupný."; Failure.STORAGE -> "Zabezpečené úložisko nie je dostupné. Prihláste sa znova."; Failure.RATE_LIMITED -> "Príliš veľa pokusov. Skúste to neskôr."; else -> "Požiadavku sa nepodarilo bezpečne dokončiť." },14,color = DriverStyle.palette.scheme.error) }
+                state.failure?.let { failure -> Spacer(Modifier.height(20.dp)); DriverText(when(failure) { Failure.UNAUTHORIZED -> "Nesprávny e-mail alebo heslo."; Failure.NETWORK -> "Pripojenie zlyhalo. Skontrolujte sieť a skúste to znova."; Failure.UNAVAILABLE -> "Služba je dočasne nedostupná. Skúste to o chvíľu."; Failure.STORAGE -> "Prihlásenie sa nepodarilo bezpečne uložiť. Skúste to znova."; Failure.RATE_LIMITED -> "Príliš veľa pokusov. Skúste to neskôr."; else -> "Požiadavku sa nepodarilo bezpečne dokončiť." },14,color = DriverStyle.palette.scheme.error) }
                 Spacer(Modifier.height(28.dp))
                 DriverButton(if(state.busy) "Overujeme účet…" else "Prihlásiť sa",submit,enabled = !state.busy,loading = state.busy)
                 if(state.status != SessionStatus.SESSION_EXPIRED) { Spacer(Modifier.height(12.dp)); DriverTextButton("Zaregistrovať sa",{registration=true;password=""},Modifier.fillMaxWidth(),DriverStyle.accent) }

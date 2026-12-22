@@ -110,7 +110,7 @@ fun DriverState.toDriverUiState(destination: DriverDestination, identity: Identi
         })
 }
 
-internal const val PENDING_COMMAND_MESSAGE = "Výsledok posledného príkazu čaká na potvrdenie servera."
+internal const val PENDING_COMMAND_MESSAGE = "Poslednú zmenu sa zatiaľ nepodarilo potvrdiť. Zostáva uložená, overte jej výsledok."
 
 private fun DriverState.homeReadinessIssue(): HomeReadinessIssue? = when {
     pending != null -> HomeReadinessIssue(PENDING_COMMAND_MESSAGE, ReadinessAction.RECOVERY)
@@ -136,9 +136,9 @@ fun locationLabel(status: LocationStatus): String = when (status) {
     LocationStatus.INACCURATE -> "Poloha nepresná"
     LocationStatus.STALE -> "Poloha zastaraná"
     LocationStatus.INVALID -> "Poloha alebo čas zariadenia nie sú platné"
-    LocationStatus.UPLOADING -> "Odosielanie"
-    LocationStatus.CONFIRMED -> "Server potvrdil aktuálnu polohu"
-    LocationStatus.REJECTED -> "Server neprijal polohu"
+    LocationStatus.UPLOADING -> "Poloha sa odosiela"
+    LocationStatus.CONFIRMED -> "Poloha je aktuálna"
+    LocationStatus.REJECTED -> "Polohu sa nepodarilo potvrdiť"
     LocationStatus.NETWORK -> "Sieť nedostupná"
 }
 internal fun readinessFailure(failure: Failure) = when (failure) {
@@ -151,7 +151,7 @@ fun driverFailure(failure: Failure) = when (failure) {
     Failure.NETWORK -> "Skontrolujte pripojenie a skúste znova."
     Failure.STORAGE -> "Uložené údaje sa nepodarilo bezpečne načítať."
     Failure.UNAVAILABLE -> "Služba je dočasne nedostupná."
-    Failure.CONFLICT -> "Serverový stav sa zmenil. Obnovte údaje."
+    Failure.CONFLICT -> "Stav sa medzitým zmenil. Obnovte údaje."
     Failure.FORBIDDEN -> "Vodičské oprávnenie bolo odmietnuté."
     Failure.UNAUTHORIZED, Failure.STALE -> "Prihlásenie sa nepodarilo overiť."
     Failure.RATE_LIMITED -> "Príliš veľa požiadaviek. Počkajte na obnovenie."

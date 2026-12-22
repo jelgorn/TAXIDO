@@ -23,6 +23,10 @@ fun ComposeTestRule.openDriverOffersMenu() {
     onNode(offers).reveal().performClick()
 }
 
+/** A button that shows the spinner next to one natural label. */
+val isLoadingButton = SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo,
+    androidx.compose.ui.semantics.ProgressBarRangeInfo.Indeterminate)
+
 /** A tab of the navigation pill. Section headings use the same words, so only the selectable node counts. */
 fun ComposeTestRule.driverTab(label: String) = onNode(hasText(label) and isSelectable())
 

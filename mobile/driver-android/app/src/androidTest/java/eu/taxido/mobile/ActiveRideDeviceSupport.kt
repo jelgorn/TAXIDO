@@ -144,8 +144,8 @@ abstract class ActiveRideDeviceSupport {
         waitText("Ste online")
     }
     protected fun recovery() {
-        if (compose.onAllNodesWithTag("recovery-status").fetchSemanticsNodes().isEmpty()) click("Overiť pôvodný príkaz")
-        waitText("Výsledok posledného príkazu zatiaľ nevieme potvrdiť.")
+        if (compose.onAllNodesWithTag("recovery-status").fetchSemanticsNodes().isEmpty()) click("Overiť poslednú zmenu")
+        waitText("Poslednú zmenu zatiaľ nevieme potvrdiť.")
     }
     protected fun active() {
         if (compose.onAllNodesWithText("Zobraziť aktívnu jazdu").fetchSemanticsNodes().isNotEmpty()) click("Zobraziť aktívnu jazdu")
