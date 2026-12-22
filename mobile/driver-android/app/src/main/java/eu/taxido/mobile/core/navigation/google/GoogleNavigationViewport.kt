@@ -81,11 +81,12 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
                     map.uiSettings.isMyLocationButtonEnabled = true
                     stopMarkers = RideStopMarkers(
                         add = { pin -> map.addMarker(MarkerOptions().position(pin.position())
-                            .icon(stopIcon(activity, pin.kind)).anchor(0.5f, 0.5f).title(stopTitle(pin.kind))) },
+                            .icon(stopIcon(activity, pin.kind)).anchor(0.5f, stopAnchor(pin.kind)).title(stopTitle(pin.kind))) },
                         update = { marker, previous, next ->
                             if (previous.latitude != next.latitude || previous.longitude != next.longitude) marker.position = next.position()
                             if (previous.kind != next.kind) {
                                 marker.setIcon(stopIcon(activity, next.kind))
+                                marker.setAnchor(0.5f, stopAnchor(next.kind))
                                 marker.title = stopTitle(next.kind)
                             }
                         },
@@ -150,6 +151,8 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
     AndroidView(factory = { view }, modifier = modifier)
 }
 
+// The pickup ring is centred on the place; the destination needle touches it with its tip (51 of 52).
+private fun stopAnchor(kind: String) = if (kind == "PICKUP") 0.5f else 51f / 52f
 private fun StopPin.position() = LatLng(latitude, longitude)
 private fun stopIcon(activity: ComponentActivity, kind: String) =
     BitmapDescriptorFactory.fromBitmap(stopMarker(activity, kind == "PICKUP"))

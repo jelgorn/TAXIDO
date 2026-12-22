@@ -1,4 +1,6 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:pathData="M7,2h10a5,5 0,0 1,5 5v10a5,5 0,0 1,-5 5h-10a5,5 0,0 1,-5 -5v-10a5,5 0,0 1,5 -5z" android:fillColor="@color/marker_fill" android:strokeColor="@color/marker_ring" android:strokeWidth="2" />
-    <path android:pathData="M9,9h6v6h-6z" android:fillColor="@color/marker_ink" />
+<!-- The needle pin of the point picker with an inner dot; the needle tip (14, 51) is the place itself. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="28dp" android:height="52dp" android:viewportWidth="28" android:viewportHeight="52">
+    <path android:pathData="M12.75,23h2.5v26.5l-1.25,1.5l-1.25,-1.5z" android:fillColor="@color/marker_fill" android:strokeColor="@color/marker_ring" android:strokeWidth="0.75" />
+    <path android:pathData="M14,2a11,11 0,1 1,0 22a11,11 0,1 1,0 -22z" android:fillColor="@color/marker_fill" android:strokeColor="@color/marker_ring" android:strokeWidth="1.5" />
+    <path android:pathData="M14,9a4,4 0,1 1,0 8a4,4 0,1 1,0 -8z" android:fillColor="@color/marker_ink" />
 </vector>
