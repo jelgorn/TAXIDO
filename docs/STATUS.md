@@ -148,6 +148,11 @@ až `b0a3511a`. Vizuálne schválenie **PENDING**.
 - Opravená produkčná chyba Drivera: pri hodinách telefónu pozadu za serverom prvá GPS poloha predchádzala tracking
   grantu, server odpovedal `RIDE_TRACKING_INACTIVE` a zdieľanie skončilo do konca jazdy. Takéto polohy sa teraz preskočia.
 
+**Mapy (po párových E2E):** otvorenie na polohe používateľa overené na emulátore v oboch aplikáciách; Driver pád po
+štarte bez GPS polohy (NPE zo SDK a následne volanie mapy mimo hlavného vlákna) reprodukovaný a po oprave 2/2 bez pádu;
+vlastná šípka vodiča overená v Light/Dark. Otáčanie podľa kurzu overuje len unit test a ručne natočený marker –
+emulátor kurz neposiela.
+
 **Nespustené / neoverené:** párové `--push`, `--recovery`, `--series`, `--gps-outage`, samostatné `--history` a
 `--earnings`; opt-in Driver fixture testy (arrival evidence, realtime, navigácia, recovery série, shift); živé Google
 dlaždice (logo nad panelom, blikanie mapy pri prepínaní sekcií); fyzické zariadenie a TalkBack na zariadení.

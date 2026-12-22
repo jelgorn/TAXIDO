@@ -27,6 +27,17 @@ Animácie sú prerušiteľné, nepodmieňujú business akciu a riadia sa systém
 Počas vedenia jazdy Driver nepridáva dekoratívne ani nekonečné animácie. Haptika je len pri zmene sekcie, výbere
 vozidla alebo hodnotenia a pri potvrdení potiahnutím; nesignalizuje úspech na serveri.
 
+## Prvé zobrazenie mapy a poloha vodiča
+
+- Obe mapy sa otvoria na uloženej systémovej polohe (iba na zacielenie kamery, neukladá sa), po čerstvej polohe sa
+  plynulo posunú. Ak používateľ mapu medzitým posunie, kamera mu ju neprevezme. Bez polohy: Bratislava, zoom 12.
+  Zoom: Customer 16 (približná poloha 12), Driver 15.
+- Driver v prehliadacej mape kreslí vlastnú smerovú šípku (variant B, schválený 2026-12-22) namiesto modrej bodky
+  SDK. Otáča sa podľa GPS kurzu od 1,5 m/s, inak drží posledný smer. `DriverPosition` počúva polohu len pri
+  zobrazenej obrazovke, nič neukladá ani neodosiela. Počas navigácie zostáva ukazovateľ Navigation SDK.
+- Uber, Bolt ani Lyft presné správanie mapy verejne nedokumentujú; pravidlá vychádzajú zo zaužívaného vzoru a
+  Google príkladu s poslednou známou polohou.
+
 ## Scroll a obnovenie
 
 - Iba natívny Android overscroll; stretch existuje od API 31, na API 26–30 je systémová žiara. Ak sa obsah zmestí
