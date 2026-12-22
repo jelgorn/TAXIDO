@@ -159,7 +159,7 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
                         if (state.checkoutRequested && panel.binding && state.quote != null && book != null) { model.checkoutOpened(); book() }
                     }
                     eu.taxido.customer.feature.rideoptions.VehicleSelectionPanel(panel, model::selectVehicle,
-                        vehicleAction, { if (priceChangePending) model.declinePriceChange() else model.changeCategory() }, showAction = false)
+                        vehicleAction, { if (priceChangePending) model.declinePriceChange() else model.changeCategory() }, showAction = false, scrollRows = false)
                 } else {
                     // Estimates are unavailable (disabled, offline, rejected): the existing server-quote path stays fully usable.
                     offers.failure?.takeIf { it != eu.taxido.customer.feature.rideoptions.RideOptionsFailure.ESTIMATES_DISABLED }

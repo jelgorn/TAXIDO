@@ -1,5 +1,6 @@
 package eu.taxido.customer.feature.rideoptions
 
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.background
@@ -58,12 +59,15 @@ private val validityFormat = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(Zo
  */
 @Composable
 fun VehicleSelectionPanel(ui: VehicleSelectionUi, onSelect: (VehicleCategory) -> Unit, onAction: (VehicleAction) -> Unit,
-    onDeclinePriceChange: () -> Unit, modifier: Modifier = Modifier, maxRowsHeight: Dp = 360.dp, showAction: Boolean = true) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.md)) {
+    onDeclinePriceChange: () -> Unit, modifier: Modifier = Modifier, maxRowsHeight: Dp = 360.dp, showAction: Boolean = true,
+    scrollRows: Boolean = true) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
         // One shared availability note is said once; differing categories keep their own.
         val shared = ui.rows.map { it.note }.distinct().singleOrNull()?.takeIf { ui.rows.size > 1 }
         shared?.let { StatusMessage(it, ui.rows.first().tone == RowTone.WARNING) }
-        if (ui.rows.isNotEmpty()) Column(Modifier.heightIn(max = maxRowsHeight).verticalScroll(rememberScrollState()).selectableGroup(),
+        // Inside an already scrolling screen the rows must not scroll a second time.
+        if (ui.rows.isNotEmpty()) Column((if (scrollRows) Modifier.heightIn(max = maxRowsHeight).verticalScroll(rememberScrollState()) else Modifier)
+            .selectableGroup(),
             verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
             ui.rows.forEach { row -> VehicleOptionRow(row, shared == null, onSelect) }
         }
@@ -130,6 +134,17 @@ private fun VehicleOptionRow(row: VehicleRowUi, showNote: Boolean, onSelect: (Ve
     val muted = row.tone == RowTone.MUTED || !row.selectable && !row.selected
     // Light: neutral fill inside a dark frame. Dark: tinted fill inside a yellow frame.
     val fill = if (c.surface.luminance() < 0.5f) c.selected else c.surfaceAlt
+    // With large text the price moves under the description, so names are not broken mid-word.
+    val large = LocalDensity.current.fontScale > 1.3f
+    val price: @Composable () -> Unit = {
+        Column(horizontalAlignment = if (large) Alignment.Start else Alignment.End) {
+            Text(row.priceText ?: "—", style = MaterialTheme.typography.titleLarge)
+            if (row.selected) Row(verticalAlignment = Alignment.CenterVertically) {
+                TaxidoGlyph(R.drawable.ui_check)
+                Text("Vybrané", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
     Surface(color = if (row.selected) fill else c.surface, contentColor = if (muted) c.mutedForeground else c.foreground,
         shape = RoundedCornerShape(TaxidoDimensions.optionRadius),
         border = if (row.selected) BorderStroke(2.dp, c.primary) else BorderStroke(1.dp, c.divider)) {
@@ -138,21 +153,16 @@ private fun VehicleOptionRow(row: VehicleRowUi, showNote: Boolean, onSelect: (Ve
             .semantics(mergeDescendants = true) { if (row.selected) stateDescription = "Vybrané" }
             .padding(TaxidoSpacing.sm), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.md)) {
-            Image(painterResource(row.category.rideOptionImage()), null, Modifier.size(width = 92.dp, height = 56.dp),
+            Image(painterResource(row.category.rideOptionImage()), null, if (large) Modifier.size(width = 56.dp, height = 40.dp) else Modifier.size(width = 92.dp, height = 56.dp),
                 contentScale = ContentScale.Fit)
             Column(Modifier.weight(1f)) {
                 Text(row.name, style = MaterialTheme.typography.titleMedium)
                 Text(row.description, style = MaterialTheme.typography.bodySmall, color = c.mutedForeground)
                 row.note?.takeIf { showNote }?.let { Text(it, style = MaterialTheme.typography.bodySmall,
                     color = if (row.tone == RowTone.WARNING) c.warning else c.mutedForeground) }
+                if (large) price()
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(row.priceText ?: "—", style = MaterialTheme.typography.titleLarge)
-                if (row.selected) Row(verticalAlignment = Alignment.CenterVertically) {
-                    TaxidoGlyph(R.drawable.ui_check)
-                    Text("Vybrané", style = MaterialTheme.typography.bodySmall)
-                }
-            }
+            if (!large) price()
         }
     }
 }

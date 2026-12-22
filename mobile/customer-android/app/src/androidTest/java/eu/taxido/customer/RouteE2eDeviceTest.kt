@@ -103,7 +103,7 @@ class RouteE2eDeviceTest {
         assertEquals(3, counts.getInt("posts")); assertEquals(3, counts.getInt("quotes")); assertNull(model().state.value.quote)
         compose.onNodeWithText("Potvrďte svoju jazdu").assertDoesNotExist()
         // No automatic business retry while idle or after a foreground revalidation.
-        compose.activityRule.scenario.recreate(); waitText("Kategória vozidla"); waitText("Odpoveď neprišla.")
+        compose.activityRule.scenario.recreate(); waitText("Vyberte vozidlo"); waitText("Odpoveď neprišla.")
         assertEquals(3, control(config, "/counts").getInt("posts"))
         privacy.stage = "i24-no-route"; control(config, "/no-route"); click("Vybrať Business"); waitText("nenašla cestná trasa")
         privacy.stage = "i24-unavailable"; control(config, "/unavailable"); click("Vybrať Business"); waitText("Cestnú trasu teraz nemožno overiť.")

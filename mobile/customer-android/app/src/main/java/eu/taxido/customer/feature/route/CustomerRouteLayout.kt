@@ -34,7 +34,7 @@ internal fun CustomerRouteLayout(state: RouteState, imeVisible: Boolean, mapAvai
                 Column(Modifier.fillMaxWidth().then(if (short) Modifier else Modifier.weight(1f).verticalScroll(scroll))
                     .padding(TaxidoSpacing.lg), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
                     if (!formOnly) {
-                        Text("Krok ${state.step} z 3", style = MaterialTheme.typography.bodySmall, color = colors.mutedForeground)
+                        if (state.step != 2) Text("Krok ${state.step} z 3", style = MaterialTheme.typography.bodySmall, color = colors.mutedForeground)
                         Text(state.stepTitle(), style = TaxidoType.stepHeading, modifier = Modifier.semantics { heading() })
                     }
                     content()
@@ -55,7 +55,11 @@ internal fun CustomerRouteLayout(state: RouteState, imeVisible: Boolean, mapAvai
             var headerHeight by remember(density.fontScale) { mutableStateOf(TaxidoDimensions.touchMin * 2) }
             var footerHeight by remember(density.fontScale) { mutableStateOf(TaxidoDimensions.touchMin + TaxidoSpacing.base) }
             val maximum = (maxHeight - TaxidoDimensions.touchMin).coerceAtLeast(TaxidoDimensions.touchMin)
-            val peek = (headerHeight + footerHeight + TaxidoDimensions.touchMin * (if (state.step == 2) 8 else 3)).coerceAtMost(maximum)
+            var contentHeight by remember(density.fontScale) { mutableStateOf(0.dp) }
+            // The category step is as tall as its content, keeping a usable strip of map above it.
+            val peek = if (state.step == 2) (headerHeight + footerHeight + contentHeight)
+                .coerceAtMost((maxHeight - TaxidoDimensions.touchMin * 3).coerceAtLeast(TaxidoDimensions.touchMin))
+            else (headerHeight + footerHeight + TaxidoDimensions.touchMin * 3).coerceAtMost(maximum)
             val sheet = rememberStandardBottomSheetState()
             val scaffold = rememberBottomSheetScaffoldState(bottomSheetState = sheet)
             LaunchedEffect(expanded, peek) { if (expanded) sheet.expand() else sheet.partialExpand() }
@@ -79,7 +83,7 @@ internal fun CustomerRouteLayout(state: RouteState, imeVisible: Boolean, mapAvai
                                 TaxidoSheetHandle(if (expanded) "Zbaliť panel trasy" else "Rozbaliť panel trasy") { expanded = !expanded }
                             }
                             Column(Modifier.padding(horizontal = TaxidoSpacing.lg).padding(bottom = TaxidoSpacing.base)) {
-                                Text("Krok ${state.step} z 3 · Návrh jazdy", style = MaterialTheme.typography.bodyMedium,
+                                if (state.step != 2) Text("Krok ${state.step} z 3 · Návrh jazdy", style = MaterialTheme.typography.bodyMedium,
                                     color = colors.mutedForeground, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                                 Text(state.stepTitle(), style = TaxidoType.stepHeading, modifier = Modifier.semantics { heading() })
                             }
@@ -96,9 +100,10 @@ internal fun CustomerRouteLayout(state: RouteState, imeVisible: Boolean, mapAvai
                         .semantics { paneTitle = state.stepTitle() }) {
                         header()
                         Column(Modifier.fillMaxWidth()
-                            .then(if (shortWindow) Modifier else Modifier.weight(1f).verticalScroll(scroll))
+                            .then(if (shortWindow) Modifier else Modifier.weight(1f, fill = false).verticalScroll(scroll))
+                            .onSizeChanged { contentHeight = with(density) { it.height.toDp() } }
                             .padding(horizontal = TaxidoSpacing.lg),
-                            verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.base), content = content)
+                            verticalArrangement = Arrangement.spacedBy(if (state.step == 2) TaxidoSpacing.sm else TaxidoSpacing.base), content = content)
                         footer()
                     }
                 }) { mapContent(Modifier.fillMaxWidth().height(mapHeight)) }
