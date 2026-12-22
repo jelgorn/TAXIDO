@@ -27,9 +27,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+
+/** Centred text in an odd pixel width is laid out one pixel wider than its box; an even width keeps it exact. */
+private fun Modifier.evenWidth() = layout { measurable, constraints ->
+    val width = measurable.maxIntrinsicWidth(constraints.maxHeight)
+    val text = measurable.measure(constraints.copy(minWidth = (width + width % 2).coerceIn(constraints.minWidth, constraints.maxWidth)))
+    layout(text.width, text.height) { text.place(0, 0) }
+}
 
 enum class TaxidoButtonVariant { PRIMARY, SECONDARY, TEXT, DESTRUCTIVE }
 
@@ -80,13 +88,13 @@ fun TaxidoButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifi
             colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = content,
                 disabledContainerColor = container, disabledContentColor = content)) {
             Box(contentAlignment = Alignment.Center) {
-                Text(label, if (loading) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier, style = TaxidoType.button, textAlign = TextAlign.Center)
+                Text(label, (if (loading) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier).evenWidth(), style = TaxidoType.button, textAlign = TextAlign.Center)
                 if (loading || loadingLabel != null) Row(if (loading) Modifier else Modifier.alpha(0f).clearAndSetSemantics {},
                     verticalAlignment = Alignment.CenterVertically) {
                     // Decorative; the label and the state description carry the meaning.
                     if (loading) CircularProgressIndicator(Modifier.size(18.dp).clearAndSetSemantics {}, color = content, strokeWidth = 2.dp)
                     else Spacer(Modifier.size(18.dp))
-                    Text(loadingLabel ?: label, Modifier.padding(start = TaxidoSpacing.sm).weight(1f, fill = false), style = TaxidoType.button,
+                    Text(loadingLabel ?: label, Modifier.padding(start = TaxidoSpacing.sm).weight(1f, fill = false).evenWidth(), style = TaxidoType.button,
                         textAlign = TextAlign.Center)
                 }
             }

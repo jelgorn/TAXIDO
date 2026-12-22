@@ -34,7 +34,7 @@ fun TaxidoEmptyState(title: String, message: String? = null, @DrawableRes icon: 
         if (illustration != null) TaxidoIllustration(illustration, size = illustrationSize) else TaxidoGlyph(icon, size = 64.dp)
         Text(title, style = TaxidoType.sectionHeading, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().semantics { heading(); liveRegion = LiveRegionMode.Polite })
-        message?.let { Text(it, color = c.mutedForeground, style = TaxidoType.body, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 320.dp)) }
+        message?.let { Text(it, color = c.mutedForeground, style = TaxidoType.body, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth()) }
         action?.let { Box(Modifier.widthIn(max = 320.dp).fillMaxWidth()) { it() } }
     }
 }
