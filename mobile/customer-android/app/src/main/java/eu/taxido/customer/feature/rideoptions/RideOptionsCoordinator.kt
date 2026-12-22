@@ -49,7 +49,12 @@ class RideOptionsCoordinator(private val scope: CoroutineScope, private val clie
     }
 
     /** User-initiated price refresh (also after expiry). Ignored while a refresh is already running. */
-    fun refresh() { if (request != null) loadEstimates() }
+    fun refresh() {
+        if (request == null) return
+        // An expired offer would otherwise outrank the refreshed estimates forever; a still-valid one is kept.
+        if (mutable.value.offer?.expired(now()) == true) dropOffer()
+        loadEstimates()
+    }
 
     private fun loadEstimates() {
         if (estimateJob?.isActive == true) return

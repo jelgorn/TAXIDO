@@ -98,7 +98,8 @@ fun HomeScreen(map: CustomerMapAdapter, sheet: HomeSheet, changeSheet: (HomeShee
             var content by remember { mutableStateOf(96.dp) }
             val density = androidx.compose.ui.platform.LocalDensity.current
             val peek = (content + TaxidoDimensions.touchMin).coerceAtMost(maxHeight * .6f)
-            LaunchedEffect(sheet) { if (sheet == HomeSheet.EXPANDED) bottom.expand() else bottom.partialExpand() }
+            // The sheet keeps its old anchor when the content height changes, so settle it again.
+            LaunchedEffect(sheet, peek) { if (sheet == HomeSheet.EXPANDED) bottom.expand() else bottom.partialExpand() }
             BottomSheetScaffold(scaffoldState = scaffold, sheetPeekHeight = peek, sheetMaxWidth = maxWidth,
                 sheetContainerColor = LocalTaxidoColors.current.surface, sheetSwipeEnabled = false,
                 sheetDragHandle = { TaxidoSheetHandle(if (sheet == HomeSheet.EXPANDED) "Zbaliť panel" else "Rozbaliť panel")

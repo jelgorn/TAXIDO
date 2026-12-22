@@ -154,7 +154,7 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
                             eu.taxido.customer.feature.rideoptions.VehicleAction.CONTINUE -> book?.invoke() ?: Unit
                             eu.taxido.customer.feature.rideoptions.VehicleAction.EDIT_ROUTE -> model.step(1)
                             else -> Unit
-                        } }, model::declinePriceChange)
+                        } }, { if (priceChangePending) model.declinePriceChange() else model.changeCategory() }, checking = state.busy)
                 } else {
                     // Estimates are unavailable (disabled, offline, rejected): the existing server-quote path stays fully usable.
                     offers.failure?.takeIf { it != eu.taxido.customer.feature.rideoptions.RideOptionsFailure.ESTIMATES_DISABLED }

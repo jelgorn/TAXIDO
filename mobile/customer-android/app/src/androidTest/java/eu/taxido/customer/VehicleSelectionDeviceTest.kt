@@ -55,8 +55,8 @@ class VehicleSelectionDeviceTest {
     @Test fun fourCategoriesShowCustomerNamesServerPricesAndTheContextualAction() {
         ready(VehicleCategory.ECONOMY); compose.setContent { Host() }
         for (name in listOf("Comfort", "Business", "First Class", "XXL")) compose.onNodeWithText(name).assertIsDisplayed()
-        compose.onNodeWithText("Overiť cenu · Comfort").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        compose.onNodeWithText("Overiť cenu · Comfort").performClick()
+        compose.onNodeWithText("Vybrať Comfort").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithText("Vybrať Comfort").performClick()
         assertEquals(listOf(VehicleAction.REQUEST_OFFER), actions)
     }
 
@@ -75,13 +75,27 @@ class VehicleSelectionDeviceTest {
             } } } } }
         compose.onNodeWithText("Obnoviť ceny").assertIsDisplayed().performClick()
         assertEquals(listOf(VehicleAction.REFRESH_PRICE), actions)
-        compose.onNodeWithText("Overiť cenu", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Vybrať ", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun aHeldOfferContinuesToCheckoutAndStillAllowsAnotherCategory() {
+        ready(VehicleCategory.ECONOMY)
+        val held = model.value.offerAcquired(1, AuthoritativeOffer(java.util.UUID.randomUUID(), VehicleCategory.ECONOMY, BigDecimal(8), now.plusSeconds(60)), now)
+        var changes = 0
+        compose.setContent { CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
+            Box(Modifier.requiredSize(412.dp, 640.dp)) { TaxidoDesignTheme(false) { Surface { Column(Modifier.verticalScroll(rememberScrollState())) {
+                VehicleSelectionPanel(held.presentation(now.plusSeconds(1)), {}, { actions += it }, { changes++ })
+            } } } } } }
+        compose.onNodeWithText("Zmeniť kategóriu").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(1, changes); assertTrue(actions.isEmpty())
+        compose.onNodeWithText("Pokračovať").performScrollTo().performClick()
+        assertEquals(listOf(VehicleAction.CONTINUE), actions)
     }
 
     @Test fun darkThemeAndTwoHundredPercentFontKeepEveryActionReachableByScrolling() {
         dark.value = true; font.floatValue = 2f
         ready(VehicleCategory.ECONOMY); compose.setContent { Host() }
-        compose.onNodeWithText("Overiť cenu · Comfort").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithText("Vybrať Comfort").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         compose.onNodeWithText("XXL").performScrollTo().assertIsDisplayed()
     }
 }

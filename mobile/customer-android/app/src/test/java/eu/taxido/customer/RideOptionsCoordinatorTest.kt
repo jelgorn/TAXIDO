@@ -146,6 +146,22 @@ class RideOptionsCoordinatorTest {
         assertEquals(VehicleSelectionStage.READY, c.state.value.presentation(clock).stage)
     }
 
+    @Test fun refreshAfterOfferExpiryReleasesItSoANewQuoteCanBeRequested() = runTest {
+        var clock = rideNow
+        val transport = Transport { rideOptionsBody(calculatedAt = clock, expiresAt = clock.plusSeconds(90)) }
+        val offers = Offers { quote(it, "8.90", ttl = 20) }
+        val c = coordinator(this, transport, offers) { clock }
+        c.routeChanged(routeA); runCurrent(); c.select(economy); c.requestOffer(); runCurrent()
+        clock = rideNow.plusSeconds(10); c.refresh(); runCurrent()
+        assertNotNull("A still-valid offer survives a refresh", c.state.value.offer)
+        clock = rideNow.plusSeconds(20)
+        assertEquals(VehicleSelectionStage.EXPIRED, c.state.value.presentation(clock).stage)
+        c.perform(VehicleAction.REFRESH_PRICE); runCurrent()
+        assertNull(c.state.value.offer); assertEquals(economy, c.state.value.selected)
+        assertEquals(VehicleAction.REQUEST_OFFER, c.state.value.presentation(clock).cta.action)
+        assertEquals("Refreshing never requests a quote", 1, offers.asked.size)
+    }
+
     @Test fun failedEstimateAllowsExplicitRetryOnly() = runTest {
         val transport = Transport { n -> if (n == 1) throw AuthException(Failure.UNAVAILABLE) else rideOptionsBody() }
         val c = coordinator(this, transport, Offers { error("none") })

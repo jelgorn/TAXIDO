@@ -54,11 +54,11 @@ private val validityFormat = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(Zo
 /**
  * Compact vehicle-selection content for a bottom panel: category rows, prominent price, state message and one contextual
  * CTA. Typed state and callbacks only; it performs no API calls and holds no state. The host supplies the sheet/container
- * and calls [onSelect], [onAction] and [onDeclinePriceChange] on the (future) route ViewModel.
+ * and calls [onSelect], [onAction] and [onDeclinePriceChange] ("Zmeniť kategóriu" while an offer is held) on the (future) route ViewModel.
  */
 @Composable
 fun VehicleSelectionPanel(ui: VehicleSelectionUi, onSelect: (VehicleCategory) -> Unit, onAction: (VehicleAction) -> Unit,
-    onDeclinePriceChange: () -> Unit, modifier: Modifier = Modifier, maxRowsHeight: Dp = 360.dp) {
+    onDeclinePriceChange: () -> Unit, modifier: Modifier = Modifier, maxRowsHeight: Dp = 360.dp, checking: Boolean = false) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.md)) {
         // One shared availability note is said once; differing categories keep their own.
         val shared = ui.rows.map { it.note }.distinct().singleOrNull()?.takeIf { ui.rows.size > 1 }
@@ -71,10 +71,11 @@ fun VehicleSelectionPanel(ui: VehicleSelectionUi, onSelect: (VehicleCategory) ->
         if (ui.rows.isEmpty() && ui.stage == VehicleSelectionStage.LOADING) VehicleCategory.entries.forEach { VehicleSkeleton(it) }
         if (ui.priceText != null) VehiclePriceBlock(ui)
         ui.message?.let { StatusMessage(it, ui.warning) }
-        if (ui.stage == VehicleSelectionStage.PRICE_CHANGED)
+        if (ui.stage == VehicleSelectionStage.PRICE_CHANGED || ui.stage == VehicleSelectionStage.OFFER_READY)
             TaxidoButton("Zmeniť kategóriu", onDeclinePriceChange, Modifier.fillMaxWidth(), variant = TaxidoButtonVariant.TEXT)
-        TaxidoButton(ui.cta.label, { onAction(ui.cta.action) }, Modifier.fillMaxWidth(),
-            enabled = ui.cta.enabled && ui.cta.action != VehicleAction.NONE, loading = ui.cta.busy)
+        // While the binding quote is being fetched the single button shows it and cannot be tapped again.
+        TaxidoButton(if (checking) "Overujeme cenu…" else ui.cta.label, { onAction(ui.cta.action) }, Modifier.fillMaxWidth(),
+            enabled = !checking && ui.cta.enabled && ui.cta.action != VehicleAction.NONE, loading = checking || ui.cta.busy)
     }
 }
 

@@ -181,6 +181,6 @@ internal fun buildVehicleSelectionUi(model: RideOfferModel, now: Instant): Vehic
         cta = when {
             !anyPriced -> VehicleCtaUi(VehicleAction.EDIT_ROUTE, "Upraviť trasu", enabled = true)
             selected == null -> none
-            else -> VehicleCtaUi(VehicleAction.REQUEST_OFFER, "Overiť cenu · ${selected.rideOptionName()}", enabled = true)
+            else -> VehicleCtaUi(VehicleAction.REQUEST_OFFER, "Vybrať ${selected.rideOptionName()}", enabled = true)
         })
 }

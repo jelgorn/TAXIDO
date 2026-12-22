@@ -189,6 +189,7 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
     fun bookingCreated(quoteId: UUID) {
         if (mutable.value.quote?.quoteId != quoteId) return
         expiryJob?.cancel()
+        coordinator?.dropOffer() // the used quote must not stay bookable on the vehicle panel
         mutable.value = mutable.value.copy(quote = null, knownQuoteId = null, expired = false,
             draft = mutable.value.draft.copy(quoteReference = null), message = "Objednávka už vznikla. Ďalšia jazda vyžaduje novú cenovú ponuku.")
     }

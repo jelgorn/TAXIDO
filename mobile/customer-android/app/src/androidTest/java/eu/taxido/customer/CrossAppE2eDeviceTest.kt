@@ -194,14 +194,14 @@ class CrossAppE2eDeviceTest {
         click("Pokračovať ku kategórii", invokeSemantics = true)
         privacy.stage = "i25-c-verify-category-step"
         compose.runOnIdle { assertEquals(2, route.state.value.step) }
-        waitText("Overiť cenu · Comfort"); click("Overiť cenu · Comfort")
-        waitText("2.46 € s DPH")
+        waitText("Vybrať Comfort"); click("Vybrať Comfort")
+        waitText("Potvrďte svoju jazdu"); waitText("2.46 € s DPH") // the binding offer opens checkout by itself
         if (recovery && !second) {
             val before = route.state.value
             foregroundOutage()
             assertEquals(before.draft, route.state.value.draft)
             assertEquals(before.quote, route.state.value.quote)
-            compose.onNodeWithText("Pokračovať k objednávke").assertDoesNotExist()
+            compose.onNodeWithText("Pokračovať k platbe").assertDoesNotExist()
             control("/c/demo09/rate-limit-me")
             click("Skúsiť znova")
             compose.waitUntil(15_000) { customerApp.auth?.state?.value?.failure == eu.taxido.customer.core.network.Failure.RATE_LIMITED }
@@ -226,14 +226,15 @@ class CrossAppE2eDeviceTest {
                 checkNotNull(value.quote).quoteId
             }
             lastRouteQuote = quote.toString()
+            click("Upraviť trasu"); waitText("Potvrdená cena")
             click("Upraviť body trasy")
             compose.onNodeWithTag("route-field-" + route.state.value.target).performClick(); click("Zrušiť vyhľadávanie", invokeSemantics = true)
             click("Pokračovať ku kategórii", invokeSemantics = true)
-            click("Skontrolovať trasu a cenu")
-            waitText("2.46 € s DPH")
+            waitText("Potvrdená cena")
             compose.runOnIdle { assertEquals(quote, route.state.value.draft.quoteReference) }
+            click("Pokračovať"); waitText("2.46 € s DPH")
         }
-        click("Pokračovať k objednávke"); waitText("Potvrďte svoju jazdu")
+        waitText("Potvrďte svoju jazdu")
         compose.onNodeWithText("Hotovosť").assertDoesNotExist()
         compose.onNodeWithText("Platba kartou cez GoPay").assertExists()
         // The gateway opens by itself after the intent exists; keep the external browser out of the test, the provider is synthetic.

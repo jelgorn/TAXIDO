@@ -166,6 +166,22 @@ class RouteViewModelTest {
             model.requestOffer(); model.step(2); assertFalse(model.state.value.checkoutRequested)
         } finally { model.viewModelScope.cancel(); Dispatchers.resetMain() }
     }
+    @Test fun aQuoteUsedByABookingIsNoLongerBookableOnTheVehiclePanel() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val api = CustomerApi(); val auth = AuthRepository(api, MemorySession()); auth.login("customer@example.test", "synthetic-password")
+        val estimates = eu.taxido.customer.feature.rideoptions.RideOptionsClient(object : eu.taxido.customer.feature.rideoptions.RideOptionsTransport {
+            override suspend fun rideOptions(body: String) = Instant.now().let { rideOptionsBody(calculatedAt = it, expiresAt = it.plusSeconds(90)) }
+        })
+        val model = RouteViewModel(auth, QuoteRepository(auth), FakePlacesProvider(), FakeLocationProvider(), estimates)
+        try {
+            runCurrent(); ready(model); model.step(2); runCurrent()
+            api.respond = { _, _ -> quoteBody(model.state.value.draft, now = Instant.now()) }
+            model.requestOffer(); runCurrent()
+            assertNotNull(model.offers.value.offer)
+            model.bookingCreated(model.state.value.quote!!.quoteId)
+            assertNull(model.state.value.quote); assertNull(model.offers.value.offer)
+        } finally { model.viewModelScope.cancel(); Dispatchers.resetMain() }
+    }
     @Test fun addressesAreShortAndDropPostcodeAndCountry() {
         assertEquals("Pribinova 8, Bratislava", shortAddress("Pribinova", "8", "Bratislava", "Pribinova 8, 811 09 Bratislava, Slovensko"))
         assertEquals("Pribinova, Bratislava", shortAddress("Pribinova", null, "Bratislava", null))
