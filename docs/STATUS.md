@@ -112,7 +112,7 @@ Lokálne na `codex/customer-ui-01`, bez push a PR. Kód: `0aea4b6a`, `0899b4d9`,
 - Places: text vyhľadaného miesta sa pri mape nezobrazuje ([analýza](architecture/google-places-eea-compliance.md)).
 
 **Syntetické overenie:** Customer a Driver JVM, lint, debug/release/androidTest build; Route E2E 2/2, Checkout E2E 7/7
-(na `b275062f`); Customer device sada mimo fixture/live testov: 115 testov, všetky prešli (113 na šírke 768 px, obe maticové na API 35); `BookingReviewTest` matice a test
+(na `ea3675d1`, teda po presune tlačidla); Customer device sada mimo fixture/live testov: 115 testov, všetky prešli (113 na šírke 768 px, obe maticové na API 35); `BookingReviewTest` matice a test
 komponentov vyžadujú šírku ≥393 dp / presne 360 alebo 384 dp (overené na API 35, s hustotou 450).
 Driver device sada 184 testov: zostávajúce zlyhania boli viazané na nastavenie (200 % písmo, čisté oprávnenia –
 oba potom prešli) alebo na opt-in fixture (`DriverOffersRecoveryDeviceTest`, `PushDeviceTest`, nespustené s fixture).
