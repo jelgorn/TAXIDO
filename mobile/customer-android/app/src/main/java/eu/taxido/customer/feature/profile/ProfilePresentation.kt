@@ -14,6 +14,8 @@ fun ProfileState.presentation() = when {
     saveConfirmed == true -> ProfilePresentation.SAVED_CONFIRMED
     else -> ProfilePresentation.PROFILE_READY
 }
+/** Field errors to show: those of the last save plus every field in [left], which the user has finished editing. */
+fun ProfileState.visibleErrors(left: Set<String>): Map<String, String> = form.inputErrors().filterKeys { it in left } + errors
 fun ProfileForm.inputErrors(): Map<String, String> {
     val current = normalized()
     return buildMap {

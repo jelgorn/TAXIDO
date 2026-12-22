@@ -1,5 +1,6 @@
 package eu.taxido.customer.feature.route
 
+import eu.taxido.customer.feature.rideoptions.VehicleCard
 import eu.taxido.customer.feature.rideoptions.rideOptionImage
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -12,7 +13,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -32,13 +32,8 @@ import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 @Composable
-internal fun RouteStatusPanel(message: String, warning: Boolean = false) {
-    val c = LocalTaxidoColors.current
-    Surface(color = if (warning) c.warningBackground else c.surfaceAlt,
-        contentColor = if (warning) c.warning else c.foreground, shape = RoundedCornerShape(TaxidoDimensions.inputRadius)) {
-        Text(message, Modifier.fillMaxWidth().padding(TaxidoSpacing.base).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
-    }
-}
+internal fun RouteStatusPanel(message: String?, warning: Boolean = false) =
+    TaxidoFormFeedback(message, if (warning) TaxidoFeedbackTone.WARNING else TaxidoFeedbackTone.INFO)
 
 internal fun fieldLabel(entry: RouteEntry) = when (entry.id) { "pickup" -> "Nástup"; else -> "Cieľ" }
 
@@ -157,21 +152,15 @@ internal fun VehicleCategorySelector(selected: VehicleCategory, change: (Vehicle
     Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
         VehicleCategory.entries.forEach { category ->
             val active = category == selected
-            Surface(color = if (active) c.selected else c.surface, contentColor = c.foreground,
-                shape = RoundedCornerShape(TaxidoDimensions.optionRadius),
-                border = BorderStroke(if (active) 2.dp else 1.dp, if (active) c.primary else c.divider)) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 88.dp).selectable(active, role = Role.RadioButton) { change(category) }
-                    .padding(TaxidoSpacing.base), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.md)) {
-                    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(category.rideOptionImage()), null,
-                        Modifier.size(92.dp, 56.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
-                    Column(Modifier.weight(1f)) {
-                        Text(category.displayName(), style = MaterialTheme.typography.titleMedium)
-                        Text(category.description(), style = MaterialTheme.typography.bodySmall, color = c.mutedForeground)
-                        if (active) Text("Vybrané", style = MaterialTheme.typography.bodySmall, color = c.primary)
-                    }
-                    RadioButton(active, onClick = null)
+            VehicleCard(active, { change(category) }, c.selected, c.foreground, Modifier.heightIn(min = 88.dp), TaxidoSpacing.base) {
+                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(category.rideOptionImage()), null,
+                    Modifier.size(92.dp, 56.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                Column(Modifier.weight(1f)) {
+                    Text(category.displayName(), style = MaterialTheme.typography.titleMedium)
+                    Text(category.description(), style = MaterialTheme.typography.bodySmall, color = c.mutedForeground)
+                    if (active) Text("Vybrané", style = MaterialTheme.typography.bodySmall, color = c.primary)
                 }
+                RadioButton(active, onClick = null)
             }
         }
     }

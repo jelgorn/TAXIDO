@@ -132,7 +132,7 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
                     { model.price() }, Modifier.fillMaxWidth(), loading = state.busy)
             }
         }) {
-        state.message?.let { RouteStatusPanel(it, warning = true) }
+        RouteStatusPanel(state.message, warning = true)
         when {
             state.step == 1 -> {
                 RouteFields(state, search, open = { id -> model.target(id); model.openSearch() },
@@ -162,8 +162,8 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
                         vehicleAction, { if (priceChangePending) model.declinePriceChange() else model.changeCategory() }, showAction = false, scrollRows = false)
                 } else {
                     // Estimates are unavailable (disabled, offline, rejected): the existing server-quote path stays fully usable.
-                    offers.failure?.takeIf { it != eu.taxido.customer.feature.rideoptions.RideOptionsFailure.ESTIMATES_DISABLED }
-                        ?.let { RouteStatusPanel(it.text(), warning = true) }
+                    RouteStatusPanel(offers.failure?.takeIf { it != eu.taxido.customer.feature.rideoptions.RideOptionsFailure.ESTIMATES_DISABLED }?.text(),
+                        warning = true)
                     Text("Cenu a dostupnosť pre zvolenú kategóriu overíme. Kapacita závisí od konkrétneho vozidla.",
                         style = MaterialTheme.typography.bodyMedium)
                     VehicleCategorySelector(state.draft.vehicleCategory, model::selectVehicle)

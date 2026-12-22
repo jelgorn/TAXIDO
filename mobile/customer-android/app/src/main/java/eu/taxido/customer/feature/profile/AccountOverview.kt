@@ -15,18 +15,25 @@ import androidx.compose.ui.unit.dp
 import eu.taxido.customer.R
 import eu.taxido.customer.app.CustomerDestination
 import eu.taxido.customer.core.ui.design.*
+import eu.taxido.customer.core.ui.message
 
 @Composable
 fun AccountOverview(state: ProfileState, open: (CustomerDestination) -> Unit, logout: () -> Unit,
-    history: () -> Unit = { open(CustomerDestination.BOOKING_HISTORY) }) {
-    TaxidoFormLayout("Účet", "", showBrand = false) {
+    history: () -> Unit = { open(CustomerDestination.BOOKING_HISTORY) }, refresh: () -> Unit = {}) {
+    TaxidoFormLayout("Účet", "", showBrand = false, refreshing = state.refreshing, refreshEnabled = !state.busy, refresh = refresh) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
             Box(Modifier.size(54.dp).background(LocalTaxidoColors.current.surfaceAlt, CircleShape), contentAlignment = Alignment.Center) {
                 TaxidoGlyph(R.drawable.ui_user)
             }
-            Text(state.profile?.let { "${it.firstName} ${it.lastName}" } ?: "Váš zákaznícky účet",
+            if (state.presentation() == ProfilePresentation.LOADING) TaxidoLoadingSkeleton(Modifier.weight(1f), "Načítavame údaje účtu") {
+                TaxidoSkeletonBlock(Modifier.fillMaxWidth(.7f).height(24.dp))
+            } else Text(state.profile?.let { "${it.firstName} ${it.lastName}" } ?: "Váš zákaznícky účet",
                 Modifier.weight(1f), style = TaxidoType.sectionHeading)
         }
+        // The menu stays usable; only the name depends on this read.
+        TaxidoFormFeedback(state.failure?.message(), TaxidoFeedbackTone.ERROR)
+        if (state.failure != null) TaxidoButton("Skúsiť znova", refresh, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY,
+            enabled = !state.busy && !state.refreshing)
         TaxidoMenuRow(R.drawable.ui_user, "Osobné údaje", "Profil a preferovaný jazyk") { open(CustomerDestination.PROFILE) }
         TaxidoMenuRow(R.drawable.ui_rides, "Platby za jazdy", "Stav platby v detaile jazdy", history)
         TaxidoMenuRow(R.drawable.ui_bell, "Upozornenia") { open(CustomerDestination.NOTIFICATIONS) }
@@ -41,7 +48,7 @@ fun AccountOverview(state: ProfileState, open: (CustomerDestination) -> Unit, lo
 }
 
 @Composable
-fun CustomerAccountPage(destination: CustomerDestination, back: () -> Unit, rides: () -> Unit, profile: () -> Unit,
+fun CustomerAccountPage(destination: CustomerDestination, back: () -> Unit, profile: () -> Unit,
     notificationControls: (@Composable () -> Unit)? = null) {
     val context = LocalContext.current
     val title = when (destination) {
@@ -57,7 +64,6 @@ fun CustomerAccountPage(destination: CustomerDestination, back: () -> Unit, ride
                     if (notificationControls != null) notificationControls()
                     else TaxidoIllustratedEmpty(R.drawable.empty_inbox, "Upozornenia zatiaľ nie sú dostupné",
                             "Stav jazdy nájdete v Mojich jazdách.")
-                    TaxidoButton("Otvoriť moje jazdy", rides, Modifier.fillMaxWidth())
                     TaxidoMenuRow(R.drawable.ui_bell, "Systémové upozornenia", "Nastavenia Androidu") {
                         context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
                     }
@@ -73,7 +79,6 @@ fun CustomerAccountPage(destination: CustomerDestination, back: () -> Unit, ride
                     Faq("Ako objednám jazdu?", "Vyberte cieľ a miesto nástupu, skontrolujte kategóriu a cenu. Objednávku potvrdí služba až po autorizácii karty cez GoPay.")
                     Faq("Čo ak sa preruší pripojenie?", "Otvorte Moje jazdy alebo Overiť objednávku na Domove. Najprv načítajte stav pôvodnej požiadavky, aby nevznikla duplicitná objednávka.")
                     Faq("Ako zruším hľadanie vodiča?", "V detaile hľadanej jazdy zvoľte Zrušiť jazdu. Výsledok potvrdzuje server; po prijatí vodičom nemusí byť zrušenie dostupné.")
-                    TaxidoButton("Moje jazdy", rides, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY)
                 }
             }
         }

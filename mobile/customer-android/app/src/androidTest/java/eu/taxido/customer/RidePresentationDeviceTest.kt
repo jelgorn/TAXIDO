@@ -124,6 +124,21 @@ class RidePresentationDeviceTest {
         compose.onAllNodesWithContentDescription("Detail jazdy").assertCountEquals(2)
         compose.onAllNodesWithContentDescription("Detail jazdy")[1].performScrollTo().assertIsDisplayed(); capture("history-multiple")
     }
+    @Test fun historyReceiptLoadsAsSkeletonAndLeavesHomeToTheGlassPill() {
+        compose.setContent { TaxidoDesignTheme(false) {
+            ActiveBookingScreen(state.value, GoogleCustomerMapAdapter(false), {}, {}, {}, {}, receipt = true)
+        } }
+        compose.onNodeWithContentDescription("Načítavame detail jazdy").assertIsDisplayed()
+        for (next in listOf(RideState(id = id, failure = eu.taxido.customer.core.network.Failure.NETWORK),
+            RideState(id = id, detail = detail(BookingStatus.COMPLETED), fresh = true))) {
+            compose.runOnIdle { state.value = next }
+            compose.onNodeWithContentDescription("Načítavame detail jazdy").assertDoesNotExist()
+            compose.onNodeWithText("Načítať aktuálny stav").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Späť na úvod").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Úvod").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Späť").assertIsDisplayed().assertHasClickAction()
+        }
+    }
     @Test fun abortedRideAndPaymentReleaseAreSeparateAtTwoHundredPercent() {
         val cancelled = detail(BookingStatus.ABORTED).copy(abortedAt = now, abortedByDriver = true,
             paymentMethod = "CARD", payment = BookingPayment("GOPAY", "AUTHORIZED", "SANDBOX"))

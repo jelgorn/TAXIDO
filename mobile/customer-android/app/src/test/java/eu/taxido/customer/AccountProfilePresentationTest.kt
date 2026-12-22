@@ -71,6 +71,17 @@ class AccountProfilePresentationTest {
         assertEquals(setOf("email", "password"), account.form.value.errors.keys)
         account.email("a@example.test"); assertFalse(account.form.value.errors.containsKey("email")); assertTrue(calls.calls.isEmpty())
     }
+    @Test fun errorsShowOnlyForLeftFilledFieldsOrAfterSubmit() {
+        val typing = AccountForm(AccountPage.REGISTER, email = "a", password = "")
+        assertTrue(typing.visibleErrors(emptySet()).isEmpty())
+        assertEquals(setOf("email"), typing.visibleErrors(setOf("email", "password")).keys)
+        assertEquals(setOf("password"), typing.copy(errors = mapOf("password" to R.string.auth_password_error)).visibleErrors(emptySet()).keys)
+        val profile = ProfileState(form = ProfileForm("Zuzana", "", "0900"), loaded = true, editing = true)
+        assertTrue(profile.visibleErrors(emptySet()).isEmpty())
+        assertEquals(setOf("phoneNumber"), profile.visibleErrors(setOf("firstName", "phoneNumber")).keys)
+        // A save marks every wrong field, including empty ones, as finished.
+        assertEquals(profile.form.inputErrors(), profile.visibleErrors(profile.form.inputErrors().keys))
+    }
     @Test fun registrationIsGenericAndDoesNotLogin() = withModels { _, auth, calls, account, _ ->
         account.open(AccountPage.REGISTER); account.email("a@example.test"); account.password("a".repeat(12)); account.confirmation("a".repeat(12)); account.submit()
         until { !account.form.value.busy }; assertEquals(AccountPage.VERIFY, account.form.value.page)

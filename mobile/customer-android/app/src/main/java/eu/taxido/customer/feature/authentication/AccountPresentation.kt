@@ -50,6 +50,10 @@ fun AccountForm.inputErrors(): Map<String, Int> = buildMap {
     if (page == AccountPage.CHANGE_EMAIL && (!AccountValidation.email(newEmail.trim()) || newEmail.trim().equals(email.trim(), true)))
         put("newEmail", R.string.auth_new_email_error)
 }
+/** Field errors to show: those of the last submit plus filled fields in [left], which the user has finished editing. */
+fun AccountForm.visibleErrors(left: Set<String>): Map<String, Int> = inputErrors().filterKeys { it in left && when (it) {
+    "email" -> email; "newEmail" -> newEmail; "password" -> password; "confirmation" -> confirmation; "code" -> code; else -> ""
+}.isNotEmpty() } + errors
 fun LogoutResult.message() = when (this) {
     LogoutResult.CONFIRMED -> "Server potvrdil odhlásenie."
     LogoutResult.CREDENTIAL_REJECTED -> "Relácia už nie je platná."

@@ -68,8 +68,7 @@ class CustomerRedesignDeviceTest {
                 route = { Text("Testovací vnorený cieľ") }, profile = { Text("Testovací profil") },
                 account = { Text("Neprihlásený zákazník") }, rides = { Text("Testovací zoznam jázd") },
                 accountRoot = { AccountOverview(ProfileState(), shell::open, {}) },
-                extra = { destination -> CustomerAccountPage(destination, { shell.back() },
-                    { shell.rides(eu.taxido.customer.core.network.BookingScope.ACTIVE) }, { shell.open(CustomerDestination.PROFILE) }) })
+                extra = { destination -> CustomerAccountPage(destination, { shell.back() }, { shell.open(CustomerDestination.PROFILE) }) })
         } }
         compose.runOnIdle { shell.rides(eu.taxido.customer.core.network.BookingScope.HISTORY); shell.open(CustomerDestination.HOME) }
         compose.onNodeWithText("Otvoriť aktívnu jazdu").performScrollTo().performClick()
@@ -80,7 +79,7 @@ class CustomerRedesignDeviceTest {
         capture("account-light-font100")
         compose.onNodeWithText("Upozornenia").performScrollTo().performClick()
         compose.onNodeWithText("Upozornenia zatiaľ nie sú dostupné", substring = true).performScrollTo().assertIsDisplayed()
-        compose.onAllNodesWithText("Domov").assertCountEquals(0)
+        compose.onNode(hasText("Domov") and isSelectable()).assertIsDisplayed()
         compose.runOnIdle { session.value = SessionState(SessionStatus.ANONYMOUS, epoch = 2) }
         compose.onNodeWithText("Neprihlásený zákazník").assertIsDisplayed()
         compose.onNodeWithText("Osobné údaje").assertDoesNotExist()
@@ -90,7 +89,7 @@ class CustomerRedesignDeviceTest {
     @Test fun supplementaryPagesHaveTruthfulActionsInBothThemes() {
         val page = mutableStateOf(CustomerDestination.SETTINGS)
         var back = 0
-        compose.setContent { Host { CustomerAccountPage(page.value, { back++ }, {}, {}) } }
+        compose.setContent { Host { CustomerAccountPage(page.value, { back++ }, {}) } }
         for (isDark in listOf(false, true)) {
             compose.runOnIdle { dark.value = isDark; font.floatValue = if (isDark) 2f else 1f }
             for (destination in listOf(CustomerDestination.SETTINGS, CustomerDestination.NOTIFICATIONS, CustomerDestination.SUPPORT)) {
@@ -98,7 +97,8 @@ class CustomerRedesignDeviceTest {
                 capture("${destination.name.lowercase()}-${if (isDark) "dark-font200" else "light-font100"}")
                 compose.onNodeWithContentDescription("Späť").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
                 if (destination == CustomerDestination.NOTIFICATIONS) {
-                    compose.onNodeWithText("Otvoriť moje jazdy").performScrollTo().assertHasClickAction()
+                    compose.onNodeWithText("Systémové upozornenia").performScrollTo().assertHasClickAction()
+                    compose.onNodeWithText("Otvoriť moje jazdy").assertDoesNotExist()
                     compose.onNodeWithText("Označiť všetky ako prečítané").assertDoesNotExist()
                 }
             }
@@ -134,6 +134,12 @@ class CustomerRedesignDeviceTest {
 
     }
 
+    /** The list is lazy: a row outside the viewport exists only after scrolling to it. */
+    private fun ride(matcher: SemanticsMatcher): SemanticsNodeInteraction {
+        compose.onNodeWithTag(RIDE_LIST_TAG).performScrollToNode(matcher)
+        return compose.onNode(matcher)
+    }
+
     @Test fun rideListsShowRealStatusEmptyLoadingAndErrorPresentations() {
         val scope = mutableStateOf(eu.taxido.customer.core.network.BookingScope.ACTIVE)
         val state = mutableStateOf(RideState(loaded = true))
@@ -160,20 +166,20 @@ class CustomerRedesignDeviceTest {
             BookingRouteLabel(1, "DROPOFF", "Testovacie centrum", "Testovacia 2"))
         compose.runOnIdle { state.value = RideState(loaded = true, overview = true,
             activeItems = listOf(trip.copy(stops = route)), items = listOf(trip.copy(id = UUID.fromString("83e4567e-e89b-12d3-a456-426614174000"), status = BookingStatus.COMPLETED, stops = route), older)) }
-        compose.onNodeWithText("Aktuálna jazda").performScrollTo().assertIsDisplayed()
+        ride(hasText("Aktuálna jazda")).assertIsDisplayed()
         compose.onNodeWithText("Aktívne").assertDoesNotExist()
         compose.onNodeWithText("História").assertDoesNotExist()
-        compose.onNodeWithTag("booking-${older.id}").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        ride(hasTestTag("booking-${older.id}")).assertHeightIsAtLeast(48.dp).performClick()
         assertEquals(older.id, opened)
-        compose.onNodeWithText("Október 2026").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("November 2026").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Aktuálna jazda").performScrollTo()
+        ride(hasText("Október 2026")).assertIsDisplayed()
+        ride(hasText("November 2026")).assertIsDisplayed()
+        ride(hasText("Aktuálna jazda"))
         capture("rides-unified-light-font100")
         compose.runOnIdle { dark.value = true; font.floatValue = 2f }
-        compose.onNodeWithTag("booking-${older.id}").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        ride(hasTestTag("booking-${older.id}")).assertHeightIsAtLeast(48.dp).performClick()
         assertEquals(older.id, opened)
-        compose.onNodeWithText("November 2026").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Aktuálna jazda").performScrollTo().assertIsDisplayed()
+        ride(hasText("November 2026")).assertIsDisplayed()
+        ride(hasText("Aktuálna jazda")).assertIsDisplayed()
     }
 
     @Test fun staleOrTerminalRideNeverPassesLocationToRenderer() {

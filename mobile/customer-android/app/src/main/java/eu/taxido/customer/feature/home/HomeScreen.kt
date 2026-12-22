@@ -8,21 +8,21 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.testTag
 import eu.taxido.customer.R
 import eu.taxido.customer.app.HomeSheet
 import eu.taxido.customer.core.maps.CustomerMapAdapter
+import eu.taxido.customer.core.maps.CustomerMapSheet
 import eu.taxido.customer.core.location.LocationFailure
 import eu.taxido.customer.feature.booking.BookingListItem
-import androidx.compose.ui.layout.onSizeChanged
 import eu.taxido.customer.core.ui.design.*
 import eu.taxido.customer.feature.booking.label
 import eu.taxido.customer.feature.route.displayName
 import eu.taxido.customer.feature.route.HomeLocation
 import java.util.UUID
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(map: CustomerMapAdapter, sheet: HomeSheet, changeSheet: (HomeSheet) -> Unit, route: () -> Unit, profile: () -> Unit,
     recovery: (() -> Unit)? = null, rides: (() -> Unit)? = null,
@@ -92,26 +92,13 @@ fun HomeScreen(map: CustomerMapAdapter, sheet: HomeSheet, changeSheet: (HomeShee
                 Column(Modifier.heightIn(max = viewportHeight * .6f).verticalScroll(rememberScrollState())) { panel() }
             }
         } else {
-            val bottom = rememberStandardBottomSheetState()
-            val scaffold = rememberBottomSheetScaffoldState(bottomSheetState = bottom)
             // The collapsed sheet is as tall as its content, so the map gets the rest.
-            var content by remember { mutableStateOf(96.dp) }
-            val density = androidx.compose.ui.platform.LocalDensity.current
-            val peek = (content + TaxidoDimensions.touchMin).coerceAtMost(maxHeight * .6f)
-            // The sheet keeps its old anchor when the content height changes, so settle it again.
-            LaunchedEffect(sheet, peek) { if (sheet == HomeSheet.EXPANDED) bottom.expand() else bottom.partialExpand() }
-            BottomSheetScaffold(scaffoldState = scaffold, sheetPeekHeight = peek, sheetMaxWidth = maxWidth,
-                sheetContainerColor = LocalTaxidoColors.current.surface, sheetSwipeEnabled = false,
-                sheetDragHandle = { TaxidoSheetHandle(if (sheet == HomeSheet.EXPANDED) "Zbaliť panel" else "Rozbaliť panel")
-                    { changeSheet(if (sheet == HomeSheet.EXPANDED) HomeSheet.COLLAPSED else HomeSheet.EXPANDED) } },
-                sheetContent = { Column(Modifier.heightIn(max = viewportHeight - 48.dp).verticalScroll(rememberScrollState())
-                    .onSizeChanged { content = with(density) { it.height.toDp() } }
-                    .padding(TaxidoSpacing.base)) { panel() } }) {
+            CustomerMapSheet("panel", sheet == HomeSheet.EXPANDED, { changeSheet(if (it) HomeSheet.EXPANDED else HomeSheet.COLLAPSED) },
+                collapsedContent = Dp.Infinity, collapsedMap = viewportHeight * .4f, expandedMap = 0.dp,
+                background = LocalTaxidoColors.current.surface,
                 // Attribution remains inside the unobscured native SDK viewport.
-                Box(Modifier.fillMaxWidth().height((viewportHeight - peek).coerceAtLeast(0.dp))) {
-                    map.HomeViewport(location, Modifier.fillMaxSize())
-                    chrome()
-                }
+                map = { map.HomeViewport(location, it) }, overlay = chrome) {
+                Box(Modifier.padding(TaxidoSpacing.base)) { panel() }
             }
         }
     }

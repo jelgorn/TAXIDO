@@ -183,9 +183,37 @@ class AccountProfileDeviceTest {
         val profile = exampleProfile().copy(firstName = "Ž".repeat(100), lastName = "Š".repeat(100))
         compose.runOnIdle { profileState.value = ProfileState(profile, profile.form(), loaded = true, saveConfirmed = false, message = "Uloženie nebolo potvrdené. Skontrolujte aktuálne údaje.") }
         compose.onNodeWithText("Upraviť profil").performScrollTo().assertIsDisplayed(); capture("long-name-save-unconfirmed-font200", "Môj profil")
-        compose.runOnIdle { profileState.value = ProfileState(busy = true) }; capture("profile-loading", "Môj profil")
+        compose.runOnIdle { profileState.value = ProfileState(busy = true) }; compose.onNodeWithText("Načítavame profil…").performScrollTo().assertIsDisplayed(); capture("profile-loading", "Môj profil")
         compose.runOnIdle { profileState.value = null; session.value = SessionState(SessionStatus.LOGOUT_UNCONFIRMED) }
         compose.onNodeWithText("Vymazať iba lokálnu reláciu").performScrollTo().assertIsDisplayed(); capture("logout-unconfirmed-font200", "Odhlásenie nebolo potvrdené")
+    }
+    private val noError = SemanticsMatcher.keyNotDefined(SemanticsProperties.Error)
+    @Test fun errorAppearsAfterLeavingAFilledFieldAndClearsWhileTyping() {
+        open(true); compose.runOnIdle { model.open(AccountPage.REGISTER) }
+        val email = compose.onNode(hasSetTextAction() and hasText("E-mail"))
+        val password = compose.onNode(hasSetTextAction() and hasText("Heslo"))
+        email.performScrollTo().performClick().performTextInput("synthetic")
+        email.assert(noError); email.performImeAction()
+        email.assert(SemanticsMatcher.expectValue(SemanticsProperties.Error, "Zadajte platný e-mail."))
+        password.assert(noError) // An untouched empty field is not an error yet.
+        email.performScrollTo().performTextInput("@example.test"); email.assert(noError)
+        assertEquals(0, api.requests)
+        model.viewModelScope.cancel(); profiles.viewModelScope.cancel()
+    }
+    @Test fun accountRefreshKeepsTheNameAndOffersRetry() {
+        val profile = exampleProfile()
+        val state = mutableStateOf(ProfileState(busy = true))
+        var refreshes = 0
+        compose.setContent { TaxidoDesignTheme { Surface(Modifier.fillMaxSize()) { AccountOverview(state.value, {}, {}, refresh = { refreshes++ }) } } }
+        compose.onNodeWithContentDescription("Načítavame údaje účtu").assertIsDisplayed()
+        compose.onNodeWithText("Osobné údaje").assertHasClickAction()
+        compose.runOnIdle { state.value = ProfileState(profile, profile.form(), loaded = true) }
+        compose.onNodeWithContentDescription("Načítavame údaje účtu").assertDoesNotExist()
+        compose.onNode(hasScrollAction()).performTouchInput { swipeDown() }
+        compose.runOnIdle { assertEquals(1, refreshes); state.value = state.value.copy(failure = Failure.NETWORK) }
+        compose.onNodeWithText("Žofia Šťastná").assertIsDisplayed()
+        compose.onNodeWithText("Skúsiť znova").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(2, refreshes) }
     }
     @Test fun visibilityPasteBusyResendAndRateLimitUseRealViewModel() {
         open(true)

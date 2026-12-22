@@ -13,9 +13,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 
-/** The shell owns safeDrawing/IME insets. Every form action participates in this scroll. */
+/** The shell owns safeDrawing/IME insets. Every form action participates in this scroll. Pull-to-refresh is opt-in through [refresh]. */
 @Composable
-fun TaxidoFormLayout(title: String, supporting: String, showBrand: Boolean = true, entry: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+fun TaxidoFormLayout(title: String, supporting: String, showBrand: Boolean = true, entry: Boolean = false,
+    refreshing: Boolean = false, refreshEnabled: Boolean = true, refresh: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    if (refresh == null) FormPage(title, supporting, showBrand, entry, content)
+    else TaxidoPullToRefresh(refreshing, refresh, enabled = refreshEnabled) { FormPage(title, supporting, showBrand, entry, content) }
+}
+
+@Composable
+private fun FormPage(title: String, supporting: String, showBrand: Boolean, entry: Boolean, content: @Composable ColumnScope.() -> Unit) {
     val c = LocalTaxidoColors.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (entry) TaxidoSpacing.gutter else TaxidoSpacing.lg, vertical = TaxidoSpacing.lg), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.lg)) {

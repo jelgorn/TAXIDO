@@ -65,22 +65,34 @@ fun RideScreen(state: RideState, scope: BookingScope, id: UUID?, model: RideView
         if (cancel) CancelConfirmationDialog({ cancel = false }, { cancel = false; model.cancel() })
         ActiveBookingScreen(state.takeIf { it.id == id } ?: RideState(), map, { cancel = true }, model::refresh, { list(scope) }, home,
             driverLocation.takeIf { scope == BookingScope.ACTIVE && state.id == id && state.detail?.id == id &&
-                it.bookingId == id && it.epoch == state.epoch && model.currentLocation(it) } ?: TrackingReading(), model::rate, help)
+                it.bookingId == id && it.epoch == state.epoch && model.currentLocation(it) } ?: TrackingReading(), model::rate, help,
+            receipt = scope == BookingScope.HISTORY)
     }
 }
 
+/**
+ * [receipt] is a ride opened from history. CustomerNavigation.section() keeps the glass pill there, so the screen adds no
+ * second way home. A ride followed live hides the pill and keeps its own home actions.
+ */
 @Composable
 fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () -> Unit, refresh: () -> Unit,
     back: () -> Unit, home: () -> Unit, tracking: TrackingReading = TrackingReading(),
-    rate: (Int) -> Unit = {}, help: (() -> Unit)? = null) {
+    rate: (Int) -> Unit = {}, help: (() -> Unit)? = null, receipt: Boolean = false) {
     val detail = state.detail
+    if (receipt && detail == null && state.failure == null) {
+        Column(Modifier.fillMaxSize()) {
+            TaxidoTopBar("Detail jazdy", back)
+            ReceiptSkeleton(map.configured)
+        }
+        return
+    }
     val point = tracking.point.takeIf { state.fresh && detail?.status?.assigned() == true }
     val mapReady = map.configured && detail != null && detail.stops.all { it.coordinates != null }
     val panel = activeRidePanelModel(state, tracking, mapAvailable = map.configured && (detail == null || mapReady))
     if (panel != null) {
         // One shared adaptive panel over the existing map; the host bounds its height.
         Column(Modifier.fillMaxSize()) {
-            TaxidoTopBar("Detail jazdy", back) { TaxidoIconButton(R.drawable.ui_home, "Úvod", home) }
+            TaxidoTopBar("Detail jazdy", back) { if (!receipt) TaxidoIconButton(R.drawable.ui_home, "Úvod", home) }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val panelMax = if (mapReady) maxHeight * 0.62f else maxHeight
                 if (mapReady && detail != null) {
@@ -91,13 +103,13 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
                     map.TrackedBookingViewport(draft, panel.mapDriverPoint, panel.mapDriverPointOld, Modifier.fillMaxSize())
                 }
                 ActiveRidePanel(panel, cancel, refresh, Modifier.align(Alignment.BottomCenter).heightIn(max = panelMax),
-                    onSupport = help, onHome = home, driverPhoto = state.photo.takeIf { state.fresh })
+                    onSupport = help, onHome = home.takeIf { !receipt }, driverPhoto = state.photo.takeIf { state.fresh })
             }
         }
         return
     }
     Column(Modifier.fillMaxSize()) {
-        TaxidoTopBar("Detail jazdy", back) { TaxidoIconButton(R.drawable.ui_home, "Úvod", home) }
+        TaxidoTopBar("Detail jazdy", back) { if (!receipt) TaxidoIconButton(R.drawable.ui_home, "Úvod", home) }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
             if (detail == null || detail.status.active()) BookingStatusPanel(state, cancel, refresh)
             else {
@@ -106,7 +118,7 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
                 if (detail.abortedByDriver) Text("Vodič ukončil jazdu pred jej začatím.", fontSize = 16.sp)
                 Text(detail.createdAt.display(), color = LocalTaxidoColors.current.mutedForeground, fontSize = 14.sp,
                     modifier = Modifier.padding(top = 7.dp, bottom = 20.dp))
-                state.failure?.let { TaxidoFormFeedback(it.message(), TaxidoFeedbackTone.ERROR) }
+                TaxidoFormFeedback(state.failure?.message(), TaxidoFeedbackTone.ERROR)
                 if (state.cancelUnknown) TaxidoFormFeedback("Výsledok zrušenia nie je potvrdený. Jazda mohla pokračovať alebo byť zrušená. Načítajte aktuálny stav.", TaxidoFeedbackTone.WARNING)
                 if (!state.fresh) TaxidoFormFeedback("Posledný potvrdený stav. Obnovujeme údaje; akcie sú do overenia nedostupné.", TaxidoFeedbackTone.WARNING)
             }
@@ -143,11 +155,23 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
                 if (!detail.status.active()) {
                     TaxidoButton("Načítať aktuálny stav", refresh, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT,
                         enabled = !state.loading && !state.ratingBusy)
-                    TaxidoButton("Späť na úvod", home, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY)
+                    if (!receipt) TaxidoButton("Späť na úvod", home, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY)
                 }
             }
             if (help != null) TaxidoButton("Pomoc a podpora", help, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT)
         }
+    }
+}
+
+/** Heading, date, map and the first sections of a receipt; no invented values. */
+@Composable
+private fun ReceiptSkeleton(map: Boolean) = TaxidoLoadingSkeleton(Modifier.padding(horizontal = 20.dp), "Načítavame detail jazdy") {
+    TaxidoSkeletonBlock(Modifier.fillMaxWidth(.7f).height(32.dp))
+    TaxidoSkeletonBlock(Modifier.fillMaxWidth(.4f).height(16.dp))
+    if (map) TaxidoSkeletonBlock(Modifier.fillMaxWidth().height(220.dp))
+    repeat(2) {
+        TaxidoSkeletonBlock(Modifier.fillMaxWidth(.3f).height(16.dp))
+        repeat(3) { TaxidoSkeletonBlock(Modifier.fillMaxWidth().height(20.dp)) }
     }
 }
 

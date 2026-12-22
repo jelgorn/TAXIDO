@@ -45,7 +45,7 @@ class UxPolishDeviceTest {
                             "rides" -> RideListScreen(RideState(loaded=true,overview=true),BookingScope.ACTIVE,{},{},{},{},{})
                             "account" -> AccountOverview(ProfileState(),{}, {})
                             "search" -> Column(Modifier.padding(20.dp)) { AddressPicker(PlaceSearchState("Test",noResults=true),{},{},false) }
-                            else -> CustomerAccountPage(when(page.value) { "notifications" -> CustomerDestination.NOTIFICATIONS; "settings" -> CustomerDestination.SETTINGS; else -> CustomerDestination.SUPPORT },{},{},{})
+                            else -> CustomerAccountPage(when(page.value) { "notifications" -> CustomerDestination.NOTIFICATIONS; "settings" -> CustomerDestination.SETTINGS; else -> CustomerDestination.SUPPORT },{},{})
                         } }
                         if(page.value in listOf("home","rides","account"))CustomerBottomNavigation(when(page.value) { "rides" -> CustomerDestination.ACTIVE_BOOKINGS; "account" -> CustomerDestination.ACCOUNT; else -> CustomerDestination.HOME },{},{},{})
                     }
@@ -55,7 +55,7 @@ class UxPolishDeviceTest {
         for(scene in listOf("home","rides","account","notifications","settings","support","search")) {
             compose.runOnIdle { page.value=scene };capture(scene)
             if(scene=="rides")compose.onNodeWithText("Objednať jazdu").performScrollTo().assertHasClickAction().assertHeightIsAtLeast(48.dp)
-            if(scene=="notifications")compose.onNodeWithText("Otvoriť moje jazdy").performScrollTo().assertHasClickAction()
+            if(scene=="notifications")compose.onNodeWithText("Systémové upozornenia").performScrollTo().assertHasClickAction()
         }
         compose.runOnIdle { page.value="rides";font.floatValue=2f;dark.value=true }
         compose.onNodeWithText("Objednať jazdu").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)

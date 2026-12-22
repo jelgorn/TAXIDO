@@ -110,7 +110,10 @@ class CustomerUiDeviceTest {
         compose.waitUntil(10000) { model.state.value.loaded }
         snapshot("i23-profile-dark200-top.png")
         compose.onNodeWithText("Uložiť profil").performScrollTo().performClick()
-        compose.onNodeWithText("Meno a priezvisko:", substring = true).assertExists()
+        compose.onNodeWithText("Skontrolujte označené údaje.").assertExists()
+        for ((label, error) in listOf("Meno" to "Zadajte 1–100 znakov bez riadiacich znakov.", "Priezvisko" to "Zadajte 1–100 znakov bez riadiacich znakov.",
+            "Telefón" to "Použite medzinárodný formát: + a 7–15 číslic."))
+            compose.onNode(hasSetTextAction() and hasText(label)).assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Error, error))
         compose.onNodeWithText("Telefón", substring = false).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Preferovaný jazyk").performScrollTo().assertIsDisplayed()
         snapshot("i23-profile-dark200-bottom.png")

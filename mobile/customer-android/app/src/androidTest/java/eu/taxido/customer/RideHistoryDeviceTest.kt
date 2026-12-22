@@ -35,21 +35,27 @@ class RideHistoryDeviceTest {
         Box(Modifier.requiredSize(if (font.floatValue >= 2f) 320.dp else 412.dp, 600.dp)) { TaxidoDesignTheme(dark.value) { Surface { content() } } }
     }
 
+    /** The list is lazy: a row outside the viewport exists only after scrolling to it. */
+    private fun ride(matcher: SemanticsMatcher): SemanticsNodeInteraction {
+        compose.onNodeWithTag(RIDE_LIST_TAG).performScrollToNode(matcher)
+        return compose.onNode(matcher)
+    }
+
     @Test fun historyStatesAreReachableInLightDarkAndLargeFont() {
         compose.setContent { Host { RideListScreen(state.value, BookingScope.HISTORY, {}, {}, {}, {}, {}) } }
         compose.onNodeWithText("Zatiaľ žiadne jazdy").assertIsDisplayed()
         compose.onNodeWithText("Objednať jazdu").assertHasClickAction()
         for (isDark in listOf(false, true)) for (scale in listOf(1f, 2f)) {
+            val rides = listOf(trip(BookingStatus.COMPLETED), trip(BookingStatus.CANCELLED, "CASH"))
             compose.runOnIdle {
                 dark.value = isDark; font.floatValue = scale
-                state.value = RideState(loaded = true, cursor = "next",
-                    items = listOf(trip(BookingStatus.COMPLETED), trip(BookingStatus.CANCELLED, "CASH")))
+                state.value = RideState(loaded = true, cursor = "next", items = rides)
             }
-            compose.onAllNodesWithContentDescription("Detail jazdy").assertCountEquals(2)
-            compose.onAllNodesWithContentDescription("Detail jazdy")[1].performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText("Načítať ďalšie").performScrollTo().assertIsDisplayed().assertHasClickAction()
+            for (item in rides) ride(hasTestTag("booking-${item.id}")).assertIsDisplayed().assertHasClickAction()
+                .assert(hasContentDescription("Detail jazdy"))
+            ride(hasText("Načítať ďalšie")).performScrollTo().assertIsDisplayed().assertHasClickAction()
                 .assertHeightIsAtLeast(48.dp)
-            compose.onNodeWithText("Obnoviť zoznam").performScrollTo().assertIsDisplayed().assertHasClickAction()
+            ride(hasText("Obnoviť zoznam")).performScrollTo().assertIsDisplayed().assertHasClickAction()
         }
     }
 
@@ -57,6 +63,27 @@ class RideHistoryDeviceTest {
         compose.setContent { Host { RideListScreen(state.value, BookingScope.HISTORY, {}, {}, {}, {}, {}) } }
         compose.runOnIdle { state.value = RideState(loaded = false, failure = eu.taxido.customer.core.network.Failure.NETWORK) }
         compose.onNodeWithText("Obnoviť zoznam").performScrollTo().assertIsDisplayed().assertHasClickAction().assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test fun pullRefreshesOnceAndKeepsRidesWhileSkeletonIsForTheFirstLoadOnly() {
+        var refreshes = 0
+        val item = trip(BookingStatus.COMPLETED).copy(stops = emptyList())
+        compose.setContent { Host { RideListScreen(state.value, BookingScope.HISTORY, {}, {}, {},
+            { refreshes++; state.value = state.value.copy(loading = true, failure = null) }, {}) } }
+        compose.runOnIdle { state.value = RideState(loading = true) }
+        compose.onNodeWithText("Načítavame jazdy…").assertIsDisplayed()
+        compose.runOnIdle { state.value = RideState(loaded = true, items = listOf(item)) }
+        compose.onNodeWithText("Načítavame jazdy…").assertDoesNotExist()
+        repeat(2) { compose.onNodeWithTag(RIDE_LIST_TAG).performTouchInput { swipeDown() } }
+        compose.runOnIdle { assertEquals(1, refreshes); assertTrue(state.value.refreshing) }
+        compose.onNodeWithText("Načítavame jazdy…").assertDoesNotExist()
+        compose.onNodeWithTag("booking-${item.id}").assertIsDisplayed()
+        compose.runOnIdle { state.value = state.value.copy(loading = false, failure = eu.taxido.customer.core.network.Failure.NETWORK) }
+        compose.onNodeWithText("Spojenie sa prerušilo. Skontrolujte pripojenie.").assertIsDisplayed()
+        compose.onNodeWithTag("booking-${item.id}").assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(1_000) // The indicator leaves shortly after the read has ended.
+        compose.onNodeWithTag(RIDE_LIST_TAG).performTouchInput { swipeDown() }
+        compose.runOnIdle { assertEquals(2, refreshes) }
     }
 
     @Test fun completedRideSectionsShowPaidByCardOnlyForConfirmedCapture() {

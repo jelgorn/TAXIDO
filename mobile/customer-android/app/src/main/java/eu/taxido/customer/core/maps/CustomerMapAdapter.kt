@@ -91,7 +91,7 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
         // The route draws itself from A to B (same route = one animation; a new route restarts it).
         val progress = remember(line) { androidx.compose.animation.core.Animatable(if (line.isEmpty()) 1f else 0f) }
         LaunchedEffect(line, loaded) {
-            if (loaded && line.isNotEmpty()) progress.animateTo(1f, androidx.compose.animation.core.tween(1400, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+            if (loaded && line.isNotEmpty()) progress.animateTo(1f, TaxidoMotionTokens.screenTween())
         }
         val drawn = line.take(((line.size - 1) * progress.value).toInt() + 1).takeIf { line.size > 1 } ?: line
         val positions = (draft.entries().mapNotNull { it.point?.coordinates?.let { p -> LatLng(p.latitude.toDouble(), p.longitude.toDouble()) } } +
