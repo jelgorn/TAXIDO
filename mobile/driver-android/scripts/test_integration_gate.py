@@ -38,7 +38,7 @@ class IntegrationGateTest(unittest.TestCase):
                 validate_full_app_fixture(dict(fixture, **{key: value}))
 
     def test_google_key_requires_the_explicit_expected_key_and_preserves_default_rejection(self):
-        values = dict(CONFIG, NAVIGATION_API_KEY='synthetic-navigation-key-no-access')
+        values = dict(CONFIG, NAVIGATION_API_KEY='synthetic-navigation-key-no-access', PLACE_NAMES=True)
         gate.isolated_config(values, 'synthetic-navigation-key-no-access')
         with self.assertRaises(RuntimeError):
             gate.isolated_config(values)
@@ -105,7 +105,7 @@ CONFIG = dict(DEBUG=True, APPLICATION_ID=gate.APP, BUILD_TYPE='debug', VERSION_C
               VERSION_NAME='0.1.0', API_BASE_URL='http://127.0.0.1:18130', NAVIGATION_API_KEY='',
               PUSH_APIKEY='', PUSH_APPID='', PUSH_ENVIRONMENT='test', PUSH_PROJECTID='',
               PUSH_SENDERID='', RIDE_TRACKING_ENABLED=False, DRIVER_SSE_ENABLED=False,
-              ADAPTIVE_GPS_ENABLED=False, TRACKING_GRANT_ENABLED=False)
+              ADAPTIVE_GPS_ENABLED=False, TRACKING_GRANT_ENABLED=False, PLACE_NAMES=False)
 
 
 def java_config(values):
