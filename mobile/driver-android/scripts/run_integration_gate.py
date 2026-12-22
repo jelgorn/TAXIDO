@@ -642,11 +642,11 @@ def main(args):
                     creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
             instrument('browser-card-lost-accept', 'eu.taxido.mobile.LiveDriverDeviceTest#fullAppBrowserBookingAcceptsWithResponseLoss',
                        1, ('-e', 'fullAppE2e', 'yes'))
-            launch('Overiť pôvodný príkaz')
+            launch('Overiť poslednú zmenu')
             ciphertext = checked_pending(private('driver-command.v1'))
             business_posts = control('/fullapp/state')['businessPosts']
             previous = kill_process()
-            launch('Overiť pôvodný príkaz')
+            launch('Overiť poslednú zmenu')
             current = pids()
             if (len(current) != 1 or current[0] == previous or private('driver-command.v1') != ciphertext
                     or control('/fullapp/state')['businessPosts'] != business_posts):
@@ -738,11 +738,11 @@ def main(args):
                 instrument('prepare-auth', 'eu.taxido.mobile.LiveAuthDeviceTest#prepareProcessDeath', 1, ('-e', 'prepareDeath', 'yes'))
                 instrument('prepare-pending', 'eu.taxido.mobile.LiveDriverDeviceTest#preparePendingProcessDeath', 1, ('-e', 'i21Death', 'yes'))
                 phase = 'i21-process-death'
-                launch('Overiť pôvodný príkaz')
+                launch('Overiť poslednú zmenu')
                 before = private('driver-command.v1')
                 mutations = control('/mutation-count')['count']
                 previous = kill_process()
-                launch('Overiť pôvodný príkaz')
+                launch('Overiť poslednú zmenu')
                 current = pids()
                 if len(current) != 1 or current[0] == previous or private('driver-command.v1') != before:
                     raise RuntimeError('I21 process replacement/pending ciphertext invariant failed')
@@ -755,7 +755,7 @@ def main(args):
             instrument('prepare-original-recovery', 'eu.taxido.mobile.DriverOffersRecoveryDeviceTest#prepareLostDecision'
                        if offers else 'eu.taxido.mobile.I22DeviceSuite', 1 if offers else 14, extra)
             phase = 'historical-process-death'
-            launch('Overiť pôvodný príkaz')
+            launch('Overiť poslednú zmenu')
             before = checked_pending(private('driver-command.v1'))
             context_name = 'drv02a-offer-recovery.json' if offers else 'i22-process-context.json'
             original = json.loads(private(context_name))
@@ -776,14 +776,14 @@ def main(args):
                 wait_until(lambda: subprocess.run(['adb', '-s', args.serial, 'shell', 'test', '-d', '/proc/' + original_pid[0]],
                                                   capture_output=True, timeout=10).returncode == 1,
                            15, 'Permission revoke did not terminate the original PID')
-                launch('Overiť pôvodný príkaz')
+                launch('Overiť poslednú zmenu')
                 revoked_pid = pids()
                 if len(revoked_pid) != 1 or revoked_pid == original_pid:
                     raise RuntimeError('Permission-revoke process replacement failed')
                 if private('driver-command.v1') != before or mutations() != mutation_count:
                     raise RuntimeError('Permission-revoke bootstrap changed original intent or replayed a mutation')
             previous = kill_process()
-            launch('Overiť pôvodný príkaz')
+            launch('Overiť poslednú zmenu')
             current = pids()
             if len(current) != 1 or current[0] == previous or private('driver-command.v1') != before or mutations() != mutation_count:
                 raise RuntimeError('Recovery bootstrap identity/ciphertext/no-replay invariant failed')
