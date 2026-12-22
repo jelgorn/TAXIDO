@@ -174,6 +174,13 @@ class EarningsTest {
     private fun EarningsOwner.ready() = state.value as EarningsState.Ready
     private fun EarningsOwner.sum() = ready().periodDays?.map { it.second }?.total()?.totalDriverEarnings
 
+    @Test fun averagePerRideRoundsToCentsAndIsAbsentWithoutRides() {
+        fun summary(rides: Long, earned: String) = EarningsSummary("EUR", rides, BigDecimal(earned), BigDecimal("0.00"),
+            BigDecimal(earned), BigDecimal("0.00"), BigDecimal(earned))
+        assertEquals(BigDecimal("3.33"), eu.taxido.mobile.feature.earnings.averagePerRide(summary(3, "10.00")))
+        assertNull(eu.taxido.mobile.feature.earnings.averagePerRide(summary(0, "0.00")))
+    }
+
     @Test fun periodsStartOnMondayAndOnTheFirstAndEndToday() {
         val thursday = java.time.LocalDate.of(2026, 11, 26)
         assertEquals(listOf(thursday), EarningsPeriod.DAY.days(thursday))

@@ -157,7 +157,8 @@ fun EarningsScreen(state: EarningsState, drive: () -> Unit, refresh: () -> Unit,
                             else -> DriverSkeleton(label = "Načítavame zárobky za obdobie…", spacing = 4.dp) { PeriodSkeleton() }
                         }
                     }
-                    if (today != null && !empty) {
+                    // The switch stays even before the first ride, so the driver sees which periods exist.
+                    if (today != null) {
                         item { PeriodFilter(state.period, select) }
                         if (state.period != EarningsPeriod.DAY && days == null && state.periodFailure == null) item {
                             DriverSkeleton(Modifier.clearAndSetSemantics { }) { DriverSkeletonBlock(Modifier.fillMaxWidth().height(144.dp)) }
@@ -218,8 +219,13 @@ private fun PeriodTotal(title: String, value: EarningsSummary, tag: String) {
             style = DriverStyle.style(44, true, DriverStyle.text, 1.2f).copy(fontWeight = FontWeight.Black, letterSpacing = (-.5).sp),
             maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = 44.sp))
         DriverText(completedRides(value.totalCompletedRides), 16)
+        averagePerRide(value)?.let { DriverText("Priemer na jazdu ${formatEarnings(it)}", 15, color = DriverStyle.muted) }
     }
 }
+
+/** Server totals divided for reading only; nothing is stored or paid from it. */
+internal fun averagePerRide(value: EarningsSummary): BigDecimal? = value.totalCompletedRides.takeIf { it > 0 }
+    ?.let { value.totalDriverEarnings.divide(it.toBigDecimal(), 2, java.math.RoundingMode.HALF_UP) }
 
 /** Same lines as [PeriodTotal]. */
 @Composable
