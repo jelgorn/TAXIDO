@@ -67,7 +67,7 @@ class DriverOffersUiDeviceTest {
         var ui by mutableStateOf(standard)
         compose.setContent { TaxidoTheme { DriverScreen(ui, DriverActions(), Modifier.safeDrawingPadding()) } }
         compose.onNodeWithText("Približne 8 min · 3 km").assertIsDisplayed()
-        compose.onNodeWithText("Odhad zárobku nie je dostupný").assertIsDisplayed()
+        compose.onNodeWithText("Cena jazdy nie je dostupná").assertIsDisplayed()
         captureOffer("standard")
         compose.runOnIdle { ui = standard.copy(tripMetric = null) }
         compose.onAllNodesWithText("Čas a vzdialenosť nie sú dostupné").assertCountEquals(2)

@@ -451,7 +451,8 @@ public class DispatchService {
                     .map(context->approximate(context.stops())).orElse(List.of())
                 : List.<DispatchOffer.AreaPoint>of();
         var tripEstimate=preview.isEmpty()?null:bookings.offerTripEstimate(o.bookingId()).orElse(null);
-        return new OfferView(o.id(),o.bookingId(),o.vehicleId(),o.status(),effective,actionable,o.createdAt(),o.expiresAt(),o.respondedAt(),o.reasonCode(),reason,o.vehicleCategory(),"APPROXIMATE_0_01_DEGREE",preview,serverNow,tripEstimate);
+        var payment=preview.isEmpty()?null:bookings.offerPayment(o.bookingId()).orElse(null);
+        return new OfferView(o.id(),o.bookingId(),o.vehicleId(),o.status(),effective,actionable,o.createdAt(),o.expiresAt(),o.respondedAt(),o.reasonCode(),reason,o.vehicleCategory(),"APPROXIMATE_0_01_DEGREE",preview,serverNow,tripEstimate,payment);
     }
     private List<DispatchOffer.AreaPoint> approximate(List<eu.taxido.backend.bookings.application.BookingView.Stop> stops) {
         return stops.stream().map(s->new DispatchOffer.AreaPoint(s.position(),s.kind(),

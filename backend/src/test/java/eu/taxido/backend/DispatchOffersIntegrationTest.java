@@ -206,7 +206,16 @@ class DispatchOffersIntegrationTest {
         assertThat(detail.body()).doesNotContain("PRIVATE_GEOMETRY","PRIVATE_CODE","distanceMeters","durationSeconds","grossTotal");
         assertThat(tree(getPath(OFFERS,driver)).get("items").get(0).get("tripEstimate"))
                 .isEqualTo(tree(detail).get("tripEstimate"));
-        assertThat(tree(decline(offer.offerId(),driver)).has("tripEstimate")).isFalse();
+        // The offer states the booked price and payment method; both disappear with the live offer.
+        var stored=migration.queryForMap("SELECT gross_total,currency,payment_method FROM taxido.booking WHERE id=?",booking);
+        assertThat(tree(detail).get("payment").size()).isEqualTo(3);
+        assertThat(tree(detail).get("payment").get("amount").decimalValue())
+                .isEqualByComparingTo((java.math.BigDecimal)stored.get("gross_total"));
+        assertThat(tree(detail).get("payment").get("currency").asText()).isEqualTo(stored.get("currency"));
+        assertThat(tree(detail).get("payment").get("method").asText()).isEqualTo(stored.get("payment_method"));
+        var declined=tree(decline(offer.offerId(),driver));
+        assertThat(declined.has("payment")).isFalse();
+        assertThat(declined.has("tripEstimate")).isFalse();
         assertThat(tree(getOffer(offer.offerId(),driver)).has("tripEstimate")).isFalse();
     }
     @Test void routePreviewRoundsCoordinatesOfPickupAndDropoff() throws Exception {

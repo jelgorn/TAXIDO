@@ -68,4 +68,15 @@ class DriverOffersPresentationTest {
     @Test fun allRealVehicleCategoriesHaveLabels() {
         assertEquals(listOf("Economy", "Business", "First Class", "XXL"), VehicleCategory.entries.map(::offerCategory))
     }
+
+    @Test fun `offer payment is read exactly and a malformed one only hides the line`() {
+        val f = DriverFixtures
+        fun parsed(value: String) = DriverJson.offer(f.offer().dropLast(1) + ",\"payment\":$value}", f.offer).payment
+        val payment = parsed("""{"amount":12.40,"currency":"EUR","method":"CARD"}""")!!
+        assertEquals(java.math.BigDecimal("12.40"), payment.amount)
+        assertEquals("CARD", payment.method)
+        for (broken in listOf("null", "{}", """{"amount":"12.40","currency":"EUR","method":"CARD"}""",
+            """{"amount":0,"currency":"EUR","method":"CARD"}""", """{"amount":5,"currency":"CZK","method":"CARD"}""",
+            """{"amount":5,"currency":"EUR","method":"BARTER"}""")) assertNull(broken, parsed(broken))
+    }
 }

@@ -38,6 +38,13 @@ public class BookingRepository {
                 WHERE b.id=? AND b.status='SEARCHING'
                 """,(rs,row)->readQuoteMetrics(rs),bookingId).stream().findFirst();
     }
+    /** The price the customer agreed to and how it is paid, read from the booking itself. */
+    public Optional<eu.taxido.backend.bookings.application.BookingService.OfferPayment> offerPayment(UUID bookingId) {
+        return jdbc.query("SELECT gross_total,currency,payment_method FROM taxido.booking WHERE id=? AND status='SEARCHING'",
+                (rs,row)->new eu.taxido.backend.bookings.application.BookingService.OfferPayment(
+                        rs.getBigDecimal("gross_total"),rs.getString("currency"),rs.getString("payment_method")),
+                bookingId).stream().findFirst();
+    }
     private QuoteMetrics readQuoteMetrics(ResultSet rs) throws SQLException {
         var route=mapper.readTree(rs.getString(1));
         return new QuoteMetrics(positiveMetric(route.path("distanceMeters"),"10000000"),

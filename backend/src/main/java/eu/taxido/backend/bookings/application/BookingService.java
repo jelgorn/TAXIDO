@@ -159,6 +159,9 @@ public class BookingService {
     }
 
     public record OfferTripEstimate(int durationMinutes,int distanceKilometers) { }
+    /** Shown to the Driver beside a live offer: the ride price, never earnings or a new calculation. */
+    public Optional<OfferPayment> offerPayment(UUID bookingId) {return repository.offerPayment(bookingId);}
+    public record OfferPayment(java.math.BigDecimal amount,String currency,String method) { }
     /** Trusted minimal matching read. Pickup comes exclusively from the persisted booking stops. */
     public Optional<DispatchPickup> pickupForDispatch(UUID id) {
         return dispatchContext(id).filter(DispatchContext::ready).flatMap(c->pickupSnapshot(id));

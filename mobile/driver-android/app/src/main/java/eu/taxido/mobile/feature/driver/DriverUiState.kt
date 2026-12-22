@@ -26,6 +26,7 @@ data class HomeReadinessIssue(val message: String, val action: ReadinessAction)
 data class DriverUiState(val page: DriverPage, val name: String = "—", val email: String = "", val approval: String = "Čaká na schválenie",
     val vehicle: DriverVehicleUi = DriverVehicleUi(), val alternatives: List<DriverVehicleUi> = emptyList(), val pickup: String = "—", val destination: String = "—",
     val customer: String? = null, val category: String = "Economy", val pickupMetric: String? = null, val tripMetric: String? = null,
+    val offerPrice: String? = null,
     val eta: String? = null, val instruction: String? = null, val instructionDetail: String? = null,
     val seconds: Long = 15, val lifetime: Long = 15, val busy: String = "", val enabled: Boolean = false,
     val feedback: String = "", val snackbar: String = "", val completedAt: String = "—",

@@ -72,6 +72,9 @@ fun DriverState.toDriverUiState(destination: DriverDestination, identity: Identi
             if (average == null) "Hodnotení $count" else "$average z 5 · Hodnotení $count"
         },
         tripEstimate = tripEstimate,
+        offerPrice = offer?.payment?.takeIf { offer.actionable && !expired }?.let {
+            eu.taxido.mobile.feature.earnings.formatEarnings(it.amount) + if (it.method == "CARD") " · platba kartou" else " · platba v hotovosti"
+        },
         tripMetric = offer?.tripEstimate?.takeIf { offer.actionable && !expired }?.let {
             "Približne ${it.durationMinutes} min · ${it.distanceKilometers} km"
         },

@@ -83,6 +83,14 @@ object DriverJson {
                 val kilometers = (estimate["distanceKilometers"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
                 if (minutes != null && minutes in 1..10_080 && kilometers != null && kilometers in 1..10_000)
                     OfferTripEstimate(minutes, kilometers) else null
+            },
+            // Optional like the estimate: a malformed value hides the line, it never hides the offer.
+            payment = (v["payment"] as? JsonObject)?.let { payment ->
+                val amount = (payment["amount"] as? JsonPrimitive)?.takeUnless { it.isString }?.content?.toBigDecimalOrNull()
+                val currency = (payment["currency"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                val method = (payment["method"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                if (amount != null && amount.signum() > 0 && amount < java.math.BigDecimal(100_000) &&
+                    currency == "EUR" && method in setOf("CARD", "CASH")) OfferPayment(amount, currency, method!!) else null
             }).also {
             require(it.expiresAt > it.createdAt)
             require(!it.actionable || (it.status == OfferStatus.OFFERED && it.effectiveStatus == OfferStatus.OFFERED))

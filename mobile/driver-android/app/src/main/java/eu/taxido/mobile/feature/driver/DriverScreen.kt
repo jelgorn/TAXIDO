@@ -437,7 +437,9 @@ private fun ColumnScope.IncomingOfferContent(ui: DriverUiState, a: DriverActions
     Column(Modifier.weight(1f, false).fillMaxWidth().verticalScroll(rememberScrollState())
         .padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         DriverHeading("Nová ponuka jazdy", 22, bold = true)
-        DriverText("Odhad zárobku nie je dostupný", 15, color = colors.onSurfaceVariant)
+        // The booked ride price and how it is paid; the Driver's earnings are never estimated here.
+        if (ui.offerPrice != null) DriverText("Cena jazdy ${ui.offerPrice}", 18, bold = true)
+        else DriverText("Cena jazdy nie je dostupná", 15, color = colors.onSurfaceVariant)
         HorizontalDivider(color = colors.outlineVariant)
         Column(verticalArrangement = Arrangement.spacedBy(stopSpacing)) {
             RouteStopRow("K nástupu", ui.pickupMetric ?: "Čas a vzdialenosť nie sú dostupné",
