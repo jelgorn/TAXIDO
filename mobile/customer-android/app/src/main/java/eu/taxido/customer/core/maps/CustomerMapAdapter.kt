@@ -84,13 +84,36 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
         var loaded by remember { mutableStateOf(false) }
         var failed by remember { mutableStateOf(false) }
         // SDK rememberCameraPositionState uses rememberSaveable; keep precise camera coordinates out of Bundle.
-        val camera = remember { CameraPositionState(CameraPosition.fromLatLngZoom(LatLng(48.7, 19.5), 6f)) }
+        // It opens at the first known point, so a ride never starts from a view of the whole country.
+        val camera = remember { CameraPositionState(draft.entries().firstNotNullOfOrNull { it.point?.coordinates }
+            ?.let { CameraPosition.fromLatLngZoom(LatLng(it.latitude.toDouble(), it.longitude.toDouble()), 14f) }
+            ?: CameraPosition.fromLatLngZoom(LatLng(48.7, 19.5), 6f)) }
         val scope = rememberCoroutineScope()
         val context = androidx.compose.ui.platform.LocalContext.current
         // The same identity as in the address lists: a ring with a dot for the pickup, a pin for the destination.
         val pickupPin by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.pickup_marker)) } }
         val destinationPin by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.destination_marker)) } }
         val driverPin by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.driver_marker)) } }
+        val driverDot by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.driver_dot)) } }
+        // The marker glides between confirmed points. Its direction comes only from two of them;
+        // the server sends no heading, so until the vehicle has really moved it stays a dot.
+        var driverAt by remember { mutableStateOf<LatLng?>(null) }
+        var driverHeading by remember { mutableStateOf<Float?>(null) }
+        LaunchedEffect(location?.latitude, location?.longitude) {
+            val target = location?.let { LatLng(it.latitude, it.longitude) }
+            val start = driverAt
+            if (target == null || start == null) {
+                driverAt = target; driverHeading = null
+                return@LaunchedEffect
+            }
+            val measured = FloatArray(2)
+            android.location.Location.distanceBetween(start.latitude, start.longitude, target.latitude, target.longitude, measured)
+            if (measured[0] >= maxOf(8.0, (location?.accuracyMeters ?: 0.0) / 2)) driverHeading = measured[1]
+            androidx.compose.animation.core.animate(0f, 1f, animationSpec = androidx.compose.animation.core.tween(1_500)) { fraction, _ ->
+                driverAt = LatLng(start.latitude + (target.latitude - start.latitude) * fraction,
+                    start.longitude + (target.longitude - start.longitude) * fraction)
+            }
+        }
         var viewport by remember { mutableStateOf(IntSize.Zero) }
         val padding = with(LocalDensity.current) { 56.dp.roundToPx() }
         val line = remember(road) { road.orEmpty().map { LatLng(it.latitude.toDouble(), it.longitude.toDouble()) } }
@@ -122,10 +145,16 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
             }
             else -> {
                 LaunchedEffect(enabled) { delay(15_000); if (!loaded) failed = true }
-                LaunchedEffect(loaded, draft.revision, location != null, line, viewport) { if (loaded) fit() }
                 var controls by remember { mutableIntStateOf(0) }
                 // Google terms: the logo stays visible while any of the map is.
                 val covered = with(LocalDensity.current) { (LocalMapCovered.current - controls.toDp()).coerceAtLeast(0.dp) }
+                LaunchedEffect(loaded, draft.revision, location != null, line, viewport, covered) { if (loaded) fit() }
+                // Follow a vehicle that left the visible area, unless the customer moved the map themselves.
+                LaunchedEffect(location?.latitude, location?.longitude) {
+                    val target = location?.let { LatLng(it.latitude, it.longitude) } ?: return@LaunchedEffect
+                    if (loaded && camera.cameraMoveStartedReason != CameraMoveStartedReason.GESTURE &&
+                        camera.projection?.visibleRegion?.latLngBounds?.contains(target) == false) fit()
+                }
                 GoogleMap(Modifier.fillMaxWidth().weight(1f).onSizeChanged { viewport = it }, cameraPositionState = camera,
                     contentPadding = PaddingValues(bottom = covered),
                     uiSettings = MapUiSettings(mapToolbarEnabled = false, myLocationButtonEnabled = false, zoomControlsEnabled = false),
@@ -134,10 +163,11 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
                     if (drawn.size > 1) Polyline(points = drawn, color = lineColor, width = 12f, startCap = RoundCap(), endCap = RoundCap(),
                         jointType = JointType.ROUND)
                     location?.let { driver ->
-                        Marker(state = rememberUpdatedMarkerState(LatLng(driver.latitude, driver.longitude)),
+                        Marker(state = rememberUpdatedMarkerState(driverAt ?: LatLng(driver.latitude, driver.longitude)),
                             title = if (stale) "Staršia potvrdená poloha vodiča" else "Potvrdená poloha vodiča",
                             alpha = if (stale) 0.55f else 1f,
-                            icon = driverPin, anchor = Offset(0.5f, 0.5f))
+                            icon = if (driverHeading == null) driverDot else driverPin, anchor = Offset(0.5f, 0.5f),
+                            rotation = driverHeading ?: 0f, flat = driverHeading != null)
                     }
                     draft.entries().forEach { entry -> entry.point?.let { value ->
                         key(entry.id) {

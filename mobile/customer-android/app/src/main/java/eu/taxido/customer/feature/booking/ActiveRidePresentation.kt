@@ -115,7 +115,7 @@ fun activeRidePanelModel(state: RideState, tracking: TrackingReading = TrackingR
 
     // Same guard as ActiveBookingScreen: only a fresh, assigned ride may show a driver point.
     // A point is drawable only together with a CONFIRMED/STALE reading.
-    val point = tracking.point.takeIf { state.fresh && assigned &&
+    val point = tracking.point.takeIf { (state.fresh || tracking.status == TrackingStatus.STALE) && assigned &&
         tracking.status in setOf(TrackingStatus.CONFIRMED, TrackingStatus.STALE) }
     val location = if (!assigned) null else {
         val status = if (point == null && tracking.status in setOf(TrackingStatus.CONFIRMED, TrackingStatus.STALE))

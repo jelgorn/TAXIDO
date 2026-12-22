@@ -52,7 +52,12 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.debug.baseUrl"))
-            buildConfigField("boolean", "CUSTOMER_TRACKING_SSE_ENABLED", (providers.gradleProperty("taxido.uat.customerTrackingSse").orNull == "true").toString())
+            // With customer SSE on, REST tracking is off, so ride tracking would silently show nothing.
+            // It therefore follows rideTracking unless the account-only mode is requested explicitly.
+            val trackingSse = providers.gradleProperty("taxido.uat.customerTrackingSse").orNull
+                ?: (providers.gradleProperty("taxido.uat.customerSse").orNull == "true" &&
+                    providers.gradleProperty("taxido.uat.rideTracking").orNull == "true").toString()
+            buildConfigField("boolean", "CUSTOMER_TRACKING_SSE_ENABLED", (trackingSse == "true").toString())
             buildConfigField("boolean", "CUSTOMER_SSE_ENABLED", (providers.gradleProperty("taxido.uat.customerSse").orNull == "true").toString())
             buildConfigField("boolean", "RIDE_TRACKING_ENABLED", (providers.gradleProperty("taxido.uat.rideTracking").orNull == "true").toString())
             buildConfigField("boolean", "CONTROLLED_PUSH", (providers.gradleProperty("taxido.uat.push").orNull == "true").toString())

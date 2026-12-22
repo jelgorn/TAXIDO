@@ -90,7 +90,22 @@ class CustomerTrackingCore(private val auth: AuthRepository, private val scope: 
             generation++; clear(); sessionRevision = session.revision
         }
     }
-    fun unavailable(status: TrackingStatus = TrackingStatus.UNAVAILABLE) { generation++; clear(status) }
+    fun unavailable(status: TrackingStatus = TrackingStatus.UNAVAILABLE) {
+        generation++
+        if (status == TrackingStatus.NETWORK) keepAsStale(status) else clear(status)
+    }
+    /** A temporary outage is not a revocation: the last point stays, marked old, only until the server's own expiry. */
+    private fun keepAsStale(otherwise: TrackingStatus) {
+        val kept = mutable.value
+        val point = kept.point ?: return clear(otherwise)
+        val time = elapsed()
+        val left = minOf(kept.expiresElapsed - time, Duration.between(conservativeNow(time), point.expiresAt).toMillis())
+        if (left <= 0) { clear(otherwise); return }
+        expiry?.cancel()
+        mutable.value = kept.copy(status = TrackingStatus.STALE)
+        val ticket = generation
+        expiry = scope.launch { delay(left); if (ticket == generation) clear(TrackingStatus.EXPIRED) }
+    }
     private fun authorized(id: UUID, epoch: Long, revision: Long): Boolean {
         val session = auth.state.value
         return enabled && !stopped && selected == id && selectedEpoch == epoch &&
@@ -138,7 +153,7 @@ class CustomerTrackingCore(private val auth: AuthRepository, private val scope: 
             // still-authorized point as old until the original server expiry removes it.
             val freshFor = Duration.between(now, point.observedAt.plusSeconds(30)).toMillis().coerceIn(0, ttl)
             val reading = TrackingReading(
-                if (freshFor > 0) TrackingStatus.CONFIRMED else TrackingStatus.STALE, point, id, epoch)
+                if (freshFor > 0) TrackingStatus.CONFIRMED else TrackingStatus.STALE, point, id, epoch, received + ttl)
             mutable.value = reading
             expiry = scope.launch {
                 if (freshFor in 1 until ttl) {
@@ -151,8 +166,10 @@ class CustomerTrackingCore(private val auth: AuthRepository, private val scope: 
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (error: AuthException) {
             if (ticket != generation || !authorized(id, epoch, revision)) return
-            clear(if (error.failure == Failure.NETWORK) TrackingStatus.NETWORK else TrackingStatus.UNAVAILABLE)
-            if (error.failure in setOf(Failure.NETWORK, Failure.RATE_LIMITED, Failure.UNAVAILABLE)) {
+            val temporary = error.failure in setOf(Failure.NETWORK, Failure.RATE_LIMITED, Failure.UNAVAILABLE)
+            val status = if (error.failure == Failure.NETWORK) TrackingStatus.NETWORK else TrackingStatus.UNAVAILABLE
+            if (temporary) keepAsStale(status) else clear(status)
+            if (temporary) {
                 failures = (failures + 1).coerceAtMost(3)
                 nextAttempt = elapsed() + (15_000L shl (failures - 1))
             } else if (error.failure != Failure.STALE) stopped = true

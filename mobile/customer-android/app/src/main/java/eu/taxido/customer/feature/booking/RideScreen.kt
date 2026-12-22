@@ -1,5 +1,7 @@
 package eu.taxido.customer.feature.booking
 
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.core.view.HapticFeedbackConstantsCompat
 import androidx.core.view.ViewCompat
 import androidx.activity.compose.BackHandler
@@ -100,7 +102,7 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
         }
         return
     }
-    val point = tracking.point.takeIf { state.fresh && detail?.status?.assigned() == true }
+    val point = tracking.point.takeIf { (state.fresh || tracking.status == TrackingStatus.STALE) && detail?.status?.assigned() == true }
     val mapReady = map.configured && detail != null && detail.stops.all { it.coordinates != null }
     val panel = activeRidePanelModel(state, tracking, mapAvailable = map.configured && (detail == null || mapReady))
     if (panel != null) {
@@ -109,14 +111,20 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
             TaxidoTopBar("Detail jazdy", back)
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val panelMax = if (mapReady) maxHeight * 0.62f else maxHeight
+                val density = LocalDensity.current
+                var panelHeight by remember { mutableStateOf(0.dp) }
                 if (mapReady && detail != null) {
                     val draft = remember(detail) {
                         fun BookingStop.point() = RoutePoint(requireNotNull(coordinates), displayTitle())
                         RouteDraft(detail.stops.first().point(), detail.stops.last().point(), vehicleCategory = detail.price.category)
                     }
-                    map.TrackedBookingViewport(draft, panel.mapDriverPoint, panel.mapDriverPointOld, Modifier.fillMaxSize())
+                    // The map keeps its points above the panel.
+                    CompositionLocalProvider(eu.taxido.customer.core.maps.LocalMapCovered provides panelHeight) {
+                        map.TrackedBookingViewport(draft, panel.mapDriverPoint, panel.mapDriverPointOld, Modifier.fillMaxSize())
+                    }
                 }
-                ActiveRidePanel(panel, cancel, refresh, Modifier.align(Alignment.BottomCenter).heightIn(max = panelMax),
+                ActiveRidePanel(panel, cancel, refresh, Modifier.align(Alignment.BottomCenter).heightIn(max = panelMax)
+                    .onSizeChanged { panelHeight = with(density) { it.height.toDp() } },
                     onSupport = help, onRetry = retry.takeIf { !receipt }, driverPhoto = state.photo.takeIf { state.fresh })
             }
         }
