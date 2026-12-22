@@ -185,7 +185,9 @@ fun CustomerAppShell(
                 if (section != null) shown[0] = section
                 AnimatedVisibility(showBar,Modifier.align(Alignment.BottomCenter),
                     enter=fadeIn(TaxidoMotionTokens.standardTween()),exit=fadeOut(tween(TaxidoMotionTokens.pressInMs))) {
-                    Box(Modifier.padding(horizontal=20.dp,vertical=12.dp).onSizeChanged { barHeight=it.height }) {
+                    // A landscape phone keeps its few lines for the content.
+                    val gap = if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480) 4.dp else 12.dp
+                    Box(Modifier.padding(horizontal=20.dp,vertical=gap).onSizeChanged { barHeight=it.height }) {
                         CustomerBottomNavigation(shown[0],{ go(CustomerDestination.HOME) },{ go(CustomerDestination.ACTIVE_BOOKINGS) },
                             { go(CustomerDestination.ACCOUNT) },enabled=showBar && session.customerAccess())
                     }

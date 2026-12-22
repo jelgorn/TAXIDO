@@ -56,8 +56,8 @@ class CustomerRouteDeviceTest {
     }
     private fun openActiveField() { compose.onNodeWithTag("route-field-" + model.state.value.target).performScrollTo().performClick(); compose.waitForIdle() }
     private fun click(label: String) {
-        val node = compose.onNode((if (label in listOf("Späť", "Späť na úvod")) hasContentDescription(label) else hasText(label)) and hasClickAction())
-        if (label !in listOf("Späť", "Späť na úvod", "Znovu otvoriť trasu")) node.scrollToVisible()
+        val node = compose.onNode((if (label == "Späť") hasContentDescription(label) else hasText(label)) and hasClickAction())
+        if (label !in listOf("Späť", "Znovu otvoriť trasu")) node.scrollToVisible()
         node.performClick(); compose.waitForIdle()
     }
     private fun capture(name: String) {
@@ -101,8 +101,9 @@ class CustomerRouteDeviceTest {
             capture("quote-${if (isDark) "dark" else "light"}-font${(scale * 100).toInt()}")
         }
         compose.runOnIdle { font.floatValue = 1f; dark.value = false }
-        click("Späť na úvod"); click("Znovu otvoriť trasu"); assertEquals(1, api.posts); assertNotNull(model.state.value.quote)
         click("Späť"); assertEquals(2, model.state.value.step); click("Späť"); assertEquals(1, model.state.value.step)
+        // Leaving for Home and returning keeps the draft and the retained quote without another request.
+        click("Späť"); click("Znovu otvoriť trasu"); assertEquals(1, api.posts); assertNotNull(model.state.value.quote)
         assertNotNull(model.state.value.draft.pickup); assertEquals(1, api.posts)
         model.viewModelScope.cancel()
     }
@@ -237,7 +238,7 @@ class CustomerRouteDeviceTest {
             model.point(RoutePoint(syntheticPoint().coordinates, "Syntetická dlhá adresa vyzdvihnutia, Žltučká ulica 123, Bratislava, Slovensko"))
             model.target("dropoff"); model.point(syntheticPoint("48.2", "17.2"))
         }
-        compose.onNodeWithContentDescription("Späť na úvod").scrollToVisible()
+        compose.onNodeWithContentDescription("Späť").scrollToVisible()
             .assertIsDisplayed().assertHasClickAction().assertHeightIsAtLeast(48.dp)
         capture("long-address-font200-recovery")
         model.viewModelScope.cancel()

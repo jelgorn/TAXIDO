@@ -68,7 +68,7 @@ class BookingCreateE2eDeviceTest {
     private fun login(email: String, password: String) {
         waitText("Prihlásenie"); fill("E-mail", email); fill("Heslo", password); click("Prihlásiť sa"); waitHome()
     }
-    private fun logout() { click("Účet"); click("Osobné údaje"); click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.") }
+    private fun logout() { click("Účet"); click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.") }
     private fun bookings() = ViewModelProvider(compose.activity)[BookingViewModel::class.java]
     /** The hosted gateway is never opened; only the intent launch is intercepted. */
     private fun <T> withoutGateway(block: () -> T): T {
@@ -94,7 +94,7 @@ class BookingCreateE2eDeviceTest {
         val bytes = File(context.noBackupFilesDir, "booking-intents.v1").listFiles()!!.single().readBytes()
         assertFalse(bytes.toString(Charsets.UTF_8).contains(pending.key)); assertFalse(bytes.toString(Charsets.UTF_8).contains(a.toString()))
         privacy.stage = "i25-a-account-switch"
-        click("Späť na úvod"); logout()
+        click("Späť"); waitHome(); logout() // an unconfirmed payment never returns to the editor
         login(c.getString("otherEmail"), c.getString("password")); compose.onNodeWithText("Overiť objednávku").assertDoesNotExist()
         // No booking exists before authorization, so the foreign resource is the intent; the foreign booking is checked after it is created.
         control(c, "/reads")
@@ -137,7 +137,7 @@ class BookingCreateE2eDeviceTest {
         assertEquals(control(c, "/booking").getString("bookingId"), booking.id.toString())
         assertNull(androidBookingStore(context).load(account))
         privacy.stage = "i25-a-foreign-booking"
-        click("Úvod"); logout(); login(c.getString("otherEmail"), c.getString("password"))
+        click("Späť"); logout(); login(c.getString("otherEmail"), c.getString("password"))
         try { auth.booking(BookingRequest.Detail(booking.id), auth.state.value.epoch); fail("Foreign booking exposed") }
         catch (error: AuthException) { assertEquals(Failure.NOT_FOUND, error.failure) }
         compose.onNodeWithText("Otvoriť aktívnu jazdu").assertDoesNotExist()

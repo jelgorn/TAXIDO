@@ -70,8 +70,8 @@ fun RideScreen(state: RideState, scope: BookingScope, id: UUID?, model: RideView
 }
 
 /**
- * [receipt] is a ride opened from history. CustomerNavigation.section() keeps the glass pill there, so the screen adds no
- * second way home. A ride followed live hides the pill and keeps its own home actions.
+ * [receipt] is a ride opened from history; its only way out is the back arrow. A ride followed live ends with one finishing
+ * action that opens Home.
  */
 @Composable
 fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () -> Unit, refresh: () -> Unit,
@@ -91,7 +91,7 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
     if (panel != null) {
         // One shared adaptive panel over the existing map; the host bounds its height.
         Column(Modifier.fillMaxSize()) {
-            TaxidoTopBar("Detail jazdy", back) { if (!receipt) TaxidoIconButton(TaxidoIcons.Home, "Úvod", home) }
+            TaxidoTopBar("Detail jazdy", back)
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val panelMax = if (mapReady) maxHeight * 0.62f else maxHeight
                 if (mapReady && detail != null) {
@@ -108,7 +108,7 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
         return
     }
     Column(Modifier.fillMaxSize()) {
-        TaxidoTopBar("Detail jazdy", back) { if (!receipt) TaxidoIconButton(TaxidoIcons.Home, "Úvod", home) }
+        TaxidoTopBar("Detail jazdy", back)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
             if (detail == null || detail.status.active()) BookingStatusPanel(state, cancel, refresh)
             else {
@@ -154,7 +154,7 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
                 if (!detail.status.active()) {
                     TaxidoButton("Načítať aktuálny stav", refresh, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT,
                         enabled = !state.loading && !state.ratingBusy)
-                    if (!receipt) TaxidoButton("Späť na úvod", home, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY)
+                    if (!receipt) TaxidoButton("Hotovo", home, Modifier.fillMaxWidth())
                 }
             }
             if (help != null) TaxidoButton("Pomoc a podpora", help, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT)

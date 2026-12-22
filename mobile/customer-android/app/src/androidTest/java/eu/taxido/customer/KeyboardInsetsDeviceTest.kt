@@ -136,7 +136,7 @@ class KeyboardInsetsDeviceTest {
                 Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                     key(mapAvailable.value) {
                         CustomerRouteLayout(RouteState(searching = true), WindowInsets.isImeVisible, mapAvailable.value,
-                            mapContent = { Box(it) }, back = {}, home = {},
+                            mapContent = { Box(it) }, back = {},
                             primary = { TaxidoButton("Zrušiť vyhľadávanie", {}, Modifier.testTag("cancel")) }) {
                             Box(Modifier.testTag("address")) { AddressPicker(PlaceSearchState(), {}, {}, false) }
                         }

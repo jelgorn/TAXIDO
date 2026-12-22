@@ -23,23 +23,14 @@ import eu.taxido.customer.feature.route.HomeLocation
 import java.util.UUID
 
 @Composable
-fun HomeScreen(map: CustomerMapAdapter, sheet: HomeSheet, changeSheet: (HomeSheet) -> Unit, route: () -> Unit, profile: () -> Unit,
-    recovery: (() -> Unit)? = null, rides: (() -> Unit)? = null,
-    notifications: () -> Unit = profile, locate: (() -> Unit)? = null,
+fun HomeScreen(map: CustomerMapAdapter, sheet: HomeSheet, changeSheet: (HomeSheet) -> Unit, route: () -> Unit,
+    recovery: (() -> Unit)? = null, locate: (() -> Unit)? = null,
     active: BookingListItem? = null, openActive: ((UUID) -> Unit)? = null, location: HomeLocation = HomeLocation()) {
     val chrome: @Composable BoxScope.() -> Unit = {
-        Surface(Modifier.align(Alignment.TopStart).padding(TaxidoSpacing.base), shape = MaterialTheme.shapes.medium,
-            shadowElevation = TaxidoDimensions.sheetElevation) {
-            TaxidoWordmark(Modifier.padding(TaxidoSpacing.md).width(78.dp))
-        }
-        Surface(Modifier.align(Alignment.TopEnd).padding(TaxidoSpacing.base), shape = MaterialTheme.shapes.medium,
-            shadowElevation = TaxidoDimensions.sheetElevation) {
-            TaxidoIconButton(TaxidoIcons.Notifications, "Upozornenia", notifications)
-        }
         locate?.let { center ->
             // A failed or refused location must say so; success needs no text.
             location.failure?.let { failure ->
-                Surface(Modifier.align(Alignment.TopCenter).padding(top = 80.dp, start = TaxidoSpacing.base, end = TaxidoSpacing.base),
+                Surface(Modifier.align(Alignment.TopCenter).padding(TaxidoSpacing.base),
                     shape = MaterialTheme.shapes.medium, shadowElevation = TaxidoDimensions.sheetElevation) {
                     Text(when (failure) {
                         LocationFailure.DENIED -> "Prístup k polohe je odmietnutý. Cieľ môžete vyhľadať ručne."

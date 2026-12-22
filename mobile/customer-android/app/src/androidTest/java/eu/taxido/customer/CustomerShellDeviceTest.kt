@@ -62,7 +62,7 @@ class CustomerShellDeviceTest {
                         recover = { session.value = SessionState(SessionStatus.AUTHENTICATED, identity, 12) },
                         forget = { session.value = SessionState(SessionStatus.ANONYMOUS, epoch = 12) },
                         home = { HomeScreen(GoogleCustomerMapAdapter(false), navigation.sheet, shell::sheet,
-                            { shell.open(CustomerDestination.ROUTE) }, { shell.open(CustomerDestination.PROFILE) }) },
+                            { shell.open(CustomerDestination.ROUTE) }) },
                         route = { Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState())) { TextButton({ shell.open(CustomerDestination.HOME) }) { Text("Späť na úvod") }; var text by remember { mutableStateOf("") }; Text("Súkromná testovacia trasa"); OutlinedTextField(text, { text = it }, label = { Text("Testovacia adresa") }) } },
                         profile = { Text("Súkromný testovací profil") }, account = { Text("Prihlásenie") })
                 }
@@ -84,7 +84,7 @@ class CustomerShellDeviceTest {
             compose.runOnIdle { dark.value = isDark; font.floatValue = scale; shell.sheet(HomeSheet.COLLAPSED) }
             val name = "${if (isDark) "dark" else "light"}-font${(scale * 100).toInt()}"
             compose.onNodeWithText("Kam cestujete?").performScrollTo().assertIsDisplayed().assertHasClickAction().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
-            compose.onNodeWithContentDescription("Upozornenia").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            compose.onNodeWithContentDescription("Upozornenia").assertDoesNotExist() // reached through the account section only
             compose.onNodeWithText("Mapa teraz nie je dostupná", substring = true).performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("NOT_CONFIGURED", substring = true).assertDoesNotExist()
             compose.onNodeWithText("Účet").assertHasClickAction()
@@ -118,7 +118,7 @@ class CustomerShellDeviceTest {
     @Test fun configuredMapLoadsAutomaticallyAndStaysAcrossSheetRecomposition() {
         compose.setContent {
             var value by remember { mutableStateOf(HomeSheet.COLLAPSED) }
-            TaxidoDesignTheme { HomeScreen(GoogleCustomerMapAdapter(true), value, { value = it }, {}, {}) }
+            TaxidoDesignTheme { HomeScreen(GoogleCustomerMapAdapter(true), value, { value = it }, {}) }
         }
         // Product decision (dev feedback): a configured map loads on Home without the opt-in button.
         compose.onNodeWithText("Zobraziť Google mapu").assertDoesNotExist()

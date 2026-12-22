@@ -63,8 +63,7 @@ class CustomerRedesignDeviceTest {
             val navigation by shell.navigation.collectAsState()
             CustomerAppShell(session.value, navigation, shell, {}, {}, {},
                 home = { HomeScreen(GoogleCustomerMapAdapter(false), navigation.sheet, shell::sheet,
-                    { shell.open(CustomerDestination.ROUTE) }, { shell.open(CustomerDestination.ACCOUNT) },
-                    notifications = { shell.open(CustomerDestination.NOTIFICATIONS) }, active = item, openActive = { target -> shell.rides(eu.taxido.customer.core.network.BookingScope.ACTIVE); shell.detail(target) }) },
+                    { shell.open(CustomerDestination.ROUTE) }, active = item, openActive = { target -> shell.rides(eu.taxido.customer.core.network.BookingScope.ACTIVE); shell.detail(target) }) },
                 route = { Text("Testovací vnorený cieľ") }, profile = { Text("Testovací profil") },
                 account = { Text("Neprihlásený zákazník") }, rides = { Text("Testovací zoznam jázd") },
                 accountRoot = { AccountOverview(ProfileState(), shell::open, {}) },
@@ -79,7 +78,7 @@ class CustomerRedesignDeviceTest {
         capture("account-light-font100")
         compose.onNodeWithText("Upozornenia").performScrollTo().performClick()
         compose.onNodeWithText("Upozornenia zatiaľ nie sú dostupné", substring = true).performScrollTo().assertIsDisplayed()
-        compose.onNode(hasText("Domov") and isSelectable()).assertIsDisplayed()
+        compose.onAllNodes(isSelectable()).assertCountEquals(0) // a subpage has a back arrow, not the pill
         compose.runOnIdle { session.value = SessionState(SessionStatus.ANONYMOUS, epoch = 2) }
         compose.onNodeWithText("Neprihlásený zákazník").assertIsDisplayed()
         compose.onNodeWithText("Osobné údaje").assertDoesNotExist()

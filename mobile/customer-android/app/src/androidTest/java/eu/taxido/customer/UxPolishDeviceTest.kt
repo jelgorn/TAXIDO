@@ -41,7 +41,7 @@ class UxPolishDeviceTest {
                 TaxidoDesignTheme(dark.value) { Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
                         Box(Modifier.weight(1f)) { when(page.value) {
-                            "home" -> HomeScreen(GoogleCustomerMapAdapter(false),HomeSheet.COLLAPSED,{}, {}, {}, locate={})
+                            "home" -> HomeScreen(GoogleCustomerMapAdapter(false),HomeSheet.COLLAPSED,{}, {}, locate={})
                             "rides" -> RideListScreen(RideState(loaded=true,overview=true),BookingScope.ACTIVE,{},{},{},{},{})
                             "account" -> AccountOverview(ProfileState(),{}, {})
                             "search" -> Column(Modifier.padding(20.dp)) { AddressPicker(PlaceSearchState("Test",noResults=true),{},{},false) }

@@ -76,7 +76,7 @@ class RouteMapSheetDeviceTest {
             val root = IntArray(2).also(host::getLocationInWindow)
             at[1] - root[1] to at[1] - root[1] + requireNotNull(logo()).height
         }
-        val bar = compose.onNodeWithContentDescription("Späť na úvod").fetchSemanticsNode().boundsInRoot.bottom
+        val bar = compose.onNodeWithContentDescription("Späť").fetchSemanticsNode().boundsInRoot.bottom
         assertTrue("$state: logo $logoTop..$logoBottom must be between the bar $bar and the sheet $top", logoTop >= bar && logoBottom <= top)
     }
     /** Tag the Maps SDK gives its logo. */

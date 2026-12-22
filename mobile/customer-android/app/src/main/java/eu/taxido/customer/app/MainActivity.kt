@@ -204,10 +204,7 @@ class MainActivity : ComponentActivity() {
                                     if (paymentInProgress) shell.open(CustomerDestination.BOOKING_CONFIRMATION)
                                     else { route.suggestPickup(); route.target("dropoff"); shell.open(CustomerDestination.ROUTE); route.openSearch() }
                                 },
-                                { shell.open(CustomerDestination.ACCOUNT) },
-                                if (booking.epoch == state.epoch && (booking.pending != null || booking.failure != null)) ({ shell.open(CustomerDestination.BOOKING_CONFIRMATION) }) else null,
-                                { shell.rides(eu.taxido.customer.core.network.BookingScope.ACTIVE) },
-                                notifications = { shell.open(CustomerDestination.NOTIFICATIONS) },
+                                recovery = if (booking.epoch == state.epoch && (booking.pending != null || booking.failure != null)) ({ shell.open(CustomerDestination.BOOKING_CONFIRMATION) }) else null,
                                 locate = {
                                     locationRequest = route.locationPermissionRequest(home = true)
                                     permission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
@@ -216,8 +213,7 @@ class MainActivity : ComponentActivity() {
                                 openActive = { id -> shell.rides(eu.taxido.customer.core.network.BookingScope.ACTIVE); shell.detail(id) },
                                 location = routeState.homeLocation.takeIf { routeState.epoch == state.epoch } ?: eu.taxido.customer.feature.route.HomeLocation())
                         },
-                        accountRoot = { AccountOverview(if (profile.epoch == state.epoch) profile else ProfileState(), shell::open, model::logout,
-                            history = { shell.rides(BookingScope.HISTORY) }, refresh = profiles::reload) },
+                        accountRoot = { AccountOverview(if (profile.epoch == state.epoch) profile else ProfileState(), shell::open, model::logout, refresh = profiles::reload) },
                         extra = { destination -> CustomerAccountPage(destination, { shell.back() }, { shell.open(CustomerDestination.PROFILE) },
                             notificationControls = if (push != null) {
                                 { eu.taxido.customer.feature.profile.RideNotificationControls(push) }
@@ -229,10 +225,12 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         profile = { ProfileScreen(if (profile.epoch == state.epoch) profile else ProfileState(), profiles,
-                            { shell.open(CustomerDestination.ACCOUNT) }, model::logout) },
+                            { shell.back() }) },
                         account = { AccountScreen(form, state, model) },
                         booking = { BookingScreen(if (booking.epoch == state.epoch) booking else BookingState(), routeState, profile, bookings,
-                            { shell.open(CustomerDestination.HOME) }, { shell.open(CustomerDestination.PROFILE) }, { id -> shell.rides(eu.taxido.customer.core.network.BookingScope.ACTIVE); shell.detail(id) },
+                            // The held quote stays valid, so back returns to the order. A payment in progress never reopens the editor.
+                            { shell.open(if (paymentInProgress || booking.booking != null || routeState.draft.error() != null) CustomerDestination.HOME else CustomerDestination.ROUTE) },
+                            { shell.open(CustomerDestination.PROFILE) }, { id -> shell.rides(eu.taxido.customer.core.network.BookingScope.ACTIVE); shell.detail(id) },
                             editRoute = { shell.open(CustomerDestination.ROUTE) }) },
                         rides = { RideScreen(if (ride.epoch == state.epoch) ride else RideState(), navigation.bookingScope, navigation.bookingId,
                             rides, graph.map, shell::detail, shell::rides, { shell.open(CustomerDestination.HOME) },

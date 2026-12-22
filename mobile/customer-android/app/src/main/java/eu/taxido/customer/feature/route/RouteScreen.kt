@@ -114,7 +114,7 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
             }
             else map.QuoteViewport(state.draft, offers.snapshot?.estimate?.route?.road, modifier)
         },
-        back = ::goBack, home = { closeInput(); back() },
+        back = ::goBack,
         primary = {
             when {
                 state.searching -> TaxidoButton("Zrušiť vyhľadávanie", ::closeInput, Modifier.fillMaxWidth(), variant = TaxidoButtonVariant.SECONDARY)

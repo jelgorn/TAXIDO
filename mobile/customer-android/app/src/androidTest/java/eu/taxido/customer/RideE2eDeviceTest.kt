@@ -108,7 +108,7 @@ class RideE2eDeviceTest {
         compose.waitUntil(30000) { auth.state.value.status == SessionStatus.AUTHENTICATED }
         waitHome(); click("Moje jazdy"); waitRideList()
         compose.listedRide(hasContentDescription("Detail jazdy") and hasText("Zrušená") and hasClickAction()).scrollToVisible().performClick(); waitText("Jazda zrušená")
-        click("Domov"); control("/short-quotes"); quote(); val posted = control("/counts")
+        click("Späť"); click("Domov"); control("/short-quotes"); quote(); val posted = control("/counts")
         compose.onNodeWithText("Pokračovať k platbe").scrollToVisible().assertIsEnabled()
         compose.waitUntil(40000) { compose.onAllNodesWithText("Cenová ponuka už nie je platná. Upravte trasu a vyžiadajte novú cenu.").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Pokračovať k platbe").scrollToVisible().assertIsNotEnabled()

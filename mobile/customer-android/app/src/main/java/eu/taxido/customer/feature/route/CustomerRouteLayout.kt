@@ -16,7 +16,7 @@ import eu.taxido.customer.core.ui.design.*
 /** A route-only sheet owner, mounted instead of Home's scaffold, never inside it. */
 @Composable
 internal fun CustomerRouteLayout(state: RouteState, imeVisible: Boolean, mapAvailable: Boolean = true, formOnly: Boolean = false,
-    mapContent: @Composable (Modifier) -> Unit, back: () -> Unit, home: () -> Unit,
+    mapContent: @Composable (Modifier) -> Unit, back: () -> Unit,
     primary: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val colors = LocalTaxidoColors.current
     if (!mapAvailable) {
@@ -24,7 +24,7 @@ internal fun CustomerRouteLayout(state: RouteState, imeVisible: Boolean, mapAvai
             val short = maxHeight < 500.dp || LocalDensity.current.fontScale > 1.3f || imeVisible
             val scroll = rememberScrollState()
             Column(Modifier.fillMaxSize().then(if (short) Modifier.verticalScroll(scroll) else Modifier)) {
-                TaxidoTopBar(if (formOnly) state.stepTitle() else "Vaša cesta", back) { TaxidoIconButton(TaxidoIcons.Home, "Späť na úvod", home) }
+                TaxidoTopBar(if (formOnly) state.stepTitle() else "Vaša cesta", back)
                 if (!formOnly && !state.searching) mapContent(Modifier.fillMaxWidth().height(96.dp))
                 Column(Modifier.fillMaxWidth().then(if (short) Modifier else Modifier.weight(1f).verticalScroll(scroll))
                     .padding(TaxidoSpacing.lg), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
@@ -42,7 +42,7 @@ internal fun CustomerRouteLayout(state: RouteState, imeVisible: Boolean, mapAvai
     var expanded by remember { mutableStateOf(false) }
     LaunchedEffect(state.searching, imeVisible) { if (state.searching || imeVisible) expanded = true }
     Column(Modifier.fillMaxSize()) {
-        TaxidoTopBar("Vaša cesta", back) { TaxidoIconButton(TaxidoIcons.Home, "Späť na úvod", home) }
+        TaxidoTopBar("Vaša cesta", back)
         val vehicles = state.step == 2
         val scroll = rememberScrollState()
         LaunchedEffect(state.step, state.searching) { scroll.scrollTo(0) }

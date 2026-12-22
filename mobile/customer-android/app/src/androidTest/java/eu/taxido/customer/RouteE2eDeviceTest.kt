@@ -58,7 +58,7 @@ class RouteE2eDeviceTest {
     @Test fun realQuoteInvalidationErrorsLossAndAccountIsolation() {
         val config = fixture(); privacy.stage = "i24-login"
         waitText("Prihlásenie"); fill("E-mail", config.getString("email")); fill("Heslo", config.getString("password")); click("Prihlásiť sa")
-        waitHome(); click("Účet"); click("Osobné údaje"); waitText("Doplňte svoj profil"); click("Späť na účet"); click("Domov"); click("Kam cestujete?"); click("Zrušiť vyhľadávanie"); click("Nástup"); waitText("Mapa teraz nie je dostupná"); click("Zrušiť vyhľadávanie")
+        waitHome(); click("Účet"); click("Osobné údaje"); waitText("Doplňte svoj profil"); click("Späť"); click("Domov"); click("Kam cestujete?"); click("Zrušiť vyhľadávanie"); click("Nástup"); waitText("Mapa teraz nie je dostupná"); click("Zrušiť vyhľadávanie")
         compose.onNodeWithText("Diagnostika / test súradníc").assertDoesNotExist()
         click("Pokračovať ku kategórii"); waitText("Vyberte a potvrďte všetky body trasy.")
         assertEquals(0, control(config, "/counts").getInt("posts"))
@@ -81,8 +81,9 @@ class RouteE2eDeviceTest {
         assertTrue(publicCounts.getInt("estimates") >= 1); assertEquals(0, publicCounts.getInt("estimatesAuthenticated"))
         assertEquals(1, publicCounts.getInt("posts"))
         val economy = model().state.value.quote!!.quoteId
-        click("Späť na úvod"); waitHome()
-        compose.onNodeWithText("Kam cestujete?").assertIsDisplayed(); click("Účet"); click("Osobné údaje"); click("Späť na účet"); click("Domov"); click("Kam cestujete?"); click("Zrušiť vyhľadávanie")
+        // The checkout has one way back: the vehicle step, the editor, then Home; nothing is lost on the way.
+        click("Späť"); waitText("Potvrdená cena"); click("Späť"); waitText("Kam cestujete?"); click("Späť"); waitHome()
+        compose.onNodeWithText("Kam cestujete?").assertIsDisplayed(); click("Účet"); click("Osobné údaje"); click("Späť"); click("Domov"); click("Kam cestujete?"); click("Zrušiť vyhľadávanie")
         // The editor reopens at step 1 with the complete draft; the retained quote must be shown again without a new POST.
         privacy.stage = "i24-retained-quote"
         click("Pokračovať ku kategórii"); waitText("Potvrdená cena"); click("Pokračovať")
@@ -122,7 +123,7 @@ class RouteE2eDeviceTest {
         assertNotEquals(economy, changed.quoteId); assertNotNull(model().state.value.draft.quoteReference)
         assertEquals(changed.quoteId, model().state.value.draft.quoteReference)
         assertEquals(0, control(config, "/counts").getInt("bookings")); control(config, "/assert-business")
-        privacy.stage = "i24-account-switch"; click("Späť na úvod"); click("Účet"); click("Osobné údaje"); click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
+        privacy.stage = "i24-account-switch"; click("Späť"); waitText("Vyberte vozidlo"); click("Späť"); click("Späť"); waitHome(); click("Účet"); click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
         fill("E-mail", config.getString("otherEmail")); fill("Heslo", config.getString("password")); click("Prihlásiť sa"); waitHome()
         click("Kam cestujete?"); click("Zrušiť vyhľadávanie"); click("Nástup"); assertNull(model().state.value.draft.pickup); assertNull(model().state.value.quote)
         fixturePoint("48.1", "17.1") // A new private draft must disappear on true process death.

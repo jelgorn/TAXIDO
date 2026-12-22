@@ -124,7 +124,7 @@ class RidePresentationDeviceTest {
         compose.onAllNodesWithContentDescription("Detail jazdy").assertCountEquals(2)
         compose.onAllNodesWithContentDescription("Detail jazdy")[1].performScrollTo().assertIsDisplayed(); capture("history-multiple")
     }
-    @Test fun historyReceiptLoadsAsSkeletonAndLeavesHomeToTheGlassPill() {
+    @Test fun historyReceiptLoadsAsSkeletonAndHasOneWayBack() {
         compose.setContent { TaxidoDesignTheme(false) {
             ActiveBookingScreen(state.value, GoogleCustomerMapAdapter(false), {}, {}, {}, {}, receipt = true)
         } }
@@ -134,7 +134,7 @@ class RidePresentationDeviceTest {
             compose.runOnIdle { state.value = next }
             compose.onNodeWithContentDescription("Načítavame detail jazdy").assertDoesNotExist()
             compose.onNodeWithText("Načítať aktuálny stav").performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText("Späť na úvod").assertDoesNotExist()
+            compose.onNodeWithText("Hotovo").assertDoesNotExist()
             compose.onNodeWithContentDescription("Úvod").assertDoesNotExist()
             compose.onNodeWithContentDescription("Späť").assertIsDisplayed().assertHasClickAction()
         }
@@ -160,7 +160,7 @@ class RidePresentationDeviceTest {
         // VOIDED is shown as a released reservation that was not settled; never as a confirmed payment or a provider failure.
         compose.onNodeWithText("Rezervácia sumy bola uvoľnená. Úhrada nebola zúčtovaná.").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Zaplatené kartou", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("Späť na úvod").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithText("Hotovo").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         compose.runOnIdle { assertTrue(home) }
     }
 }

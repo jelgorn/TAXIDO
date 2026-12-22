@@ -48,9 +48,11 @@ class CustomerE2eDeviceTest {
         compose.waitUntil(30000) { compose.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty() }
     }
     private fun click(text: String) {
-        compose.waitUntil(10000) { compose.onAllNodes(hasText(text) and hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode((hasText(text) or hasContentDescription(text)) and hasClickAction()).apply { if (text !in listOf("Účet", "Domov", "Moje jazdy", "Späť na úvod", "Späť")) performScrollTo() }.performClick()
+        compose.waitUntil(10000) { compose.onAllNodes((hasText(text) or hasContentDescription(text)) and hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode((hasText(text) or hasContentDescription(text)) and hasClickAction()).apply { if (text !in listOf("Účet", "Domov", "Moje jazdy", "Späť")) performScrollTo() }.performClick()
     }
+    /** Sign-out lives only in the account section, one step back from the profile. */
+    private fun signOut() { click("Späť"); click("Odhlásiť sa") }
     private fun fill(label: String, value: String) { compose.onNode(hasSetTextAction() and (hasText(label) or hasContentDescription(label))).performScrollTo().performTextReplacement(value) }
     private fun restoredProfile() {
         compose.waitUntil(30000) {
@@ -104,14 +106,14 @@ class CustomerE2eDeviceTest {
         waitHome(); click("Účet"); click("Osobné údaje"); waitText("Zuzana Šťastná")
         control(c, "/assert-restored")
         privacy.stage = "logout"
-        click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
+        signOut(); waitText("Server potvrdil odhlásenie.")
         assertNull(androidSessionStore(context).load()); control(c, "/assert-logout")
         privacy.stage = "account-switch"
         fill("E-mail", c.getString("otherEmail")); fill("Heslo", c.getString("password")); click("Prihlásiť sa")
         waitHome(); click("Účet"); click("Osobné údaje"); waitText("Doplňte svoj profil")
         assertTrue(compose.onAllNodesWithText("Zuzana", substring = true).fetchSemanticsNodes().isEmpty())
         assertEquals(c.getString("otherEmail"), auth.state.value.identity!!.email)
-        click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
+        signOut(); waitText("Server potvrdil odhlásenie.")
         File(context.noBackupFilesDir, "i23-device-results.json").writeText("{\"status\":\"PASS\",\"restoredServerProfile\":true,\"logout\":true,\"accountSwitch\":true,\"realSpring\":true,\"api\":37}")
     }
 
@@ -130,7 +132,7 @@ class CustomerE2eDeviceTest {
         click("Uložiť profil"); waitText("Uloženie nebolo potvrdené.", true); waitText("+421900000024"); waitText("English")
         assertEquals(beforePatch + 1, control(c, "/counts").optInt("PATCH /api/v1/customers/me"))
         privacy.stage = "ap01-cancel-edit"
-        click("Upraviť profil"); fill("Meno", "Neuložené"); click("Zrušiť úpravu"); waitText("Zuzana Šťastná")
+        click("Upraviť profil"); fill("Meno", "Neuložené"); click("Späť"); waitText("Zuzana Šťastná")
         assertTrue(compose.onAllNodesWithText("Neuložené").fetchSemanticsNodes().isEmpty())
         assertEquals(beforePatch + 1, control(c, "/counts").optInt("PATCH /api/v1/customers/me"))
         privacy.stage = "ap01-confirmed-phone-language"
@@ -138,7 +140,7 @@ class CustomerE2eDeviceTest {
         click("Upraviť profil"); click("English"); click("Uložiť profil"); waitText("Profil bol uložený.")
         waitText("+421900000024"); waitText("English")
         privacy.stage = "ap01-logout-loss"
-        control(c, "/loss-logout"); click("Odhlásiť sa"); waitText("Odhlásenie nebolo potvrdené")
+        control(c, "/loss-logout"); signOut(); waitText("Odhlásenie nebolo potvrdené")
         assertEquals(SessionStatus.LOGOUT_UNCONFIRMED, auth.state.value.status)
         compose.onNodeWithText("Zuzana Šťastná").assertDoesNotExist()
         privacy.stage = "ap01-logout-retry"
@@ -151,7 +153,7 @@ class CustomerE2eDeviceTest {
         fill("Meno", "Jana"); fill("Priezvisko", "Testová"); fill("Telefón", "+421900000025"); control(c, "/loss-create")
         click("Uložiť profil"); waitText("Uloženie nebolo potvrdené.", true); waitText("Jana Testová")
         assertEquals(beforeCreate + 1, control(c, "/counts").optInt("POST /api/v1/customers/me"))
-        control(c, "/assert-recovery"); click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
+        control(c, "/assert-recovery"); signOut(); waitText("Server potvrdil odhlásenie.")
         privacy.stage = "ap01-password-recovery"
         click("Zabudli ste heslo?"); fill("E-mail", c.getString("email")); click("Odoslať odkaz")
         waitText("Ak je obnova účtu dostupná, pošleme vám e-mail s odkazom.", true)
@@ -171,7 +173,7 @@ class CustomerE2eDeviceTest {
         click("Prihlásiť sa")
         fill("E-mail", c.getString("email"))
         fill("Heslo", newPassword); click("Prihlásiť sa"); waitHome(); click("Účet"); click("Osobné údaje"); waitText("Zuzana Šťastná")
-        click("Odhlásiť sa"); waitText("Server potvrdil odhlásenie.")
+        signOut(); waitText("Server potvrdil odhlásenie.")
         privacy.stage = "ap01-verification-rate-limit"
         // The verification page is reached through registration; the UI enforces a 60 s resend cooldown, so a real 429 is not reachable from it.
         click("Vytvoriť účet"); fill("E-mail", "ap01-rate-" + c.getString("email")); fill("Heslo", c.getString("password")); click("Zaregistrovať sa")

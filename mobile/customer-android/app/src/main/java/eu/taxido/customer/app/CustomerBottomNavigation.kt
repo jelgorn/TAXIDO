@@ -17,13 +17,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -43,7 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.taxido.customer.core.ui.design.*
 
-/** Translucent fallback: no component blur, map copies or extra platform window. */
+/** Flat and neutral: the same opaque surface on every screen, no shadow, gradient, blur or brand colour. */
 @Composable
 fun CustomerBottomNavigation(destination: CustomerDestination, home: () -> Unit, rides: () -> Unit, account: () -> Unit, enabled: Boolean = true) {
     val c = LocalTaxidoColors.current
@@ -51,9 +48,7 @@ fun CustomerBottomNavigation(destination: CustomerDestination, home: () -> Unit,
     val selected = when(destination) { CustomerDestination.HOME -> 0; CustomerDestination.ACCOUNT -> 2; else -> 1 }
     val sections = listOf(Triple("Domov",TaxidoIcons.Home to TaxidoIcons.HomeActive,home), Triple("Moje jazdy",TaxidoIcons.Rides to TaxidoIcons.RidesActive,rides),
         Triple("Účet",TaxidoIcons.Account to TaxidoIcons.AccountActive,account))
-    BoxWithConstraints(Modifier.widthIn(max = 520.dp).fillMaxWidth().shadow(8.dp,shape,clip=false,ambientColor=Color.Black.copy(alpha=.10f),spotColor=Color.Black.copy(alpha=.12f))
-        .clip(shape).background(Brush.verticalGradient(listOf(c.surface.copy(alpha=.9f),c.surfaceAlt.copy(alpha=.82f))))
-        .border(1.dp,Brush.verticalGradient(listOf(Color.White.copy(alpha=if(c.surface.luminance()>.5f).65f else .18f),c.border.copy(alpha=.45f))),shape)
+    BoxWithConstraints(Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(shape).background(c.surface).border(1.dp,c.border,shape)
         .padding(6.dp).selectableGroup()) {
         val width = maxWidth / 3
         val cellWidth = with(LocalDensity.current) { width.toPx() }
@@ -123,7 +118,7 @@ private fun CustomerGlassNavigationItem(label: String, icon: Int, active: Boolea
     val press by animateFloatAsState(if(pressed) TaxidoMotionTokens.pressedScale else 1f,
         if(pressed)tween(TaxidoMotionTokens.pressInMs, easing=TaxidoMotionTokens.standardEasing) else TaxidoMotionTokens.pressSpring(),label="navigationPress")
     val scale by animateFloatAsState(if(active) TaxidoMotionTokens.selectedIconScale else 1f,TaxidoMotionTokens.effectsSpring(),label="navigationIcon")
-    val tint = animateColorAsState(if(active)c.primary else c.mutedForeground,tween(TaxidoMotionTokens.standardMs,easing=TaxidoMotionTokens.standardEasing),label="navigationTint")
+    val tint = animateColorAsState(if(active)c.foreground else c.mutedForeground,tween(TaxidoMotionTokens.standardMs,easing=TaxidoMotionTokens.standardEasing),label="navigationTint")
     val emphasis by animateFloatAsState(if(active)1f else 0f,
         tween(TaxidoMotionTokens.standardMs,easing=TaxidoMotionTokens.standardEasing),label="navigationLabel")
     Column(modifier.fillMaxHeight().heightIn(min=56.dp).clip(shape)
@@ -132,7 +127,7 @@ private fun CustomerGlassNavigationItem(label: String, icon: Int, active: Boolea
         .graphicsLayer { scaleX=press;scaleY=press }.padding(horizontal=4.dp,vertical=6.dp),
         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
         val painter = painterResource(icon)
-        Canvas(Modifier.size(24.dp).graphicsLayer { scaleX=scale;scaleY=scale }) {
+        Canvas(Modifier.size(28.dp).graphicsLayer { scaleX=scale;scaleY=scale }) {
             with(painter) { draw(size,colorFilter=ColorFilter.tint(tint.value)) }
         }
         Spacer(Modifier.height(3.dp))

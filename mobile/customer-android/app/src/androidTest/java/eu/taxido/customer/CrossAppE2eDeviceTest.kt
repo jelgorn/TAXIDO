@@ -107,7 +107,7 @@ class CrossAppE2eDeviceTest {
         appPush.refresh()
         assertEquals(eu.taxido.customer.core.push.PushPermission.CHANNEL_BLOCKED, appPush.permission.value)
         pushBinding { it.optBoolean("active") && !it.optBoolean("allowed", true) }
-        click("Upozornenia")
+        click("Účet"); click("Upozornenia")
         waitText("Kanál Aktualizácie jázd je vypnutý")
     }
     private suspend fun awaitState(predicate: (JSONObject) -> Boolean) {
@@ -281,7 +281,7 @@ class CrossAppE2eDeviceTest {
         click("Prihlásiť sa"); waitHome()
         if (pushDemo || recovery) {
             assertTrue(BuildConfig.CONTROLLED_PUSH)
-            click("Upozornenia")
+            click("Účet"); click("Upozornenia")
             waitText("Android vyžaduje povolenie")
             privacy.stage = "demo08-grant-permission"
             InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(
@@ -291,7 +291,7 @@ class CrossAppE2eDeviceTest {
             privacy.stage = "demo08-native-device-registration"
             push.registered("c" + "p".repeat(21))
             control("/c/demo08/customer-ready")
-            click("Späť")
+            click("Späť"); click("Domov")
             waitHome()
         }
         // The Driver first lets its GPS expire and recover, then signals ready.
@@ -348,7 +348,7 @@ class CrossAppE2eDeviceTest {
                 privacy.stage = "demo08-customer-$status"
                 val payload = pushPayload(status, id)
                 if (status == "ASSIGNED") {
-                    click("Úvod")
+                    click("Späť"); click("Domov")
                     compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
                     injectRidePush(payload)
                     rideNotification(id).contentIntent.send()
@@ -475,7 +475,7 @@ class CrossAppE2eDeviceTest {
         click("Moje jazdy"); waitText("Dokončená"); waitRideList()
         compose.listedRide(hasTestTag("booking-$first")).performScrollTo().performClick(); waitText("Jazda dokončená"); control("/c/history")
         if (recovery) {
-            click("Domov") // a receipt keeps the pill and has no second way home
+            click("Späť"); click("Domov") // a receipt has one way out: back to the list
             privacy.stage = "demo09-captured-payload"
             val payload = pushPayload("CAPTURED", first)
             injectRidePush(payload)
@@ -511,7 +511,7 @@ class CrossAppE2eDeviceTest {
             openRide(first)
             waitText("Uložené hodnotenie · 4 z 5")
         }
-        click("Domov"); awaitState { it.getBoolean("raceShiftReady") }
+        click("Späť"); click("Domov"); awaitState { it.getBoolean("raceShiftReady") }
         val race = create(second = true)
         if (customerRoutes) assertNotEquals(before.getString("quoteId"), lastRouteQuote)
         control("/c/race-adopt/$race")
@@ -583,7 +583,7 @@ class CrossAppE2eDeviceTest {
             control("/c/termination/verified/$id")
             click("Načítať aktuálny stav")
             waitText("Rezervácia sumy bola uvoľnená")
-            click("Späť na úvod")
+            click("Hotovo")
             waitHome()
         }
     }

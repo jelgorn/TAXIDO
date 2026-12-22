@@ -75,7 +75,9 @@ fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState,
         text = { Text("Opätovne odošleme rovnaký zámer s pôvodným kľúčom. Nevytvoríme nový zámer.") },
         confirmButton = { TaxidoButton("Opätovne odoslať pôvodnú objednávku", { replay = false; model.replay() }) },
         dismissButton = { TaxidoButton("Späť", { replay = false }, variant = TaxidoButtonVariant.TEXT) })
-    TaxidoFormLayout(if (state.booking != null) "Objednávka je potvrdená" else if (state.pending != null || !state.ready) "Overenie objednávky" else "Potvrďte svoju jazdu", "") {
+    Column(Modifier.fillMaxSize()) {
+    TaxidoTopBar(if (state.booking != null) "Objednávka je potvrdená" else if (state.pending != null || !state.ready) "Overenie objednávky" else "Potvrďte svoju jazdu", { if (!state.busy) back() })
+    TaxidoFormLayout("", "", showBrand = false) {
         state.failure?.let {
             TaxidoFormFeedback(if (it == Failure.STORAGE) "Bezpečný záznam objednávky sa nedá overiť. Nové objednávanie je zablokované. Skontrolujte svoje jazdy a kontaktujte podporu; vymazanie aplikácie neruší serverovú objednávku."
                 else if (state.code == "QUOTE_EXPIRED") "Cenová ponuka už neplatí. Vráťte sa na trasu a vyžiadajte novú cenu."
@@ -119,7 +121,7 @@ fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState,
             state.ready -> RideConfirmation(route, profile, state.cardAvailable, state.busy, { model.create(route, profile) }, openProfile, editRoute)
             else -> TaxidoButton("Overiť bezpečný záznam", model::restore, Modifier.fillMaxWidth())
         }
-        TaxidoButton("Späť na úvod", back, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT, enabled = !state.busy)
+    }
     }
 }
 

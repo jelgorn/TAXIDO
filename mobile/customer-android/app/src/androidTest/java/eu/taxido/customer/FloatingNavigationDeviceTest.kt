@@ -101,22 +101,22 @@ class FloatingNavigationDeviceTest {
         val history=eu.taxido.customer.core.network.BookingScope.HISTORY
         val expected=mapOf(CustomerDestination.HOME to CustomerDestination.HOME,CustomerDestination.ACTIVE_BOOKINGS to rides,
             CustomerDestination.BOOKING_HISTORY to rides,CustomerDestination.ACCOUNT to CustomerDestination.ACCOUNT,
-            CustomerDestination.PROFILE to CustomerDestination.ACCOUNT,CustomerDestination.SETTINGS to CustomerDestination.ACCOUNT,
-            CustomerDestination.SUPPORT to CustomerDestination.ACCOUNT,CustomerDestination.NOTIFICATIONS to CustomerDestination.HOME,
+            CustomerDestination.PROFILE to null,CustomerDestination.SETTINGS to null,
+            CustomerDestination.SUPPORT to null,CustomerDestination.NOTIFICATIONS to null,
             CustomerDestination.ROUTE to null,CustomerDestination.BOOKING_CONFIRMATION to null,CustomerDestination.BOOKING_DETAIL to null)
         for(destination in CustomerDestination.entries) {
             assertTrue("$destination",destination in expected)
             assertEquals("$destination",expected[destination],CustomerNavigation(destination).section())
         }
-        assertEquals(rides,CustomerNavigation(CustomerDestination.BOOKING_DETAIL,bookingScope=history).section())
-        assertEquals(CustomerDestination.ACCOUNT,CustomerNavigation(CustomerDestination.NOTIFICATIONS,notificationReturn=CustomerDestination.ACCOUNT).section())
-        assertNull(CustomerNavigation(CustomerDestination.SUPPORT,supportFromRide=true).section())
-        assertEquals(rides,CustomerNavigation(CustomerDestination.SUPPORT,bookingScope=history,supportFromRide=true).section())
+        assertNull(CustomerNavigation(CustomerDestination.BOOKING_DETAIL,bookingScope=history).section())
+        for(scope in eu.taxido.customer.core.network.BookingScope.entries)
+            assertNull(CustomerNavigation(CustomerDestination.SUPPORT,bookingScope=scope,supportFromRide=true).section())
     }
-    @Test fun pillStaysOnSubsectionsAndReturnsAfterWorkflow() {
+    @Test fun pillLeavesOnSubsectionsAndReturnsWithTheirSection() {
         open()
-        for(page in listOf(CustomerDestination.PROFILE,CustomerDestination.SETTINGS,CustomerDestination.SUPPORT)) {
-            compose.runOnIdle { shell.open(page) };tab("Účet").assertIsDisplayed().assertIsSelected()
+        for(page in listOf(CustomerDestination.PROFILE,CustomerDestination.SETTINGS,CustomerDestination.NOTIFICATIONS,CustomerDestination.SUPPORT)) {
+            compose.runOnIdle { shell.open(page) };compose.onAllNodes(isSelectable()).assertCountEquals(0)
+            compose.runOnIdle { assertTrue(shell.back()) };tab("Účet").assertIsDisplayed().assertIsSelected()
         }
         for(page in listOf(CustomerDestination.ROUTE,CustomerDestination.BOOKING_CONFIRMATION)) {
             compose.runOnIdle { shell.open(page) };compose.onAllNodes(isSelectable()).assertCountEquals(0)

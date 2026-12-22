@@ -18,7 +18,7 @@ import eu.taxido.customer.core.ui.message
 
 @Composable
 fun AccountOverview(state: ProfileState, open: (CustomerDestination) -> Unit, logout: () -> Unit,
-    history: () -> Unit = { open(CustomerDestination.BOOKING_HISTORY) }, refresh: () -> Unit = {}) {
+    refresh: () -> Unit = {}) {
     TaxidoFormLayout("Účet", "", showBrand = false, refreshing = state.refreshing, refreshEnabled = !state.busy, refresh = refresh) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
             Box(Modifier.size(54.dp).background(LocalTaxidoColors.current.surfaceAlt, CircleShape), contentAlignment = Alignment.Center) {
@@ -34,7 +34,6 @@ fun AccountOverview(state: ProfileState, open: (CustomerDestination) -> Unit, lo
         if (state.failure != null) TaxidoButton("Skúsiť znova", refresh, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY,
             enabled = !state.busy && !state.refreshing)
         TaxidoMenuRow(TaxidoIcons.PersonalData, "Osobné údaje", "Profil a preferovaný jazyk") { open(CustomerDestination.PROFILE) }
-        TaxidoMenuRow(TaxidoIcons.Rides, "Platby za jazdy", "Stav platby v detaile jazdy", history)
         TaxidoMenuRow(TaxidoIcons.Notifications, "Upozornenia") { open(CustomerDestination.NOTIFICATIONS) }
         TaxidoMenuRow(TaxidoIcons.Settings, "Nastavenia a súkromie") { open(CustomerDestination.SETTINGS) }
         TaxidoMenuRow(TaxidoIcons.Help, "Pomoc a podpora") { open(CustomerDestination.SUPPORT) }

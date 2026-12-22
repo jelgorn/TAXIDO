@@ -28,7 +28,7 @@ import eu.taxido.customer.core.ui.design.*
 import eu.taxido.customer.core.ui.onBlur
 
 @Composable
-fun ProfileScreen(state: ProfileState, model: ProfileViewModel, home: () -> Unit = {}, logout: () -> Unit = {}) {
+fun ProfileScreen(state: ProfileState, model: ProfileViewModel, home: () -> Unit = {}) {
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val back: () -> Unit = {
@@ -43,10 +43,10 @@ fun ProfileScreen(state: ProfileState, model: ProfileViewModel, home: () -> Unit
     val save = { focus.clearFocus(); keyboard?.hide(); left.addAll(state.form.inputErrors().keys); model.save() }
     val phase = state.presentation()
     val title = if (state.loaded && state.profile == null) "Doplňte svoj profil" else if (state.editing) "Úprava profilu" else "Môj profil"
-    TaxidoFormLayout(title, "", showBrand = false, refreshing = state.refreshing, refreshEnabled = !state.busy && !state.editing,
+    Column(Modifier.fillMaxSize()) {
+    TaxidoTopBar(title, back)
+    TaxidoFormLayout("", "", showBrand = false, refreshing = state.refreshing, refreshEnabled = !state.busy && !state.editing,
         refresh = model::reload) {
-        TaxidoButton(if (state.editing && state.profile != null) "Zrušiť úpravu" else "Späť na účet", back,
-            Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT, !state.busy)
         // The rules are explained at the fields; the summary only says that something needs attention.
         TaxidoFormFeedback(if (state.failure == null && state.errors.isNotEmpty()) stringResource(R.string.auth_check_fields) else state.message,
             when (phase) {
@@ -81,7 +81,7 @@ fun ProfileScreen(state: ProfileState, model: ProfileViewModel, home: () -> Unit
         }
         TaxidoButton("Načítať profil znova", model::reload, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY,
             !state.busy && !state.refreshing)
-        TaxidoButton("Odhlásiť sa", logout, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT, !state.busy)
+    }
     }
 }
 
