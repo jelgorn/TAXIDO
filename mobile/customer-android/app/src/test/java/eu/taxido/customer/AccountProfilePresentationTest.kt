@@ -144,6 +144,17 @@ class AccountProfilePresentationTest {
         until { !profile.state.value.busy }; assertEquals(ProfilePresentation.SAVED_CONFIRMED, profile.state.value.presentation())
         assertEquals("{\"phoneNumber\":\"+421900000002\",\"preferredLanguage\":\"en\"}", api.bodies.last()); assertEquals(1, api.mutations)
     }
+    @Test fun aStoredEnglishPreferenceSurvivesProfileEditsWithoutBeingSent() = withModels { api, auth, _, _, profile ->
+        val english = profileBody.replace("\"preferredLanguage\":\"sk\"", "\"preferredLanguage\":\"en\"")
+        assertNotEquals(profileBody, english)
+        val known = api.respond
+        api.respond = { method, path -> if (method == "GET") english else known(method, path) }
+        auth.login(customer.email, "synthetic-password"); until { profile.state.value.loaded }
+        assertEquals("en", profile.state.value.form.preferredLanguage)
+        profile.edit(); profile.change(profile.state.value.form.copy(phoneNumber = "+421900000002")); profile.save()
+        until { !profile.state.value.busy }
+        assertEquals("{\"phoneNumber\":\"+421900000002\"}", api.bodies.last())
+    }
     @Test fun responseLossMapsToUnconfirmedAndOnlyReadsForReconciliation() = withModels { api, auth, _, _, profile ->
         auth.login(customer.email, "synthetic-password"); until { profile.state.value.loaded }
         api.respond = { method, _ -> if (method == "GET") profileBody else throw AuthException(Failure.NETWORK) }

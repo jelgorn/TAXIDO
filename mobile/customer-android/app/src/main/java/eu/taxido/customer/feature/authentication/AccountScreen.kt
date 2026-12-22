@@ -79,7 +79,7 @@ fun AccountScreen(form: AccountForm, session: SessionState, model: AccountViewMo
                 if (form.page in setOf(AccountPage.LOGIN, AccountPage.REGISTER, AccountPage.RESET_REQUEST)) {
                     TaxidoTextField(form.email, { left -= "email"; model.email(it) }, stringResource(R.string.auth_email),
                         modifier = field("email").semantics { contentType = ContentType.EmailAddress }, enabled = enabled, singleLine = true,
-                        error = errors["email"]?.let { stringResource(it) },
+                        error = errors["email"]?.let { stringResource(it) }, leadingIcon = TaxidoIcons.Email,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = if (form.page == AccountPage.RESET_REQUEST) ImeAction.Done else ImeAction.Next),
                         keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) }, onDone = { submit() }))
                 } else if (form.page in setOf(AccountPage.VERIFY, AccountPage.CHANGE_EMAIL, AccountPage.RESET_SENT)) {
@@ -93,7 +93,7 @@ fun AccountScreen(form: AccountForm, session: SessionState, model: AccountViewMo
                     }
                     AccountPage.CHANGE_EMAIL -> {
                         TaxidoTextField(form.newEmail, { left -= "newEmail"; model.newEmail(it) }, stringResource(R.string.auth_new_email), field("newEmail"), enabled = enabled, singleLine = true,
-                            error = errors["newEmail"]?.let { stringResource(it) },
+                            error = errors["newEmail"]?.let { stringResource(it) }, leadingIcon = TaxidoIcons.Email,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
                             keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) }))
                         AccountPasswordField(R.string.auth_password, form.password, enabled, errors["password"], false,
@@ -154,7 +154,7 @@ private fun AccountPasswordField(label: Int, value: String, enabled: Boolean, er
     var visible by remember { mutableStateOf(false) }
     TaxidoTextField(value, change, stringResource(label), modifier = modifier.semantics {
         contentType = if (newPassword) ContentType.NewPassword else ContentType.Password
-    }, focusRequester = focusRequester, enabled = enabled, singleLine = true, error = error?.let { stringResource(it) },
+    }, focusRequester = focusRequester, enabled = enabled, singleLine = true, error = error?.let { stringResource(it) }, leadingIcon = TaxidoIcons.Password,
         supportingText = if (newPassword && label != R.string.auth_confirm_password) stringResource(R.string.auth_password_help) else null,
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = if (next) ImeAction.Next else ImeAction.Done),

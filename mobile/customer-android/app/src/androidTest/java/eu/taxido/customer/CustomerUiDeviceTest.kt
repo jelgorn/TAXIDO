@@ -115,7 +115,7 @@ class CustomerUiDeviceTest {
             "Telefón" to "Použite medzinárodný formát: + a 7–15 číslic."))
             compose.onNode(hasSetTextAction() and hasText(label)).assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Error, error))
         compose.onNodeWithText("Telefón", substring = false).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Preferovaný jazyk").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Preferovaný jazyk").assertDoesNotExist()
         snapshot("i23-profile-dark200-bottom.png")
     }
     @Test fun loginBusySemanticsAndResetFormDoNotExposePasswordInStateDump() {

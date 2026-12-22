@@ -29,6 +29,10 @@ object TaxidoIcons {
     val MyLocation = R.drawable.ph_crosshair_simple_regular
     val ChooseOnMap = R.drawable.ph_map_trifold_regular
     val Place = R.drawable.ph_map_pin_regular
+    // Inputs
+    val Email = R.drawable.ph_envelope_simple_regular
+    val Password = R.drawable.ph_lock_simple_regular
+    val Phone = R.drawable.ph_phone_regular
     // Account
     val PersonalData = R.drawable.ph_identification_card_regular
     val Notifications = R.drawable.ph_bell_regular

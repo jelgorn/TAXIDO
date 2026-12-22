@@ -67,7 +67,7 @@ class CustomerRedesignDeviceTest {
                 route = { Text("Testovací vnorený cieľ") }, profile = { Text("Testovací profil") },
                 account = { Text("Neprihlásený zákazník") }, rides = { Text("Testovací zoznam jázd") },
                 accountRoot = { AccountOverview(ProfileState(), shell::open, {}) },
-                extra = { destination -> CustomerAccountPage(destination, { shell.back() }, { shell.open(CustomerDestination.PROFILE) }) })
+                extra = { destination -> CustomerAccountPage(destination, { shell.back() }) })
         } }
         compose.runOnIdle { shell.rides(eu.taxido.customer.core.network.BookingScope.HISTORY); shell.open(CustomerDestination.HOME) }
         compose.onNodeWithText("Otvoriť aktívnu jazdu").performScrollTo().performClick()
@@ -88,7 +88,7 @@ class CustomerRedesignDeviceTest {
     @Test fun supplementaryPagesHaveTruthfulActionsInBothThemes() {
         val page = mutableStateOf(CustomerDestination.SETTINGS)
         var back = 0
-        compose.setContent { Host { CustomerAccountPage(page.value, { back++ }, {}) } }
+        compose.setContent { Host { CustomerAccountPage(page.value, { back++ }) } }
         for (isDark in listOf(false, true)) {
             compose.runOnIdle { dark.value = isDark; font.floatValue = if (isDark) 2f else 1f }
             for (destination in listOf(CustomerDestination.SETTINGS, CustomerDestination.NOTIFICATIONS, CustomerDestination.SUPPORT)) {

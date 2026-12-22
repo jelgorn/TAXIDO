@@ -243,10 +243,10 @@ private fun AccountPreview(long: Boolean, rides: () -> Unit, logout: (() -> Unit
             Text(if (long) "Alexandra Katarína Novotná-Kováčová" else "Alexandra Novotná", style = TaxidoType.sectionHeading)
         }
         Spacer(Modifier.height(8.dp))
-        TaxidoMenuRow(TaxidoIcons.PersonalData, "Osobné údaje", "Profil a preferovaný jazyk") { info = "Osobné údaje" }
+        TaxidoMenuRow(TaxidoIcons.PersonalData, "Osobné údaje", "Meno a telefón") { info = "Osobné údaje" }
         TaxidoMenuRow(TaxidoIcons.Rides, "Platby za jazdy", "Metóda a stav v detaile jazdy", rides)
         TaxidoMenuRow(TaxidoIcons.Notifications, "Upozornenia") { info = "Upozornenia" }
-        TaxidoMenuRow(TaxidoIcons.Settings, "Nastavenia a súkromie", "Jazyk, poloha a povolenia") { info = "Nastavenia a súkromie" }
+        TaxidoMenuRow(TaxidoIcons.Settings, "Nastavenia a súkromie", "Poloha a povolenia") { info = "Nastavenia a súkromie" }
         TaxidoMenuRow(TaxidoIcons.Help, "Pomoc a podpora") { info = "Pomoc a podpora" }
         LogoutAction { info = "Odhlásiť sa" }
     }

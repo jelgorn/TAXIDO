@@ -144,7 +144,7 @@ internal fun AddressPicker(state: PlaceSearchState, query: (String) -> Unit, sel
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     val focusManager = LocalFocusManager.current
-    TaxidoTextField(state.query, query, "Adresa alebo miesto", Modifier.fillMaxWidth(), focus,
+    TaxidoTextField(state.query, query, "Adresa alebo miesto", Modifier.fillMaxWidth(), focus, leadingIcon = TaxidoIcons.Search,
         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }))
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     PlaceResults(state, select, google) { focus.requestFocus(); keyboard?.show() }

@@ -45,7 +45,7 @@ class UxPolishDeviceTest {
                             "rides" -> RideListScreen(RideState(loaded=true,overview=true),BookingScope.ACTIVE,{},{},{},{},{})
                             "account" -> AccountOverview(ProfileState(),{}, {})
                             "search" -> Column(Modifier.padding(20.dp)) { AddressPicker(PlaceSearchState("Test",noResults=true),{},{},false) }
-                            else -> CustomerAccountPage(when(page.value) { "notifications" -> CustomerDestination.NOTIFICATIONS; "settings" -> CustomerDestination.SETTINGS; else -> CustomerDestination.SUPPORT },{},{})
+                            else -> CustomerAccountPage(when(page.value) { "notifications" -> CustomerDestination.NOTIFICATIONS; "settings" -> CustomerDestination.SETTINGS; else -> CustomerDestination.SUPPORT },{})
                         } }
                         if(page.value in listOf("home","rides","account"))CustomerBottomNavigation(when(page.value) { "rides" -> CustomerDestination.ACTIVE_BOOKINGS; "account" -> CustomerDestination.ACCOUNT; else -> CustomerDestination.HOME },{},{},{})
                     }

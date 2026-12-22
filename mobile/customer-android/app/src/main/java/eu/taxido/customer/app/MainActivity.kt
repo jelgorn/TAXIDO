@@ -214,7 +214,7 @@ class MainActivity : ComponentActivity() {
                                 location = routeState.homeLocation.takeIf { routeState.epoch == state.epoch } ?: eu.taxido.customer.feature.route.HomeLocation())
                         },
                         accountRoot = { AccountOverview(if (profile.epoch == state.epoch) profile else ProfileState(), shell::open, model::logout, refresh = profiles::reload) },
-                        extra = { destination -> CustomerAccountPage(destination, { shell.back() }, { shell.open(CustomerDestination.PROFILE) },
+                        extra = { destination -> CustomerAccountPage(destination, { shell.back() },
                             notificationControls = if (push != null) {
                                 { eu.taxido.customer.feature.profile.RideNotificationControls(push) }
                             } else null) },

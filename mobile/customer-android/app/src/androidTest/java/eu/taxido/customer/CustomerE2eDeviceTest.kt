@@ -15,6 +15,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
+import eu.taxido.customer.feature.profile.ProfileViewModel
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -126,19 +127,24 @@ class CustomerE2eDeviceTest {
         assertEquals(SessionStatus.ANONYMOUS, auth.state.value.status)
         waitText("Prihlásenie sa nepodarilo. Skontrolujte e-mail a heslo.", true)
         fill("Heslo", c.getString("password")); click("Prihlásiť sa"); waitHome(); click("Účet"); click("Osobné údaje"); waitText("Zuzana Šťastná")
+        // An existing account with a stored English preference: the app no longer edits it, and no later edit may change it.
+        privacy.stage = "ap01-existing-language"
+        val stored = androidx.lifecycle.ViewModelProvider(compose.activity)[ProfileViewModel::class.java]
+        compose.runOnIdle { stored.edit(); stored.change(stored.state.value.form.copy(preferredLanguage = "en")); stored.save() }
+        compose.waitUntil(20000) { stored.state.value.saveConfirmed == true && stored.state.value.profile?.preferredLanguage == "en" }
         privacy.stage = "ap01-patch-loss"
         val beforePatch = control(c, "/counts").optInt("PATCH /api/v1/customers/me")
-        click("Upraviť profil"); fill("Telefón", "+421900000024"); click("English"); control(c, "/loss-patch")
-        click("Uložiť profil"); waitText("Uloženie nebolo potvrdené.", true); waitText("+421900000024"); waitText("English")
+        click("Upraviť profil"); fill("Telefón", "+421900000024"); control(c, "/loss-patch")
+        click("Uložiť profil"); waitText("Uloženie nebolo potvrdené.", true); waitText("+421900000024")
         assertEquals(beforePatch + 1, control(c, "/counts").optInt("PATCH /api/v1/customers/me"))
         privacy.stage = "ap01-cancel-edit"
         click("Upraviť profil"); fill("Meno", "Neuložené"); click("Späť"); waitText("Zuzana Šťastná")
         assertTrue(compose.onAllNodesWithText("Neuložené").fetchSemanticsNodes().isEmpty())
         assertEquals(beforePatch + 1, control(c, "/counts").optInt("PATCH /api/v1/customers/me"))
-        privacy.stage = "ap01-confirmed-phone-language"
-        click("Upraviť profil"); click("Slovenčina"); click("Uložiť profil"); waitText("Profil bol uložený.")
-        click("Upraviť profil"); click("English"); click("Uložiť profil"); waitText("Profil bol uložený.")
-        waitText("+421900000024"); waitText("English")
+        privacy.stage = "ap01-confirmed-phone"
+        click("Upraviť profil"); fill("Telefón", "+421900000025"); click("Uložiť profil"); waitText("Profil bol uložený.")
+        click("Upraviť profil"); fill("Telefón", "+421900000024"); click("Uložiť profil"); waitText("Profil bol uložený.")
+        waitText("+421900000024")
         privacy.stage = "ap01-logout-loss"
         control(c, "/loss-logout"); signOut(); waitText("Odhlásenie nebolo potvrdené")
         assertEquals(SessionStatus.LOGOUT_UNCONFIRMED, auth.state.value.status)
@@ -202,7 +208,7 @@ class CustomerE2eDeviceTest {
         compose.waitUntil(20000) { auth.state.value.status == SessionStatus.AUTHENTICATED }
         val before = JSONObject(File(context.noBackupFilesDir, "i23-ap01-refresh-before.json").readText())
         assertNotEquals(before.getInt("processIdBefore"), android.os.Process.myPid())
-        waitHome(); click("Účet"); click("Osobné údaje"); waitText("Zuzana Šťastná"); waitText("+421900000024"); waitText("English")
+        waitHome(); click("Účet"); click("Osobné údaje"); waitText("Zuzana Šťastná"); waitText("+421900000024")
         control(c, "/assert-recovery")
         val refreshes = control(c, "/counts").optInt("POST /api/v1/auth/refresh")
         File(context.noBackupFilesDir, "i23-ap01-refresh-before.json").writeText("{\"refreshPosts\":$refreshes}")

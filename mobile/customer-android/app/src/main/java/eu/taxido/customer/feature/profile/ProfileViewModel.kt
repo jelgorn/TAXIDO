@@ -89,7 +89,7 @@ class ProfileViewModel(private val auth: AuthRepository, private val profiles: P
         val current = mutable.value
         if (current.busy || !current.loaded || !current.editing || current.epoch != auth.state.value.epoch) return
         if (!current.form.normalized().valid()) {
-            mutable.value = current.copy(errors = current.form.inputErrors(), message = "Meno a priezvisko: 1–100 znakov bez riadiacich znakov. Telefón: + a 7–15 číslic. Jazyk: sk alebo en.")
+            mutable.value = current.copy(errors = current.form.inputErrors(), message = "Meno a priezvisko: 1–100 znakov bez riadiacich znakov. Telefón: + a 7–15 číslic.")
             return
         }
         if (current.profile?.form() == current.form.normalized()) {

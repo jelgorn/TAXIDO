@@ -32,7 +32,7 @@ fun AccountOverview(state: ProfileState, open: (CustomerDestination) -> Unit, lo
         TaxidoFormFeedback(state.failure?.message(), TaxidoFeedbackTone.ERROR)
         if (state.failure != null) TaxidoButton("Skúsiť znova", refresh, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY,
             enabled = !state.busy && !state.refreshing)
-        TaxidoMenuRow(TaxidoIcons.PersonalData, "Osobné údaje", "Profil a preferovaný jazyk") { open(CustomerDestination.PROFILE) }
+        TaxidoMenuRow(TaxidoIcons.PersonalData, "Osobné údaje", "Meno a telefón") { open(CustomerDestination.PROFILE) }
         TaxidoMenuRow(TaxidoIcons.Notifications, "Upozornenia") { open(CustomerDestination.NOTIFICATIONS) }
         TaxidoMenuRow(TaxidoIcons.Settings, "Nastavenia a súkromie") { open(CustomerDestination.SETTINGS) }
         TaxidoMenuRow(TaxidoIcons.Help, "Pomoc a podpora") { open(CustomerDestination.SUPPORT) }
@@ -45,7 +45,7 @@ fun AccountOverview(state: ProfileState, open: (CustomerDestination) -> Unit, lo
 }
 
 @Composable
-fun CustomerAccountPage(destination: CustomerDestination, back: () -> Unit, profile: () -> Unit,
+fun CustomerAccountPage(destination: CustomerDestination, back: () -> Unit,
     notificationControls: (@Composable () -> Unit)? = null) {
     val context = LocalContext.current
     val title = when (destination) {
@@ -66,7 +66,6 @@ fun CustomerAccountPage(destination: CustomerDestination, back: () -> Unit, prof
                     }
                 }
                 CustomerDestination.SETTINGS -> {
-                    TaxidoMenuRow(TaxidoIcons.Account, "Preferovaný jazyk", "Zmeniť v osobných údajoch", profile)
                     TaxidoMenuRow(TaxidoIcons.MyLocation, "Poloha a povolenia", "Spravovať v nastaveniach Androidu") {
                         context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}")))
                     }

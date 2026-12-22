@@ -153,8 +153,9 @@ class AccountProfileDeviceTest {
                 compose.onNodeWithText(if (state.editing) "Uložiť profil" else "Upraviť profil").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
                 if (scale == 2f) capture("$name-$suffix-actions")
                 if (state.editing) {
-                    compose.onNode(hasText("English") and isSelectable()).performScrollTo().assertExists()
-                    compose.onNode(hasText("Slovenčina") and isSelectable()).assertIsSelected()
+                    // The app follows the system language; a stored preference is kept but no longer edited here.
+                    compose.onNode(isSelectable()).assertDoesNotExist()
+                    compose.onNodeWithText("Preferovaný jazyk").assertDoesNotExist()
                 }
                 capture("$name-$suffix", if (name == "onboarding") "Doplňte svoj profil" else if (name == "edit") "Úprava profilu" else "Môj profil")
             }

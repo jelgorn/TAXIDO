@@ -1,15 +1,9 @@
 package eu.taxido.customer.feature.profile
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -61,13 +55,11 @@ fun ProfileScreen(state: ProfileState, model: ProfileViewModel, home: () -> Unit
             })
         if (phase == ProfilePresentation.LOADING) TaxidoSurface(Modifier.fillMaxWidth()) {
             Text("Načítavame profil…", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-            // Name, phone, language and the edit button of the loaded card.
+            // Name, phone and the edit button of the loaded card.
             TaxidoLoadingSkeleton(label = null) {
                 TaxidoSkeletonBlock(Modifier.fillMaxWidth(.6f).height(32.dp))
-                repeat(2) {
-                    TaxidoSkeletonBlock(Modifier.fillMaxWidth(.3f).height(14.dp))
-                    TaxidoSkeletonBlock(Modifier.fillMaxWidth(.5f).height(22.dp))
-                }
+                TaxidoSkeletonBlock(Modifier.fillMaxWidth(.3f).height(14.dp))
+                TaxidoSkeletonBlock(Modifier.fillMaxWidth(.5f).height(22.dp))
                 TaxidoSkeletonBlock(Modifier.fillMaxWidth().height(56.dp))
             }
         }
@@ -78,7 +70,6 @@ fun ProfileScreen(state: ProfileState, model: ProfileViewModel, home: () -> Unit
                 Column(verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.lg)) {
                     Text("${profile.firstName} ${profile.lastName}", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
                     ProfileValue("Telefón", profile.phoneNumber)
-                    ProfileValue("Preferovaný jazyk", if (profile.preferredLanguage == "sk") "Slovenčina" else "English")
                     TaxidoButton("Upraviť profil", model::edit, Modifier.fillMaxWidth(), enabled = !state.busy)
                 }
             }
@@ -110,33 +101,13 @@ private fun ProfileEditor(state: ProfileState, left: MutableSet<String>, change:
     TaxidoSurface(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
             TaxidoTextField(form.firstName, { left -= "firstName"; change(form.copy(firstName = it)) }, "Meno", field("firstName", form.firstName), enabled = !state.busy,
-                singleLine = true, error = errors["firstName"], keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), keyboardActions = next)
+                singleLine = true, error = errors["firstName"], leadingIcon = TaxidoIcons.Account, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), keyboardActions = next)
             TaxidoTextField(form.lastName, { left -= "lastName"; change(form.copy(lastName = it)) }, "Priezvisko", field("lastName", form.lastName), enabled = !state.busy,
-                singleLine = true, error = errors["lastName"], keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), keyboardActions = next)
+                singleLine = true, error = errors["lastName"], leadingIcon = TaxidoIcons.Account, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), keyboardActions = next)
             TaxidoTextField(form.phoneNumber, { left -= "phoneNumber"; change(form.copy(phoneNumber = it)) }, "Telefón", field("phoneNumber", form.phoneNumber), enabled = !state.busy,
-                singleLine = true, error = errors["phoneNumber"], supportingText = "Medzinárodný formát, napríklad +421900000000.",
+                singleLine = true, error = errors["phoneNumber"], leadingIcon = TaxidoIcons.Phone, supportingText = "Medzinárodný formát, napríklad +421900000000.",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { save() }))
-            Text("Preferovaný jazyk", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
-                for ((value, label) in listOf("sk" to "Slovenčina", "en" to "English")) {
-                    val selected = value == form.preferredLanguage
-                    val c = LocalTaxidoColors.current
-                    val interactions = remember { MutableInteractionSource() }
-                    val focused by interactions.collectIsFocusedAsState()
-                    Surface(color = if (selected) c.selected else c.surface, shape = MaterialTheme.shapes.small,
-                        border = BorderStroke(if (focused) TaxidoDimensions.focusWidth else TaxidoDimensions.focusWidth / 3,
-                            if (focused) c.focus else if (selected) c.primary else c.border)) {
-                        Row(Modifier.fillMaxWidth().heightIn(min = TaxidoDimensions.touchMin)
-                            .selectable(selected, interactionSource = interactions, indication = LocalIndication.current, enabled = !state.busy,
-                                role = Role.RadioButton) { change(form.copy(preferredLanguage = value)) }
-                            .padding(TaxidoSpacing.base), horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
-                            RadioButton(selected, onClick = null, enabled = !state.busy)
-                            Text(label, color = if (selected) c.onSelected else c.foreground)
-                        }
-                    }
-                }
-            }
             TaxidoButton("Uložiť profil", save, Modifier.fillMaxWidth(), enabled = !state.busy, loading = state.busy, loadingLabel = "Ukladáme profil…")
         }
     }

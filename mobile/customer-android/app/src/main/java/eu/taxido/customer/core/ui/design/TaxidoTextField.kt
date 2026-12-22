@@ -1,6 +1,8 @@
 package eu.taxido.customer.core.ui.design
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
@@ -30,7 +32,7 @@ fun TaxidoTextField(value: String, onChange: (String) -> Unit, label: String, mo
     keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
-    supportingText: String? = null, error: String? = null, trailingIcon: (@Composable () -> Unit)? = null) {
+    supportingText: String? = null, error: String? = null, @DrawableRes leadingIcon: Int? = null, trailingIcon: (@Composable () -> Unit)? = null) {
     val c = LocalTaxidoColors.current
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
@@ -46,17 +48,18 @@ fun TaxidoTextField(value: String, onChange: (String) -> Unit, label: String, mo
         if (focused) bringIntoView.bringIntoView()
     }
     Box(modifier.bringIntoViewRequester(bringIntoView).padding(TaxidoDimensions.focusGap)) {
-        OutlinedTextField(value, onChange, Modifier.fillMaxWidth().heightIn(min = TaxidoDimensions.touchMin)
+        OutlinedTextField(value, onChange, Modifier.fillMaxWidth().heightIn(min = 56.dp)
             .semantics { error?.let { error(it) } }
             .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier),
             label = { Text(label) }, interactionSource = interactions, shape = RoundedCornerShape(TaxidoDimensions.inputRadius),
             enabled = enabled, readOnly = readOnly, singleLine = singleLine,
             keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
-            trailingIcon = trailingIcon, visualTransformation = visualTransformation, isError = error != null,
+            leadingIcon = leadingIcon?.let { { TaxidoGlyph(it, size = 20.dp) } }, trailingIcon = trailingIcon, visualTransformation = visualTransformation, isError = error != null,
             supportingText = help?.let { { Text(it, Modifier.graphicsLayer { alpha = helpAlpha.value }) } },
             colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = c.background, unfocusedContainerColor = c.background,
                 disabledContainerColor = c.disabled, disabledTextColor = c.onDisabled, disabledLabelColor = c.onDisabled,
-                disabledBorderColor = c.border.copy(alpha = .5f), disabledSupportingTextColor = c.mutedForeground, errorContainerColor = c.background, errorBorderColor = c.danger,
+                disabledBorderColor = c.border.copy(alpha = .5f), disabledSupportingTextColor = c.mutedForeground, disabledLeadingIconColor = c.onDisabled,
+                focusedLeadingIconColor = c.foreground, unfocusedLeadingIconColor = c.mutedForeground, errorLeadingIconColor = c.danger, errorContainerColor = c.background, errorBorderColor = c.danger,
                 errorTextColor = c.foreground, errorLabelColor = c.danger, errorSupportingTextColor = c.danger,
                 focusedBorderColor = c.primary, unfocusedBorderColor = c.border,
                 focusedTextColor = c.foreground, unfocusedTextColor = c.foreground,
