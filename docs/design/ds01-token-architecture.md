@@ -131,7 +131,8 @@ React a Compose komponenty sú samostatne implementované, nie generované.
 - **Disabled:** nepriehľadný alt/muted, žiadna univerzálna opacity. Aj disabled
   text plní interný cieľ 4,5:1; nejde o tvrdenie, že WCAG túto hodnotu vyžaduje
   pre neaktívne komponenty.
-- **Motion:** 160 ms v blueprint rozsahu 120–220 ms; web reduced-motion = 0 ms.
+- **Motion:** pôvodný blueprint 160 ms (rozsah 120–220 ms); Android stlačenie 90 ms, stav 200 ms, obrazovka 240 ms
+  ([mobilné pravidlá](../architecture/mobile-experience-quality.md#motion)); web reduced-motion = 0 ms.
   Loading používa text bez nekonečnej vlastnej animácie.
 - **Font weights:** iba skutočné Regular 400 a Bold 700, bez syntetických váh.
 - **Button radius:** option 14; Surface/Card 20; future Input 12 a Sheet 28

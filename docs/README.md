@@ -28,6 +28,7 @@ DRAFT pre Driver Android privacy/lifecycle hranice; stav ADR nie je schválenie 
 [ADR-005 — transakčné realtime udalosti](architecture/adr-005-transactional-realtime.md), DRAFT. Zber a SSE OFF.
 [ADR-006 — Google Routes a Matrix](architecture/adr-006-google-routing.md), ACCEPTED. Aktivácia OFF.
 [Google Places v EEA — analýza súladu](architecture/google-places-eea-compliance.md), NEEDS_REVIEW.
+[Mobilná kvalita interakcií](architecture/mobile-experience-quality.md), NEEDS_REVIEW.
 
 `checked_ref` označuje staticky preskúmaný commit, nie úspešný test celého pracovného stromu.
 Pôvodné DOC-02 WIP tvrdenia sú historické. P1–P5 a Full-App sú lokálne commitnuté; zostáva P6 dokumentačný WIP. [Aktuálny scope a gates](STATUS.md#cleanup-15).

@@ -129,6 +129,29 @@ Brána bola zapnutá len env premennými procesu: schvaľovací flag, rozpočty 
 **Blokované:** hostovaná/produkčná aktivácia Places (odpoveď Google Support, rozhodnutie vlastníka), GoPay Sandbox,
 živá jazda a ARRIVE.
 
+## MOBILE-EXPERIENCE-QUALITY-01 (2026-12-22)
+
+Lokálne na `codex/customer-ui-01`, bez push a PR. Motion, spodný panel, pull-to-refresh, skeletony a stavy vstupov
+v oboch aplikáciách ([pravidlá a matica viditeľnosti](architecture/mobile-experience-quality.md)). Commity `5d4f1add`
+až `b0a3511a`. Vizuálne schválenie **PENDING**.
+
+**Syntetické overenie** (emulátory API 35/37, bez živých Google/GoPay volaní):
+
+- Customer: JVM 429/429, lint, debug/androidTest build; device sada 127 testov – zlyhania len pri nevyhovujúcej šírke
+  alebo orientácii, každý z nich prešiel vo svojej požadovanej konfigurácii. Route E2E 5 × 2/2, Checkout E2E 7/7,
+  BookingCreate a Ride 4/4 (už iba karta). Po poslednej úprave čakania na klávesnicu sa nezopakovala celá sada.
+- Driver: device sada 109 prešlo, 0 zlyhalo, 13 preskočených; cielene oprávnenia, 200 % písmo, landscape, obnova
+  ponuky a push; JVM 594/594.
+- Párové E2E (`run_cust03_cross_app.py`, na `00f97953` s opravami neskôr commitnutými ako `dedca9d3` a `b0a3511a`):
+  `--detail`, cancel/accept race, `--routes`, `--tracking`, `--offer-exit decline` aj `expiry` po 1 behu,
+  `--termination` 3/3.
+- Opravená produkčná chyba Drivera: pri hodinách telefónu pozadu za serverom prvá GPS poloha predchádzala tracking
+  grantu, server odpovedal `RIDE_TRACKING_INACTIVE` a zdieľanie skončilo do konca jazdy. Takéto polohy sa teraz preskočia.
+
+**Nespustené / neoverené:** párové `--push`, `--recovery`, `--series`, `--gps-outage`, samostatné `--history` a
+`--earnings`; opt-in Driver fixture testy (arrival evidence, realtime, navigácia, recovery série, shift); živé Google
+dlaždice (logo nad panelom, blikanie mapy pri prepínaní sekcií); fyzické zariadenie a TalkBack na zariadení.
+
 ## CUSTOMER-INTEGRATION-CLOSURE-01
 
 2026-12-21 · vetva `codex/customer-ui-01`; testovaný kód `74132c52` (tree `34a02107`), lokálne bez push. Dokumentačný commit nasleduje a kód nemení.
