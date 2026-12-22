@@ -21,7 +21,10 @@ class DriverBindingDeviceTest {
             homeReadinessIssue = HomeReadinessIssue("Výsledok posledného príkazu čaká na potvrdenie servera.", ReadinessAction.RECOVERY)))
         var recoveries=0;var profiles=0;var gps=0;var writes=0
         compose.setContent {DriverScreen(ui,DriverActions(retry={recoveries++},navigate={profiles++},gps={gps++},presence={writes++}))}
-        compose.onNodeWithText("Overiť pôvodný príkaz").performClick()
+        // While the outcome is still being read the action stays visible, but it is not tappable.
+        compose.onNodeWithText("Overiť pôvodný príkaz").assertIsDisplayed().assertIsNotEnabled().performClick()
+        compose.runOnIdle { assertEquals(0, recoveries); assertEquals(0, writes); ui = ui.copy(busy = "") }
+        compose.onNodeWithText("Overiť pôvodný príkaz").assertIsEnabled().performClick()
         assertEquals(1,recoveries);assertEquals(0,writes)
         compose.runOnIdle { ui = DriverUiState(DriverPage.OFFLINE,
             homeReadinessIssue = HomeReadinessIssue("Účet je pozastavený.", ReadinessAction.PROFILE)) }

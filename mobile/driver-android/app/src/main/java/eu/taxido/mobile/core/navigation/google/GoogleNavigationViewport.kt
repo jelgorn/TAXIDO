@@ -77,7 +77,7 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
                     map.uiSettings.isMyLocationButtonEnabled = true
                     stopMarkers = RideStopMarkers(
                         add = { pin -> map.addMarker(MarkerOptions().position(pin.position())
-                            .icon(stopIcon(activity, pin.kind)).title(stopTitle(pin.kind))) },
+                            .icon(stopIcon(activity, pin.kind)).anchor(0.5f, 0.5f).title(stopTitle(pin.kind))) },
                         update = { marker, previous, next ->
                             if (previous.latitude != next.latitude || previous.longitude != next.longitude) marker.position = next.position()
                             if (previous.kind != next.kind) {

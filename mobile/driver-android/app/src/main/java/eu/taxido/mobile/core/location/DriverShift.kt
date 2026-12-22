@@ -236,8 +236,10 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
         }
         val known = coordinator.state.value.display
         if (known?.profile != profile || known?.ride?.summary() != active) {
+            // A different booking or profile ends collection at once, not at the lease. Pause first: invalidation
+            // can finish a new read inline on the main thread, and its result must not be overwritten.
+            unavailable()
             coordinator.invalidate()
-            unavailable() // A different booking or profile ends collection at once, not at the lease.
         }
     }
 

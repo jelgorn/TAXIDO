@@ -224,19 +224,18 @@ fun VehicleIllustration(category: String = "Economy", width: Int = 56, height: I
 
 @Composable
 fun StopMarker(destination: Boolean, size: Int = 28) {
+    // Same shapes as the map markers: round pickup, rounded-square destination.
     val palette = DriverStyle.palette
-    val pickup = palette.scheme.primary
     Canvas(Modifier.size(size.dp)) {
         val s = this.size.width / 32f
+        val fill = palette.scheme.onSurface; val ink = palette.scheme.surface
         if (!destination) {
-            drawCircle(palette.scheme.primaryContainer, 12*s)
-            drawCircle(pickup, 8*s, style = androidx.compose.ui.graphics.drawscope.Stroke(2*s))
-            drawCircle(pickup, 3*s)
+            drawCircle(fill, 11*s)
+            drawCircle(ink, 4*s)
         } else {
-            val path = androidx.compose.ui.graphics.Path().apply { moveTo(16*s,29*s); cubicTo(7*s,19*s,7*s,16*s,7*s,12*s); cubicTo(7*s,0f,25*s,0f,25*s,12*s); cubicTo(25*s,19*s,16*s,29*s,16*s,29*s); close() }
-            drawPath(path, palette.scheme.onSurface)
-            val flag = androidx.compose.ui.graphics.Path().apply { moveTo(12*s,8*s); lineTo(12*s,19*s); moveTo(12*s,9*s); lineTo(20*s,9*s); lineTo(18*s,12*s); lineTo(20*s,15*s); lineTo(12*s,15*s) }
-            drawPath(flag, palette.scheme.surface, style = androidx.compose.ui.graphics.drawscope.Stroke(1.7f*s))
+            drawRoundRect(fill, androidx.compose.ui.geometry.Offset(6*s, 6*s), androidx.compose.ui.geometry.Size(20*s, 20*s),
+                androidx.compose.ui.geometry.CornerRadius(5*s))
+            drawRect(ink, androidx.compose.ui.geometry.Offset(12.5f*s, 12.5f*s), androidx.compose.ui.geometry.Size(7*s, 7*s))
         }
     }
 }
