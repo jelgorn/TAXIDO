@@ -75,6 +75,30 @@ class TrackingGrantTest {
         assertNull(owner.rideState.value.receipt)
     }
 
+    @Test fun phoneClockBehindTheServerWaitsForAFixObservedAfterTheGrant() = runTest {
+        val h=TrackingHarness(StandardTestDispatcher(testScheduler))
+        h.onGrant={operation,_->
+            when (operation) {
+                "" -> """{"ticket":"$ticket"}"""
+                "/confirm" -> h.clock.now().plusSeconds(1).let {
+                    """{"serverNow":"$it","expiresAt":"${it.plusSeconds(45)}","renewAfter":"${it.plusSeconds(15)}"}"""
+                }
+                "/revoke" -> ""
+                else -> error("Unexpected grant operation")
+            }
+        }
+        val owner=DriverLocationOwner(h.source,h.clock,h.repository(),backgroundScope,trackingGrantEnabled=true)
+        owner.activateRide(h.driver,h.booking) { true }
+        runCurrent()
+        h.emit(); runCurrent()
+        assertEquals(0,h.puts)
+        assertTrue(owner.rideState.value.active)
+        h.advance(1); h.emit(); runCurrent()
+        assertEquals(1,h.puts)
+        assertNotNull(owner.rideState.value.receipt)
+        owner.close(); runCurrent()
+    }
+
     @Test fun onlyFreshSamplesCarryTicketAndOfflineStopFencesOneInFlightRenewal() = runTest {
         val h=TrackingHarness(StandardTestDispatcher(testScheduler))
         val renewal=CompletableDeferred<Unit>()
