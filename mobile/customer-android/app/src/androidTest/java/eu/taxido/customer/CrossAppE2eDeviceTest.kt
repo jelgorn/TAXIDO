@@ -188,8 +188,8 @@ class CrossAppE2eDeviceTest {
             val points = route.state.value.draft.entries()
             for (entry in points) {
                 route.target(entry.id)
-                route.point(checkNotNull(entry.point).copy(label = checkNotNull(addresses[entry.id]),
-                    googlePlace = true, formattedAddress = addresses[entry.id]))
+                // The label stays on the device: a quote carries only coordinates and the point's provenance.
+                route.point(checkNotNull(entry.point).copy(label = checkNotNull(addresses[entry.id]), source = "MAP"))
             }
         }
         privacy.stage = "i25-c-verify-complete-route"
@@ -316,12 +316,12 @@ class CrossAppE2eDeviceTest {
             waitText("Vodič prijal jazdu."); control("/c/observed/ASSIGNED")
             waitPoint(id, 48.1235); control("/c/tracking/ASSIGNED")
             waitPoint(id, 48.1235, TrackingStatus.STALE)
-            waitText("Platnosť poslednej polohy vodiča vypršala.")
+            waitText("Platnosť poslednej potvrdenej polohy vodiča vypršala.")
             assertNull(rides.driverLocation.value.point); control("/c/tracking/EXPIRED")
             waitPoint(id, 48.1250); control("/c/tracking/RESTORED")
             waitText("Vodič dorazil."); control("/c/observed/ARRIVED")
             waitPoint(id, 48.1265); control("/c/tracking/ARRIVED")
-            waitText("Poloha vodiča sa nedá načítať.")
+            waitText("Polohu vodiča sa nepodarilo načítať. Skontrolujte pripojenie.")
             assertNull(rides.driverLocation.value.point); control("/c/tracking/NETWORK")
             waitPoint(id, 48.1265); control("/c/tracking/RECOVERED")
             waitText("Jazda prebieha."); control("/c/observed/IN_PROGRESS")

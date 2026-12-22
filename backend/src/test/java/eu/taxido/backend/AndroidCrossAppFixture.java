@@ -90,7 +90,7 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
     private AndroidCrossAppFixture(FcmHttpStub provider) throws Exception {
         super(18230,18131,"d1",CardConfiguration.class,
             "--taxido.test.gopay.fixture=false",
-            "--taxido.pricing.public.enabled=true","--taxido.pricing.public.verified-instance-count=1",
+            "--taxido.pricing.public.enabled=true","--taxido.pricing.public.verified-instance-count=1","--taxido.pricing.public.client-requests-per-minute=10",
             "--taxido.tracking.grant.enabled="+"yes".equals(System.getenv("TAXIDO_TRACKING_GRANT_ENABLED")),
             "--taxido.notifications.push.enabled=true","--taxido.notifications.push.registration-enabled=true",
             "--taxido.notifications.push.project-id=md01-isolated","--taxido.notifications.push.poll-delay=PT0.1S",
@@ -448,11 +448,13 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
                         require(current.get("vehicle").get("registrationNumber").asString().equals("I22NEW05"));
                         require(current.get("driver").get("displayName").asString().equals("Testovací vodič A po zmene"));
                         if(customerRoutes) {
-                            require(env.routing.calls.get()==2 && env.routing.requests.size()==2);
-                            require(!env.routing.requests.get(0).equals(env.routing.requests.get(1)));
+                            // Each ride asks once for the public estimates and once for the binding quote, both for the same confirmed route.
+                            var routes=env.routing.requests;
+                            require(env.routing.calls.get()==4 && routes.size()==4);
+                            require(routes.get(0).equals(routes.get(1)) && routes.get(2).equals(routes.get(3)) && !routes.get(0).equals(routes.get(2)));
                             require(env.routing.requests.stream().allMatch(request->!request.has("intermediates")));
                             require(count("booking_stop","kind='VIA'")==0);
-                            evidence.put("demo06",Map.of("routingCalls",2,"distinctRoutes",true,
+                            evidence.put("demo06",Map.of("routingCalls",4,"distinctRoutes",true,
                                     "ownDriverProfile",true,"foreignDriverPhotoDenied",true));
                         }
                         evidence.put("demo05",Map.of("oneRating",true,"foreignResourcesDenied",true,"snapshotAfterReassignment",true,
@@ -559,7 +561,7 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
         }
         if(step.equals("tracking")) {
             UUID id=terminalBookings.getLast();
-            require(count("ride_current_location","booking_id=?",id)==1);
+            require(count("tracking_current_location","booking_id=?",id)==1);
             terminalTrackingObserved.set(true);
             return Map.of("verified",true);
         }

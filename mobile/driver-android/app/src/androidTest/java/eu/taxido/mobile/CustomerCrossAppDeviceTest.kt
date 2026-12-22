@@ -306,11 +306,12 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         compose.confirmStart(); currentPhase(booking, "IN_PROGRESS"); observed(c, "IN_PROGRESS")
         if (customerRoutes) {
             privacy.stage = "demo06-driver-addresses-and-trip"
-            waitText("Testovacia ulica cieľa")
+            // An A-to-B ride shows the Driver the two confirmed points; the Customer's own address text never leaves their device.
+            waitText("48.4°, 17.4°")
             click("Podrobnosti")
-            waitText("Testovacia ulica nástupu")
-            waitText("Testovacia ulica zastávky")
-            waitText("Odhad jazdy · 2 km · 2 min")
+            waitText("48.123456°, 17.123456°")
+            waitText("Odhad jazdy · 2 km · 1 min")
+            compose.onNodeWithText("Testovacia ulica", substring = true).assertDoesNotExist()
             compose.onNodeWithText("Cena zákazníka", substring = true).assertDoesNotExist()
         }
         if (tracking) tracked(c, "SWITCHED")
@@ -368,8 +369,9 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
             val shift = requireNotNull(app.currentShift)
             val counters = shift.location.counters
             val manager = context.getSystemService(NotificationManager::class.java)
-            manager.activeNotifications.single { it.id == DriverLocationService.NOTIFICATION }.notification.actions
-                .single { it.title == "Zastaviť zdieľanie" }.actionIntent.send()
+            // Automatic tracking has no stop action in the notification; going offline ends the service.
+            assertNull(manager.activeNotifications.single { it.id == DriverLocationService.NOTIFICATION }.notification.actions)
+            click("Prejsť offline", false)
             compose.waitUntil(15_000) {
                 !shift.state.value.active && manager.activeNotifications.none { it.id == DriverLocationService.NOTIFICATION } &&
                     counters.activations == counters.deactivations
