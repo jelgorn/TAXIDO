@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -45,14 +46,14 @@ import eu.taxido.customer.core.ui.design.*
 
 /** Translucent fallback: no component blur, map copies or extra platform window. */
 @Composable
-fun CustomerBottomNavigation(destination: CustomerDestination, home: () -> Unit, rides: () -> Unit, account: () -> Unit) {
+fun CustomerBottomNavigation(destination: CustomerDestination, home: () -> Unit, rides: () -> Unit, account: () -> Unit, enabled: Boolean = true) {
     val c = LocalTaxidoColors.current
     val shape = RoundedCornerShape(50)
     val selected = when(destination) { CustomerDestination.HOME -> 0; CustomerDestination.ACCOUNT -> 2; else -> 1 }
     val sections = listOf(Triple("Domov",R.drawable.ui_home,home), Triple("Moje jazdy",R.drawable.ui_rides,rides), Triple("Účet",R.drawable.ui_user,account))
-    BoxWithConstraints(Modifier.widthIn(max = 520.dp).fillMaxWidth().shadow(8.dp,shape,clip=false,ambientColor=c.foreground.copy(alpha=.10f),spotColor=c.foreground.copy(alpha=.12f))
+    BoxWithConstraints(Modifier.widthIn(max = 520.dp).fillMaxWidth().shadow(8.dp,shape,clip=false,ambientColor=Color.Black.copy(alpha=.10f),spotColor=Color.Black.copy(alpha=.12f))
         .clip(shape).background(Brush.verticalGradient(listOf(c.surface.copy(alpha=.9f),c.surfaceAlt.copy(alpha=.82f))))
-        .border(1.dp,Brush.verticalGradient(listOf(Color.White.copy(alpha=.65f),c.border.copy(alpha=.45f))),shape)
+        .border(1.dp,Brush.verticalGradient(listOf(Color.White.copy(alpha=if(c.surface.luminance()>.5f).65f else .18f),c.border.copy(alpha=.45f))),shape)
         .padding(6.dp).selectableGroup()) {
         val width = maxWidth / 3
         val cellWidth = with(LocalDensity.current) { width.toPx() }
@@ -62,6 +63,7 @@ fun CustomerBottomNavigation(destination: CustomerDestination, home: () -> Unit,
         val dragging by remember { derivedStateOf { drag.value != null } }
         val scope = rememberCoroutineScope()
         val actions by rememberUpdatedState(sections.map { it.third })
+        val interactive by rememberUpdatedState(enabled)
         val threshold = with(LocalDensity.current) { 1.dp.toPx() }
         LaunchedEffect(selected,cellWidth,dragging) {
             if(dragging) offset.stop()
@@ -81,15 +83,15 @@ fun CustomerBottomNavigation(destination: CustomerDestination, home: () -> Unit,
         Box(Modifier.fillMaxWidth().height(IntrinsicSize.Min).testTag("customer-navigation")
             .pointerInput(cellWidth,direction) {
                 detectHorizontalDragGestures(
-                    onDragStart={ point ->
+                    onDragStart={ point -> if(interactive) {
                         val x=if(direction == 1) point.x else size.width-point.x
                         drag.value=(x-cellWidth/2).coerceIn(0f,cellWidth*2)
-                    },
+                    } },
                     onHorizontalDrag={ change,amount ->
                         change.consume()
-                        drag.value=((drag.value ?: offset.value)+amount*direction).coerceIn(0f,cellWidth*2)
+                        drag.value?.let { drag.value=(it+amount*direction).coerceIn(0f,cellWidth*2) }
                     },
-                    onDragEnd={ settle(true) },onDragCancel={ settle(false) })
+                    onDragEnd={ settle(interactive) },onDragCancel={ settle(false) })
             }) {
         Box(Modifier.matchParentSize()) {
             Box(Modifier.offset { IntOffset((drag.value ?: offset.value).roundToInt(),0) }.testTag("customer-navigation-indicator").width(width).fillMaxHeight()
@@ -99,11 +101,11 @@ fun CustomerBottomNavigation(destination: CustomerDestination, home: () -> Unit,
                     val moving=drag.value==null && abs(offset.targetValue-offset.value)>threshold
                     val stretch=if(moving)TaxidoMotionTokens.navigationStretch(offset.velocity,cellWidth) else 0f
                     scaleX=1f+stretch;scaleY=1f-stretch*.25f
-                }.background(c.selected.copy(alpha=.92f)))
+                }.background(c.foreground.copy(alpha=.09f)))
         }
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),verticalAlignment=Alignment.CenterVertically) {
             sections.forEachIndexed { index,(label,icon,action) ->
-                CustomerGlassNavigationItem(label,icon,selected == index,action,Modifier.weight(1f))
+                CustomerGlassNavigationItem(label,icon,selected == index,enabled,action,Modifier.weight(1f))
             }
         }
         }
@@ -112,7 +114,7 @@ fun CustomerBottomNavigation(destination: CustomerDestination, home: () -> Unit,
 
 
 @Composable
-private fun CustomerGlassNavigationItem(label: String, icon: Int, active: Boolean, action: () -> Unit, modifier: Modifier) {
+private fun CustomerGlassNavigationItem(label: String, icon: Int, active: Boolean, enabled: Boolean, action: () -> Unit, modifier: Modifier) {
     val shape = RoundedCornerShape(50)
     val c = LocalTaxidoColors.current
     val interactions = remember { MutableInteractionSource() }
@@ -125,7 +127,7 @@ private fun CustomerGlassNavigationItem(label: String, icon: Int, active: Boolea
     val emphasis by animateFloatAsState(if(active)1f else 0f,
         tween(TaxidoMotionTokens.standardMs,easing=TaxidoMotionTokens.standardEasing),label="navigationLabel")
     Column(modifier.fillMaxHeight().heightIn(min=56.dp).clip(shape)
-        .selectable(active,onClick=action,role=Role.Tab,interactionSource=interactions,indication=null)
+        .selectable(active,enabled=enabled,onClick=action,role=Role.Tab,interactionSource=interactions,indication=null)
         .border(if(focused)2.dp else 0.dp,if(focused)c.focus else Color.Transparent,shape)
         .graphicsLayer { scaleX=press;scaleY=press }.padding(horizontal=4.dp,vertical=6.dp),
         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {

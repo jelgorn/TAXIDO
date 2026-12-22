@@ -1,9 +1,10 @@
 package eu.taxido.customer.core.ui.design
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -18,9 +19,11 @@ import androidx.compose.ui.unit.dp
 /** Stable eye geometry; Compose's motion duration scale also handles disabled system animations. */
 @Composable
 fun PasswordVisibilityToggle(visible: Boolean, enabled: Boolean, toggle: () -> Unit) {
-    val slash by animateFloatAsState(if (visible) 0f else 1f, tween(200), label = "passwordSlash")
+    val slash by animateFloatAsState(if (visible) 0f else 1f, TaxidoMotionTokens.standardTween(), label = "passwordSlash")
     val color = LocalTaxidoColors.current.foreground
-    IconButton(onClick = toggle, enabled = enabled, modifier = Modifier.size(48.dp).semantics {
+    val interactions = remember { MutableInteractionSource() }
+    IconButton(onClick = toggle, enabled = enabled, interactionSource = interactions, modifier = Modifier.size(48.dp)
+        .taxidoFocusRing(interactions, CircleShape).taxidoPressScale(interactions).semantics {
         contentDescription = if (visible) "Skryť heslo" else "Zobraziť heslo"
     }) {
         Canvas(Modifier.size(24.dp)) {

@@ -1,5 +1,6 @@
 package eu.taxido.customer.core.ui.design
 
+import androidx.compose.animation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -30,8 +31,24 @@ fun TaxidoFormLayout(title: String, supporting: String, showBrand: Boolean = tru
 
 enum class TaxidoFeedbackTone { INFO, SUCCESS, WARNING, ERROR }
 
+/**
+ * The only inline status and error message. Keep it composed and pass null when there is nothing to say: it then
+ * appears and leaves smoothly, holding its last text and tone while it closes.
+ */
 @Composable
-fun TaxidoFormFeedback(message: String, tone: TaxidoFeedbackTone = TaxidoFeedbackTone.INFO) {
+fun TaxidoFormFeedback(message: String?, tone: TaxidoFeedbackTone = TaxidoFeedbackTone.INFO) {
+    var shown by remember { mutableStateOf(message?.let { it to tone }) }
+    if (message != null) shown = message to tone
+    AnimatedVisibility(message != null,
+        enter = expandVertically(TaxidoMotionTokens.standardTween()) + fadeIn(TaxidoMotionTokens.standardTween()),
+        exit = shrinkVertically(TaxidoMotionTokens.standardTween()) + fadeOut(TaxidoMotionTokens.standardTween()),
+        label = "feedback") {
+        shown?.let { (text, lastTone) -> FeedbackPanel(text, lastTone) }
+    }
+}
+
+@Composable
+private fun FeedbackPanel(message: String, tone: TaxidoFeedbackTone) {
     val c = LocalTaxidoColors.current
     val (background, foreground) = when (tone) {
         TaxidoFeedbackTone.INFO -> c.surfaceAlt to c.foreground

@@ -27,7 +27,6 @@
   "technical": {
     "focusWidth": 3,
     "focusGap": 4,
-    "motionMs": 160,
     "fontWeightBody": 400,
     "fontWeightStrong": 700
   },
@@ -36,7 +35,7 @@
     "focus": "Primary outer ring with a surface gap; supported hosts are page, surface, alt and selected. Map overlays must supply an opaque surface before reuse.",
     "disabled": "Opaque alt/muted pair, no whole-control opacity. Meet the internal 4.5:1 text target even though inactive controls are exempt from WCAG contrast requirements.",
     "destructive": "Reference danger/onPrimary is verified in both themes; hover/pressed invert to dangerBg/danger without deriving a new color.",
-    "motion": "160ms is a technical choice inside blueprint 120-220ms range; web reduced motion sets it to zero.",
+    "motion": "customerMotion (MOBILE-EXPERIENCE-QUALITY-01) replaces the unused 160ms value: press 90ms at scale 0.96, component state 200ms, screen 240ms, spatial spring stiffness 600 without bounce. Compose follows the system animator scale; 0 is static.",
     "focusDimensions": "3-unit ring and 4-unit gap are explicit implementation additions, not source JSON values; remain outside minimum interactive bounds.",
     "fontWeights": "Pilot uses unmodified Lato Regular 400 and Bold 700. No synthetic intermediate weights.",
     "shape": "Button uses reference option radius 14; Surface/Card 20; future TextField 12 and BottomSheet 28 are token contracts only.",
@@ -125,5 +124,16 @@
     "2xl": 48,
     "3xl": 64
   },
-  "customerSheetElevation": 6
+  "customerSheetElevation": 6,
+  "customerMotion": {
+    "pressInMs": 90,
+    "standardMs": 200,
+    "screenMs": 240,
+    "skeletonMs": 1800,
+    "pressedScale": 0.96,
+    "selectedIconScale": 1.08,
+    "spatialStiffness": 600,
+    "pressStiffness": 900,
+    "maxNavigationStretch": 0.06
+  }
 }

@@ -24,7 +24,10 @@ data class RideState(val epoch: Long = -1, val scope: BookingScope = BookingScop
     val loading: Boolean = false, val cancelling: Boolean = false, val fresh: Boolean = false,
     val cancelUnknown: Boolean = false, val failure: Failure? = null,
     val overview: Boolean = false, val activeItems: List<BookingListItem> = emptyList(), val activeCursor: String? = null,
-    val photo: Bitmap? = null, val ratingBusy: Boolean = false, val ratingFailure: Failure? = null) {
+    val photo: Bitmap? = null, val ratingBusy: Boolean = false, val ratingFailure: Failure? = null,
+    val loadingMore: Boolean = false) {
+    /** The first page (or detail) is being read again while its previous content stays on screen. */
+    val refreshing get() = loading && loaded && !loadingMore
     override fun toString() = "RideState[redacted]"
 }
 
@@ -91,7 +94,7 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
             generation++; read?.cancel(); clearImage()
             mutable.value = mutable.value.copy(fresh = false, loading = false, photo = null)
         }
-        if (session.status == SessionStatus.AUTHENTICATED) refresh()
+        if (session.status == SessionStatus.AUTHENTICATED) reload()
     } } }
 
     init {
@@ -103,11 +106,11 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
                         pendingDetail = true
                         mutable.value = mutable.value.copy(fresh = false)
                         pollingDelay?.cancel()
-                        refresh()
+                        reload()
                         return@collectLatest
                     }
                     if (mutation != null) {
-                        refresh()
+                        reload()
                         return@collectLatest
                     }
                     val wait = transport.cooldown()
@@ -117,7 +120,7 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
                         mutable.value = mutable.value.copy(fresh = false, loading = false)
                         delay(wait)
                     }
-                    refresh()
+                    reload()
                 }
             }
         } }
@@ -147,7 +150,7 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
         tracking.show(id, track, true)
         val resumed = !visible
         visible = true
-        if (changed || resumed) refresh()
+        if (changed || resumed) reload()
     }
 
     private fun stopTracking() {
@@ -169,7 +172,12 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
     }
     private fun allowed(session: SessionState = auth.state.value) = viewModelScope.isActive && visible &&
         session.authorizes(mutable.value.epoch, session.revision)
+    /** User refresh: joins an identical read in flight. Session and server signals use [reload], which supersedes it. */
     fun refresh() {
+        if (read?.isActive == true && mutable.value.loading && !mutable.value.loadingMore) return
+        reload()
+    }
+    private fun reload() {
         val session = auth.state.value
         invalidateMutation(session)
         if (!viewModelScope.isActive || !visible || session.epoch != mutable.value.epoch) return
@@ -181,13 +189,12 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
         if (realtime != null && mutable.value.id != null && read?.isActive == true) return
         deferredRefresh = null
         tracking.unavailable(TrackingStatus.WAITING)
-        generation++; read?.cancel(); cursors.clear()
+        generation++; read?.cancel()
         if (mutable.value.photo == null) clearImage()
-        if (mutable.value.id == null) mutable.value = mutable.value.copy(items = emptyList(), cursor = null, loaded = false)
         load(false)
     }
     fun refreshFromPush(booking: UUID) {
-        if ((mutation != null || read?.isActive != true) && (mutable.value.id == null || mutable.value.id == booking)) refresh()
+        if ((mutation != null || read?.isActive != true) && (mutable.value.id == null || mutable.value.id == booking)) reload()
     }
     /** A tap owns one read on the same network/epoch boundary as the visible ride. */
     suspend fun verifyPushRide(id: UUID, epoch: Long): BookingView? {
@@ -202,7 +209,7 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
         } catch (_: AuthException) { null }
         finally {
             pushReading = false
-            if (visible) refresh()
+            if (visible) reload()
         }
     }
     fun more() {
@@ -218,7 +225,7 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
         val access = auth.state.value.revision
         fun current() = ticket == generation && allowed() &&
             (realtime == null || auth.state.value.authorizes(epoch, access))
-        mutable.value = snapshot.copy(loading = true, fresh = false, failure = null)
+        mutable.value = snapshot.copy(loading = true, loadingMore = append, fresh = false, failure = null)
         read = viewModelScope.launch {
             var backoff = 5_000L
             while (current()) {
@@ -232,16 +239,21 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
                         if (snapshot.id == null) {
                             val appendActive = snapshot.overview && append && snapshot.activeCursor != null
                             val cursor = if (appendActive) snapshot.activeCursor else if (append) snapshot.cursor else null
-                            if (snapshot.overview && !append) {
-                                val active = withContext(io) { commands.page(BookingScope.ACTIVE, null, epoch) }
+                            val active = if (snapshot.overview && !append) withContext(io) { commands.page(BookingScope.ACTIVE, null, epoch) } else null
+                            if (active != null) {
                                 if (!current()) return@readWithinDeadline
                                 realtime?.observeRest()
-                                mutable.value = mutable.value.copy(activeItems = active.items, activeCursor = active.nextCursor)
+                                // A refresh replaces both sections together, so a ride moving to history never drops out of both.
+                                if (!snapshot.loaded) {
+                                    cursors.clear()
+                                    mutable.value = mutable.value.copy(activeItems = active.items, activeCursor = active.nextCursor)
+                                }
                             }
                             val readScope = if (appendActive) BookingScope.ACTIVE else if (snapshot.overview) BookingScope.HISTORY else snapshot.scope
                             val page = withContext(io) { commands.page(readScope, cursor, epoch) }
                             if (!current()) return@readWithinDeadline
                             realtime?.observeRest()
+                            if (!append) cursors.clear()
                             if (page.nextCursor != null && (page.nextCursor == cursor || "${readScope}:${page.nextCursor}" in cursors)) throw AuthException(Failure.PROTOCOL)
                             cursor?.let { cursors += "${readScope}:$it" }
                             if (appendActive) {
@@ -250,8 +262,10 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
                                 return@readWithinDeadline
                             }
                             val items = (if (append) snapshot.items else emptyList()) + page.items
+                            val activeItems = active?.items ?: mutable.value.activeItems
                             mutable.value = mutable.value.copy(items = items.distinctBy { it.id }, cursor = page.nextCursor, loaded = true,
-                                activeItems = if (snapshot.overview) mutable.value.activeItems.filterNot { active -> items.any { it.id == active.id } } else mutable.value.activeItems,
+                                activeItems = if (snapshot.overview) activeItems.filterNot { ride -> items.any { it.id == ride.id } } else activeItems,
+                                activeCursor = if (active != null) active.nextCursor else mutable.value.activeCursor,
                                 loading = false, fresh = true, failure = null)
                         } else {
                             val target = detailRevision
@@ -354,7 +368,10 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
     private fun failed(ticket: Long, failure: Failure) {
         if (ticket == generation && allowed()) {
             tracking.unavailable(if (failure == Failure.NETWORK) TrackingStatus.NETWORK else TrackingStatus.UNAVAILABLE)
-            mutable.value = mutable.value.copy(loading = false, fresh = false, assignment = null, failure = failure)
+            val current = mutable.value.copy(loading = false, fresh = false, assignment = null, failure = failure)
+            // Lost access must not leave the previously read list on screen; any other failure keeps it.
+            mutable.value = if (current.id == null && failure in setOf(Failure.UNAUTHORIZED, Failure.FORBIDDEN, Failure.STALE))
+                current.copy(items = emptyList(), cursor = null, loaded = false, activeItems = emptyList(), activeCursor = null) else current
         }
     }
     fun cancel() {
@@ -458,7 +475,7 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
         }
         if (ticket == generation && allowed()) {
             when {
-                refreshPending || refreshAfterError || !authoritative || pendingDetail -> refresh()
+                refreshPending || refreshAfterError || !authoritative || pendingDetail -> reload()
                 cancel && detail?.status?.active() == true &&
                     (realtime?.state?.value?.healthy != true || detail.status.assigned()) -> {
                     // A denial can leave an active ride that still needs its usual read loop.

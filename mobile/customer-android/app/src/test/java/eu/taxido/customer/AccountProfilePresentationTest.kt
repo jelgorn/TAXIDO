@@ -154,6 +154,54 @@ class AccountProfilePresentationTest {
         auth.logout(); runCurrent(); assertNull(profile.state.value.profile); assertEquals(ProfileForm(), profile.state.value.form)
         release.complete(Unit); until { !profile.state.value.busy }; assertNull(profile.state.value.profile)
     }
+    @Test fun refreshKeepsProfileOnErrorAndIgnoresAConcurrentRefresh() = withModels { api, auth, _, _, profile ->
+        auth.login(customer.email, "synthetic-password"); until { profile.state.value.loaded }
+        val loaded = profile.state.value; val reads = api.reads
+        val release = CompletableDeferred<Unit>()
+        api.respond = { _, _ -> release.await(); throw AuthException(Failure.NETWORK) }
+        profile.reload(); profile.reload(); until { api.reads > reads }; profile.reload(); runCurrent()
+        assertTrue(profile.state.value.refreshing); assertFalse(profile.state.value.busy)
+        assertEquals(loaded.profile, profile.state.value.profile)
+        assertEquals(ProfilePresentation.PROFILE_READY, profile.state.value.presentation())
+        release.complete(Unit); until { !profile.state.value.refreshing }
+        assertEquals(reads + 1, api.reads); assertEquals(Failure.NETWORK, profile.state.value.failure)
+        assertEquals(loaded.profile, profile.state.value.profile); assertTrue(profile.state.value.loaded)
+        api.respond = { _, _ -> throw AuthException(Failure.FORBIDDEN) }
+        profile.reload(); until { !profile.state.value.refreshing }
+        assertNull(profile.state.value.profile); assertFalse(profile.state.value.loaded)
+    }
+    @Test fun revalidationKeepsUnsavedEditsAndTakesOtherFieldsFromTheServer() = withModels { api, auth, _, _, profile ->
+        auth.login(customer.email, "synthetic-password"); until { profile.state.value.loaded }
+        profile.edit(); profile.change(profile.state.value.form.copy(firstName = "Zuzana"))
+        api.respond = { _, _ -> profileBody.replace("+421900000001", "+421900000002") }
+        auth.revalidate(); until { profile.state.value.profile?.phoneNumber == "+421900000002" }
+        assertTrue(profile.state.value.editing); assertFalse(profile.state.value.refreshing)
+        assertEquals("Zuzana", profile.state.value.form.firstName); assertEquals("+421900000002", profile.state.value.form.phoneNumber)
+        profile.save(); until { !profile.state.value.busy }
+        assertEquals("{\"firstName\":\"Zuzana\"}", api.bodies.last())
+    }
+    @Test fun revalidationKeepsUnsavedOnboardingFormAndSaveInFlight() = withModels { api, auth, _, _, profile ->
+        api.respond = { _, _ -> throw AuthException(Failure.NOT_FOUND, "CUSTOMER_NOT_FOUND") }
+        auth.login(customer.email, "synthetic-password"); until { profile.state.value.loaded }
+        val form = ProfileJson.parse(profileBody).form(); profile.change(form)
+        val reads = api.reads
+        auth.revalidate(); until { api.reads > reads && !profile.state.value.refreshing }
+        assertEquals(form, profile.state.value.form); assertTrue(profile.state.value.editing)
+        val release = CompletableDeferred<Unit>(); api.respond = { _, _ -> release.await(); profileBody }
+        profile.save(); until { api.mutations == 1 }
+        auth.revalidate(); runCurrent(); assertEquals(ProfilePresentation.SAVING, profile.state.value.presentation())
+        release.complete(Unit); until { !profile.state.value.busy }
+        assertEquals(ProfilePresentation.SAVED_CONFIRMED, profile.state.value.presentation()); assertEquals(1, api.mutations)
+    }
+    @Test fun accountChangeDropsUnsavedEditsImmediately() = withModels { api, auth, _, _, profile ->
+        auth.login(customer.email, "synthetic-password"); until { profile.state.value.loaded }
+        profile.edit(); profile.change(profile.state.value.form.copy(firstName = "Private"))
+        val release = CompletableDeferred<Unit>(); api.respond = { _, _ -> release.await(); throw AuthException(Failure.NETWORK) }
+        api.identity = customer.copy(accountId = java.util.UUID.randomUUID(), email = "other@example.test")
+        auth.revalidate(); runCurrent() // The fresh /me reports another account, so the epoch changes.
+        assertNull(profile.state.value.profile); assertEquals(ProfileForm(), profile.state.value.form); assertFalse(profile.state.value.editing)
+        release.complete(Unit); until { !profile.state.value.busy }; assertNull(profile.state.value.profile)
+    }
     @Test fun logoutOutcomesRemainDifferentUserMessages() {
         assertEquals(3, LogoutResult.entries.map { it.message() }.toSet().size)
         assertTrue(LogoutResult.LOCAL_ONLY.message().contains("nebolo potvrdené"))

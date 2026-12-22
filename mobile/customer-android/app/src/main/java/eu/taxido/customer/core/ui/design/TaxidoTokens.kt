@@ -163,5 +163,17 @@ object TaxidoDimensions {
     val touchMin = 48.dp
     val focusWidth = 3.dp
     val focusGap = 4.dp
-    const val motionMs = 160
+}
+
+/** Raw values; components use TaxidoMotionTokens. */
+internal object TaxidoMotionValues {
+    const val pressInMs = 90
+    const val standardMs = 200
+    const val screenMs = 240
+    const val skeletonMs = 1800
+    const val pressedScale = 0.96f
+    const val selectedIconScale = 1.08f
+    const val spatialStiffness = 600f
+    const val pressStiffness = 900f
+    const val maxNavigationStretch = 0.06f
 }

@@ -22,16 +22,19 @@ class CustomerShellViewModel : ViewModel() {
     private var epoch: Long? = null
     private var owner: java.util.UUID? = null
     private var allowed = false
+    private var customer = false
 
     fun session(state: SessionState) {
         val nextOwner = state.identity?.accountId
         val sameRefresh = state.status.keepsOwner && epoch == state.epoch
         if (epoch != state.epoch || (!sameRefresh && (!state.customerAccess() || owner != nextOwner))) mutable.value = CustomerNavigation()
         epoch = state.epoch
-        if (!sameRefresh) owner = nextOwner
+        if (!sameRefresh) { owner = nextOwner; customer = state.customerAccess() }
         allowed = state.customerAccess()
     }
     fun matches(state: SessionState) = epoch == state.epoch && owner == state.identity?.accountId
+    /** The same confirmed customer is only being re-verified. Allows the inert pill, never customer content. */
+    fun retains(state: SessionState) = customer && state.status.keepsOwner && epoch == state.epoch
     fun open(destination: CustomerDestination) {
         if (!allowed) return
         val current = mutable.value
@@ -60,6 +63,18 @@ class CustomerShellViewModel : ViewModel() {
             else -> false
         }
     }
+}
+
+/** Single glass pill policy: the main section to highlight, or null where the pill is hidden. */
+fun CustomerNavigation.section(): CustomerDestination? = when (destination) {
+    CustomerDestination.HOME -> CustomerDestination.HOME
+    CustomerDestination.ACTIVE_BOOKINGS, CustomerDestination.BOOKING_HISTORY -> CustomerDestination.ACTIVE_BOOKINGS
+    // A ride followed live keeps the ACTIVE scope through completion and rating; HISTORY is a receipt opened from the list.
+    CustomerDestination.BOOKING_DETAIL -> if (bookingScope == eu.taxido.customer.core.network.BookingScope.HISTORY) CustomerDestination.ACTIVE_BOOKINGS else null
+    CustomerDestination.ACCOUNT, CustomerDestination.PROFILE, CustomerDestination.SETTINGS -> CustomerDestination.ACCOUNT
+    CustomerDestination.NOTIFICATIONS -> notificationReturn
+    CustomerDestination.SUPPORT -> if (supportFromRide) copy(destination = CustomerDestination.BOOKING_DETAIL).section() else CustomerDestination.ACCOUNT
+    CustomerDestination.ROUTE, CustomerDestination.BOOKING_CONFIRMATION -> null
 }
 
 fun CustomerDestination.isMainSection() = this in setOf(CustomerDestination.HOME, CustomerDestination.ACTIVE_BOOKINGS,

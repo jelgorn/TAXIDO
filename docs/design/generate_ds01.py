@@ -49,8 +49,12 @@ def platform_files():
             lines += [f"    val {key}Radius = {value}.dp"]
         lines += [f'    val touchMin = {reference["interaction"]["androidTouchMinDp"]}.dp',
                   f'    val focusWidth = {spec["technical"]["focusWidth"]}.dp',
-                  f'    val focusGap = {spec["technical"]["focusGap"]}.dp',
-                  f'    const val motionMs = {spec["technical"]["motionMs"]}', "}"]
+                  f'    val focusGap = {spec["technical"]["focusGap"]}.dp', "}", "",
+                  "/** Raw values; components use TaxidoMotionTokens. */", "internal object TaxidoMotionValues {"]
+        # Durations are Int milliseconds, everything else is a Float factor or stiffness.
+        lines += [f"    const val {key} = {value}" + ("" if key.endswith("Ms") else "f")
+                  for key, value in spec["customerMotion"].items()]
+        lines += ["}"]
         files[f"mobile/{product}-android/app/src/main/java/{package.replace('.', '/')}/core/ui/design/TaxidoTokens.kt"] = "\n".join(lines) + "\n"
         type_lines = [f"package {package}.core.ui.design", "",
                       "import androidx.compose.material3.Typography",
