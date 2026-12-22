@@ -374,6 +374,14 @@ bez map paddingu). Kandidát žije v `RouteViewModel`; `RouteDraft`, odhady a qu
   zastavení kamery, zastaraná odpoveď sa zahodí, bez odpovede ostáva „Vybrané miesto na mape“.
 - Počas posúvania sa nevolá Routes, ride-options ani quote.
 
+#### Doplnenie FINAL-UI-POLISH-01 (2026-12-22)
+
+- Vyhľadané miesto si ponecháva súradnice a Place ID; text z Places sa nahradí adresou zo súradníc
+  ([analýza a otvorené otázky](google-places-eea-compliance.md)).
+- Na kroku 2 nesie pätička jedinú akciu panela vozidiel. Checkout sa otvorí až pri záväznej ponuke; zmenenú cenu
+  treba najprv potvrdiť. Krok 3 ostáva iba ako fallback bez odhadov.
+- Nadvihnutie špendlíka je len vizuálne a rešpektuje vypnuté systémové animácie.
+
 **Brána Places.** Reálny backend prijíma `PLACES` iba s `TAXIDO_LOCAL_PLACES_BOOKING_APPROVED=true`
 ([demo](../demo/README.md), [ADR-006](adr-006-google-routing.md)). Bez nej odmietne požiadavku
 `ROUTE_POINT_SOURCE_UNSUPPORTED` a klient ju **neobchádza** prebalením súradníc na `MAP`; zobrazí návod

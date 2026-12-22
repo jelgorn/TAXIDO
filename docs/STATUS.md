@@ -101,6 +101,34 @@ serverový quote pre Business. V tokoch so snímkami 3× `ride-options` a 3× `q
 zapnutie vyžaduje rozhodnutie vlastníka účtu; checkout a živá jazda (GoPay Sandbox vypnutý); Driver Navigation a
 ARRIVE na živom zariadení. `BOOKING_OPERATIONAL_POINT_CONSISTENCY_VERIFIED` sa preto neudeľuje.
 
+## PLACES-EEA-COMPLIANCE & FINAL-UI-POLISH-01 (2026-12-22)
+
+Lokálne na `codex/customer-ui-01`, bez push a PR. Kód: `0aea4b6a`, `0899b4d9`, `b275062f` a nasledujúci commit
+(pevné tlačidlo výberu). Stav: `CUSTOMER_FINAL_UI_READY_FOR_VISUAL_APPROVAL`; vizuálne schválenie **PENDING**.
+
+- Markery (guľatý nástup, štvorcový cieľ), špendlík s ihlou a nadvihnutím (variant A), zaoblená trasa, systémové lišty
+  v oboch témach, Home panel podľa obsahu, úchyty panelov, kompaktné karty vozidiel s jedným „Vybrať …“ v pätičke,
+  krátke adresy, priamy prechod do checkoutu. Fallback „Zhrnutie jazdy“ ostáva pre nedostupné odhady.
+- Places: text vyhľadaného miesta sa pri mape nezobrazuje ([analýza](architecture/google-places-eea-compliance.md)).
+
+**Syntetické overenie:** Customer a Driver JVM, lint, debug/release/androidTest build; Route E2E 2/2, Checkout E2E 7/7
+(na `b275062f`); Customer device sada mimo fixture/live testov: 115 testov, všetky prešli (113 na šírke 768 px, obe maticové na API 35); `BookingReviewTest` matice a test
+komponentov vyžadujú šírku ≥393 dp / presne 360 alebo 384 dp (overené na API 35, s hustotou 450).
+Driver device sada 184 testov: zostávajúce zlyhania boli viazané na nastavenie (200 % písmo, čisté oprávnenia –
+oba potom prešli) alebo na opt-in fixture (`DriverOffersRecoveryDeviceTest`, `PushDeviceTest`, nespustené s fixture).
+Opravené: `DriverBindingDeviceTest` a `RideTrackingDeviceTest` (chyby z `4aeafe58`).
+Nespustené: `CrossAppE2eDeviceTest`, `BookingCreateE2eDeviceTest`, `RideE2eDeviceTest` (posledné dva očakávajú hotovosť,
+ktorú appka nemá), landscape a `Live*`; párový `--detail` po zmene toku.
+
+**Živé overenie** (Play emulátor, lokálny stack): dve miesta cez Places → reálna trasa → štyri odhady
+(5 / 7 / 10 / 9 €) → quote Business → checkout s vypnutou kartou. Snímky Light/Dark, tri varianty špendlíka, videá
+v ignorovanom `.cache/`. Driver: iba mapa offline bez jazdy, stop markery na živej jazde neoverené.
+Brána bola zapnutá len env premennými procesu: schvaľovací flag, rozpočty z `backend/.env.routes-dev.local`
+(`dev.ps1` ich sám nenačíta) a Matrix limit 0.
+
+**Blokované:** hostovaná/produkčná aktivácia Places (odpoveď Google Support, rozhodnutie vlastníka), GoPay Sandbox,
+živá jazda a ARRIVE.
+
 ## CUSTOMER-INTEGRATION-CLOSURE-01
 
 2026-12-21 · vetva `codex/customer-ui-01`; testovaný kód `74132c52` (tree `34a02107`), lokálne bez push. Dokumentačný commit nasleduje a kód nemení.
