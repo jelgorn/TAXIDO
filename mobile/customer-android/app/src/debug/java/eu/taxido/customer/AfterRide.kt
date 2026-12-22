@@ -115,7 +115,7 @@ internal fun AfterRide(scene: BookingCase, navigate: (BookingCase) -> Unit, jour
                         CardMethod()
                     } else {
                         Box(Modifier.size(56.dp).background(c.primary, CircleShape), contentAlignment = Alignment.Center) {
-                            Icon(androidx.compose.ui.res.painterResource(R.drawable.ui_check), null,
+                            Icon(androidx.compose.ui.res.painterResource(TaxidoIcons.Success), null,
                                 Modifier.size(30.dp), tint = c.onPrimary)
                         }
                         Text("Jazda dokončená", Modifier.semantics { heading() }, style = TaxidoType.pageHeading)
@@ -221,7 +221,7 @@ private fun HistoryPreview(page: BookingCase, journey: Trip?, retry: () -> Unit,
                                 RideBadge(trip.status)
                                 if (trip.outcome == PaymentUnclear) Text("Platba nepotvrdená", color = c.warning, style = TaxidoType.supporting)
                             }
-                            TaxidoGlyph(R.drawable.ui_chevron)
+                            TaxidoGlyph(TaxidoIcons.Forward)
                         }
                         HorizontalDivider(color = c.divider)
                     }
@@ -238,16 +238,16 @@ private fun AccountPreview(long: Boolean, rides: () -> Unit, logout: (() -> Unit
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(Modifier.size(54.dp).background(c.surfaceAlt, CircleShape), contentAlignment = Alignment.Center) {
-                TaxidoGlyph(R.drawable.ui_user)
+                TaxidoGlyph(TaxidoIcons.Account)
             }
             Text(if (long) "Alexandra Katarína Novotná-Kováčová" else "Alexandra Novotná", style = TaxidoType.sectionHeading)
         }
         Spacer(Modifier.height(8.dp))
-        TaxidoMenuRow(R.drawable.ui_user, "Osobné údaje", "Profil a preferovaný jazyk") { info = "Osobné údaje" }
-        TaxidoMenuRow(R.drawable.ui_rides, "Platby za jazdy", "Metóda a stav v detaile jazdy", rides)
-        TaxidoMenuRow(R.drawable.ui_bell, "Upozornenia") { info = "Upozornenia" }
-        TaxidoMenuRow(R.drawable.ui_shield, "Nastavenia a súkromie", "Jazyk, poloha a povolenia") { info = "Nastavenia a súkromie" }
-        TaxidoMenuRow(R.drawable.ui_help, "Pomoc a podpora") { info = "Pomoc a podpora" }
+        TaxidoMenuRow(TaxidoIcons.PersonalData, "Osobné údaje", "Profil a preferovaný jazyk") { info = "Osobné údaje" }
+        TaxidoMenuRow(TaxidoIcons.Rides, "Platby za jazdy", "Metóda a stav v detaile jazdy", rides)
+        TaxidoMenuRow(TaxidoIcons.Notifications, "Upozornenia") { info = "Upozornenia" }
+        TaxidoMenuRow(TaxidoIcons.Settings, "Nastavenia a súkromie", "Jazyk, poloha a povolenia") { info = "Nastavenia a súkromie" }
+        TaxidoMenuRow(TaxidoIcons.Help, "Pomoc a podpora") { info = "Pomoc a podpora" }
         LogoutAction { info = "Odhlásiť sa" }
     }
     info?.let {
@@ -265,7 +265,7 @@ private fun AccountPreview(long: Boolean, rides: () -> Unit, logout: (() -> Unit
 @Composable
 internal fun LogoutAction(action: () -> Unit) {
     TextButton(action, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-        Icon(androidx.compose.ui.res.painterResource(R.drawable.ui_logout), null, Modifier.size(22.dp))
+        Icon(androidx.compose.ui.res.painterResource(TaxidoIcons.SignOut), null, Modifier.size(22.dp))
         Spacer(Modifier.width(10.dp))
         Text("Odhlásiť sa", style = TaxidoType.button)
     }

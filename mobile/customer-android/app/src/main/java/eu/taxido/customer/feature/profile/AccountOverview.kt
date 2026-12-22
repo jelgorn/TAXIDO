@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -23,7 +22,7 @@ fun AccountOverview(state: ProfileState, open: (CustomerDestination) -> Unit, lo
     TaxidoFormLayout("Účet", "", showBrand = false, refreshing = state.refreshing, refreshEnabled = !state.busy, refresh = refresh) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
             Box(Modifier.size(54.dp).background(LocalTaxidoColors.current.surfaceAlt, CircleShape), contentAlignment = Alignment.Center) {
-                TaxidoGlyph(R.drawable.ui_user)
+                TaxidoGlyph(TaxidoIcons.Account)
             }
             if (state.presentation() == ProfilePresentation.LOADING) TaxidoLoadingSkeleton(Modifier.weight(1f), "Načítavame údaje účtu") {
                 TaxidoSkeletonBlock(Modifier.fillMaxWidth(.7f).height(24.dp))
@@ -34,13 +33,13 @@ fun AccountOverview(state: ProfileState, open: (CustomerDestination) -> Unit, lo
         TaxidoFormFeedback(state.failure?.message(), TaxidoFeedbackTone.ERROR)
         if (state.failure != null) TaxidoButton("Skúsiť znova", refresh, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY,
             enabled = !state.busy && !state.refreshing)
-        TaxidoMenuRow(R.drawable.ui_user, "Osobné údaje", "Profil a preferovaný jazyk") { open(CustomerDestination.PROFILE) }
-        TaxidoMenuRow(R.drawable.ui_rides, "Platby za jazdy", "Stav platby v detaile jazdy", history)
-        TaxidoMenuRow(R.drawable.ui_bell, "Upozornenia") { open(CustomerDestination.NOTIFICATIONS) }
-        TaxidoMenuRow(R.drawable.ui_shield, "Nastavenia a súkromie") { open(CustomerDestination.SETTINGS) }
-        TaxidoMenuRow(R.drawable.ui_help, "Pomoc a podpora") { open(CustomerDestination.SUPPORT) }
+        TaxidoMenuRow(TaxidoIcons.PersonalData, "Osobné údaje", "Profil a preferovaný jazyk") { open(CustomerDestination.PROFILE) }
+        TaxidoMenuRow(TaxidoIcons.Rides, "Platby za jazdy", "Stav platby v detaile jazdy", history)
+        TaxidoMenuRow(TaxidoIcons.Notifications, "Upozornenia") { open(CustomerDestination.NOTIFICATIONS) }
+        TaxidoMenuRow(TaxidoIcons.Settings, "Nastavenia a súkromie") { open(CustomerDestination.SETTINGS) }
+        TaxidoMenuRow(TaxidoIcons.Help, "Pomoc a podpora") { open(CustomerDestination.SUPPORT) }
         TextButton(logout, Modifier.fillMaxWidth().heightIn(min = TaxidoDimensions.touchMin)) {
-            Icon(painterResource(R.drawable.ui_logout), null, Modifier.size(22.dp))
+            TaxidoGlyph(TaxidoIcons.SignOut)
             Spacer(Modifier.width(TaxidoSpacing.sm))
             Text("Odhlásiť sa", style = TaxidoType.button)
         }
@@ -64,13 +63,13 @@ fun CustomerAccountPage(destination: CustomerDestination, back: () -> Unit, prof
                     if (notificationControls != null) notificationControls()
                     else TaxidoIllustratedEmpty(R.drawable.empty_inbox, "Upozornenia zatiaľ nie sú dostupné",
                             "Stav jazdy nájdete v Mojich jazdách.")
-                    TaxidoMenuRow(R.drawable.ui_bell, "Systémové upozornenia", "Nastavenia Androidu") {
+                    TaxidoMenuRow(TaxidoIcons.Notifications, "Systémové upozornenia", "Nastavenia Androidu") {
                         context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
                     }
                 }
                 CustomerDestination.SETTINGS -> {
-                    TaxidoMenuRow(R.drawable.ui_user, "Preferovaný jazyk", "Zmeniť v osobných údajoch", profile)
-                    TaxidoMenuRow(R.drawable.ui_target, "Poloha a povolenia", "Spravovať v nastaveniach Androidu") {
+                    TaxidoMenuRow(TaxidoIcons.Account, "Preferovaný jazyk", "Zmeniť v osobných údajoch", profile)
+                    TaxidoMenuRow(TaxidoIcons.MyLocation, "Poloha a povolenia", "Spravovať v nastaveniach Androidu") {
                         context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}")))
                     }
                     Text("Polohu pri plánovaní cesty aplikácia zisťuje až po vašom súhlase. Body trasy môžete vybrať aj bez aktuálnej polohy.", color = LocalTaxidoColors.current.mutedForeground)

@@ -135,8 +135,8 @@ private fun HomePanel(page: BookingCase, navigate: (BookingCase) -> Unit) {
                                 style = TaxidoType.body, color = LocalTaxidoColors.current.mutedForeground)
                         } else {
                             Text("Posledné ciele", style = TaxidoType.button)
-                            TaxidoMenuRow(R.drawable.ui_pin, "Hlavná stanica", "Námestie Franza Liszta") { navigate(Confirmed) }
-                            TaxidoMenuRow(R.drawable.ui_pin, "Hlavná pošta", "Námestie SNP") { navigate(GPS) }
+                            TaxidoMenuRow(TaxidoIcons.Place, "Hlavná stanica", "Námestie Franza Liszta") { navigate(Confirmed) }
+                            TaxidoMenuRow(TaxidoIcons.Place, "Hlavná pošta", "Námestie SNP") { navigate(GPS) }
                         }
                     }
                 }
@@ -148,7 +148,7 @@ private fun HomePanel(page: BookingCase, navigate: (BookingCase) -> Unit) {
                 else TaxidoIllustratedEmpty(R.drawable.empty_rides, "Žiadne aktívne jazdy")
             } else {
                 Text("Účet", style = TaxidoType.pageHeading)
-                TaxidoGlyph(R.drawable.ui_user, Modifier.padding(vertical = 24.dp))
+                TaxidoGlyph(TaxidoIcons.Account, Modifier.padding(vertical = 24.dp))
                 Text("Osobné údaje", style = TaxidoType.button)
             }
         }
@@ -244,7 +244,7 @@ private fun RoutePanel(page: BookingCase, autofocus: Boolean, stops: Pair<String
                     }
                     matches.isEmpty() -> TaxidoFormFeedback("Bez výsledkov. Skúste inú adresu.")
                     else -> matches.take(2).forEach { (name, address) ->
-                        TaxidoMenuRow(R.drawable.ui_pin, name, address) {
+                        TaxidoMenuRow(TaxidoIcons.Place, name, address) {
                             change(pickup, name)
                             ready = from.isNotBlank() && to.isNotBlank()
                             focus.clearFocus()
@@ -262,13 +262,13 @@ private fun RoutePanel(page: BookingCase, autofocus: Boolean, stops: Pair<String
                         TaxidoFormFeedback("$message Nástup môžete zadať ručne.", TaxidoFeedbackTone.WARNING)
                         TaxidoButton(action, { navigate(GPS) }, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY)
                     }
-                    else -> TaxidoMenuRow(R.drawable.ui_target, "Použiť moju polohu") {
+                    else -> TaxidoMenuRow(TaxidoIcons.MyLocation, "Použiť moju polohu") {
                         change(true, "Nivy")
                         focus.clearFocus()
                     }
                 }
                 if (page == NoMap) TaxidoFormFeedback("Mapa je nedostupná. Vyberte adresu zo zoznamu.", TaxidoFeedbackTone.ERROR)
-                else TaxidoMenuRow(R.drawable.ui_pin, "Vybrať na mape") {
+                else TaxidoMenuRow(TaxidoIcons.ChooseOnMap, "Vybrať na mape") {
                     save(Pair(from, to))
                     navigate(Correction)
                 }

@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.taxido.customer.R
 
@@ -31,8 +32,8 @@ fun TaxidoWordmark(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun TaxidoGlyph(@DrawableRes icon: Int, modifier: Modifier = Modifier, description: String? = null) {
-    Icon(painterResource(icon), description, modifier.size(24.dp))
+fun TaxidoGlyph(@DrawableRes icon: Int, modifier: Modifier = Modifier, description: String? = null, size: Dp = 24.dp) {
+    Icon(painterResource(icon), description, modifier.size(size))
 }
 
 @Composable
@@ -47,7 +48,7 @@ fun TaxidoTopBar(title: String, back: (() -> Unit)? = null, end: @Composable () 
     Surface(color = LocalTaxidoColors.current.background) {
         Row(Modifier.fillMaxWidth().padding(horizontal = TaxidoSpacing.base),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
-            back?.let { TaxidoIconButton(R.drawable.ui_back, "Späť", it) }
+            back?.let { TaxidoIconButton(TaxidoIcons.Back, "Späť", it) }
             Text(title, Modifier.weight(1f).padding(vertical = TaxidoSpacing.base).semantics { heading() }, style = TaxidoType.sectionHeading)
             end()
         }
@@ -67,7 +68,7 @@ fun TaxidoMenuRow(@DrawableRes icon: Int, title: String, supporting: String? = n
                 Text(title, style = MaterialTheme.typography.labelLarge)
                 supporting?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = LocalTaxidoColors.current.mutedForeground) }
             }
-            TaxidoGlyph(R.drawable.ui_chevron)
+            TaxidoGlyph(TaxidoIcons.Forward)
         }
     }
 }

@@ -1,5 +1,6 @@
 package eu.taxido.customer.feature.rideoptions
 
+import eu.taxido.customer.core.ui.design.TaxidoIcons
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.Color
@@ -182,7 +183,7 @@ private fun VehicleOptionRow(row: VehicleRowUi, showNote: Boolean, onSelect: (Ve
         Column(horizontalAlignment = if (large) Alignment.Start else Alignment.End) {
             Text(row.priceText ?: "—", style = MaterialTheme.typography.titleLarge)
             if (row.selected) Row(verticalAlignment = Alignment.CenterVertically) {
-                TaxidoGlyph(R.drawable.ui_check)
+                TaxidoGlyph(TaxidoIcons.Success)
                 Text("Vybrané", style = MaterialTheme.typography.bodySmall)
             }
         }

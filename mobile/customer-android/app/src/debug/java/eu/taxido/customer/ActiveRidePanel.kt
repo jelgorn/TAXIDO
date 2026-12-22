@@ -54,7 +54,7 @@ internal fun RideCard(ride: BookingCase, open: () -> Unit) {
         Searching -> "Nivy · Comfort · 8,90 €"
         else -> "Kontrolujeme poslednú objednávku"
     }
-    TaxidoMenuRow(R.drawable.ui_car, ride.title(), context, open)
+    TaxidoMenuRow(TaxidoIcons.Car, ride.title(), context, open)
 }
 
 @Composable
@@ -77,7 +77,7 @@ private fun Identity(page: BookingCase, photo: ImageBitmap?) {
         if (photo != null) Image(photo, "Fotografia vodiča", Modifier.size(48.dp).clip(CircleShape),
             contentScale = ContentScale.Crop)
         else Box(Modifier.size(48.dp).background(c.surfaceAlt, CircleShape), contentAlignment = Alignment.Center) {
-            TaxidoGlyph(R.drawable.ui_user)
+            TaxidoGlyph(TaxidoIcons.Account)
         }
         Text(if (page == LongIdentity) "Martin Alexander Novotný-Kováč" else "Martin", style = TaxidoType.body)
     }
@@ -149,7 +149,7 @@ internal fun ActiveRidePanel(scene: BookingCase, fare: Fare, stops: Pair<String,
                             val destination = page == Riding
                             HorizontalDivider(color = c.divider)
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                TaxidoGlyph(R.drawable.ui_pin)
+                                TaxidoGlyph(TaxidoIcons.Place)
                                 Column {
                                     Text(if (destination) "Cieľ" else "Nástup", style = TaxidoType.supporting, color = c.mutedForeground)
                                     Text(if (destination) stops.second else stops.first, style = TaxidoType.button)

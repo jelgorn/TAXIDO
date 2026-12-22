@@ -15,7 +15,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import eu.taxido.customer.R
 
 @Composable
 fun TaxidoSheet(content: @Composable ColumnScope.() -> Unit) {
@@ -34,7 +33,7 @@ fun TaxidoDestinationSearch(label: String, modifier: Modifier = Modifier, onClic
         Row(Modifier.fillMaxWidth().padding(TaxidoSpacing.base),
             horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.md),
             verticalAlignment = Alignment.CenterVertically) {
-            TaxidoGlyph(R.drawable.ui_search)
+            TaxidoGlyph(TaxidoIcons.Search)
             Text(label, style = TaxidoType.sectionHeading)
         }
     }

@@ -29,7 +29,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import eu.taxido.customer.R
 
 fun BookingStatus.label() = when (this) {
     BookingStatus.SEARCHING -> "Hľadáme dostupného vodiča."
@@ -92,7 +91,7 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
     if (panel != null) {
         // One shared adaptive panel over the existing map; the host bounds its height.
         Column(Modifier.fillMaxSize()) {
-            TaxidoTopBar("Detail jazdy", back) { if (!receipt) TaxidoIconButton(R.drawable.ui_home, "Úvod", home) }
+            TaxidoTopBar("Detail jazdy", back) { if (!receipt) TaxidoIconButton(TaxidoIcons.Home, "Úvod", home) }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val panelMax = if (mapReady) maxHeight * 0.62f else maxHeight
                 if (mapReady && detail != null) {
@@ -109,7 +108,7 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
         return
     }
     Column(Modifier.fillMaxSize()) {
-        TaxidoTopBar("Detail jazdy", back) { if (!receipt) TaxidoIconButton(R.drawable.ui_home, "Úvod", home) }
+        TaxidoTopBar("Detail jazdy", back) { if (!receipt) TaxidoIconButton(TaxidoIcons.Home, "Úvod", home) }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
             if (detail == null || detail.status.active()) BookingStatusPanel(state, cancel, refresh)
             else {
@@ -194,7 +193,7 @@ fun BookingStatusPanel(state: RideState, cancel: () -> Unit, refresh: () -> Unit
     val detail = state.detail
     TaxidoSurface(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
-            TaxidoGlyph(if (detail?.status == BookingStatus.COMPLETED) R.drawable.ui_check else R.drawable.ui_car)
+            TaxidoGlyph(if (detail?.status == BookingStatus.COMPLETED) TaxidoIcons.Success else TaxidoIcons.Car)
             Text(detail?.status?.label() ?: "Overujeme stav jazdy…", style = TaxidoType.stepHeading,
                 modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite })
             if (state.loading && detail == null) TaxidoLoadingSkeleton()
@@ -222,7 +221,7 @@ private fun BookingIdentity(state: RideState) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.base),
         verticalAlignment = Alignment.CenterVertically) {
         val photo = state.photo.takeIf { state.fresh }
-        if (photo == null) TaxidoGlyph(R.drawable.ui_user)
+        if (photo == null) TaxidoGlyph(TaxidoIcons.Account)
         else Image(photo.asImageBitmap(), "Fotografia vodiča", Modifier.size(48.dp).clip(CircleShape), contentScale = ContentScale.Crop)
         Column(Modifier.weight(1f)) {
             Text(driver?.name ?: "Meno vodiča nie je dostupné", style = MaterialTheme.typography.titleMedium)
@@ -249,7 +248,7 @@ private fun BookingIdentity(state: RideState) {
 @Composable
 fun AssignedDriverCard(assignment: BookingAssignment) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
-        TaxidoGlyph(R.drawable.ui_car)
+        TaxidoGlyph(TaxidoIcons.Car)
         Column {
             Text("Potvrdené vozidlo", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             Text("${assignment.brand} ${assignment.model}")

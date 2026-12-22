@@ -20,6 +20,6 @@
       "authority": "Existing TAXIDO supplied asset; exact same hash as the requested MagicPath prototype. No runtime hotlink. Separate third-party license not established; release provenance review remains open."
     }
   ],
-  "icons": "Native vectors adapted from user-supplied MagicPath IconGeometry.ts (same revision); Lato retains existing OFL.",
+  "icons": "Phosphor Icons 2.1.1 (@phosphor-icons/core, MIT, see Phosphor-MIT.txt); official SVG geometry converted unchanged to res/drawable/ph_*. Lato retains existing OFL.",
   "firstClass": "No local approved original found; uses neutral car glyph, not an invented replacement bitmap."
 }

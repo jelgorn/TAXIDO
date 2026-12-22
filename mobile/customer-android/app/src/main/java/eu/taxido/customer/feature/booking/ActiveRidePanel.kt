@@ -22,7 +22,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import eu.taxido.customer.R
 import eu.taxido.customer.core.ui.design.*
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -52,7 +51,7 @@ internal fun ActiveRidePanel(model: ActiveRidePanelModel, onCancel: () -> Unit, 
             .padding(horizontal = TaxidoSpacing.gutter, vertical = TaxidoSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
             Row(horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.md), verticalAlignment = Alignment.Top) {
-                TaxidoGlyph(R.drawable.ui_car, Modifier.padding(top = 3.dp))
+                TaxidoGlyph(TaxidoIcons.Car, Modifier.padding(top = 3.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.xs)) {
                     Text(model.title, style = TaxidoType.stepHeading,
                         modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite })
@@ -116,7 +115,7 @@ private fun ActiveRideDriverRow(driver: ActiveRideDriver, photo: Bitmap?) {
     val c = LocalTaxidoColors.current
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.md),
         verticalAlignment = Alignment.CenterVertically) {
-        if (photo == null) TaxidoGlyph(R.drawable.ui_user)
+        if (photo == null) TaxidoGlyph(TaxidoIcons.Account)
         else {
             val image = remember(photo) { photo.asImageBitmap() }
             Image(image, "Fotografia vodiča", Modifier.size(48.dp).clip(CircleShape), contentScale = ContentScale.Crop)
@@ -140,7 +139,7 @@ private fun ActiveRideLocationRow(location: ActiveRideLocation, zone: ZoneId) {
         Row(Modifier.fillMaxWidth().padding(TaxidoSpacing.base).semantics(mergeDescendants = true) {
             liveRegion = LiveRegionMode.Polite
         }, horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.md)) {
-            TaxidoGlyph(R.drawable.ui_pin)
+            TaxidoGlyph(TaxidoIcons.Place)
             Column(Modifier.weight(1f)) {
                 Text(location.text, style = TaxidoType.body)
                 location.observedAt?.let {

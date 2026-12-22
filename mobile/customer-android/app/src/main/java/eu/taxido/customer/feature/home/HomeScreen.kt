@@ -11,7 +11,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.testTag
-import eu.taxido.customer.R
 import eu.taxido.customer.app.HomeSheet
 import eu.taxido.customer.core.maps.CustomerMapAdapter
 import eu.taxido.customer.core.maps.CustomerMapSheet
@@ -35,7 +34,7 @@ fun HomeScreen(map: CustomerMapAdapter, sheet: HomeSheet, changeSheet: (HomeShee
         }
         Surface(Modifier.align(Alignment.TopEnd).padding(TaxidoSpacing.base), shape = MaterialTheme.shapes.medium,
             shadowElevation = TaxidoDimensions.sheetElevation) {
-            TaxidoIconButton(R.drawable.ui_bell, "Upozornenia", notifications)
+            TaxidoIconButton(TaxidoIcons.Notifications, "Upozornenia", notifications)
         }
         locate?.let { center ->
             // A failed or refused location must say so; success needs no text.
@@ -52,7 +51,7 @@ fun HomeScreen(map: CustomerMapAdapter, sheet: HomeSheet, changeSheet: (HomeShee
             Surface(Modifier.align(Alignment.BottomEnd).padding(TaxidoSpacing.base),
                 shape = MaterialTheme.shapes.medium, shadowElevation = TaxidoDimensions.sheetElevation) {
                 if (location.loading) androidx.compose.material3.CircularProgressIndicator(Modifier.padding(TaxidoSpacing.md).size(24.dp), strokeWidth = 2.dp)
-                else TaxidoIconButton(R.drawable.ui_target, "Vycentrovať na moju polohu", center)
+                else TaxidoIconButton(TaxidoIcons.MyLocation, "Vycentrovať na moju polohu", center)
             }
         }
     }

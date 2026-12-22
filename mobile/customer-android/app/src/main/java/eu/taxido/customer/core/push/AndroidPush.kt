@@ -1,5 +1,6 @@
 package eu.taxido.customer.core.push
 
+import eu.taxido.customer.core.ui.design.TaxidoIcons
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -260,7 +261,7 @@ internal class AndroidPush(private val context: Context, private val auth: AuthR
             .putExtra("booking", signal.booking.toString()).putExtra("context", signal.context.toString())
             .putExtra("type", signal.type.name).putExtra("expires", signal.expires.toString())
         val tap = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT)
-        val notification = Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ui_bell)
+        val notification = Notification.Builder(context, CHANNEL).setSmallIcon(TaxidoIcons.NotificationStatusBar)
             .setContentTitle(context.getString(R.string.ride_push_title)).setContentText(context.getString(R.string.ride_push_body))
             .setContentIntent(tap).setAutoCancel(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setTimeoutAfter(Duration.between(Instant.now(), signal.expires).toMillis().coerceAtLeast(1)).build()

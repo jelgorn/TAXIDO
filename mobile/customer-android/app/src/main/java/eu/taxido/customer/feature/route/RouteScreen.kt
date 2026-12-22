@@ -139,8 +139,8 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
                     clear = model::clear, query = model::queryAddress, swap = model::swap)
                 // Suggestions sit directly under the fields so the on-screen keyboard never hides them behind the action rows.
                 if (state.searching) PlaceResults(search, { model.suggestion(it) }, model.search.googleAttribution)
-                if (map.configured) RouteActionRow(eu.taxido.customer.R.drawable.ui_target, "Vybrať na mape") { model.openPicker(state.target) }
-                RouteActionRow(eu.taxido.customer.R.drawable.ui_pin, "Použiť moju polohu", enabled = !state.locating, onClick = ::requestLocation)
+                if (map.configured) RouteActionRow(TaxidoIcons.ChooseOnMap, "Vybrať na mape") { model.openPicker(state.target) }
+                RouteActionRow(TaxidoIcons.MyLocation, "Použiť moju polohu", enabled = !state.locating, onClick = ::requestLocation)
                 if (state.locating) {
                     RouteStatusPanel("Získavame jednu aktuálnu polohu…")
                     TaxidoButton("Zrušiť získanie polohy", ::closeInput, variant = TaxidoButtonVariant.TEXT)

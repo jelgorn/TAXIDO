@@ -53,7 +53,7 @@ internal fun RouteFields(state: RouteState, search: PlaceSearchState, open: (Str
                 Row(Modifier.fillMaxWidth().heightIn(min = TaxidoDimensions.touchMin).clickable(
                     enabled = draft.pickup != null || draft.dropoff != null, role = Role.Button, onClick = swap).testTag("route-swap"),
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    TaxidoGlyph(eu.taxido.customer.R.drawable.ui_swap)
+                    TaxidoGlyph(TaxidoIcons.Swap)
                     Spacer(Modifier.width(TaxidoSpacing.sm))
                     Text("Vymeniť miesta", style = MaterialTheme.typography.labelLarge,
                         color = if (draft.pickup != null || draft.dropoff != null) c().foreground else c().mutedForeground)
@@ -81,7 +81,7 @@ private fun RouteAddressField(entry: RouteEntry, active: Boolean, open: () -> Un
                 Text(entry.point?.label ?: "Vyberte miesto", style = MaterialTheme.typography.bodyLarge,
                     color = if (entry.point == null) c.mutedForeground else c.foreground)
             }
-            if (entry.point != null) TaxidoIconButton(eu.taxido.customer.R.drawable.ui_close, "Vymazať: $label", clear)
+            if (entry.point != null) TaxidoIconButton(TaxidoIcons.Close, "Vymazať: $label", clear)
         }
     }
 }
@@ -93,7 +93,7 @@ private fun RouteQueryField(label: String, value: String, change: (String) -> Un
     val focusManager = LocalFocusManager.current
     TaxidoTextField(value, change, label, Modifier.fillMaxWidth().testTag("route-query"), focus,
         singleLine = true, keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-        trailingIcon = if (value.isNotEmpty()) { { TaxidoIconButton(eu.taxido.customer.R.drawable.ui_close, "Vymazať text: $label") { change("") } } } else null)
+        trailingIcon = if (value.isNotEmpty()) { { TaxidoIconButton(TaxidoIcons.Close, "Vymazať text: $label") { change("") } } } else null)
 }
 
 /** One list row for an action such as "Vybrať na mape"; always at least the touch minimum. */
@@ -105,7 +105,7 @@ internal fun RouteActionRow(icon: Int, label: String, enabled: Boolean = true, o
         TaxidoGlyph(icon)
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
             color = if (enabled) LocalTaxidoColors.current.foreground else LocalTaxidoColors.current.mutedForeground)
-        TaxidoGlyph(eu.taxido.customer.R.drawable.ui_chevron)
+        TaxidoGlyph(TaxidoIcons.Forward)
     }
 }
 
@@ -128,9 +128,9 @@ internal fun PlaceResults(state: PlaceSearchState, select: (PlaceSuggestion) -> 
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(enabled = !state.busy, role = Role.Button) { select(suggestion) }
             .padding(vertical = TaxidoSpacing.sm), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
-            TaxidoGlyph(eu.taxido.customer.R.drawable.ui_pin)
+            TaxidoGlyph(TaxidoIcons.Place)
             Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            TaxidoGlyph(eu.taxido.customer.R.drawable.ui_chevron)
+            TaxidoGlyph(TaxidoIcons.Forward)
         }
     }
     if (google && state.suggestions.isNotEmpty()) GoogleAttribution()

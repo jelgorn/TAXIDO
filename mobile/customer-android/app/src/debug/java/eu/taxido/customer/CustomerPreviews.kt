@@ -50,7 +50,7 @@ private val options = listOf(
 
 @Composable
 fun CustomerConcept(screen: Concept) {
-    val tabs = listOf(Concept.Home to R.drawable.ui_home, Concept.History to R.drawable.ui_rides, Concept.Account to R.drawable.ui_user)
+    val tabs = listOf(Concept.Home to TaxidoIcons.Home, Concept.History to TaxidoIcons.Rides, Concept.Account to TaxidoIcons.Account)
     val map = screen in listOf(Concept.Home, Concept.Vehicles, Concept.Searching, Concept.Assigned, Concept.Riding)
     Surface(Modifier.fillMaxSize()) {
         Column {
@@ -85,17 +85,17 @@ private fun Details(screen: Concept) {
     when (screen) {
         Concept.Home -> {
             TaxidoDestinationSearch("Kam cestujete?") {}
-            TaxidoMenuRow(R.drawable.ui_pin, "Hlavná stanica", "Námestie Franza Liszta") {}
-            TaxidoMenuRow(R.drawable.ui_pin, "Letisko Bratislava", "Ivanská cesta") {}
+            TaxidoMenuRow(TaxidoIcons.Place, "Hlavná stanica", "Námestie Franza Liszta") {}
+            TaxidoMenuRow(TaxidoIcons.Place, "Letisko Bratislava", "Ivanská cesta") {}
         }
         Concept.Route -> {
             TaxidoTextField("Nivy", {}, "Nástup", trailingIcon = { Clear() })
             TextButton({}, full.heightIn(min = 48.dp)) { Text("⇅  Vymeniť miesta") }
             TaxidoTextField("Hlavná", {}, "Cieľ", trailingIcon = { Clear() })
-            TaxidoMenuRow(R.drawable.ui_target, "Vybrať na mape") {}
+            TaxidoMenuRow(TaxidoIcons.ChooseOnMap, "Vybrať na mape") {}
             HorizontalDivider()
-            TaxidoMenuRow(R.drawable.ui_pin, "Hlavná stanica", "Bratislava, Staré Mesto") {}
-            TaxidoMenuRow(R.drawable.ui_pin, "Hlavná pošta", "Námestie SNP, Bratislava") {}
+            TaxidoMenuRow(TaxidoIcons.Place, "Hlavná stanica", "Bratislava, Staré Mesto") {}
+            TaxidoMenuRow(TaxidoIcons.Place, "Hlavná pošta", "Námestie SNP, Bratislava") {}
         }
         Concept.Vehicles -> {
             var choice by remember { mutableStateOf(options.first()) }
@@ -140,9 +140,9 @@ private fun Details(screen: Concept) {
             TaxidoFormFeedback("Jazda dokončená", TaxidoFeedbackTone.SUCCESS)
         }
         Concept.Account -> {
-            TaxidoMenuRow(R.drawable.ui_user, "Osobné údaje") {}
-            TaxidoMenuRow(R.drawable.ui_shield, "Bezpečnosť") {}
-            TaxidoMenuRow(R.drawable.ui_help, "Pomoc") {}
+            TaxidoMenuRow(TaxidoIcons.Account, "Osobné údaje") {}
+            TaxidoMenuRow(TaxidoIcons.Settings, "Bezpečnosť") {}
+            TaxidoMenuRow(TaxidoIcons.Help, "Pomoc") {}
             LogoutAction {}
         }
         Concept.Components -> {

@@ -41,7 +41,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import eu.taxido.customer.R
 import eu.taxido.customer.core.ui.design.*
 
 /** Translucent fallback: no component blur, map copies or extra platform window. */
@@ -50,7 +49,8 @@ fun CustomerBottomNavigation(destination: CustomerDestination, home: () -> Unit,
     val c = LocalTaxidoColors.current
     val shape = RoundedCornerShape(50)
     val selected = when(destination) { CustomerDestination.HOME -> 0; CustomerDestination.ACCOUNT -> 2; else -> 1 }
-    val sections = listOf(Triple("Domov",R.drawable.ui_home,home), Triple("Moje jazdy",R.drawable.ui_rides,rides), Triple("Účet",R.drawable.ui_user,account))
+    val sections = listOf(Triple("Domov",TaxidoIcons.Home to TaxidoIcons.HomeActive,home), Triple("Moje jazdy",TaxidoIcons.Rides to TaxidoIcons.RidesActive,rides),
+        Triple("Účet",TaxidoIcons.Account to TaxidoIcons.AccountActive,account))
     BoxWithConstraints(Modifier.widthIn(max = 520.dp).fillMaxWidth().shadow(8.dp,shape,clip=false,ambientColor=Color.Black.copy(alpha=.10f),spotColor=Color.Black.copy(alpha=.12f))
         .clip(shape).background(Brush.verticalGradient(listOf(c.surface.copy(alpha=.9f),c.surfaceAlt.copy(alpha=.82f))))
         .border(1.dp,Brush.verticalGradient(listOf(Color.White.copy(alpha=if(c.surface.luminance()>.5f).65f else .18f),c.border.copy(alpha=.45f))),shape)
@@ -104,8 +104,8 @@ fun CustomerBottomNavigation(destination: CustomerDestination, home: () -> Unit,
                 }.background(c.foreground.copy(alpha=.09f)))
         }
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),verticalAlignment=Alignment.CenterVertically) {
-            sections.forEachIndexed { index,(label,icon,action) ->
-                CustomerGlassNavigationItem(label,icon,selected == index,enabled,action,Modifier.weight(1f))
+            sections.forEachIndexed { index,(label,icons,action) ->
+                CustomerGlassNavigationItem(label,if(selected == index) icons.second else icons.first,selected == index,enabled,action,Modifier.weight(1f))
             }
         }
         }

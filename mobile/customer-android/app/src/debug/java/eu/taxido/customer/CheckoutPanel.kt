@@ -150,7 +150,7 @@ private fun PaymentStage(page: BookingCase, navigate: (BookingCase) -> Unit) {
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
-            TaxidoGlyph(if (page == Offline) R.drawable.ui_help else R.drawable.ui_shield)
+            TaxidoGlyph(if (page == Offline) TaxidoIcons.Help else TaxidoIcons.Settings)
             Text(title, style = TaxidoType.pageHeading)
             Text(message, style = TaxidoType.body, color = LocalTaxidoColors.current.mutedForeground)
         }

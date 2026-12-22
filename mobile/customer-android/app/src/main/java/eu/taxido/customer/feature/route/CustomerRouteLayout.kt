@@ -24,7 +24,7 @@ internal fun CustomerRouteLayout(state: RouteState, imeVisible: Boolean, mapAvai
             val short = maxHeight < 500.dp || LocalDensity.current.fontScale > 1.3f || imeVisible
             val scroll = rememberScrollState()
             Column(Modifier.fillMaxSize().then(if (short) Modifier.verticalScroll(scroll) else Modifier)) {
-                TaxidoTopBar(if (formOnly) state.stepTitle() else "Vaša cesta", back) { TaxidoIconButton(eu.taxido.customer.R.drawable.ui_home, "Späť na úvod", home) }
+                TaxidoTopBar(if (formOnly) state.stepTitle() else "Vaša cesta", back) { TaxidoIconButton(TaxidoIcons.Home, "Späť na úvod", home) }
                 if (!formOnly && !state.searching) mapContent(Modifier.fillMaxWidth().height(96.dp))
                 Column(Modifier.fillMaxWidth().then(if (short) Modifier else Modifier.weight(1f).verticalScroll(scroll))
                     .padding(TaxidoSpacing.lg), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
@@ -42,7 +42,7 @@ internal fun CustomerRouteLayout(state: RouteState, imeVisible: Boolean, mapAvai
     var expanded by remember { mutableStateOf(false) }
     LaunchedEffect(state.searching, imeVisible) { if (state.searching || imeVisible) expanded = true }
     Column(Modifier.fillMaxSize()) {
-        TaxidoTopBar("Vaša cesta", back) { TaxidoIconButton(eu.taxido.customer.R.drawable.ui_home, "Späť na úvod", home) }
+        TaxidoTopBar("Vaša cesta", back) { TaxidoIconButton(TaxidoIcons.Home, "Späť na úvod", home) }
         val vehicles = state.step == 2
         val scroll = rememberScrollState()
         LaunchedEffect(state.step, state.searching) { scroll.scrollTo(0) }

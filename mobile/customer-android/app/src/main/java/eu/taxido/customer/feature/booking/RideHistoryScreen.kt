@@ -55,11 +55,11 @@ internal fun RideBadge(status: BookingStatus) {
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Icon(androidx.compose.ui.res.painterResource(when (status) {
-            BookingStatus.COMPLETED -> R.drawable.ui_check
-            BookingStatus.ARRIVED -> R.drawable.ui_pin
-            else -> R.drawable.ui_car
+            BookingStatus.COMPLETED -> TaxidoIcons.Success
+            BookingStatus.ARRIVED -> TaxidoIcons.Place
+            else -> TaxidoIcons.Car
         }), null,
-            Modifier.size(13.dp), tint = color)
+            Modifier.size(20.dp), tint = color)
         Text(status.badgeLabel(), color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
 }
@@ -139,7 +139,7 @@ fun BookingHistoryRow(item: BookingListItem, open: () -> Unit) {
                     if (!active) Text("│  ${item.metaText()}", color = c.mutedForeground, fontSize = 12.sp)
                 }
                 if (active) Text("Otvoriť jazdu", color = c.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Icon(androidx.compose.ui.res.painterResource(R.drawable.ui_chevron), null, Modifier.size(18.dp), tint = c.mutedForeground)
+                Icon(androidx.compose.ui.res.painterResource(TaxidoIcons.Forward), null, Modifier.size(20.dp), tint = c.mutedForeground)
             }
         }
     }
