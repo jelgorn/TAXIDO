@@ -9,5 +9,5 @@ fun offerCategory(category: VehicleCategory): String = when (category) {
     VehicleCategory.ECONOMY -> "Economy"
     VehicleCategory.BUSINESS -> "Business"
     VehicleCategory.FIRST_CLASS -> "First Class"
-    VehicleCategory.XX7 -> "XX7"
+    VehicleCategory.XX7 -> "XXL"
 }

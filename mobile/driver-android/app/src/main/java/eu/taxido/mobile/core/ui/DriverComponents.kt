@@ -229,7 +229,7 @@ fun DriverTextField(label: String, value: String, onValue: (String) -> Unit, mod
 
 @Composable
 fun VehicleIllustration(category: String = "Economy", width: Int = 56, height: Int = 34) {
-    Image(painterResource(when (category) { "Business", "First Class" -> R.drawable.vehicle_business; "XX7" -> R.drawable.vehicle_xxl; else -> R.drawable.vehicle_economy }),
+    Image(painterResource(when (category) { "Business", "First Class" -> R.drawable.vehicle_business; "XXL" -> R.drawable.vehicle_xxl; else -> R.drawable.vehicle_economy }),
         null, Modifier.size(width.dp, height.dp), colorFilter = DriverStyle.neutralArtwork)
 }
 

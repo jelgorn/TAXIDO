@@ -66,6 +66,6 @@ class DriverOffersPresentationTest {
         assertEquals("Čas na prijatie ponuky uplynul.", expired.feedbackMessage)
     }
     @Test fun allRealVehicleCategoriesHaveLabels() {
-        assertEquals(listOf("Economy", "Business", "First Class", "XX7"), VehicleCategory.entries.map(::offerCategory))
+        assertEquals(listOf("Economy", "Business", "First Class", "XXL"), VehicleCategory.entries.map(::offerCategory))
     }
 }
