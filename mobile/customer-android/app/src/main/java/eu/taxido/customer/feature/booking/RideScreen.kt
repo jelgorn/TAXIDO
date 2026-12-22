@@ -1,5 +1,6 @@
 package eu.taxido.customer.feature.booking
 
+import eu.taxido.customer.feature.route.Coordinates
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.core.view.HapticFeedbackConstantsCompat
@@ -119,7 +120,8 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
                         RouteDraft(detail.stops.first().point(), detail.stops.last().point(), vehicleCategory = detail.price.category)
                     }
                     // The map keeps its points above the panel.
-                    CompositionLocalProvider(eu.taxido.customer.core.maps.LocalMapCovered provides panelHeight) {
+                    CompositionLocalProvider(eu.taxido.customer.core.maps.LocalMapCovered provides panelHeight,
+                        eu.taxido.customer.core.maps.LocalMapFocus provides rideFocus(detail.status, detail.stops)) {
                         map.TrackedBookingViewport(draft, panel.mapDriverPoint, panel.mapDriverPointOld, Modifier.fillMaxSize())
                     }
                 }
@@ -154,7 +156,9 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
                     if (detail.status == BookingStatus.COMPLETED) {
                         map.QuoteViewport(draft, detail.routeGeometry?.road, viewport)
                         detail.routeGeometry?.let { Text("Plánovaná trasa · zdroj ${it.provider}", fontSize = 12.sp) }
-                    } else map.TrackedBookingViewport(draft, point, tracking.status == TrackingStatus.STALE, viewport)
+                    } else CompositionLocalProvider(eu.taxido.customer.core.maps.LocalMapFocus provides rideFocus(detail.status, detail.stops)) {
+                        map.TrackedBookingViewport(draft, point, tracking.status == TrackingStatus.STALE, viewport)
+                    }
                 }
                 if (detail.status.assigned()) {
                     val status = if (point == null && tracking.status in setOf(TrackingStatus.CONFIRMED, TrackingStatus.STALE))
@@ -288,4 +292,11 @@ fun CancelConfirmationDialog(dismiss: () -> Unit, confirm: () -> Unit) {
         text = { Text("Ak už vodič jazdu prijal, zrušenie nemusí byť dostupné. Výsledok potvrdí služba TAXIDO.") },
         confirmButton = { TaxidoButton("Potvrdiť zrušenie", { ViewCompat.performHapticFeedback(view, HapticFeedbackConstantsCompat.CONFIRM); confirm() }, variant = TaxidoButtonVariant.DESTRUCTIVE) },
         dismissButton = { TaxidoButton("Pokračovať v hľadaní", dismiss, variant = TaxidoButtonVariant.TEXT) })
+}
+
+/** The place this leg of the ride leads to: the pickup until boarding, then the destination. */
+internal fun rideFocus(status: BookingStatus, stops: List<BookingStop>): Coordinates? = when (status) {
+    BookingStatus.ASSIGNED, BookingStatus.ARRIVED -> stops.firstOrNull()?.coordinates
+    BookingStatus.IN_PROGRESS -> stops.lastOrNull()?.coordinates
+    else -> null
 }

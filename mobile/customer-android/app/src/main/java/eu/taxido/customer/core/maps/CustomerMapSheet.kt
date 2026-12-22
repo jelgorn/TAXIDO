@@ -29,6 +29,9 @@ import kotlinx.coroutines.launch
 /** Lower part of the map that an expanded sheet covers; the map lifts the Google logo above it. */
 internal val LocalMapCovered = compositionLocalOf { 0.dp }
 
+/** Where the vehicle is heading now. The camera frames these two instead of the whole route. */
+internal val LocalMapFocus = compositionLocalOf<eu.taxido.customer.feature.route.Coordinates?> { null }
+
 /** A clear fling wins, then the direction of the whole drag; a touch that barely moved changes nothing. Down is positive. */
 internal fun sheetExpands(expanded: Boolean, travelled: Float, velocity: Float, minTravel: Float, minVelocity: Float): Boolean = when {
     velocity <= -minVelocity -> true

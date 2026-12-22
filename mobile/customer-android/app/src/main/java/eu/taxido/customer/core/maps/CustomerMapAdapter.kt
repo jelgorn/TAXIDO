@@ -126,11 +126,22 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
         val drawn = line.take(((line.size - 1) * progress.value).toInt() + 1).takeIf { line.size > 1 } ?: line
         val positions = (draft.entries().mapNotNull { it.point?.coordinates?.let { p -> LatLng(p.latitude.toDouble(), p.longitude.toDouble()) } } +
             listOfNotNull(location?.let { LatLng(it.latitude, it.longitude) }) + line).distinct()
+        val focus = LocalMapFocus.current?.let { LatLng(it.latitude.toDouble(), it.longitude.toDouble()) }
+        // The customer asked for the whole route; a new leg of the ride frames the vehicle again.
+        var wholeRoute by remember(focus) { mutableStateOf(false) }
         fun fit() {
-            if (!loaded || positions.isEmpty() || viewport.width <= 0 || viewport.height <= 0) return
-            camera.move(if (positions.size == 1) CameraUpdateFactory.newLatLngZoom(positions.first(), 15f)
-                else CameraUpdateFactory.newLatLngBounds(LatLngBounds.builder().apply { positions.forEach(::include) }.build(),
-                    viewport.width, viewport.height, minOf(padding, viewport.width / 4, viewport.height / 4)))
+            if (!loaded || viewport.width <= 0 || viewport.height <= 0) return
+            val vehicle = location?.let { LatLng(it.latitude, it.longitude) }
+            val shown = if (focus != null && !wholeRoute) listOfNotNull(vehicle, focus) else positions
+            if (shown.isEmpty()) return
+            val bounds = LatLngBounds.builder().apply { shown.forEach(::include) }.build()
+            val span = FloatArray(1)
+            android.location.Location.distanceBetween(bounds.southwest.latitude, bounds.southwest.longitude,
+                bounds.northeast.latitude, bounds.northeast.longitude, span)
+            // Bounds of two nearly identical points would zoom to the pavement.
+            camera.move(if (span[0] < 300f) CameraUpdateFactory.newLatLngZoom(bounds.center, if (shown.size == 1) 15f else 16f)
+                else CameraUpdateFactory.newLatLngBounds(bounds, viewport.width, viewport.height,
+                    minOf(padding, viewport.width / 4, viewport.height / 4)))
         }
         Surface(modifier, color = LocalTaxidoColors.current.surfaceAlt) {
         Column(Modifier.fillMaxSize()) {
@@ -148,12 +159,13 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
                 var controls by remember { mutableIntStateOf(0) }
                 // Google terms: the logo stays visible while any of the map is.
                 val covered = with(LocalDensity.current) { (LocalMapCovered.current - controls.toDp()).coerceAtLeast(0.dp) }
-                LaunchedEffect(loaded, draft.revision, location != null, line, viewport, covered) { if (loaded) fit() }
+                LaunchedEffect(loaded, draft.revision, location != null, line, viewport, covered, focus) { if (loaded) fit() }
                 // Follow a vehicle that left the visible area, unless the customer moved the map themselves.
                 LaunchedEffect(location?.latitude, location?.longitude) {
                     val target = location?.let { LatLng(it.latitude, it.longitude) } ?: return@LaunchedEffect
-                    if (loaded && camera.cameraMoveStartedReason != CameraMoveStartedReason.GESTURE &&
-                        camera.projection?.visibleRegion?.latLngBounds?.contains(target) == false) fit()
+                    // With a destination for this leg, each confirmed point tightens the frame as the vehicle approaches.
+                    if (loaded && !wholeRoute && camera.cameraMoveStartedReason != CameraMoveStartedReason.GESTURE &&
+                        (focus != null || camera.projection?.visibleRegion?.latLngBounds?.contains(target) == false)) fit()
                 }
                 GoogleMap(Modifier.fillMaxWidth().weight(1f).onSizeChanged { viewport = it }, cameraPositionState = camera,
                     contentPadding = PaddingValues(bottom = covered),
@@ -181,7 +193,7 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
                 Column(Modifier.onSizeChanged { controls = it.height }) {
                     if (!loaded) Text("Načítavame mapu… Vyhľadávanie adresy zostáva dostupné.")
                     Row {
-                        TextButton({ scope.launch { fit() } }, enabled = loaded) { Text("Všetky body") }
+                        TextButton({ wholeRoute = true; scope.launch { fit() } }, enabled = loaded) { Text("Všetky body") }
                         TextButton({ enabled = false; loaded = false }) { Text(if (readOnly) "Skryť mapu" else "Späť do formulára") }
                     }
                 }

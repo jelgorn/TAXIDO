@@ -203,4 +203,16 @@ class ActiveRidePresentationTest {
             assertFalse(it, it.contains("BA123XY") || it.contains("Vodič") || it.contains("stanica") || it.contains("48.12"))
         }
     }
+
+    @Test fun `camera leads to the pickup until boarding and then to the destination`() {
+        val pickup = eu.taxido.customer.feature.route.Coordinates.from(48.1, 17.1)!!
+        val destination = eu.taxido.customer.feature.route.Coordinates.from(48.4, 17.4)!!
+        val stops = listOf(eu.taxido.customer.feature.booking.BookingStop(0, "PICKUP", pickup),
+            eu.taxido.customer.feature.booking.BookingStop(1, "DROPOFF", destination))
+        fun focus(status: eu.taxido.customer.feature.booking.BookingStatus) = eu.taxido.customer.feature.booking.rideFocus(status, stops)
+        assertEquals(pickup, focus(eu.taxido.customer.feature.booking.BookingStatus.ASSIGNED))
+        assertEquals(pickup, focus(eu.taxido.customer.feature.booking.BookingStatus.ARRIVED))
+        assertEquals(destination, focus(eu.taxido.customer.feature.booking.BookingStatus.IN_PROGRESS))
+        assertEquals(null, focus(eu.taxido.customer.feature.booking.BookingStatus.SEARCHING))
+    }
 }
