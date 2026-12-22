@@ -218,7 +218,7 @@ akciu. Cestný routing, pokrytie, tarifu, výslednú cenu a platnosť určuje Sp
 Platný quote neposkytuje rezerváciu vodiča.
 
 INT-04: v kroku výberu kategórie `RouteViewModel` pošle pre potvrdenú trasu jednu verejnú požiadavku `POST /api/v1/public/ride-options`
-(cez `MobileHttpApi`, bez Authorization a bez cookies) a dostane orientačné ceny štyroch kategórií (ECONOMY = Comfort, BUSINESS, FIRST_CLASS,
+(cez `MobileHttpApi`, bez Authorization a bez cookies) a dostane orientačné ceny štyroch kategórií (ECONOMY = Economy, BUSINESS, FIRST_CLASS,
 XX7 = XXL). `RideOptionsCoordinator` drží najviac jednu požiadavku, zahadzuje neskoré odpovede podľa revízie trasy a nič neopakuje sám.
 Záväzný quote sa naďalej vyžiada len pre vybranú kategóriu existujúcim `POST /api/v1/quotes`; ak sa jeho cena líši od odhadu, zákazník ju musí
 explicitne potvrdiť skôr, než ho kontextové CTA pustí do checkoutu. Zmena trasy zneplatní odhady aj quote, zmena kategórie len quote. Ak sú odhady
@@ -504,8 +504,8 @@ iba pre zhodné aktívne ID, čerstvý detail a assigned fázy. Stale/terminal/h
 **Tracking activation zostáva OFF** cez pôvodný default RideViewModel/CustomerTrackingCore; tento redesign
 neautorizuje provider/deployment/physical gates. Renderer nepridáva sieťové volania, interpolovaný pohyb ani perzistenciu polohy.
 
-Účet zobrazuje iba potvrdené profilové údaje alebo neutrálny nadpis. Profil/jazyk používa existujúci
-repository. Nastavenia otvárajú reálne Android app permissions; podpora obsahuje statické FAQ bez
+Účet zobrazuje iba potvrdené profilové údaje alebo neutrálny nadpis. Profil používa existujúci
+repository (voľbu jazyka appka neponúka, uložená preferencia ostáva). Nastavenia otvárajú reálne Android app permissions; podpora obsahuje statické FAQ bez
 vymyslených kontaktov alebo právnych dokumentov. Zvonček je na Domove, prístup je aj z Účtu.
 Customer nemá zapojený notification inbox/event kontrakt ani schválenú lokálnu históriu. Preto stránka
 Upozornenia otvorene uvádza nepripojené centrum a ponúka Moje jazdy / systémové nastavenia.

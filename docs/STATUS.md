@@ -129,6 +129,41 @@ Brána bola zapnutá len env premennými procesu: schvaľovací flag, rozpočty 
 **Blokované:** hostovaná/produkčná aktivácia Places (odpoveď Google Support, rozhodnutie vlastníka), GoPay Sandbox,
 živá jazda a ARRIVE.
 
+## MOBILE-EXPERIENCE-QUALITY-02 (2026-12-22)
+
+Lokálne na `codex/customer-ui-01`, bez push a PR. Phosphor ikony, spodný panel, stavy a ilustrácie, objednávka,
+zárobky, dostupnosť, formuláre, marker vodiča, splash a launcher
+([pravidlá](architecture/mobile-experience-quality.md)). Testovaný produkčný kód `90dd2e15`; neskoršie commity menia
+iba testy a dokumentáciu. Vizuálne schválenie **PENDING**.
+
+**Syntetické overenie** (emulátory, bez živých Google/GoPay/Firebase volaní):
+
+- Customer (`8fe4507a`): JVM 433/0 zlyhaní, lint, debug build. Device sada API 37: 132 testov, 122 prešlo, 7
+  preskočených, 3 zlyhali pre šírku alebo orientáciu a prešli v požadovanej konfigurácii. Route E2E 2/2, Checkout E2E
+  7/7, BookingCreate a Ride 4/4 (vlastný wrapper, nie oficiálna brána). Jedno nevysvetlené zlyhanie
+  `processDeathStageOne…`, potom 5/5.
+- Driver (`d86cb0f7`): JVM 604/0, lint 0 chýb, device sada vrátane 200 % písma a landscape prešla; po zmene cieľového
+  markera (`90dd2e15`) JVM, lint a build znova prešli.
+- Párové E2E (`run_cust03_cross_app.py`, `90dd2e15` a s upravenými testami `9f6cd49a`): základ, detail, história,
+  zárobky, routes, tracking, termination, decline, expiry, push, recovery, series, gps-outage a obe poradia race,
+  každý 2 úspešné behy. Skoršie zlyhania: zastaraný test, nastavenie behu a inštalácia na emulátore; produkčná chyba
+  sa nenašla. `run_integration_gate.py` má upravený text (`725907b6`), ale **nebol spustený** (chýba jeho AVD).
+- Release build oboch aplikácií prešiel (nepodpísané APK).
+
+**Výkon** (emulátor API 35 so softvérovým renderovaním, debug buildy, rovnaký skript ako v QUALITY-01; „pred“ je
+uložené meranie po QUALITY-01, „po“ nové meranie, preto malé rozdiely môžu byť šum):
+
+| Appka | Janky snímky | p50 | p90 | p95 | p99 |
+|---|---|---|---|---|---|
+| Customer pred → po | 16,7 % → 14,1 % | 17 → 10 ms | 31 → 25 ms | 48 → 34 ms | 150 → 113 ms |
+| Driver pred → po | 14,3 % → 12,5 % | 17 → 12 ms | 18 → 21 ms | 18 → 26 ms | 29 → 32 ms |
+
+Studený štart (`am start -W`, nedebugovateľné buildy, medián 10 štartov, neprihlásená obrazovka): Customer
+394 → 412 ms, Driver 362 → 356 ms. Macrobenchmark infraštruktúra v repozitári nie je.
+
+**Neoverené:** fyzický telefón, haptika, manuálny TalkBack, splash na Androide 11 a starších, živá tmavá mapa a šípka so
+skutočným GPS, plynulosť mimo emulátora.
+
 ## MOBILE-EXPERIENCE-QUALITY-01 (2026-12-22)
 
 Lokálne na `codex/customer-ui-01`, bez push a PR. Motion, spodný panel, pull-to-refresh, skeletony a stavy vstupov
