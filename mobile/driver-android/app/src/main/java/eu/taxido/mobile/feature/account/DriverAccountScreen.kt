@@ -55,7 +55,7 @@ fun DriverAccountScreen(ui: DriverUiState, a: DriverActions, bottomPadding: Dp =
                         Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             val approved = ui.approval == "Schválený vodič"
                             val statusColor = if (approved) DriverStyle.palette.success else DriverStyle.palette.warning
-                            DriverIcon(if (approved) "check" else "info", 16, statusColor)
+                            DriverIcon(if (approved) DriverIcons.confirmed else DriverIcons.info, 16, statusColor)
                             DriverText(ui.approval, 13, color = statusColor)
                         }
                     }
@@ -70,7 +70,7 @@ fun DriverAccountScreen(ui: DriverUiState, a: DriverActions, bottomPadding: Dp =
                         if (ui.vehicle.name != "—") DriverText("${ui.vehicle.name} · ${ui.vehicle.plate}", 13, color = DriverStyle.muted)
                         DriverText(ui.vehicle.approvalLabel, 13, color = DriverStyle.muted)
                     }
-                    DriverIcon("chevron")
+                    DriverIcon(DriverIcons.open)
                 }
                 HorizontalDivider(color = DriverStyle.border)
                 Spacer(Modifier.height(16.dp))

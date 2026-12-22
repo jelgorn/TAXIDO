@@ -1,5 +1,6 @@
 package eu.taxido.mobile.core.ui
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
@@ -22,7 +23,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.semantics.*
@@ -54,7 +54,7 @@ object DriverStyle {
 @Composable
 internal fun DriverSectionHeader(title: String, back: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        DriverIconButton("back", "Späť", back)
+        DriverIconButton(DriverIcons.back, "Späť", back)
         DriverHeading(title, 22, Modifier.weight(1f).semantics { heading() }, heavy = true)
     }
 }
@@ -79,22 +79,14 @@ fun DriverHeading(text: String, size: Int = 22, modifier: Modifier = Modifier, h
         .copy(fontWeight = if (heavy) FontWeight.Black else if(bold) FontWeight.Bold else FontWeight.Normal, letterSpacing = tracking.sp))
 }
 
+/** Decorative: the text or button next to it carries the meaning. Icons come from [DriverIcons]. */
 @Composable
-fun DriverIcon(name: String, size: Int = 24, color: Color = DriverStyle.text) {
-    val id = when (name) {
-        "menu" -> R.drawable.ic_menu; "home" -> R.drawable.ic_home; "earnings" -> R.drawable.ic_earnings
-        "logout" -> R.drawable.ic_logout; "info" -> R.drawable.ic_info; "back" -> R.drawable.ic_back
-        "user" -> R.drawable.ic_user; "target" -> R.drawable.ic_target; "arrow" -> R.drawable.ic_arrow
-        "turn" -> R.drawable.ic_turn; "check" -> R.drawable.ic_check
-        "chevron" -> R.drawable.ic_chevron; "car" -> R.drawable.ic_car; "call" -> R.drawable.ic_call
-        "eye" -> R.drawable.ic_eye; "date" -> R.drawable.ic_calendar; "pin" -> R.drawable.ic_pin; "wifi" -> R.drawable.ic_wifi
-        else -> R.drawable.ic_info
-    }
-    Icon(painterResource(id), null, Modifier.size(size.dp), tint = color)
+fun DriverIcon(@DrawableRes icon: Int, size: Int = 24, color: Color = DriverStyle.text) {
+    Icon(painterResource(icon), null, Modifier.size(size.dp), tint = color)
 }
 
 @Composable
-fun DriverIconButton(name: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
+fun DriverIconButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     filled: Boolean = false, enabled: Boolean = true, size: Int = 24, color: Color = DriverStyle.text) {
     val shape = RoundedCornerShape(12.dp)
     val palette = DriverStyle.palette
@@ -109,7 +101,7 @@ fun DriverIconButton(name: String, label: String, onClick: () -> Unit, modifier:
             else -> Color.Transparent
         }, shape)
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        DriverIcon(name, size, if (enabled) color else palette.onDisabled)
+        DriverIcon(icon, size, if (enabled) color else palette.onDisabled)
     }
 }
 
@@ -196,31 +188,22 @@ fun DriverTextField(label: String, value: String, onValue: (String) -> Unit, mod
     LaunchedEffect(focused, imeBottom, error) {
         if (focused) bringIntoView.bringIntoView()
     }
-    val context = LocalContext.current
-    val date = label == "Dátum narodenia" || label == "Platnosť do"
-    fun pickDate() {
-        val today = java.util.Calendar.getInstance()
-        android.app.DatePickerDialog(context, { _, y, m, d -> onValue("%02d. %02d. %04d".format(d,m+1,y)) }, today.get(java.util.Calendar.YEAR), today.get(java.util.Calendar.MONTH), today.get(java.util.Calendar.DAY_OF_MONTH)).also {
-            if (label == "Dátum narodenia") it.datePicker.maxDate = System.currentTimeMillis() else it.datePicker.minDate = System.currentTimeMillis()
-        }.show()
-    }
     Column(modifier.fillMaxWidth().bringIntoViewRequester(bringIntoView)) {
         DriverText(label, 14, !profile, if (enabled) DriverStyle.text else palette.onDisabled,
-            Modifier.clip(RoundedCornerShape(4.dp)).clickable(enabled = enabled) { if(date) pickDate() else requester.requestFocus() })
+            Modifier.clip(RoundedCornerShape(4.dp)).clickable(enabled = enabled) { requester.requestFocus() })
         Spacer(Modifier.height(8.dp))
         val shape = RoundedCornerShape(10.dp)
         Row(Modifier.fillMaxWidth().heightIn(min = if (profile) 52.dp else 56.dp)
-            .background(if (enabled) DriverStyle.surface else palette.disabled, shape).border(if (focused && enabled) 2.dp else 1.dp, borderColor, shape).padding(start = 14.dp, end = if (!password && !date) 14.dp else 4.dp),
+            .background(if (enabled) DriverStyle.surface else palette.disabled, shape).border(if (focused && enabled) 2.dp else 1.dp, borderColor, shape).padding(start = 14.dp, end = if (!password) 14.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             BasicTextField(value, onValue, Modifier.weight(1f).focusRequester(requester).padding(vertical = 14.dp).semantics { contentDescription = label; error?.let { error(it) }; if(password) contentType = ContentType.Password else if(keyboardType == KeyboardType.Email) contentType = ContentType.EmailAddress },
-                enabled = enabled, readOnly = date, singleLine = true, textStyle = DriverStyle.style(14, color = if (enabled) DriverStyle.text else DriverStyle.muted),
+                enabled = enabled, singleLine = true, textStyle = DriverStyle.style(14, color = if (enabled) DriverStyle.text else DriverStyle.muted),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(DriverStyle.accent),
                 interactionSource = interactions,
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
                 keyboardActions = keyboardActions,
                 visualTransformation = if (password && !visible) PasswordVisualTransformation() else VisualTransformation.None,
-                decorationBox = { inner -> Box { if (value.isEmpty()) DriverText(if(date) "dd. mm. rrrr" else placeholder, 14, color = DriverStyle.muted); inner() } })
-            if (date) DriverIconButton("date", "Vybrať dátum", { pickDate() }, Modifier.width(36.dp), enabled = enabled, size = 16)
+                decorationBox = { inner -> Box { if (value.isEmpty()) DriverText(placeholder, 14, color = DriverStyle.muted); inner() } })
             if (password) PasswordVisibilityToggle(visible, enabled) { visible = !visible }
         }
         if (showError && error != null) {
@@ -236,23 +219,10 @@ fun VehicleIllustration(category: String = "Economy", width: Int = 56, height: I
         null, Modifier.size(width.dp, height.dp), colorFilter = DriverStyle.neutralArtwork)
 }
 
+/** Pickup is a circle with an inner dot, the destination a pin. It never stands for the driver's own position. */
 @Composable
-fun StopMarker(destination: Boolean, size: Int = 28) {
-    // Same shapes as the map markers: round pickup, rounded-square destination.
-    val palette = DriverStyle.palette
-    Canvas(Modifier.size(size.dp)) {
-        val s = this.size.width / 32f
-        val fill = palette.scheme.onSurface; val ink = palette.scheme.surface
-        if (!destination) {
-            drawCircle(fill, 11*s)
-            drawCircle(ink, 4*s)
-        } else {
-            drawRoundRect(fill, androidx.compose.ui.geometry.Offset(6*s, 6*s), androidx.compose.ui.geometry.Size(20*s, 20*s),
-                androidx.compose.ui.geometry.CornerRadius(5*s))
-            drawRect(ink, androidx.compose.ui.geometry.Offset(12.5f*s, 12.5f*s), androidx.compose.ui.geometry.Size(7*s, 7*s))
-        }
-    }
-}
+fun StopMarker(destination: Boolean, size: Int = 28) =
+    DriverIcon(if (destination) DriverIcons.destination else DriverIcons.pickup, size)
 
 @Composable
 fun RouteStopRow(label: String, value: String, destination: Boolean = false, metric: String? = null, modifier: Modifier = Modifier, compact: Boolean = false) {
@@ -286,7 +256,12 @@ fun DriverFeedback(kind: String, message: String? = null) {
     }
     Row(Modifier.fillMaxWidth().heightIn(min=40.dp).background(surface, RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 10.dp)
         .semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        DriverIcon(if (kind == "connection") "wifi" else "info", 16, text); DriverText(label, 13, color = text)
+        DriverIcon(when (kind) {
+            "connection" -> DriverIcons.offline
+            "gps" -> DriverIcons.locationOff
+            "server" -> DriverIcons.error
+            else -> DriverIcons.info
+        }, 20, text); DriverText(label, 13, color = text)
     }
 }
 
@@ -297,7 +272,7 @@ fun RideDetailsButton(expanded: Boolean, click: () -> Unit) {
         .background(DriverStyle.raised).padding(horizontal=10.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
         DriverText(if(expanded) "Zbaliť" else "Podrobnosti",14)
-        Box(Modifier.rotate(turn)) { DriverIcon("chevron",16) }
+        Box(Modifier.rotate(turn)) { DriverIcon(DriverIcons.open, 16) }
     }
 }
 

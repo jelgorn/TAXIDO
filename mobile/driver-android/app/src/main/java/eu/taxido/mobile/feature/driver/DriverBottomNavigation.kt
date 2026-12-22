@@ -109,7 +109,7 @@ private fun DriverBottomNavigation(selected: DriverDestination, enabled: Boolean
                     .border(if (focused) 2.dp else 0.dp, if (focused) DriverStyle.palette.focus else Color.Transparent, shape)
                     .driverPress(rememberDriverPress(interactions)).padding(horizontal = 4.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    DriverIcon(section.sectionIcon, 24, tint)
+                    DriverIcon(section.sectionIcon(active), 28, tint)
                     Spacer(Modifier.height(3.dp))
                     Text(section.sectionLabel, Modifier.fillMaxWidth(), color = tint, textAlign = TextAlign.Center,
                         maxLines = 1, softWrap = false, style = DriverStyle.style(12, active).copy(fontSize = labelSize, lineHeight = labelSize * 1.4f))
@@ -125,9 +125,9 @@ private val DriverDestination.sectionLabel: String get() = when (this) {
     else -> title
 }
 
-private val DriverDestination.sectionIcon: String get() = when (this) {
-    DriverDestination.HISTORY -> "date"
-    DriverDestination.EARNINGS -> "earnings"
-    DriverDestination.PROFILE -> "user"
-    else -> "home"
+private fun DriverDestination.sectionIcon(selected: Boolean): Int = when (this) {
+    DriverDestination.HISTORY -> if (selected) DriverIcons.historySelected else DriverIcons.history
+    DriverDestination.EARNINGS -> if (selected) DriverIcons.earningsSelected else DriverIcons.earnings
+    DriverDestination.PROFILE -> if (selected) DriverIcons.accountSelected else DriverIcons.account
+    else -> if (selected) DriverIcons.driveSelected else DriverIcons.drive
 }

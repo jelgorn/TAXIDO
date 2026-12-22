@@ -176,7 +176,7 @@ class AndroidPush(private val context: Context, private val auth: AuthRepository
             .putExtra("eventId", signal.eventId.toString()).putExtra("offerId", signal.offerId.toString())
             .putExtra("contextId", signal.contextId.toString()).putExtra("expiresAt", signal.expiresAt.toString())
         val pending = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val notification = Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_offer_notification)
+        val notification = Notification.Builder(context, CHANNEL).setSmallIcon(eu.taxido.mobile.core.ui.DriverIcons.notification)
             .setContentTitle("Nová ponuka jazdy").setContentText("Otvorte aplikáciu a overte aktuálnu ponuku.")
             .addExtras(Bundle().apply { putString("taxido.offer", signal.offerId.toString()) })
             .setContentIntent(pending).setAutoCancel(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)

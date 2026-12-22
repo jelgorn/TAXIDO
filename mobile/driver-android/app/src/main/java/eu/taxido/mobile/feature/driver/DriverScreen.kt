@@ -136,13 +136,13 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
                     .then(if (ui.page == DriverPage.ARRIVED) Modifier else Modifier.clickable(onClick = actions.navigation))
                     .padding(16.dp, 14.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    DriverIcon(if (ui.page == DriverPage.ARRIVED) "pin" else if (ui.page == DriverPage.ACTIVE) "turn" else "arrow", if (ui.page == DriverPage.ARRIVED) 28 else 36)
+                    DriverIcon(if (ui.page == DriverPage.ACTIVE) DriverIcons.turn else DriverIcons.straight, 36)
                     Column { DriverText(if (ui.page == DriverPage.ARRIVED) "Čakáte na zákazníka" else ui.instruction ?: "Trasa nie je dostupná", 20, true, height = 1.2f)
                         DriverText(if (ui.page == DriverPage.ARRIVED) "Miesto vyzdvihnutia" else ui.instructionDetail ?: "Pokyny sa načítavajú", 14, color = DriverStyle.muted) }
                 }
             }
             if (landscape && ui.page != DriverPage.OFFER) actions.recenter?.let {
-                DriverIconButton("target", "Vycentrovať mapu na vozidlo", it,
+                DriverIconButton(DriverIcons.recenter, "Vycentrovať mapu na vozidlo", it,
                     Modifier.align(Alignment.TopStart).offset(x=(maxWidth - sideSheetWidth - 64.dp).coerceAtLeast(16.dp), y=108.dp)
                         .then(mapControlSurface), filled = !home, color = homeColors?.onSurface ?: DriverStyle.text)
             }
@@ -154,7 +154,7 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
                 if (!landscape && (notice.isNotEmpty() || ui.page != DriverPage.OFFER && actions.recenter != null)) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.Bottom) {
                     if (notice.isNotEmpty()) { Box(Modifier.weight(1f)) { DriverSnackbar(notice) { backNotice="" } }; Spacer(Modifier.width(12.dp)) }
-                    actions.recenter?.let { DriverIconButton("target", "Vycentrovať mapu na vozidlo", it,
+                    actions.recenter?.let { DriverIconButton(DriverIcons.recenter, "Vycentrovať mapu na vozidlo", it,
                         mapControlSurface, filled = !home, color = homeColors?.onSurface ?: DriverStyle.text) }
                 }
                 DriverBottomSheet(panelUi, actions, expanded, { expanded = !expanded }, { callAction = actions.call }, landscape, short,
@@ -289,7 +289,7 @@ private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boo
                         } }
                         if (ui.page != DriverPage.ACTIVE) Row(Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Column(Modifier.weight(1f)) { DriverText(ui.customer ?: "Kontakt na zákazníka", 16, true); ui.contactStatus?.let { DriverText(it, 13, color = DriverStyle.muted) } }
-                            DriverIconButton("call", "Zavolať zákazníkovi", call, filled = true, enabled = ui.customer != null, size = 20)
+                            DriverIconButton(DriverIcons.call, "Zavolať zákazníkovi", call, filled = true, enabled = ui.customer != null, size = 20)
                             RideDetailsButton(expanded,expand)
                         }
                         if (expanded) {
@@ -298,7 +298,7 @@ private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boo
                             RouteStopRow(if (ui.page == DriverPage.ACTIVE) "Vyzdvihnutie" else "Cieľ", if (ui.page == DriverPage.ACTIVE) ui.pickup else ui.destination, ui.page != DriverPage.ACTIVE,compact=true)
                             if(ui.page==DriverPage.ACTIVE) Row(verticalAlignment=Alignment.CenterVertically) {
                                 DriverText(ui.contactStatus ?: "Zákazníčka: ${ui.customer ?: "—"}",14,modifier=Modifier.weight(1f))
-                                if(ui.customer!=null) DriverIconButton("call","Zavolať zákazníkovi",call,filled=true,size=20)
+                                if(ui.customer!=null) DriverIconButton(DriverIcons.call,"Zavolať zákazníkovi",call,filled=true,size=20)
                             }
                             DriverText("Kategória: ${ui.category}",14)
                         }

@@ -89,7 +89,7 @@ fun DriverSlideConfirmation(label: String, onConfirm: () -> Unit, modifier: Modi
             .background(if (canConfirm) TaxidoYellow else palette.disabled, RoundedCornerShape(8.dp)),
             contentAlignment = Alignment.Center) {
             if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = colors.onSurface, strokeWidth = 2.dp)
-            else DriverIcon("chevron", color = if (canConfirm) TaxidoBlack else palette.onDisabled)
+            else DriverIcon(DriverIcons.slide, color = if (canConfirm) TaxidoBlack else palette.onDisabled)
         }
         DriverText(label, 16, true, colors.onSurface, Modifier.weight(1f).padding(horizontal = 12.dp))
     }

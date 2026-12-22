@@ -30,8 +30,8 @@ fun DriverVehicleScreen(ui: DriverUiState) {
             VehicleIllustration(ui.vehicle.category,72,42)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (assigned) Box(Modifier.size(16.dp).background(TaxidoYellow, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-                    DriverIcon("check", 12, TaxidoBlack)
-                } else DriverIcon("info", 16, DriverStyle.muted)
+                    DriverIcon(DriverIcons.selected, 12, TaxidoBlack)
+                } else DriverIcon(DriverIcons.info, 16, DriverStyle.muted)
                 DriverText(if (assigned) "Vybrané" else "Nepriradené", 13, color = DriverStyle.muted)
             }
         }
