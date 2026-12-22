@@ -90,7 +90,7 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
             if (blockReads && method.equals("GET") && path.startsWith("/api/v1/drivers/")) { respond(exchange, 503, Map.of()); return; }
             byte[] body = exchange.getRequestBody().readNBytes(65537); require(body.length <= 65536);
             var request = HttpRequest.newBuilder(URI.create(env.origin + exchange.getRequestURI())).timeout(Duration.ofSeconds(20));
-            for (String header : List.of("Authorization", "Content-Type", "Accept", "Cache-Control", "Cookie", "X-XSRF-TOKEN", "Idempotency-Key")) {
+            for (String header : List.of("Authorization", "Content-Type", "Accept", "Cache-Control", "Cookie", "X-XSRF-TOKEN", "Idempotency-Key", "X-Realtime-Cursor")) {
                 String value = exchange.getRequestHeaders().getFirst(header); if (value != null) request.header(header, value);
             }
             var response = env.http.send(request.method(method, body.length == 0 ? HttpRequest.BodyPublishers.noBody()

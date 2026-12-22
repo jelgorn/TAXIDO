@@ -132,7 +132,7 @@ Použite PowerShell 7, JDK 21, lokálny Docker Desktop a Node 24. Spúšťajte z
 ./test.ps1 -Suite Load
 ```
 
-- `dev.ps1` spustí PostgreSQL/PostGIS, Mailpit, Flyway s migračnou rolou, Spring v profile `local` a Next na `http://127.0.0.1:3001`. Ukončenie cez Ctrl+C zastaví Spring a Next.
+- `dev.ps1` spustí PostgreSQL/PostGIS, Mailpit, Flyway s migračnou rolou, Spring v profile `local` a Next na `http://127.0.0.1:3001`. Ukončenie cez Ctrl+C zastaví Spring a Next. Pre živú polohu vodiča zapne oba vypínače realtime doručovania: `TAXIDO_REALTIME_DELIVERY_ENABLED` aj `taxido.realtime_policy.enabled` v lokálnej databáze; inde zostávajú predvolene vypnuté.
 - `test.ps1` spustí backend, web a obe Android JVM sady, lint a zostavenie testovacích APK.
   `-Suite Load` spustí 200 zákazníkov a 200 vodičov cez skutočný Spring a PostGIS s izolovanými
   Routes, Matrix a GoPay fixtures. Eviduje súbeh bookingov, GPS, SSE, vyhľadávanie, Matrix elementy

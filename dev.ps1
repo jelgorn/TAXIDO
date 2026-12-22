@@ -103,6 +103,9 @@ try {
         }
         Invoke-Checked docker @('--context',$context,'compose','--env-file','.env','up','-d','--wait')
         Invoke-Checked .\mvnw.cmd @('-B','-ntp','-Pmigration','flyway:migrate','flyway:validate')
+        # Live ride tracking needs the database switch as well as TAXIDO_REALTIME_DELIVERY_ENABLED; local database only.
+        Invoke-Checked docker @('--context',$context,'compose','--env-file','.env','exec','-T','postgres','sh','-c',
+            'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -qc "UPDATE taxido.realtime_policy SET enabled=true"')
         Set-DevEnvironment TAXIDO_DB_ADMIN_PASSWORD $null
         Set-DevEnvironment TAXIDO_DB_MIGRATION_PASSWORD $null
         Invoke-Checked .\mvnw.cmd @('-B','-ntp','-DskipTests','package')
@@ -129,6 +132,12 @@ try {
             }
         }
         Set-DevEnvironment TAXIDO_GOPAY_ENABLED ($sandbox.ToString().ToLowerInvariant())
+        # The Android builds below use SSE, and ride tracking travels over it.
+        if (!$env:TAXIDO_REALTIME_CURSOR_KEY) {
+            $bytes = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+            Set-DevEnvironment TAXIDO_REALTIME_CURSOR_KEY ([Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+','-').Replace('/','_'))
+        }
+        Set-DevEnvironment TAXIDO_REALTIME_DELIVERY_ENABLED 'true'
         $spring = Start-Process java -ArgumentList @('-Djdk.httpclient.disableRetryConnect=true',
             '-Djdk.httpclient.enableAllMethodRetry=false','-jar','target/taxido-backend-0.1.0-SNAPSHOT.jar',
             '--spring.profiles.active=local','--server.address=127.0.0.1',"--server.port=$port",
@@ -137,7 +146,7 @@ try {
             '--taxido.dispatch.automatic.worker-enabled=true','--taxido.dispatch.offers.enabled=true',
             '--taxido.dispatch.offers.worker-enabled=true','--taxido.bookings.search.enabled=true',
             '--taxido.bookings.search.worker-enabled=true','--taxido.bookings.search.timeout=PT10M',
-            '--taxido.tracking.grant.enabled=true','--taxido.pricing.public.enabled=true',
+            '--taxido.tracking.grant.enabled=true','--spring.datasource.hikari.maximum-pool-size=16','--taxido.pricing.public.enabled=true',
             '--taxido.pricing.public.verified-instance-count=1',
             '--taxido.payments.gopay.environment=SANDBOX',"--taxido.payments.gopay.checkout-enabled=$sandbox",
             "--taxido.payments.gopay.worker-enabled=$sandbox") -NoNewWindow -PassThru
