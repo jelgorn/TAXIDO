@@ -15,6 +15,7 @@ import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.*
+import eu.taxido.customer.core.location.lastKnownPosition
 import eu.taxido.customer.core.ui.design.*
 import eu.taxido.customer.feature.route.HomeLocation
 import kotlinx.coroutines.delay
@@ -23,12 +24,16 @@ internal class CustomerHomeMapState {
     var enabled by mutableStateOf(false)
     var failed by mutableStateOf(false)
     var centeredRequest = 0L
-    val camera = CameraPositionState(CameraPosition.fromLatLngZoom(LatLng(48.7,19.5),6f))
+    var previewed = false
+    var userMoved = false
+    val camera = CameraPositionState(CameraPosition.fromLatLngZoom(LatLng(48.1486,17.1077),12f))
 }
 internal val LocalCustomerHomeMapState = compositionLocalOf<CustomerHomeMapState?> { null }
 
 /** Space the Home wordmark and notification chips occupy above the fallback text. */
 internal val HomeMapChromeHeight = 72.dp
+
+private fun homeZoom(approximate: Boolean) = if (approximate) 12f else 16f
 
 /** One memory-only camera per authenticated shell. */
 @Composable
@@ -45,10 +50,25 @@ internal fun CustomerHomeMapViewport(configured: Boolean, location: HomeLocation
         if (configured && enabled && !failed) {
             LaunchedEffect(Unit) { delay(15_000); if (!loaded) failed = true }
             val marker = location.fix?.coordinates?.let { LatLng(it.latitude.toDouble(), it.longitude.toDouble()) }
+            // Open where the user is, not on a country view that jumps a few seconds later.
+            LaunchedEffect(loaded) {
+                if (loaded && !retained.previewed && marker == null && !retained.userMoved) lastKnownPosition(context)?.let { (point, approximate) ->
+                    camera.move(CameraUpdateFactory.newLatLngZoom(LatLng(point.latitude.toDouble(), point.longitude.toDouble()), homeZoom(approximate)))
+                    retained.previewed = true
+                }
+            }
+            // A new request (first open or the recenter button) may move the camera again; a later drag wins over it.
+            LaunchedEffect(location.loading) { if (location.loading) retained.userMoved = false }
+            LaunchedEffect(camera.isMoving) {
+                if (camera.isMoving && camera.cameraMoveStartedReason == CameraMoveStartedReason.GESTURE) retained.userMoved = true
+            }
             LaunchedEffect(loaded, location.request) {
                 if (loaded && marker != null && retained.centeredRequest != location.request) {
-                    camera.move(CameraUpdateFactory.newLatLngZoom(marker, if (location.fix?.approximate == true) 12f else 16f))
                     retained.centeredRequest = location.request
+                    if (!retained.userMoved) {
+                        val target = CameraUpdateFactory.newLatLngZoom(marker, homeZoom(location.fix?.approximate == true))
+                        if (android.animation.ValueAnimator.areAnimatorsEnabled()) camera.animate(target, 600) else camera.move(target)
+                    }
                 }
             }
             Box(Modifier.fillMaxSize()) {
