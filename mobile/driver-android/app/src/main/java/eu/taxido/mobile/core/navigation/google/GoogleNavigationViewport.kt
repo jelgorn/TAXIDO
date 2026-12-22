@@ -73,7 +73,7 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
         view.getMapAsync { map ->
             if (!destroyed) {
                 if (browsing) {
-                    map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(48.1486, 17.1077), 13f))
+                    map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(48.1486, 17.1077), 12f))
                     map.uiSettings.isMyLocationButtonEnabled = true
                     stopMarkers = RideStopMarkers(
                         add = { pin -> map.addMarker(MarkerOptions().position(pin.position())
@@ -122,15 +122,34 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
                     map.isMyLocationEnabled = locationAllowed
                     map.uiSettings.isMyLocationButtonEnabled = false // the app's own recenter button is the only one
                     // followMyLocation enables navigation UI; browsing must stay independent of Navigator.
-                    @Suppress("DEPRECATION")
-                    val location = if (locationAllowed) map.myLocation else null
-                    if (location != null) map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(location.latitude, location.longitude), 15f))
-                    else if (locationAllowed) {
-                        // No fix yet right after login: center once on the first location the map receives.
+                    if (locationAllowed) {
+                        var dragged = false
+                        map.setOnCameraMoveStartedListener { reason ->
+                            if (reason == GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE) dragged = true
+                        }
+                        fun centre(latitude: Double, longitude: Double, animate: Boolean) {
+                            val target = CameraUpdateFactory.newLatLngZoom(LatLng(latitude, longitude), 15f)
+                            if (animate && android.animation.ValueAnimator.areAnimatorsEnabled()) map.animateCamera(target, 600, null)
+                            else map.moveCamera(target)
+                        }
+                        // The SDK getter throws NullPointerException, instead of returning null, before its first fix.
                         @Suppress("DEPRECATION")
-                        map.setOnMyLocationChangeListener { first ->
-                            map.setOnMyLocationChangeListener(null)
-                            if (!disposed) map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(first.latitude, first.longitude), 15f))
+                        val current = runCatching { map.myLocation }.getOrNull()
+                        // Open where the driver is straight away; the platform's cached position is only a camera hint.
+                        val known = current ?: lastKnownLocation(activity)
+                        if (known != null) centre(known.latitude, known.longitude, animate = recenterToken > 0)
+                        if (current == null) {
+                            // The Navigation SDK may call this from its location thread, where map calls throw.
+                            @Suppress("DEPRECATION")
+                            map.setOnMyLocationChangeListener { first ->
+                                view.post {
+                                    if (disposed) return@post
+                                    disposed = true // one-shot
+                                    @Suppress("DEPRECATION")
+                                    map.setOnMyLocationChangeListener(null)
+                                    if (!dragged) centre(first.latitude, first.longitude, animate = true)
+                                }
+                            }
                         }
                     }
                 } catch (_: SecurityException) { onLocationUnavailable() }
@@ -140,6 +159,12 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
     }
     AndroidView(factory = { view }, modifier = modifier)
 }
+
+private fun lastKnownLocation(activity: ComponentActivity): android.location.Location? = try {
+    activity.getSystemService(android.location.LocationManager::class.java)?.let { manager ->
+        manager.getProviders(true).mapNotNull(manager::getLastKnownLocation).maxByOrNull { it.elapsedRealtimeNanos }
+    }
+} catch (_: SecurityException) { null }
 
 private fun StopPin.position() = LatLng(latitude, longitude)
 private fun stopIcon(activity: ComponentActivity, kind: String) =
