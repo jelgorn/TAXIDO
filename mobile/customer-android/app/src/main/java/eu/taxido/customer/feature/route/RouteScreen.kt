@@ -90,6 +90,15 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
     }
     // Step 1 is the compact address form; choosing on the map opens the picker.
     val formOnly = state.step == 1
+    val vehicleAction: (eu.taxido.customer.feature.rideoptions.VehicleAction) -> Unit = { action -> when (action) {
+        eu.taxido.customer.feature.rideoptions.VehicleAction.REQUEST_OFFER -> model.requestOffer()
+        eu.taxido.customer.feature.rideoptions.VehicleAction.REFRESH_PRICE,
+        eu.taxido.customer.feature.rideoptions.VehicleAction.RETRY -> model.refreshEstimates()
+        eu.taxido.customer.feature.rideoptions.VehicleAction.CONFIRM_PRICE_CHANGE -> model.confirmPriceChange()
+        eu.taxido.customer.feature.rideoptions.VehicleAction.CONTINUE -> book?.invoke() ?: Unit
+        eu.taxido.customer.feature.rideoptions.VehicleAction.EDIT_ROUTE -> model.step(1)
+        else -> Unit
+    } }
     CustomerRouteLayout(state, imeVisible, mapAvailable = map.configured && !formOnly, formOnly = formOnly,
         mapContent = { modifier ->
             val quote = state.quote?.takeIf { state.step == 3 && !state.expired && state.draft.quoteReference == it.quoteId }
@@ -111,9 +120,13 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
                 state.searching -> TaxidoButton("Zrušiť vyhľadávanie", ::closeInput, Modifier.fillMaxWidth(), variant = TaxidoButtonVariant.SECONDARY)
                 state.step == 1 -> TaxidoButton("Pokračovať ku kategórii", { model.step(2) }, Modifier.fillMaxWidth(),
                     enabled = !state.locating)
-                // With estimates the vehicle panel owns the only action.
-                state.step == 2 -> if (offers.estimatePhase != eu.taxido.customer.feature.rideoptions.EstimatePhase.READY)
-                    TaxidoButton("Skontrolovať trasu a cenu", { model.step(3) }, Modifier.fillMaxWidth())
+                // With estimates the footer carries the vehicle panel's only action.
+                state.step == 2 -> when (offers.estimatePhase) {
+                    eu.taxido.customer.feature.rideoptions.EstimatePhase.LOADING,
+                    eu.taxido.customer.feature.rideoptions.EstimatePhase.READY -> eu.taxido.customer.feature.rideoptions.VehicleSelectionAction(
+                        offers.presentation(clock), vehicleAction, checking = state.busy)
+                    else -> TaxidoButton("Skontrolovať trasu a cenu", { model.step(3) }, Modifier.fillMaxWidth())
+                }
                 priceChangePending -> Unit // The price-change card below owns the single confirm action.
                 else -> TaxidoButton(if (state.quote != null || state.message != null) "Vyžiadať novú cenu" else "Potvrdiť výpočet ceny",
                     { model.price() }, Modifier.fillMaxWidth(), loading = state.busy)
@@ -146,15 +159,7 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
                         if (state.checkoutRequested && panel.binding && state.quote != null && book != null) { model.checkoutOpened(); book() }
                     }
                     eu.taxido.customer.feature.rideoptions.VehicleSelectionPanel(panel, model::selectVehicle,
-                        { action -> when (action) {
-                            eu.taxido.customer.feature.rideoptions.VehicleAction.REQUEST_OFFER -> model.requestOffer()
-                            eu.taxido.customer.feature.rideoptions.VehicleAction.REFRESH_PRICE,
-                            eu.taxido.customer.feature.rideoptions.VehicleAction.RETRY -> model.refreshEstimates()
-                            eu.taxido.customer.feature.rideoptions.VehicleAction.CONFIRM_PRICE_CHANGE -> model.confirmPriceChange()
-                            eu.taxido.customer.feature.rideoptions.VehicleAction.CONTINUE -> book?.invoke() ?: Unit
-                            eu.taxido.customer.feature.rideoptions.VehicleAction.EDIT_ROUTE -> model.step(1)
-                            else -> Unit
-                        } }, { if (priceChangePending) model.declinePriceChange() else model.changeCategory() }, checking = state.busy)
+                        vehicleAction, { if (priceChangePending) model.declinePriceChange() else model.changeCategory() }, showAction = false)
                 } else {
                     // Estimates are unavailable (disabled, offline, rejected): the existing server-quote path stays fully usable.
                     offers.failure?.takeIf { it != eu.taxido.customer.feature.rideoptions.RideOptionsFailure.ESTIMATES_DISABLED }

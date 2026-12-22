@@ -55,7 +55,7 @@ internal fun CustomerRouteLayout(state: RouteState, imeVisible: Boolean, mapAvai
             var headerHeight by remember(density.fontScale) { mutableStateOf(TaxidoDimensions.touchMin * 2) }
             var footerHeight by remember(density.fontScale) { mutableStateOf(TaxidoDimensions.touchMin + TaxidoSpacing.base) }
             val maximum = (maxHeight - TaxidoDimensions.touchMin).coerceAtLeast(TaxidoDimensions.touchMin)
-            val peek = (headerHeight + footerHeight + TaxidoDimensions.touchMin * (if (state.step == 2) 7 else 3)).coerceAtMost(maximum)
+            val peek = (headerHeight + footerHeight + TaxidoDimensions.touchMin * (if (state.step == 2) 8 else 3)).coerceAtMost(maximum)
             val sheet = rememberStandardBottomSheetState()
             val scaffold = rememberBottomSheetScaffoldState(bottomSheetState = sheet)
             LaunchedEffect(expanded, peek) { if (expanded) sheet.expand() else sheet.partialExpand() }
