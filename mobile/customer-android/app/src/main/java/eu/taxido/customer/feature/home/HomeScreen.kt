@@ -37,6 +37,17 @@ fun HomeScreen(map: CustomerMapAdapter, sheet: HomeSheet, changeSheet: (HomeShee
             TaxidoIconButton(R.drawable.ui_bell, "Upozornenia", notifications)
         }
         locate?.let { center ->
+            // A failed or refused location must say so; success needs no text.
+            location.failure?.let { failure ->
+                Surface(Modifier.align(Alignment.TopCenter).padding(top = 80.dp, start = TaxidoSpacing.base, end = TaxidoSpacing.base),
+                    shape = MaterialTheme.shapes.medium, shadowElevation = TaxidoDimensions.sheetElevation) {
+                    Text(when (failure) {
+                        LocationFailure.DENIED -> "Prístup k polohe je odmietnutý. Cieľ môžete vyhľadať ručne."
+                        LocationFailure.DISABLED -> "Poloha zariadenia je vypnutá."
+                        else -> "Aktuálnu polohu sa nepodarilo načítať."
+                    }, Modifier.padding(TaxidoSpacing.md), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
             Surface(Modifier.align(Alignment.BottomEnd).padding(TaxidoSpacing.base),
                 shape = MaterialTheme.shapes.medium, shadowElevation = TaxidoDimensions.sheetElevation) {
                 if (location.loading) androidx.compose.material3.CircularProgressIndicator(Modifier.padding(TaxidoSpacing.md).size(24.dp), strokeWidth = 2.dp)

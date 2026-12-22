@@ -81,7 +81,8 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
         val pickupPin by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.pickup_marker)) } }
         val dropoffPin by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.dropoff_marker)) } }
         var viewport by remember { mutableStateOf(IntSize.Zero) }
-        val padding = with(LocalDensity.current) { 32.dp.roundToPx() }
+        // Room for the 56 dp pins, which extend above their points.
+        val padding = with(LocalDensity.current) { 64.dp.roundToPx() }
         val line = remember(road) { road.orEmpty().map { LatLng(it.latitude.toDouble(), it.longitude.toDouble()) } }
         val lineColor = LocalTaxidoColors.current.primary
         // The route draws itself from A to B (same route = one animation; a new route restarts it).
@@ -96,7 +97,7 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
             if (!loaded || positions.isEmpty() || viewport.width <= 0 || viewport.height <= 0) return
             camera.move(if (positions.size == 1) CameraUpdateFactory.newLatLngZoom(positions.first(), 15f)
                 else CameraUpdateFactory.newLatLngBounds(LatLngBounds.builder().apply { positions.forEach(::include) }.build(),
-                    viewport.width, viewport.height, minOf(padding, viewport.width / 4, viewport.height / 4)))
+                    viewport.width, viewport.height, minOf(padding, viewport.width / 4, viewport.height / 3)))
         }
         Surface(modifier, color = LocalTaxidoColors.current.surfaceAlt) {
         Column(Modifier.fillMaxSize()) {
@@ -113,7 +114,7 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
                 LaunchedEffect(enabled) { delay(15_000); if (!loaded) failed = true }
                 LaunchedEffect(loaded, draft.revision, location != null, line, viewport) { if (loaded) fit() }
                 GoogleMap(Modifier.fillMaxWidth().weight(1f).onSizeChanged { viewport = it }, cameraPositionState = camera,
-                    uiSettings = MapUiSettings(mapToolbarEnabled = false, myLocationButtonEnabled = false),
+                    uiSettings = MapUiSettings(mapToolbarEnabled = false, myLocationButtonEnabled = false, zoomControlsEnabled = false),
                     onMapLoaded = { loaded = true },
                     onMapClick = { latLng -> if (!readOnly) Coordinates.from(latLng.latitude, latLng.longitude)?.let { point(RoutePoint(it, "Bod na mape", source = "MAP")) } }) {
                     if (drawn.size > 1) Polyline(points = drawn, color = lineColor, width = 8f)

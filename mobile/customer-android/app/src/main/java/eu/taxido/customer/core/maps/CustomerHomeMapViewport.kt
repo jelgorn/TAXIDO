@@ -52,6 +52,8 @@ internal fun CustomerHomeMapViewport(configured: Boolean, location: HomeLocation
             }
             Box(Modifier.fillMaxSize()) {
                 GoogleMap(Modifier.fillMaxSize(), cameraPositionState = camera,
+                    // Keeps the Google logo clear of the sheet corners that overlap the map's lower edge.
+                    contentPadding = PaddingValues(bottom = 24.dp),
                     uiSettings = MapUiSettings(mapToolbarEnabled = false, myLocationButtonEnabled = false, zoomControlsEnabled = false),
                     onMapLoaded = { loaded = true }) {
                     if (marker != null) Marker(state = rememberUpdatedMarkerState(marker),
