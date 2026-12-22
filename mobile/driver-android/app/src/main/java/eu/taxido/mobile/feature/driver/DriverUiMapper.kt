@@ -52,6 +52,10 @@ fun DriverState.toDriverUiState(destination: DriverDestination, identity: Identi
     val remaining = offer?.remaining(now, elapsedNanos) ?: Duration.ZERO
     val expired = offer?.effectiveStatus == OfferStatus.EXPIRED || offer?.actionable == true && remaining <= Duration.ZERO
     fun stop(kind: String): String = displayedRide?.stops?.firstOrNull { it.kind == kind }?.address() ?: "—"
+    fun unnamed(kind: String) = displayedRide?.stops?.firstOrNull { it.kind == kind && it.name == null && it.formattedAddress == null }
+        ?.let { eu.taxido.mobile.core.location.UnnamedPoint(it.latitude.toString().toDouble(), it.longitude.toString().toDouble()) }
+    fun area(kind: String) = offer?.takeIf { it.actionable && !expired }?.routePreview?.firstOrNull { it.kind == kind }
+        ?.let { eu.taxido.mobile.core.location.UnnamedPoint(it.latitude, it.longitude) }
     fun car(v: VehicleView) = DriverVehicleUi("${v.brand} ${v.model}", v.registrationNumber, offerCategory(v.category),
         v.approvalStatus == Approval.APPROVED, v.passengerCapacity, v.approvalStatus)
     val own = profile?.takeIf { fresh && it.accountId == identity.accountId }
@@ -75,6 +79,8 @@ fun DriverState.toDriverUiState(destination: DriverDestination, identity: Identi
         offerPrice = offer?.payment?.takeIf { offer.actionable && !expired }?.let {
             eu.taxido.mobile.feature.earnings.formatEarnings(it.amount) + if (it.method == "CARD") " · platba kartou" else " · platba v hotovosti"
         },
+        pickupPoint = unnamed("PICKUP"), destinationPoint = unnamed("DROPOFF"),
+        offerPickupArea = area("PICKUP"), offerDestinationArea = area("DROPOFF"),
         tripMetric = offer?.tripEstimate?.takeIf { offer.actionable && !expired }?.let {
             "Približne ${it.durationMinutes} min · ${it.distanceKilometers} km"
         },

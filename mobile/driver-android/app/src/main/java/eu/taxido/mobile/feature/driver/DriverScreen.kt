@@ -1,5 +1,6 @@
 package eu.taxido.mobile.feature.driver
 
+import eu.taxido.mobile.core.location.placeName
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.updateTransition
@@ -282,7 +283,7 @@ private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boo
                         }
                         if (ui.rideStale) DriverText("Posledné overené údaje jazdy", 13, color = DriverStyle.muted)
                         ui.arrivedAtLabel?.let { DriverText("Potvrdený príchod o $it", 14, color = DriverStyle.muted) }
-                        Spacer(Modifier.height(12.dp)); RouteStopRow(if (ui.page == DriverPage.ACTIVE) "Cieľ" else "Vyzdvihnutie", if (ui.page == DriverPage.ACTIVE) ui.destination else ui.pickup, ui.page == DriverPage.ACTIVE, compact = true)
+                        Spacer(Modifier.height(12.dp)); RouteStopRow(if (ui.page == DriverPage.ACTIVE) "Cieľ" else "Vyzdvihnutie", if (ui.page == DriverPage.ACTIVE) placeName(ui.destinationPoint, ui.destination) else placeName(ui.pickupPoint, ui.pickup), ui.page == DriverPage.ACTIVE, compact = true)
                         if (ui.eta != null && ui.page != DriverPage.ARRIVED) { Spacer(Modifier.height(10.dp)); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             DriverText(ui.eta.substringBefore(" · "),21,true,color = DriverStyle.palette.success,modifier = Modifier.alignByBaseline(),height = 1.3f)
                             if(ui.eta.contains(" · ")) DriverText("· "+ui.eta.substringAfter(" · "),16,color = DriverStyle.muted,modifier = Modifier.alignByBaseline(),height = 1.3f)
@@ -295,7 +296,7 @@ private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boo
                         if (expanded) {
                             Spacer(Modifier.height(16.dp))
                             ui.tripEstimate?.let { DriverText("Odhad jazdy · $it", 14, color = DriverStyle.muted) }
-                            RouteStopRow(if (ui.page == DriverPage.ACTIVE) "Vyzdvihnutie" else "Cieľ", if (ui.page == DriverPage.ACTIVE) ui.pickup else ui.destination, ui.page != DriverPage.ACTIVE,compact=true)
+                            RouteStopRow(if (ui.page == DriverPage.ACTIVE) "Vyzdvihnutie" else "Cieľ", if (ui.page == DriverPage.ACTIVE) placeName(ui.pickupPoint, ui.pickup) else placeName(ui.destinationPoint, ui.destination), ui.page != DriverPage.ACTIVE,compact=true)
                             if(ui.page==DriverPage.ACTIVE) Row(verticalAlignment=Alignment.CenterVertically) {
                                 DriverText(ui.contactStatus ?: "Zákazníčka: ${ui.customer ?: "—"}",14,modifier=Modifier.weight(1f))
                                 if(ui.customer!=null) DriverIconButton(DriverIcons.call,"Zavolať zákazníkovi",call,filled=true,size=20)
@@ -443,9 +444,9 @@ private fun ColumnScope.IncomingOfferContent(ui: DriverUiState, a: DriverActions
         HorizontalDivider(color = colors.outlineVariant)
         Column(verticalArrangement = Arrangement.spacedBy(stopSpacing)) {
             RouteStopRow("K nástupu", ui.pickupMetric ?: "Čas a vzdialenosť nie sú dostupné",
-                metric = "Oblasť nástupu · Názov nie je dostupný", compact = true, connected = true)
+                metric = "Oblasť nástupu · " + placeName(ui.offerPickupArea, "Názov nie je dostupný", areaOnly = true), compact = true, connected = true)
             RouteStopRow("Jazda", ui.tripMetric ?: "Čas a vzdialenosť nie sú dostupné", destination = true,
-                metric = "Oblasť cieľa · Názov nie je dostupný", compact = true)
+                metric = "Oblasť cieľa · " + placeName(ui.offerDestinationArea, "Názov nie je dostupný", areaOnly = true), compact = true)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             VehicleIllustration(ui.category, 52, 28)

@@ -67,95 +67,98 @@ class MainActivity : ComponentActivity() {
                 override fun <T : ViewModel> create(modelClass: Class<T>): T = AuthViewModel(it) as T
             })[AuthViewModel::class.java]
         }
+        val placeNames = if (eu.taxido.mobile.BuildConfig.PLACE_NAMES) eu.taxido.mobile.core.location.AndroidPlaceNames(applicationContext) else null
         setContent {
             TaxidoTheme {
-                val backdrop = DriverStyle.background
-                val light = !isSystemInDarkTheme()
-                SideEffect {
-                    val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
-                    controller.isAppearanceLightStatusBars = light
-                    controller.isAppearanceLightNavigationBars = light
-                    @Suppress("DEPRECATION")
-                    window.statusBarColor = backdrop.toArgb()
-                    @Suppress("DEPRECATION")
-                    window.navigationBarColor = backdrop.toArgb()
-                }
-                Surface(Modifier.fillMaxSize(), color = backdrop, contentColor = DriverStyle.text) {
-                    Column(Modifier.fillMaxSize()) {
-                        if (model == null) {
-                            SessionStatusScreen("Pripojenie k službe nie je nastavené", "Obráťte sa na správcu aplikácie.")
-                        } else {
-                            val state by model.state.collectAsStateWithLifecycle()
-                            (application as TaxidoApplication).push?.let { push ->
-                                val pushStatus by push.state.collectAsStateWithLifecycle()
-                                if (state.status != SessionStatus.AUTHENTICATED && pushStatus == eu.taxido.mobile.core.push.RegistrationStatus.REVOCATION_UNCONFIRMED)
-                                    DriverText("Vypnutie upozornení na tomto zariadení sa nepodarilo potvrdiť. Overíme ho pri ďalšom prihlásení.",14,color=DriverStyle.muted)
-                            }
-                            LaunchedEffect(pushIntent, state.status, state.epoch) {
-                                if (state.status == SessionStatus.AUTHENTICATED && pushIntent?.action?.startsWith(eu.taxido.mobile.core.push.AndroidPush.TAP + ":") == true) {
-                                    if ((application as TaxidoApplication).push?.open(pushIntent) == PushOpenInbox.Admission.CAPACITY_FULL) {
-                                        Toast.makeText(this@MainActivity,
-                                            "Otváranie z upozornení je dočasne nedostupné. Ponuky nájdete v zozname.",
-                                            Toast.LENGTH_LONG).show()
+                androidx.compose.runtime.CompositionLocalProvider(eu.taxido.mobile.core.location.LocalPlaceNames provides placeNames) {
+                    val backdrop = DriverStyle.background
+                    val light = !isSystemInDarkTheme()
+                    SideEffect {
+                        val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                        controller.isAppearanceLightStatusBars = light
+                        controller.isAppearanceLightNavigationBars = light
+                        @Suppress("DEPRECATION")
+                        window.statusBarColor = backdrop.toArgb()
+                        @Suppress("DEPRECATION")
+                        window.navigationBarColor = backdrop.toArgb()
+                    }
+                    Surface(Modifier.fillMaxSize(), color = backdrop, contentColor = DriverStyle.text) {
+                        Column(Modifier.fillMaxSize()) {
+                            if (model == null) {
+                                SessionStatusScreen("Pripojenie k službe nie je nastavené", "Obráťte sa na správcu aplikácie.")
+                            } else {
+                                val state by model.state.collectAsStateWithLifecycle()
+                                (application as TaxidoApplication).push?.let { push ->
+                                    val pushStatus by push.state.collectAsStateWithLifecycle()
+                                    if (state.status != SessionStatus.AUTHENTICATED && pushStatus == eu.taxido.mobile.core.push.RegistrationStatus.REVOCATION_UNCONFIRMED)
+                                        DriverText("Vypnutie upozornení na tomto zariadení sa nepodarilo potvrdiť. Overíme ho pri ďalšom prihlásení.",14,color=DriverStyle.muted)
+                                }
+                                LaunchedEffect(pushIntent, state.status, state.epoch) {
+                                    if (state.status == SessionStatus.AUTHENTICATED && pushIntent?.action?.startsWith(eu.taxido.mobile.core.push.AndroidPush.TAP + ":") == true) {
+                                        if ((application as TaxidoApplication).push?.open(pushIntent) == PushOpenInbox.Admission.CAPACITY_FULL) {
+                                            Toast.makeText(this@MainActivity,
+                                                "Otváranie z upozornení je dočasne nedostupné. Ponuky nájdete v zozname.",
+                                                Toast.LENGTH_LONG).show()
+                                        }
                                     }
                                 }
-                            }
-                            DisposableEffect(model) {
-                                val observer = LifecycleEventObserver { _, event ->
-                                    if (event == Lifecycle.Event.ON_RESUME) {
-                                        model.revalidate()
-                                        (application as TaxidoApplication).push?.refresh()
+                                DisposableEffect(model) {
+                                    val observer = LifecycleEventObserver { _, event ->
+                                        if (event == Lifecycle.Event.ON_RESUME) {
+                                            model.revalidate()
+                                            (application as TaxidoApplication).push?.refresh()
+                                        }
                                     }
+                                    lifecycle.addObserver(observer)
+                                    onDispose { lifecycle.removeObserver(observer) }
                                 }
-                                lifecycle.addObserver(observer)
-                                onDispose { lifecycle.removeObserver(observer) }
-                            }
-                            // Epoch keys dispose all future role-specific feature state at the account boundary.
-                            key(state.epoch) {
-                                var expiredLogin by remember { mutableStateOf(false) }
-                                val presentation = state.driverPresentation()
-                                // A same-epoch access-token refresh keeps the verified identity of this epoch. The workspace,
-                                // its ViewModel and a command in flight stay composed behind the unchanged status screen;
-                                // another identity or a failed refresh advances the epoch and disposes them.
-                                val verified = remember { arrayOfNulls<eu.taxido.mobile.core.model.Identity>(1) }
-                                val authenticated = presentation == DriverSessionPresentation.AUTHENTICATED ||
-                                    presentation == DriverSessionPresentation.ROLE_DENIED
-                                if (authenticated) verified[0] = state.identity
-                                val workspaceIdentity = if (authenticated) state.identity
-                                    else verified[0].takeIf { presentation == DriverSessionPresentation.REFRESHING }
-                                if (workspaceIdentity != null) {
-                                    val refreshing = !authenticated
-                                    Box(Modifier.fillMaxSize()) {
-                                        Box(if (refreshing) Modifier.fillMaxSize().clearAndSetSemantics { } else Modifier.fillMaxSize()) {
-                                            DriverAccessGate(workspaceIdentity, model::logout, model::revalidate) {
-                                                DriverWorkspace(requireNotNull(auth), workspaceIdentity, state.epoch,
-                                                    (application as TaxidoApplication).driverCommands,
-                                                    onLogout = model::logout, onRevalidate = model::revalidate)
+                                // Epoch keys dispose all future role-specific feature state at the account boundary.
+                                key(state.epoch) {
+                                    var expiredLogin by remember { mutableStateOf(false) }
+                                    val presentation = state.driverPresentation()
+                                    // A same-epoch access-token refresh keeps the verified identity of this epoch. The workspace,
+                                    // its ViewModel and a command in flight stay composed behind the unchanged status screen;
+                                    // another identity or a failed refresh advances the epoch and disposes them.
+                                    val verified = remember { arrayOfNulls<eu.taxido.mobile.core.model.Identity>(1) }
+                                    val authenticated = presentation == DriverSessionPresentation.AUTHENTICATED ||
+                                        presentation == DriverSessionPresentation.ROLE_DENIED
+                                    if (authenticated) verified[0] = state.identity
+                                    val workspaceIdentity = if (authenticated) state.identity
+                                        else verified[0].takeIf { presentation == DriverSessionPresentation.REFRESHING }
+                                    if (workspaceIdentity != null) {
+                                        val refreshing = !authenticated
+                                        Box(Modifier.fillMaxSize()) {
+                                            Box(if (refreshing) Modifier.fillMaxSize().clearAndSetSemantics { } else Modifier.fillMaxSize()) {
+                                                DriverAccessGate(workspaceIdentity, model::logout, model::revalidate) {
+                                                    DriverWorkspace(requireNotNull(auth), workspaceIdentity, state.epoch,
+                                                        (application as TaxidoApplication).driverCommands,
+                                                        onLogout = model::logout, onRevalidate = model::revalidate)
+                                                }
+                                            }
+                                            if (refreshing) Box(Modifier.fillMaxSize().pointerInput(Unit) {
+                                                // Protected content stays hidden and unreachable until the refresh completes.
+                                                awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
+                                            }) {
+                                                BackHandler { }
+                                                SessionStatusScreen("Overujeme prihlásenie…", "Chránený obsah čaká na bezpečné overenie.", loading = true)
                                             }
                                         }
-                                        if (refreshing) Box(Modifier.fillMaxSize().pointerInput(Unit) {
-                                            // Protected content stays hidden and unreachable until the refresh completes.
-                                            awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
-                                        }) {
-                                            BackHandler { }
-                                            SessionStatusScreen("Overujeme prihlásenie…", "Chránený obsah čaká na bezpečné overenie.", loading = true)
+                                    } else when (presentation) {
+                                        DriverSessionPresentation.BOOTSTRAPPING, DriverSessionPresentation.REFRESHING, DriverSessionPresentation.LOGGING_OUT -> {
+                                            SessionStatusScreen(when (state.status) {
+                                                SessionStatus.LOGGING_OUT -> "Odhlasovanie…"
+                                                SessionStatus.REFRESHING -> "Overujeme prihlásenie…"
+                                                else -> "Obnovujeme prihlásenie…"
+                                            }, "Chránený obsah čaká na bezpečné overenie.", loading = true)
                                         }
+                                        DriverSessionPresentation.LOGOUT_UNCONFIRMED -> {
+                                            SessionStatusScreen("Odhlásenie nie je potvrdené", "Odhlásenie sa zatiaľ nepodarilo potvrdiť. Vaše údaje zostávajú skryté.",
+                                                "Zopakovať odhlásenie", model::logout, "Odhlásiť iba toto zariadenie", model::forgetLocal)
+                                        }
+                                        DriverSessionPresentation.SESSION_EXPIRED -> if (expiredLogin) LoginScreen(state, model::login, Modifier.fillMaxSize().safeDrawingPadding())
+                                            else DriverScreen(DriverUiState(DriverPage.SESSION), DriverActions(back = { expiredLogin = true }), Modifier.fillMaxSize().safeDrawingPadding())
+                                        else -> LoginScreen(state, model::login, Modifier.fillMaxSize().safeDrawingPadding())
                                     }
-                                } else when (presentation) {
-                                    DriverSessionPresentation.BOOTSTRAPPING, DriverSessionPresentation.REFRESHING, DriverSessionPresentation.LOGGING_OUT -> {
-                                        SessionStatusScreen(when (state.status) {
-                                            SessionStatus.LOGGING_OUT -> "Odhlasovanie…"
-                                            SessionStatus.REFRESHING -> "Overujeme prihlásenie…"
-                                            else -> "Obnovujeme prihlásenie…"
-                                        }, "Chránený obsah čaká na bezpečné overenie.", loading = true)
-                                    }
-                                    DriverSessionPresentation.LOGOUT_UNCONFIRMED -> {
-                                        SessionStatusScreen("Odhlásenie nie je potvrdené", "Odhlásenie sa zatiaľ nepodarilo potvrdiť. Vaše údaje zostávajú skryté.",
-                                            "Zopakovať odhlásenie", model::logout, "Odhlásiť iba toto zariadenie", model::forgetLocal)
-                                    }
-                                    DriverSessionPresentation.SESSION_EXPIRED -> if (expiredLogin) LoginScreen(state, model::login, Modifier.fillMaxSize().safeDrawingPadding())
-                                        else DriverScreen(DriverUiState(DriverPage.SESSION), DriverActions(back = { expiredLogin = true }), Modifier.fillMaxSize().safeDrawingPadding())
-                                    else -> LoginScreen(state, model::login, Modifier.fillMaxSize().safeDrawingPadding())
                                 }
                             }
                         }

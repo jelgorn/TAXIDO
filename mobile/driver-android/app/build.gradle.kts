@@ -38,6 +38,8 @@ android {
     buildToolsVersion = "36.0.0"
     defaultConfig {
         buildConfigField("boolean", "DRIVER_SSE_ENABLED", "false")
+        // Synthetic test builds never call a geocoder.
+        buildConfigField("boolean", "PLACE_NAMES", (!synthetic).toString())
         buildConfigField("boolean", "ADAPTIVE_GPS_ENABLED", "false")
         applicationId = "eu.taxido.mobile"
         minSdk = 26
