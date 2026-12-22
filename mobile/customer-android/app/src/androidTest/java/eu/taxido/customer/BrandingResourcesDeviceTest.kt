@@ -23,7 +23,13 @@ class BrandingResourcesDeviceTest {
                 androidx.core.splashscreen.R.attr.postSplashScreenTheme))
             try {
                 assertEquals(Color.BLACK, attrs.getColor(0, Color.WHITE))
-                assertEquals(R.drawable.splash_logo, attrs.getResourceId(1, 0))
+                val animated = android.os.Build.VERSION.SDK_INT >= 31
+                assertEquals(if (animated) R.drawable.splash_wink else R.drawable.splash_logo, attrs.getResourceId(1, 0))
+                if (animated) {
+                    val wink = context.resources.getDrawable(R.drawable.splash_wink, theme) as android.graphics.drawable.AnimationDrawable
+                    assertTrue(wink.isOneShot)
+                    assertTrue("Android allows at most one second", (0 until wink.numberOfFrames).sumOf { wink.getDuration(it) } <= 1000)
+                }
                 assertEquals(R.style.Theme_Taxido, attrs.getResourceId(2, 0))
             } finally { attrs.recycle() }
             val logo = context.resources.getDrawable(R.drawable.splash_logo, theme) as BitmapDrawable
@@ -42,6 +48,7 @@ class BrandingResourcesDeviceTest {
         assertEquals(if (round) R.mipmap.ic_launcher_round else R.mipmap.ic_launcher, context.applicationInfo.icon)
         assertTrue(context.getDrawable(R.mipmap.ic_launcher) is AdaptiveIconDrawable)
         assertTrue(context.getDrawable(R.mipmap.ic_launcher_round) is AdaptiveIconDrawable)
+        assertEquals(Color.rgb(1, 1, 1), context.getColor(R.color.launcher_background))
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             assertNotNull((context.getDrawable(R.mipmap.ic_launcher) as AdaptiveIconDrawable).monochrome)
         }

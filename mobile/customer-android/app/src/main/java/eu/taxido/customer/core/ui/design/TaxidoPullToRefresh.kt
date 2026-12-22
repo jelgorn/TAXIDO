@@ -13,6 +13,9 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.HapticFeedbackConstantsCompat
+import androidx.core.view.ViewCompat
 import kotlinx.coroutines.delay
 
 /**
@@ -32,6 +35,13 @@ fun TaxidoPullToRefresh(refreshing: Boolean, refresh: () -> Unit, modifier: Modi
         if (pulled && !refreshing) {
             delay(TaxidoMotionTokens.standardMs.toLong())
             pulled = false
+        }
+    }
+    // One tick when the pull is long enough to refresh, never for a background read.
+    val view = LocalView.current
+    LaunchedEffect(state, enabled) {
+        snapshotFlow { state.distanceFraction >= 1f }.collect { reached ->
+            if (reached && enabled && !pulled) ViewCompat.performHapticFeedback(view, HapticFeedbackConstantsCompat.GESTURE_THRESHOLD_ACTIVATE)
         }
     }
     // The library checks `enabled` only while dragging, so a gesture disabled before release is stopped here.

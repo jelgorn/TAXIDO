@@ -1,5 +1,7 @@
 package eu.taxido.customer.feature.booking
 
+import androidx.core.view.HapticFeedbackConstantsCompat
+import androidx.core.view.ViewCompat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
@@ -273,8 +275,9 @@ fun AssignedDriverCard(assignment: BookingAssignment) {
 
 @Composable
 fun CancelConfirmationDialog(dismiss: () -> Unit, confirm: () -> Unit) {
+    val view = androidx.compose.ui.platform.LocalView.current
     AlertDialog(onDismissRequest = dismiss, title = { Text("Zrušiť hľadanie vodiča?") },
         text = { Text("Ak už vodič jazdu prijal, zrušenie nemusí byť dostupné. Výsledok potvrdí služba TAXIDO.") },
-        confirmButton = { TaxidoButton("Potvrdiť zrušenie", confirm, variant = TaxidoButtonVariant.DESTRUCTIVE) },
+        confirmButton = { TaxidoButton("Potvrdiť zrušenie", { ViewCompat.performHapticFeedback(view, HapticFeedbackConstantsCompat.CONFIRM); confirm() }, variant = TaxidoButtonVariant.DESTRUCTIVE) },
         dismissButton = { TaxidoButton("Pokračovať v hľadaní", dismiss, variant = TaxidoButtonVariant.TEXT) })
 }

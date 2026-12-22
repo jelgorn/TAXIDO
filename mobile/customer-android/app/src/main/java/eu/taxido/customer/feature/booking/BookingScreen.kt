@@ -3,6 +3,9 @@ package eu.taxido.customer.feature.booking
 import androidx.activity.compose.BackHandler
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.HapticFeedbackConstantsCompat
+import androidx.core.view.ViewCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -157,6 +160,9 @@ private fun RideConfirmation(route: RouteState, profile: ProfileState, state: Bo
             }
         }
     }
+    val view = LocalView.current
+    // Acknowledges the tap that starts the payment, not its result.
+    val pay = { ViewCompat.performHapticFeedback(view, HapticFeedbackConstantsCompat.CONFIRM); confirm() }
     // The first reason that stops the order is the only one shown.
     val full = Modifier.fillMaxWidth()
     when {
@@ -179,7 +185,7 @@ private fun RideConfirmation(route: RouteState, profile: ProfileState, state: Bo
             TaxidoFormFeedback("Platba kartou teraz nie je dostupná. Trasa zostáva pripravená.", TaxidoFeedbackTone.WARNING)
             TaxidoButton("Skúsiť znova", recheck, full)
         }
-        else -> TaxidoButton("Pokračovať k platbe", confirm, full, loadingLabel = "Pripravujeme platbu…")
+        else -> TaxidoButton("Pokračovať k platbe", pay, full, loadingLabel = "Pripravujeme platbu…")
     }
 }
 

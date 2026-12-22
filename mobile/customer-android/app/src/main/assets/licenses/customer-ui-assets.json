@@ -21,6 +21,8 @@
     }
   ],
   "icons": "Phosphor Icons 2.1.1 (@phosphor-icons/core, MIT, see Phosphor-MIT.txt); official SVG geometry converted unchanged to res/drawable/ph_*. Lato retains existing OFL.",
+  "launcher": "ic_launcher_foreground, ic_launcher_monochrome: supplied by the TAXIDO owner 2026-12-22, used unchanged on #010101.",
+  "splash": "splash_logo, splash_wink_00..09: frames of the owner's video TAXIDO-customer-black-wink.mp4, cropped, the black outside the car made transparent.",
   "illustrations": "illustration_ride_history, illustration_payment_pending, illustration_payment_failed, illustration_payment_success, illustration_no_drivers, illustration_address_not_found: supplied and approved by the TAXIDO owner 2026-12-22, used unchanged (512 px WebP).",
   "firstClass": "No local approved original found; uses neutral car glyph, not an invented replacement bitmap."
 }
