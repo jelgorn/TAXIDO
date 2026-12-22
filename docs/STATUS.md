@@ -153,6 +153,24 @@ až `b0a3511a`. Vizuálne schválenie **PENDING**.
 vlastná šípka vodiča overená v Light/Dark. Otáčanie podľa kurzu overuje len unit test a ručne natočený marker –
 emulátor kurz neposiela.
 
+**Výkon** (`dumpsys gfxinfo`, rovnaký emulátor API 35, debug buildy, medián 3 behov po 5 cykloch prepnutia sekcií
+a posunu; snímky mapy sa nezapočítavajú; „pred“ je Customer build z rána 22. 12. a Driver build z 21. 12.):
+
+| Appka | Janky snímky | p50 | p90 | p95 | p99 |
+|---|---|---|---|---|---|
+| Customer pred → po | 32,4 % → 16,7 % | 19 → 17 ms | 69 → 31 ms | 133 → 48 ms | 150 → 150 ms |
+| Driver pred → po | 12,2 % → 14,3 % | 16 → 17 ms | 18 → 18 ms | 22 → 18 ms | 48 → 29 ms |
+
+Počty snímok sa medzi stavmi líšia (pribudli animácie, Driver zmenil menu na panel), preto ide len o orientačné
+porovnanie, nie o release benchmark.
+
+**Videá a snímky:** Customer a Driver, Light aj Dark, na živom lokálnom dev stacku; stavy načítania a chýb vyvolala
+nahrávacia proxy mimo produkčného kódu. Uložené v ignorovanom `.cache/`.
+
+**Otvorené z prezretia snímok:** tlačidlo počas načítania ukazuje text aj „· Načítava sa“ (staršie správanie, testy ho
+vyžadujú); mapa vodiča ostáva v tmavej téme svetlá; prázdna história a zárobky vodiča majú popri potiahnutí aj
+textové tlačidlá na obnovenie.
+
 **Nespustené / neoverené:** párové `--push`, `--recovery`, `--series`, `--gps-outage`, samostatné `--history` a
 `--earnings`; opt-in Driver fixture testy (arrival evidence, realtime, navigácia, recovery série, shift); živé Google
 dlaždice (logo nad panelom, blikanie mapy pri prepínaní sekcií); fyzické zariadenie a TalkBack na zariadení.
