@@ -12,6 +12,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import eu.taxido.mobile.core.network.Failure
 
@@ -25,8 +26,9 @@ import eu.taxido.mobile.core.network.Failure
 internal fun DriverRefreshBox(refreshing: Boolean, refresh: () -> Unit, modifier: Modifier = Modifier,
     enabled: Boolean = true, content: @Composable BoxScope.() -> Unit) {
     val pull = rememberPullToRefreshState()
+    val view = LocalView.current
     // The library checks `enabled` only while dragging, so a gesture disabled before release is stopped here.
-    Box(modifier.pullToRefresh(refreshing, pull, enabled, onRefresh = { if (enabled) refresh() })) {
+    Box(modifier.pullToRefresh(refreshing, pull, enabled, onRefresh = { if (enabled) { DriverHaptics.refresh(view); refresh() } })) {
         content()
         PullToRefreshDefaults.Indicator(pull, refreshing, Modifier.align(Alignment.TopCenter),
             containerColor = DriverStyle.raised, color = DriverStyle.text)

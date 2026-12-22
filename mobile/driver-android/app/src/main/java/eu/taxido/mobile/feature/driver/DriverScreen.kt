@@ -202,8 +202,9 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
         val abortOpen = ui.abortBookingId != null
         DialogLayer(abortOpen) { key(abort[0]) {
             var selected by remember { mutableStateOf<AbortReason?>(null) }
+            val view = LocalView.current
             DriverDialog("Zrušiť jazdu?", "Vyberte dôvod. Po potvrdení sa jazda ukončí a vozidlo sa uvoľní.",
-                "Potvrdiť zrušenie", { if (abortOpen) selected?.let(actions.confirmAbort) }, { if (abortOpen) actions.cancel() }, ui.busy,
+                "Potvrdiť zrušenie", { if (abortOpen) selected?.let { DriverHaptics.confirm(view); actions.confirmAbort(it) } }, { if (abortOpen) actions.cancel() }, ui.busy,
                 confirmEnabled = selected != null, destructive = true) {
                 Column(Modifier.selectableGroup()) {
                     AbortReason.entries.forEach { reason ->
@@ -238,7 +239,7 @@ private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boo
     val shape = RoundedCornerShape(topStart = if(landscape) 16.dp else 20.dp, topEnd = if(landscape) 0.dp else 20.dp)
     val offer = ui.page == DriverPage.OFFER
     val entrance = remember(ui.page) { androidx.compose.animation.core.Animatable(if(offer) 0f else 1f) }
-    LaunchedEffect(ui.page) { if(offer) entrance.animateTo(1f, androidx.compose.animation.core.tween(180, easing=androidx.compose.animation.core.CubicBezierEasing(0f,0f,.58f,1f))) }
+    LaunchedEffect(ui.page) { if(offer) entrance.animateTo(1f, DriverMotion.spatial()) }
     Column(Modifier.fillMaxWidth().then(if (offer) Modifier.testTag("incoming-offer-sheet") else Modifier)
         .graphicsLayer { if(offer) { translationY=(1f-entrance.value)*24.dp.toPx();alpha=.5f+.5f*entrance.value } }.clip(shape)
         .background(homeColors?.surface ?: DriverStyle.surface)
@@ -366,6 +367,7 @@ private fun RideLocationStatus(ui: DriverUiState, actions: DriverActions) {
 
 @Composable
 private fun ColumnScope.AvailabilityContent(ui: DriverUiState, actions: DriverActions, colors: ColorScheme, horizontal: Dp, bottomInset: Dp) {
+    val view = LocalView.current
     val online = ui.page == DriverPage.ONLINE
     val issue = ui.homeReadinessIssue
     val loading = ui.busy.isNotEmpty() && issue?.action != ReadinessAction.RECOVERY
@@ -422,7 +424,7 @@ private fun ColumnScope.AvailabilityContent(ui: DriverUiState, actions: DriverAc
     }
     val remedy = issue?.action?.takeUnless { canGoOffline || loading }
     DriverButton(remedy?.label ?: ui.busy.takeIf { loading } ?: if (online) "Prejsť offline" else "Prejsť online",
-        if (remedy != null) ::fixIssue else actions.presence,
+        if (remedy != null) ::fixIssue else ({ DriverHaptics.confirm(view); actions.presence() }),
         Modifier.padding(start = horizontal, end = horizontal, bottom = 12.dp + bottomInset).testTag("driver-availability-action"),
         secondary = online && remedy == null, enabled = if (remedy != null) ui.busy.isEmpty() else ui.enabled, loading = loading)
 }
@@ -431,6 +433,7 @@ private fun ColumnScope.AvailabilityContent(ui: DriverUiState, actions: DriverAc
 private fun ColumnScope.IncomingOfferContent(ui: DriverUiState, a: DriverActions) {
     val colors = DriverStyle.palette.scheme
     val canDecide = ui.enabled && ui.busy.isEmpty() && ui.seconds > 0
+    val view = LocalView.current
     Column(Modifier.weight(1f, false).fillMaxWidth().verticalScroll(rememberScrollState())
         .padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         DriverHeading("Nová ponuka jazdy", 22, bold = true)
@@ -459,7 +462,7 @@ private fun ColumnScope.IncomingOfferContent(ui: DriverUiState, a: DriverActions
                 color = DriverStyle.muted, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             ui.offerLocationAction?.let { DriverTextButton(it, a.gps, Modifier.fillMaxWidth(), enabled = ui.busy.isEmpty()) }
         }
-        DriverButton(ui.busy.ifEmpty { "Prijať jazdu" }, a.accept, enabled = canDecide && ui.offerLocationReady,
+        DriverButton(ui.busy.ifEmpty { "Prijať jazdu" }, { DriverHaptics.confirm(view); a.accept() }, enabled = canDecide && ui.offerLocationReady,
             loading = ui.busy.isNotEmpty() && ui.feedback != "pending")
         DriverTextButton("Odmietnuť", a.decline, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = canDecide)
         a.offers?.let { DriverTextButton("Späť na ponuky", it, Modifier.fillMaxWidth(), enabled = ui.busy.isEmpty()) }

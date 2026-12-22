@@ -48,6 +48,10 @@ object DriverMotion {
 object DriverHaptics {
     /** Section switch or option selection. */
     fun select(view: View) { ViewCompat.performHapticFeedback(view, HapticFeedbackConstantsCompat.SEGMENT_TICK) }
+    /** Tap that accepts an offer, cancels a ride or changes the availability. */
+    fun confirm(view: View) { ViewCompat.performHapticFeedback(view, HapticFeedbackConstantsCompat.CONFIRM) }
+    /** The pull is long enough and the reload starts. */
+    fun refresh(view: View) { ViewCompat.performHapticFeedback(view, HapticFeedbackConstantsCompat.GESTURE_THRESHOLD_ACTIVATE) }
     /** A completed slide gesture. */
     fun slideEnd(view: View) { ViewCompat.performHapticFeedback(view, HapticFeedbackConstantsCompat.GESTURE_END) }
 }

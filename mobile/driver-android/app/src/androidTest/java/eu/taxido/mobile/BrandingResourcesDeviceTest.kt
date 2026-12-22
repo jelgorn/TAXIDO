@@ -23,7 +23,7 @@ class BrandingResourcesDeviceTest {
                 androidx.core.splashscreen.R.attr.postSplashScreenTheme))
             try {
                 assertEquals(Color.BLACK, attrs.getColor(0, Color.WHITE))
-                assertEquals(R.drawable.splash_logo, attrs.getResourceId(1, 0))
+                assertEquals(if (android.os.Build.VERSION.SDK_INT >= 31) R.drawable.splash_wink else R.drawable.splash_logo, attrs.getResourceId(1, 0))
                 assertEquals(R.style.Theme_Taxido, attrs.getResourceId(2, 0))
             } finally { attrs.recycle() }
             val logo = context.resources.getDrawable(R.drawable.splash_logo, theme) as BitmapDrawable
@@ -31,6 +31,19 @@ class BrandingResourcesDeviceTest {
             assertEquals(288f, logo.intrinsicWidth / density, 1f)
             assertEquals(288f, logo.intrinsicHeight / density, 1f)
         }
+    }
+
+    /** The complete picture comes first, so a fast start may cut the wink anywhere; it is short and plays once. */
+    @Test fun winkStartsAndEndsOnTheCompletePicture() {
+        org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 31)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val wink = context.getDrawable(R.drawable.splash_wink) as android.graphics.drawable.AnimationDrawable
+        assertTrue(wink.isOneShot)
+        assertTrue((0 until wink.numberOfFrames).sumOf(wink::getDuration) <= 1_000)
+        fun pixels(index: Int) = (wink.getFrame(index) as BitmapDrawable).bitmap
+        assertTrue(pixels(0).sameAs(pixels(wink.numberOfFrames - 1)))
+        assertFalse(pixels(0).sameAs(pixels(wink.numberOfFrames / 2)))
+        for (index in 0 until wink.numberOfFrames) assertEquals(Color.BLACK, pixels(index).getPixel(0, 0))
     }
 
     @Test fun manifestUsesAdaptiveLauncherAndRoundIcons() {

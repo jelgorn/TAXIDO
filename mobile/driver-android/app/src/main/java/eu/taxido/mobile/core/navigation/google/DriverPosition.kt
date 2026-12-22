@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.animation.LinearInterpolator
 import androidx.activity.ComponentActivity
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.GoogleMap
@@ -53,7 +54,7 @@ internal class DriverPosition(private val activity: ComponentActivity) : Locatio
     private var map: GoogleMap? = null
     private var marker: Marker? = null
     private var directed = false
-    private var turning: ValueAnimator? = null
+    private var moving: ValueAnimator? = null
     private var latest: Location? = null
     private var bearing: Float? = null
     private var follow = true
@@ -86,7 +87,7 @@ internal class DriverPosition(private val activity: ComponentActivity) : Locatio
     fun stop() {
         manager?.removeUpdates(this)
         main.removeCallbacks(ageing)
-        turning?.cancel()
+        moving?.cancel()
         listening = false
     }
 
@@ -143,7 +144,7 @@ internal class DriverPosition(private val activity: ComponentActivity) : Locatio
         main.removeCallbacks(ageing)
         val age = age(location)
         if (age == PositionAge.LOST) {
-            turning?.cancel()
+            moving?.cancel()
             marker?.remove()
             marker = null
             return
@@ -153,7 +154,7 @@ internal class DriverPosition(private val activity: ComponentActivity) : Locatio
         val heading = bearing.takeIf { age == PositionAge.CURRENT }
         val shown = marker ?: map.addMarker(MarkerOptions().position(position).icon(if (heading == null) still else arrow)
             .anchor(0.5f, 0.5f).flat(true).rotation(heading ?: 0f).zIndex(2f))?.also { marker = it; directed = heading != null } ?: return
-        shown.position = position
+        moving?.cancel()
         shown.alpha = if (age == PositionAge.STALE) .55f else 1f
         shown.title = if (age == PositionAge.STALE) "Posledná známa poloha" else "Vaša poloha"
         val hadDirection = directed
@@ -161,15 +162,24 @@ internal class DriverPosition(private val activity: ComponentActivity) : Locatio
             directed = heading != null
             shown.setIcon(if (heading == null) still else arrow)
         }
-        turning?.cancel()
-        val from = shown.rotation
-        when {
-            heading == null -> shown.rotation = 0f
-            !hadDirection || from == heading || !ValueAnimator.areAnimatorsEnabled() -> shown.rotation = heading
-            else -> turning = ValueAnimator.ofFloat(0f, 1f).setDuration(300).apply {
-                addUpdateListener { if (marker === shown) shown.rotation = turned(from, heading, it.animatedFraction) }
-                start()
+        val from = shown.position
+        val fromRotation = shown.rotation
+        val rotation = heading ?: 0f
+        val distance = FloatArray(1).also { Location.distanceBetween(from.latitude, from.longitude, position.latitude, position.longitude, it) }[0]
+        // A long jump is a new place, not a movement; a dot has nothing to turn.
+        if (distance > 200f || distance == 0f && fromRotation == rotation || !ValueAnimator.areAnimatorsEnabled()) {
+            shown.position = position
+            shown.rotation = rotation
+        } else moving = ValueAnimator.ofFloat(0f, 1f).setDuration(600).apply {
+            interpolator = LinearInterpolator()
+            addUpdateListener {
+                if (marker !== shown) return@addUpdateListener
+                val part = it.animatedFraction
+                shown.position = LatLng(from.latitude + (position.latitude - from.latitude) * part,
+                    from.longitude + (position.longitude - from.longitude) * part)
+                shown.rotation = if (heading == null || !hadDirection) rotation else turned(fromRotation, heading, part)
             }
+            start()
         }
     }
 
