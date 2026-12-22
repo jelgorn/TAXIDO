@@ -35,7 +35,11 @@ class BrandingResourcesDeviceTest {
 
     @Test fun manifestUsesAdaptiveLauncherAndRoundIcons() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        assertEquals(R.mipmap.ic_launcher, context.applicationInfo.icon)
+        // Android itself reports android:roundIcon as the app icon on devices configured for round icons.
+        val system = android.content.res.Resources.getSystem()
+        val id = system.getIdentifier("config_useRoundIcon", "bool", "android")
+        val round = id != 0 && system.getBoolean(id)
+        assertEquals(if (round) R.mipmap.ic_launcher_round else R.mipmap.ic_launcher, context.applicationInfo.icon)
         assertTrue(context.getDrawable(R.mipmap.ic_launcher) is AdaptiveIconDrawable)
         assertTrue(context.getDrawable(R.mipmap.ic_launcher_round) is AdaptiveIconDrawable)
         if (android.os.Build.VERSION.SDK_INT >= 33) {

@@ -111,7 +111,9 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
                 state.searching -> TaxidoButton("Zrušiť vyhľadávanie", ::closeInput, Modifier.fillMaxWidth(), variant = TaxidoButtonVariant.SECONDARY)
                 state.step == 1 -> TaxidoButton("Pokračovať ku kategórii", { model.step(2) }, Modifier.fillMaxWidth(),
                     enabled = !state.locating)
-                state.step == 2 -> TaxidoButton("Skontrolovať trasu a cenu", { model.step(3) }, Modifier.fillMaxWidth())
+                // With estimates the vehicle panel owns the only action.
+                state.step == 2 -> if (offers.estimatePhase != eu.taxido.customer.feature.rideoptions.EstimatePhase.READY)
+                    TaxidoButton("Skontrolovať trasu a cenu", { model.step(3) }, Modifier.fillMaxWidth())
                 priceChangePending -> Unit // The price-change card below owns the single confirm action.
                 else -> TaxidoButton(if (state.quote != null || state.message != null) "Vyžiadať novú cenu" else "Potvrdiť výpočet ceny",
                     { model.price() }, Modifier.fillMaxWidth(), loading = state.busy)
@@ -138,11 +140,18 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
                     offers.estimatePhase == eu.taxido.customer.feature.rideoptions.EstimatePhase.READY
                 if (estimating) {
                     // One public request priced the four categories; the binding quote is requested only for the chosen one.
-                    eu.taxido.customer.feature.rideoptions.VehicleSelectionPanel(offers.presentation(clock), model::selectVehicle,
+                    val panel = offers.presentation(clock)
+                    // Only a binding offer (a changed price already confirmed) may open checkout.
+                    LaunchedEffect(state.checkoutRequested, panel.binding, state.quote?.quoteId) {
+                        if (state.checkoutRequested && panel.binding && state.quote != null && book != null) { model.checkoutOpened(); book() }
+                    }
+                    eu.taxido.customer.feature.rideoptions.VehicleSelectionPanel(panel, model::selectVehicle,
                         { action -> when (action) {
                             eu.taxido.customer.feature.rideoptions.VehicleAction.REQUEST_OFFER -> model.requestOffer()
                             eu.taxido.customer.feature.rideoptions.VehicleAction.REFRESH_PRICE,
                             eu.taxido.customer.feature.rideoptions.VehicleAction.RETRY -> model.refreshEstimates()
+                            eu.taxido.customer.feature.rideoptions.VehicleAction.CONFIRM_PRICE_CHANGE -> model.confirmPriceChange()
+                            eu.taxido.customer.feature.rideoptions.VehicleAction.CONTINUE -> book?.invoke() ?: Unit
                             eu.taxido.customer.feature.rideoptions.VehicleAction.EDIT_ROUTE -> model.step(1)
                             else -> Unit
                         } }, model::declinePriceChange)
@@ -150,7 +159,7 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
                     // Estimates are unavailable (disabled, offline, rejected): the existing server-quote path stays fully usable.
                     offers.failure?.takeIf { it != eu.taxido.customer.feature.rideoptions.RideOptionsFailure.ESTIMATES_DISABLED }
                         ?.let { RouteStatusPanel(it.text(), warning = true) }
-                    Text("Cenu a dostupnosť pre zvolenú kategóriu overí server. Kapacita závisí od konkrétneho vozidla.",
+                    Text("Cenu a dostupnosť pre zvolenú kategóriu overíme. Kapacita závisí od konkrétneho vozidla.",
                         style = MaterialTheme.typography.bodyMedium)
                     VehicleCategorySelector(state.draft.vehicleCategory, model::selectVehicle)
                 }

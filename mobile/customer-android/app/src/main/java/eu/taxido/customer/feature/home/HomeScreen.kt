@@ -15,6 +15,7 @@ import eu.taxido.customer.app.HomeSheet
 import eu.taxido.customer.core.maps.CustomerMapAdapter
 import eu.taxido.customer.core.location.LocationFailure
 import eu.taxido.customer.feature.booking.BookingListItem
+import androidx.compose.ui.layout.onSizeChanged
 import eu.taxido.customer.core.ui.design.*
 import eu.taxido.customer.feature.booking.label
 import eu.taxido.customer.feature.route.displayName
@@ -93,13 +94,17 @@ fun HomeScreen(map: CustomerMapAdapter, sheet: HomeSheet, changeSheet: (HomeShee
         } else {
             val bottom = rememberStandardBottomSheetState()
             val scaffold = rememberBottomSheetScaffoldState(bottomSheetState = bottom)
-            val peek = (maxHeight * .48f).coerceAtLeast(220.dp)
+            // The collapsed sheet is as tall as its content, so the map gets the rest.
+            var content by remember { mutableStateOf(96.dp) }
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val peek = (content + TaxidoDimensions.touchMin).coerceAtMost(maxHeight * .6f)
             LaunchedEffect(sheet) { if (sheet == HomeSheet.EXPANDED) bottom.expand() else bottom.partialExpand() }
             BottomSheetScaffold(scaffoldState = scaffold, sheetPeekHeight = peek, sheetMaxWidth = maxWidth,
                 sheetContainerColor = LocalTaxidoColors.current.surface, sheetSwipeEnabled = false,
-                sheetDragHandle = { TaxidoButton(if (sheet == HomeSheet.EXPANDED) "Zbaliť panel" else "Rozbaliť panel",
-                    { changeSheet(if (sheet == HomeSheet.EXPANDED) HomeSheet.COLLAPSED else HomeSheet.EXPANDED) }, variant = TaxidoButtonVariant.TEXT) },
+                sheetDragHandle = { TaxidoSheetHandle(if (sheet == HomeSheet.EXPANDED) "Zbaliť panel" else "Rozbaliť panel")
+                    { changeSheet(if (sheet == HomeSheet.EXPANDED) HomeSheet.COLLAPSED else HomeSheet.EXPANDED) } },
                 sheetContent = { Column(Modifier.heightIn(max = viewportHeight - 48.dp).verticalScroll(rememberScrollState())
+                    .onSizeChanged { content = with(density) { it.height.toDp() } }
                     .padding(TaxidoSpacing.base)) { panel() } }) {
                 // Attribution remains inside the unobscured native SDK viewport.
                 Box(Modifier.fillMaxWidth().height((viewportHeight - peek).coerceAtLeast(0.dp))) {

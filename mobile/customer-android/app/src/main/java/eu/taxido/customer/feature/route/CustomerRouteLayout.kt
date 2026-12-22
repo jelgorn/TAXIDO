@@ -70,13 +70,14 @@ internal fun CustomerRouteLayout(state: RouteState, imeVisible: Boolean, mapAvai
                     val header: @Composable () -> Unit = {
                         Column(Modifier.fillMaxWidth().onSizeChanged { headerHeight = with(density) { it.height.toDp() } }) {
                             var drag by remember { mutableFloatStateOf(0f) }
-                            TaxidoButton(if (expanded) "Zbaliť panel trasy" else "Rozbaliť panel trasy", { expanded = !expanded },
-                                Modifier.fillMaxWidth().semantics { stateDescription = if (expanded) "Rozbalený" else "Zbalený" }
-                                    .pointerInput(expanded) {
-                                        detectVerticalDragGestures(onDragStart = { drag = 0f }, onDragEnd = {
-                                            if (kotlin.math.abs(drag) >= TaxidoSpacing.sm.toPx()) expanded = drag < 0
-                                        }) { event, amount -> event.consume(); drag += amount }
-                                    }, variant = TaxidoButtonVariant.TEXT)
+                            Box(Modifier.semantics { stateDescription = if (expanded) "Rozbalený" else "Zbalený" }
+                                .pointerInput(expanded) {
+                                    detectVerticalDragGestures(onDragStart = { drag = 0f }, onDragEnd = {
+                                        if (kotlin.math.abs(drag) >= TaxidoSpacing.sm.toPx()) expanded = drag < 0
+                                    }) { event, amount -> event.consume(); drag += amount }
+                                }) {
+                                TaxidoSheetHandle(if (expanded) "Zbaliť panel trasy" else "Rozbaliť panel trasy") { expanded = !expanded }
+                            }
                             Column(Modifier.padding(horizontal = TaxidoSpacing.lg).padding(bottom = TaxidoSpacing.base)) {
                                 Text("Krok ${state.step} z 3 · Návrh jazdy", style = MaterialTheme.typography.bodyMedium,
                                     color = colors.mutedForeground, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })

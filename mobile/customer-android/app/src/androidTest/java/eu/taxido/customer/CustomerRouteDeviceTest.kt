@@ -153,9 +153,9 @@ class CustomerRouteDeviceTest {
         // The draggable sheet belongs to the map steps; step 1 is the compact form and the picker is its own screen.
         compose.runOnIdle { model.point(syntheticPoint()); model.target("dropoff"); model.point(syntheticPoint("48.2", "17.2")); model.step(2) }
         compose.waitForIdle()
-        click("Rozbaliť panel trasy"); compose.onNodeWithText("Zbaliť panel trasy").assertExists()
-        compose.onNodeWithText("Zbaliť panel trasy").scrollToVisible().performTouchInput { swipeDown() }
-        compose.onNodeWithText("Rozbaliť panel trasy").assertExists()
+        compose.onNodeWithContentDescription("Rozbaliť panel trasy").performClick(); compose.onNodeWithContentDescription("Zbaliť panel trasy").assertExists()
+        compose.onNodeWithContentDescription("Zbaliť panel trasy").scrollToVisible().performTouchInput { swipeDown() }
+        compose.onNodeWithContentDescription("Rozbaliť panel trasy").assertExists()
         compose.runOnIdle { model.target("pickup") }
         openActiveField()
         compose.onNode(hasSetTextAction()).scrollToVisible().performTextInput("synthetic")

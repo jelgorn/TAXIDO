@@ -106,6 +106,13 @@ class MainActivity : ComponentActivity() {
         val shell = ViewModelProvider(this)[CustomerShellViewModel::class.java]
         setContent {
             TaxidoDesignTheme {
+                // Edge-to-edge: status and navigation icons must contrast with the current theme.
+                val light = !androidx.compose.foundation.isSystemInDarkTheme()
+                androidx.compose.runtime.SideEffect {
+                    val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                    controller.isAppearanceLightStatusBars = light
+                    controller.isAppearanceLightNavigationBars = light
+                }
                 if (model == null || profiles == null || route == null || bookings == null || rides == null) {
                     CustomerSessionPanel("Pripojenie nie je nastavené", "Customer API nie je nakonfigurované. Skúste to po nastavení pripojenia.")
                 } else {

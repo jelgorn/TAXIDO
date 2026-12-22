@@ -142,7 +142,7 @@ class RideOptionsPresentationTest {
         val ui = ready().select(VehicleCategory.ECONOMY, rideNow).offerRequested(VehicleCategory.ECONOMY, rideNow)
             .offerLoaded(1, offer, rideNow).presentation(rideNow)
         assertEquals(VehicleSelectionStage.OFFER_READY, ui.stage); assertTrue(ui.binding)
-        assertEquals("Cena potvrdená serverom", ui.priceCaption); assertEquals(VehicleAction.CONTINUE, ui.cta.action)
+        assertEquals("Potvrdená cena", ui.priceCaption); assertEquals(VehicleAction.CONTINUE, ui.cta.action)
         assertEquals(rideNow.plusSeconds(300), ui.validUntil)
         assertTrue("Availability is still not promised", ui.message!!.contains("nie je zaručená"))
         // Every non-offer stage is non-binding and never offers CONTINUE.

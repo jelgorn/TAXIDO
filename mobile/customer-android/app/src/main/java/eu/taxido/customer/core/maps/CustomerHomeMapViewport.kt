@@ -40,6 +40,7 @@ internal fun CustomerHomeMapViewport(configured: Boolean, location: HomeLocation
     val camera = retained.camera
     // The map is the Home surface: load it right away; the fallback/button remain for a failed or unconfigured map.
     LaunchedEffect(configured) { if (configured && !retained.failed) enabled = true }
+    val context = androidx.compose.ui.platform.LocalContext.current
     Surface(modifier, color = LocalTaxidoColors.current.surfaceAlt, contentColor = LocalTaxidoColors.current.foreground) {
         if (configured && enabled && !failed) {
             LaunchedEffect(Unit) { delay(15_000); if (!loaded) failed = true }
@@ -56,7 +57,8 @@ internal fun CustomerHomeMapViewport(configured: Boolean, location: HomeLocation
                     contentPadding = PaddingValues(bottom = 24.dp),
                     uiSettings = MapUiSettings(mapToolbarEnabled = false, myLocationButtonEnabled = false, zoomControlsEnabled = false),
                     onMapLoaded = { loaded = true }) {
-                    if (marker != null) Marker(state = rememberUpdatedMarkerState(marker),
+                    if (marker != null) Marker(state = rememberUpdatedMarkerState(marker), anchor = androidx.compose.ui.geometry.Offset(0.5f, 0.5f),
+                        icon = remember { com.google.android.gms.maps.model.BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.pickup_marker)) },
                         title = if (location.fix?.approximate == true) "Približná vlastná poloha" else "Vlastná poloha")
                 }
                 if (!loaded) Text("Načítavame mapu…", Modifier.padding(TaxidoSpacing.base))

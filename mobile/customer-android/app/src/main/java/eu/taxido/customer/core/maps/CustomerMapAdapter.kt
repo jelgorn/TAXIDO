@@ -16,6 +16,9 @@ import eu.taxido.customer.core.ui.design.*
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.JointType
+import com.google.android.gms.maps.model.RoundCap
+import androidx.compose.ui.geometry.Offset
 import com.google.android.gms.maps.model.LatLngBounds
 import com.google.maps.android.compose.*
 import eu.taxido.customer.feature.route.*
@@ -77,12 +80,12 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
         val camera = remember { CameraPositionState(CameraPosition.fromLatLngZoom(LatLng(48.7, 19.5), 6f)) }
         val scope = rememberCoroutineScope()
         val context = androidx.compose.ui.platform.LocalContext.current
-        // Same pins as the Driver app (drawables shared by value) so A and B look identical in both apps.
+        // Same markers as the Driver app (drawables shared by value): round pickup, rounded-square destination.
         val pickupPin by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.pickup_marker)) } }
         val dropoffPin by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.dropoff_marker)) } }
+        val driverPin by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.driver_marker)) } }
         var viewport by remember { mutableStateOf(IntSize.Zero) }
-        // Room for the 56 dp pins, which extend above their points.
-        val padding = with(LocalDensity.current) { 64.dp.roundToPx() }
+        val padding = with(LocalDensity.current) { 40.dp.roundToPx() }
         val line = remember(road) { road.orEmpty().map { LatLng(it.latitude.toDouble(), it.longitude.toDouble()) } }
         val lineColor = LocalTaxidoColors.current.primary
         // The route draws itself from A to B (same route = one animation; a new route restarts it).
@@ -97,7 +100,7 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
             if (!loaded || positions.isEmpty() || viewport.width <= 0 || viewport.height <= 0) return
             camera.move(if (positions.size == 1) CameraUpdateFactory.newLatLngZoom(positions.first(), 15f)
                 else CameraUpdateFactory.newLatLngBounds(LatLngBounds.builder().apply { positions.forEach(::include) }.build(),
-                    viewport.width, viewport.height, minOf(padding, viewport.width / 4, viewport.height / 3)))
+                    viewport.width, viewport.height, minOf(padding, viewport.width / 4, viewport.height / 4)))
         }
         Surface(modifier, color = LocalTaxidoColors.current.surfaceAlt) {
         Column(Modifier.fillMaxSize()) {
@@ -117,17 +120,18 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
                     uiSettings = MapUiSettings(mapToolbarEnabled = false, myLocationButtonEnabled = false, zoomControlsEnabled = false),
                     onMapLoaded = { loaded = true },
                     onMapClick = { latLng -> if (!readOnly) Coordinates.from(latLng.latitude, latLng.longitude)?.let { point(RoutePoint(it, "Bod na mape", source = "MAP")) } }) {
-                    if (drawn.size > 1) Polyline(points = drawn, color = lineColor, width = 8f)
+                    if (drawn.size > 1) Polyline(points = drawn, color = lineColor, width = 12f, startCap = RoundCap(), endCap = RoundCap(),
+                        jointType = JointType.ROUND)
                     location?.let { driver ->
                         Marker(state = rememberUpdatedMarkerState(LatLng(driver.latitude, driver.longitude)),
                             title = if (stale) "Staršia potvrdená poloha vodiča" else "Potvrdená poloha vodiča",
                             alpha = if (stale) 0.55f else 1f,
-                            icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE))
+                            icon = driverPin, anchor = Offset(0.5f, 0.5f))
                     }
                     draft.entries().forEach { entry -> entry.point?.let { value ->
                         key(entry.id) {
                             Marker(state = rememberUpdatedMarkerState(LatLng(value.coordinates.latitude.toDouble(), value.coordinates.longitude.toDouble())),
-                                title = entry.title, icon = if (entry.id == "dropoff") dropoffPin else pickupPin, snippet = if (readOnly) "Potvrdený bod jazdy" else if (entry.id == target) "Aktuálne upravovaný bod" else "Vybrať tento bod",
+                                title = entry.title, icon = if (entry.id == "dropoff") dropoffPin else pickupPin, anchor = Offset(0.5f, 0.5f), snippet = if (readOnly) "Potvrdený bod jazdy" else if (entry.id == target) "Aktuálne upravovaný bod" else "Vybrať tento bod",
                                 onClick = { select(entry.id); false })
                         }
                     } }
@@ -144,7 +148,7 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
     }
 }
 
-private fun pinBitmap(context: android.content.Context, @androidx.annotation.DrawableRes id: Int): android.graphics.Bitmap {
+internal fun pinBitmap(context: android.content.Context, @androidx.annotation.DrawableRes id: Int): android.graphics.Bitmap {
     val drawable = requireNotNull(context.getDrawable(id))
     val bitmap = android.graphics.Bitmap.createBitmap(drawable.intrinsicWidth, drawable.intrinsicHeight, android.graphics.Bitmap.Config.ARGB_8888)
     drawable.setBounds(0, 0, bitmap.width, bitmap.height)

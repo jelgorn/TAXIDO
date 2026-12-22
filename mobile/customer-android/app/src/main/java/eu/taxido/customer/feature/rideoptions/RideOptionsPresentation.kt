@@ -45,7 +45,7 @@ class VehicleCtaUi(val action: VehicleAction, val label: String, val enabled: Bo
 class VehicleSelectionUi(
     val stage: VehicleSelectionStage,
     val rows: List<VehicleRowUi>,
-    /** Short heading of the price block: "Odhad ceny" for estimates, "Cena potvrdená serverom" only for a real offer. */
+    /** Short heading of the price block: "Odhad ceny" for estimates, "Potvrdená cena" only for a real offer. */
     val priceCaption: String?,
     /** Prominent price of the selected category (estimate unless [binding]). */
     val priceText: String?,
@@ -83,7 +83,7 @@ fun RideOptionsFailure.text(): String = when (this) {
     RideOptionsFailure.INVALID_RESPONSE -> "Server nevrátil platný odhad. Žiadna cena nebola potvrdená."
 }
 
-private const val ESTIMATE_NOTICE = "Orientačný odhad ceny. Záväznú cenu potvrdí server až po výbere kategórie."
+private const val ESTIMATE_NOTICE = "Orientačný odhad ceny. Záväznú cenu potvrdíme po výbere kategórie."
 
 internal fun buildVehicleSelectionUi(model: RideOfferModel, now: Instant): VehicleSelectionUi {
     val snapshot = model.snapshot
@@ -124,12 +124,12 @@ internal fun buildVehicleSelectionUi(model: RideOfferModel, now: Instant): Vehic
         val change = model.priceChange
         if (change != null) {
             val direction = if (change.increased) "vzrástla" else "klesla"
-            return ui(VehicleSelectionStage.PRICE_CHANGED, rows(showPrices = true, selectable = false), caption = "Nová cena zo servera",
+            return ui(VehicleSelectionStage.PRICE_CHANGED, rows(showPrices = true, selectable = false), caption = "Nová cena",
                 price = formatEuro(change.authoritative), warning = true, change = change, validUntil = offer.expiresAt,
                 message = "Cena $direction z ${formatEuro(change.estimated)} na ${formatEuro(change.authoritative)}. Pred pokračovaním ju potvrďte.",
                 cta = VehicleCtaUi(VehicleAction.CONFIRM_PRICE_CHANGE, "Potvrdiť cenu ${formatEuro(change.authoritative)}", enabled = true))
         }
-        return ui(VehicleSelectionStage.OFFER_READY, rows(showPrices = true, selectable = false), caption = "Cena potvrdená serverom",
+        return ui(VehicleSelectionStage.OFFER_READY, rows(showPrices = true, selectable = false), caption = "Potvrdená cena",
             price = formatEuro(offer.grossTotal), binding = true, validUntil = offer.expiresAt,
             message = "Záväzná ponuka platí do uvedeného času. Dostupnosť vodiča nie je zaručená.",
             cta = VehicleCtaUi(VehicleAction.CONTINUE, "Pokračovať", enabled = true))
@@ -137,7 +137,7 @@ internal fun buildVehicleSelectionUi(model: RideOfferModel, now: Instant): Vehic
     if (model.offerPhase == OfferPhase.REQUESTING && snapshot != null) {
         return ui(VehicleSelectionStage.REQUESTING_OFFER, rows(showPrices = true, selectable = false), caption = "Odhad ceny",
             price = model.selected?.let { snapshot.estimate.option(it).grossTotal }?.let(::formatEuro),
-            message = "Server overuje záväznú cenu…",
+            message = "Overujeme záväznú cenu…",
             cta = VehicleCtaUi(VehicleAction.NONE, "Overujeme záväznú cenu", enabled = false, busy = true))
     }
     if (model.offerPhase == OfferPhase.FAILED && snapshot != null) {

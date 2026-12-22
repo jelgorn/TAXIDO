@@ -122,7 +122,7 @@ class CustomerShellDeviceTest {
         }
         // Product decision (dev feedback): a configured map loads on Home without the opt-in button.
         compose.onNodeWithText("Zobraziť Google mapu").assertDoesNotExist()
-        click("Rozbaliť panel"); click("Zbaliť panel")
+        compose.onNodeWithContentDescription("Rozbaliť panel").performClick(); compose.waitForIdle(); compose.onNodeWithContentDescription("Zbaliť panel").performClick(); compose.waitForIdle()
         compose.onNodeWithText("Zobraziť Google mapu").assertDoesNotExist()
     }
     @Test fun recoveryDark200AndMissingBackendKeepActionsReachable() {

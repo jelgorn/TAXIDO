@@ -92,7 +92,7 @@ class RouteE2eDeviceTest {
         waitText("Odpoveď neprišla."); val counts = control(config, "/counts")
         assertEquals(3, counts.getInt("posts")); assertEquals(3, counts.getInt("quotes")); assertNull(model().state.value.quote)
         // No automatic business retry while idle or after a foreground revalidation.
-        compose.activityRule.scenario.recreate(); waitText("Cena a rekapitulácia")
+        compose.activityRule.scenario.recreate(); waitText("Zhrnutie jazdy")
         assertEquals(3, control(config, "/counts").getInt("posts"))
         privacy.stage = "i24-no-route"; control(config, "/no-route"); click("Vyžiadať novú cenu"); waitText("nenašla cestná trasa")
         privacy.stage = "i24-unavailable"; control(config, "/unavailable"); click("Vyžiadať novú cenu"); waitText("Cestnú trasu teraz nemožno overiť.")

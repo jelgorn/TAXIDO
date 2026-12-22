@@ -1,5 +1,8 @@
 package eu.taxido.customer.feature.rideoptions
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.background
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -57,17 +60,36 @@ private val validityFormat = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(Zo
 fun VehicleSelectionPanel(ui: VehicleSelectionUi, onSelect: (VehicleCategory) -> Unit, onAction: (VehicleAction) -> Unit,
     onDeclinePriceChange: () -> Unit, modifier: Modifier = Modifier, maxRowsHeight: Dp = 360.dp) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.md)) {
-        Text("Vyberte vozidlo", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+        // One shared availability note is said once; differing categories keep their own.
+        val shared = ui.rows.map { it.note }.distinct().singleOrNull()?.takeIf { ui.rows.size > 1 }
+        shared?.let { StatusMessage(it, ui.rows.first().tone == RowTone.WARNING) }
         if (ui.rows.isNotEmpty()) Column(Modifier.heightIn(max = maxRowsHeight).verticalScroll(rememberScrollState()).selectableGroup(),
             verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
-            ui.rows.forEach { row -> VehicleOptionRow(row, onSelect) }
+            ui.rows.forEach { row -> VehicleOptionRow(row, shared == null, onSelect) }
         }
+        // Placeholders keep the panel's size while the four estimates load; they never carry a price.
+        if (ui.rows.isEmpty() && ui.stage == VehicleSelectionStage.LOADING) VehicleCategory.entries.forEach { VehicleSkeleton(it) }
         if (ui.priceText != null) VehiclePriceBlock(ui)
         ui.message?.let { StatusMessage(it, ui.warning) }
         if (ui.stage == VehicleSelectionStage.PRICE_CHANGED)
             TaxidoButton("Zmeniť kategóriu", onDeclinePriceChange, Modifier.fillMaxWidth(), variant = TaxidoButtonVariant.TEXT)
         TaxidoButton(ui.cta.label, { onAction(ui.cta.action) }, Modifier.fillMaxWidth(),
             enabled = ui.cta.enabled && ui.cta.action != VehicleAction.NONE, loading = ui.cta.busy)
+    }
+}
+
+@Composable
+private fun VehicleSkeleton(category: VehicleCategory) {
+    val c = LocalTaxidoColors.current
+    Surface(Modifier.fillMaxWidth().heightIn(min = 76.dp).clearAndSetSemantics {}, color = c.surfaceAlt,
+        shape = RoundedCornerShape(TaxidoDimensions.optionRadius)) {
+        Row(Modifier.padding(TaxidoSpacing.sm), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.md)) {
+            Image(painterResource(category.rideOptionImage()), null, Modifier.size(width = 92.dp, height = 56.dp),
+                contentScale = ContentScale.Fit, alpha = 0.35f)
+            Box(Modifier.weight(1f).height(14.dp).background(c.divider, RoundedCornerShape(7.dp)))
+            Box(Modifier.size(56.dp, 14.dp).background(c.divider, RoundedCornerShape(7.dp)))
+        }
     }
 }
 
@@ -95,27 +117,29 @@ private fun StatusMessage(text: String, warning: Boolean) {
 }
 
 @Composable
-private fun VehicleOptionRow(row: VehicleRowUi, onSelect: (VehicleCategory) -> Unit) {
+private fun VehicleOptionRow(row: VehicleRowUi, showNote: Boolean, onSelect: (VehicleCategory) -> Unit) {
     val c = LocalTaxidoColors.current
     val muted = row.tone == RowTone.MUTED || !row.selectable && !row.selected
-    Surface(color = if (row.selected) c.selected else c.surface, contentColor = if (muted) c.mutedForeground else c.foreground,
+    // Light: neutral fill inside a dark frame. Dark: tinted fill inside a yellow frame.
+    val fill = if (c.surface.luminance() < 0.5f) c.selected else c.surfaceAlt
+    Surface(color = if (row.selected) fill else c.surface, contentColor = if (muted) c.mutedForeground else c.foreground,
         shape = RoundedCornerShape(TaxidoDimensions.optionRadius),
         border = if (row.selected) BorderStroke(2.dp, c.primary) else BorderStroke(1.dp, c.divider)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 72.dp)
+        Row(Modifier.fillMaxWidth().heightIn(min = 76.dp)
             .selectable(row.selected, enabled = row.selectable, role = Role.RadioButton) { onSelect(row.category) }
             .semantics(mergeDescendants = true) { if (row.selected) stateDescription = "Vybrané" }
             .padding(TaxidoSpacing.sm), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.md)) {
-            Image(painterResource(row.category.rideOptionImage()), null, Modifier.size(width = 72.dp, height = 48.dp),
+            Image(painterResource(row.category.rideOptionImage()), null, Modifier.size(width = 92.dp, height = 56.dp),
                 contentScale = ContentScale.Fit)
             Column(Modifier.weight(1f)) {
                 Text(row.name, style = MaterialTheme.typography.titleMedium)
                 Text(row.description, style = MaterialTheme.typography.bodySmall, color = c.mutedForeground)
-                row.note?.let { Text(it, style = MaterialTheme.typography.bodySmall,
+                row.note?.takeIf { showNote }?.let { Text(it, style = MaterialTheme.typography.bodySmall,
                     color = if (row.tone == RowTone.WARNING) c.warning else c.mutedForeground) }
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text(row.priceText ?: "—", style = MaterialTheme.typography.titleMedium)
+                Text(row.priceText ?: "—", style = MaterialTheme.typography.titleLarge)
                 if (row.selected) Row(verticalAlignment = Alignment.CenterVertically) {
                     TaxidoGlyph(R.drawable.ui_check)
                     Text("Vybrané", style = MaterialTheme.typography.bodySmall)

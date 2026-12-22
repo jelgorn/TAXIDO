@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="marker_fill">#FFD200</color>
+    <color name="marker_ink">#111111</color>
+    <color name="marker_ring">#111111</color>
+</resources>

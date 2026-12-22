@@ -75,7 +75,7 @@ class RouteUiDeviceTest {
         val api = RouteDeviceApi(); api.delayMillis = 600
         open(api); ready(); assertEquals(0, api.posts)
         click("Potvrdiť výpočet ceny")
-        compose.onNodeWithText("Server overuje trasu a cenu…").assertExists()
+        compose.onNodeWithText("Overujeme trasu a cenu…").assertExists()
         compose.waitUntil(10000) { model.state.value.quote != null }
         compose.onNodeWithText("2.46 € s DPH").assertExists(); assertEquals(1, api.posts)
         snapshot("i24-quote-light.png")

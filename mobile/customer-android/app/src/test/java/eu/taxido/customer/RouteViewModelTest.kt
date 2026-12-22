@@ -155,6 +155,23 @@ class RouteViewModelTest {
             assertEquals(routePoint("48.3", "17.3").coordinates, model.state.value.draft.pickup!!.coordinates)
         } finally { model.viewModelScope.cancel(); Dispatchers.resetMain() }
     }
+    @Test fun vehicleChoiceRequestsCheckoutUntilItIsOpenedOrTheStepChanges() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val (_, model) = model(CustomerApi())
+        try {
+            runCurrent(); ready(model)
+            model.requestOffer()
+            assertTrue(model.state.value.checkoutRequested)
+            model.checkoutOpened(); assertFalse(model.state.value.checkoutRequested)
+            model.requestOffer(); model.step(2); assertFalse(model.state.value.checkoutRequested)
+        } finally { model.viewModelScope.cancel(); Dispatchers.resetMain() }
+    }
+    @Test fun addressesAreShortAndDropPostcodeAndCountry() {
+        assertEquals("Pribinova 8, Bratislava", shortAddress("Pribinova", "8", "Bratislava", "Pribinova 8, 811 09 Bratislava, Slovensko"))
+        assertEquals("Pribinova, Bratislava", shortAddress("Pribinova", null, "Bratislava", null))
+        assertEquals("Eurovea, Bratislava", shortAddress(null, null, "Bratislava", "Eurovea, 811 09 Bratislava, Slovensko"))
+        assertNull(shortAddress(null, null, null, null))
+    }
     @Test fun homeSuggestsOnlyAFreshPrecisePickupAndNeverReplacesAChosenOne() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val location = FakeLocationProvider()

@@ -20,13 +20,15 @@ data class RouteState(val draft: RouteDraft = RouteDraft(), val target: String =
     val quote: QuoteView? = null, val knownQuoteId: UUID? = null, val expired: Boolean = false, val message: String? = null, val epoch: Long = -1,
     val quoteFailure: Failure? = null, val quoteFailureCode: String? = null,
     val homeLocation: HomeLocation = HomeLocation(), val pendingMapPoint: RoutePoint? = null,
-    val picking: Boolean = false, val cameraRequest: Long = 0) {
+    val picking: Boolean = false, val cameraRequest: Long = 0, val checkoutRequested: Boolean = false) {
     val editingDraft get() = draft
 }
 
 data class LocationPermissionRequest(val epoch: Long, val target: String, val generation: Long, val home: Boolean = false)
 data class HomeLocation(val fix: LocationFix? = null, val request: Long = 0, val loading: Boolean = false,
     val failure: LocationFailure? = null)
+
+private const val FOUND_PLACE = "Vyhľadané miesto"
 
 class RouteViewModel(private val auth: AuthRepository, private val quotes: QuoteRepository,
     places: PlaceSearchProvider, private val location: CustomerLocationProvider,
@@ -141,12 +143,25 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
         addressJob?.cancel()
         addressJob = viewModelScope.launch {
             delay(500)
-            val text = try { withTimeoutOrNull(5_000) { resolver.address(coordinates) } }
-                catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
+            val text = lookup(resolver, coordinates)
             val candidate = mutable.value.pendingMapPoint
             if (text != null && candidate?.coordinates == coordinates) mutable.value = mutable.value.copy(pendingMapPoint = candidate.copy(label = text))
         }
     }
+    /** Names a searched point from its coordinates. A label change is not a route edit, so no quote is invalidated. */
+    private fun nameFoundPlace(coordinates: Coordinates) {
+        val resolver = addresses ?: return
+        viewModelScope.launch {
+            val text = lookup(resolver, coordinates) ?: return@launch
+            fun named(point: RoutePoint?) = point?.takeIf { it.coordinates == coordinates && it.label == FOUND_PLACE }?.copy(label = text) ?: point
+            val current = mutable.value
+            mutable.value = current.copy(pendingMapPoint = named(current.pendingMapPoint),
+                draft = current.draft.copy(pickup = named(current.draft.pickup), dropoff = named(current.draft.dropoff)))
+        }
+    }
+    private suspend fun lookup(resolver: AddressResolver, coordinates: Coordinates): String? =
+        try { withTimeoutOrNull(5_000) { resolver.address(coordinates) } }
+        catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
     /** A searched or located point inside the picker becomes the candidate and the camera moves to it. */
     private fun candidate(value: RoutePoint) {
         addressJob?.cancel()
@@ -179,7 +194,7 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
     }
     fun step(value: Int) {
         cancelEdit()
-        mutable.value = mutable.value.copy(picking = false, pendingMapPoint = null)
+        mutable.value = mutable.value.copy(picking = false, pendingMapPoint = null, checkoutRequested = false)
         val error = if (value > 1) mutable.value.draft.error() else null
         mutable.value = mutable.value.copy(step = if (error == null) value.coerceIn(1, 3) else 1, message = error)
         // One public request for the four estimates per confirmed route; an unchanged route reuses what is held.
@@ -190,7 +205,8 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
     /** Explicit user refresh of the public estimates (also after they expired). */
     fun refreshEstimates() { coordinator?.refresh() }
     /** Binding quote for the single selected category only. */
-    fun requestOffer() { step(3); price() }
+    fun requestOffer() { mutable.value = mutable.value.copy(checkoutRequested = true); price() }
+    fun checkoutOpened() { mutable.value = mutable.value.copy(checkoutRequested = false) }
     fun confirmPriceChange() { coordinator?.confirmPriceChange() }
     /** The customer rejects the changed binding price: the quote is dropped and they return to the category choice. */
     /** Back from the quote review to the category choice: the held offer is released so the rows are selectable again. */
@@ -215,8 +231,12 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
     }
     fun suggestion(value: PlaceSuggestion) {
         val target = mutable.value.target; val epoch = mutable.value.epoch
-        search.select(value) {
-            if (mutable.value.target == target && mutable.value.epoch == epoch) { if (mutable.value.picking) candidate(it) else point(it) }
+        search.select(value) { found ->
+            if (mutable.value.target != target || mutable.value.epoch != epoch) return@select
+            // Only coordinates and Place ID may accompany a map (Google EEA Service Specific Terms 15.1), never Places text.
+            val chosen = found.copy(label = FOUND_PLACE, formattedAddress = null)
+            if (mutable.value.picking) candidate(chosen) else point(chosen)
+            nameFoundPlace(chosen.coordinates)
         }
     }
     fun permissionDenied() { mutable.value = mutable.value.copy(message = "Prístup k polohe ste nepovolili. Vyhľadajte adresu alebo použite mapu.") }

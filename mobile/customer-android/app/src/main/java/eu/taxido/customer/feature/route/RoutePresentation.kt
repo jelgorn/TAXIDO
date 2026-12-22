@@ -19,7 +19,7 @@ fun RouteState.quotePresentation(): QuotePresentation = when {
 fun RouteState.stepTitle(): String = when (step) {
     1 -> "Kam cestujete?"
     2 -> "Kategória vozidla"
-    else -> "Cena a rekapitulácia"
+    else -> "Zhrnutie jazdy"
 }
 
 /** Null means Home. Never requests a quote when moving backwards. */

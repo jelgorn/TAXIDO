@@ -16,6 +16,14 @@ fun interface AddressResolver {
     suspend fun address(point: Coordinates): String?
 }
 
+/** "Street number, City"; postcode, district and country add nothing when choosing a pickup. Presentation only. */
+internal fun shortAddress(street: String?, number: String?, city: String?, full: String?): String? {
+    val line = if (!street.isNullOrBlank()) listOfNotNull(street, number?.takeIf { it != street && it.isNotBlank() }).joinToString(" ")
+        else full?.substringBefore(",")
+    val text = listOfNotNull(line?.trim()?.takeIf { it.isNotEmpty() }, city?.trim()?.takeIf { it.isNotEmpty() && it != line }).joinToString(", ")
+    return text.ifEmpty { null }?.take(200)
+}
+
 /** Platform geocoder: no extra API key, endpoint or billed Google web service. */
 class AndroidAddressResolver(private val context: Context) : AddressResolver {
     override suspend fun address(point: Coordinates): String? {
@@ -30,6 +38,6 @@ class AndroidAddressResolver(private val context: Context) : AddressResolver {
                 })
             } else withContext(Dispatchers.IO) { @Suppress("DEPRECATION") geocoder.getFromLocation(latitude, longitude, 1)?.firstOrNull() }
         } catch (_: java.io.IOException) { null } catch (_: IllegalArgumentException) { null }
-        return result?.getAddressLine(0)?.trim()?.takeIf { it.isNotEmpty() }?.take(200)
+        return result?.let { shortAddress(it.thoroughfare, it.subThoroughfare ?: it.featureName, it.locality, it.getAddressLine(0)) }
     }
 }

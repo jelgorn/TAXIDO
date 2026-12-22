@@ -1,5 +1,8 @@
 package eu.taxido.customer.core.maps
 
+import android.provider.Settings
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
@@ -7,7 +10,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
@@ -57,9 +62,14 @@ internal fun LocationPickerMap(configured: Boolean, position: Coordinates?, came
                 uiSettings = MapUiSettings(mapToolbarEnabled = false, myLocationButtonEnabled = false, zoomControlsEnabled = false,
                     rotationGesturesEnabled = false, tiltGesturesEnabled = false, scrollGesturesEnabledDuringRotateOrZoom = false),
                 onMapLoaded = { loaded = true })
-            // The drawable is 48x56 dp with its tip at y = 52: shift it up so the tip is exactly on the centre.
-            Image(painterResource(eu.taxido.customer.R.drawable.pickup_marker), null,
-                Modifier.offset(y = (-24).dp).size(48.dp, 56.dp).testTag("picker-pin"))
+            // Purely visual: the needle lifts while the map moves and lands back; the chosen point is the camera target.
+            val context = LocalContext.current
+            val motion = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
+            val lift by animateDpAsState(if (motion && camera.isMoving) 8.dp else 0.dp, tween(160), label = "pin-lift")
+            // The drawables are 48x56 dp with the tip at y = 52: shift them up so the tip is exactly on the centre.
+            Image(painterResource(eu.taxido.customer.R.drawable.picker_pin_shadow), null, Modifier.offset(y = (-24).dp).size(48.dp, 56.dp))
+            Image(painterResource(eu.taxido.customer.R.drawable.picker_pin), null,
+                Modifier.offset { IntOffset(0, -(24.dp + lift).roundToPx()) }.size(48.dp, 56.dp).testTag("picker-pin"))
             if (!loaded) Text("Načítavame mapu…", Modifier.align(Alignment.TopCenter).padding(TaxidoSpacing.base))
         }
     }

@@ -1,5 +1,6 @@
 package eu.taxido.customer.feature.route
 
+import eu.taxido.customer.feature.rideoptions.rideOptionImage
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
@@ -156,21 +157,14 @@ internal fun VehicleCategorySelector(selected: VehicleCategory, change: (Vehicle
     Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
         VehicleCategory.entries.forEach { category ->
             val active = category == selected
-            val image = when (category) {
-                VehicleCategory.ECONOMY -> eu.taxido.customer.R.drawable.vehicle_economy
-                VehicleCategory.BUSINESS -> eu.taxido.customer.R.drawable.vehicle_business
-                VehicleCategory.XX7 -> eu.taxido.customer.R.drawable.vehicle_xx7
-                else -> null
-            }
             Surface(color = if (active) c.selected else c.surface, contentColor = c.foreground,
                 shape = RoundedCornerShape(TaxidoDimensions.optionRadius),
                 border = BorderStroke(if (active) 2.dp else 1.dp, if (active) c.primary else c.divider)) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 88.dp).selectable(active, role = Role.RadioButton) { change(category) }
                     .padding(TaxidoSpacing.base), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.md)) {
-                    if (image != null) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(image), null,
-                        Modifier.size(80.dp, 48.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
-                    else TaxidoGlyph(eu.taxido.customer.R.drawable.ui_car)
+                    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(category.rideOptionImage()), null,
+                        Modifier.size(92.dp, 56.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
                     Column(Modifier.weight(1f)) {
                         Text(category.displayName(), style = MaterialTheme.typography.titleMedium)
                         Text(category.description(), style = MaterialTheme.typography.bodySmall, color = c.mutedForeground)
@@ -188,13 +182,13 @@ internal fun QuoteReview(state: RouteState, recover: (UUID) -> Unit, category: (
     val status = state.quotePresentation()
     if (status == QuotePresentation.VALID) state.quote?.let { PriceSummary(it) }
     else RouteStatusPanel(when (status) {
-        QuotePresentation.LOADING -> "Server overuje trasu a cenu…"
+        QuotePresentation.LOADING -> "Overujeme trasu a cenu…"
         QuotePresentation.EXPIRED -> "Cenová ponuka už neplatí. Vyžiadajte novú cenu."
         QuotePresentation.REQUEST_UNKNOWN -> "Výsledok výpočtu nie je potvrdený. Požiadavku automaticky neopakujeme."
         QuotePresentation.UNAVAILABLE -> "Cenová ponuka nie je dostupná."
         QuotePresentation.PROTOCOL_ERROR -> "Ponuku nemožno bezpečne zobraziť."
         QuotePresentation.SESSION_CHANGED -> "Relácia sa zmenila. Overte zákaznícky účet."
-        else -> "Cenu, cestnú vzdialenosť a čas vypočíta server podľa platnej tarify. Výpočet spustíte potvrdením."
+        else -> "Cenu, cestnú vzdialenosť a čas vypočítame podľa platnej tarify. Výpočet spustíte potvrdením."
     }, warning = status !in listOf(QuotePresentation.LOADING, QuotePresentation.NOT_REQUESTED))
     Text("Vaša trasa", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
     state.draft.entries().forEach { entry ->
@@ -224,7 +218,7 @@ internal fun QuoteReview(state: RouteState, recover: (UUID) -> Unit, category: (
 @Composable
 private fun PriceSummary(quote: QuoteView) {
     TaxidoSurface(Modifier.fillMaxWidth()) {
-        Text("Cena zo servera", style = MaterialTheme.typography.labelLarge)
+        Text("Cena jazdy", style = MaterialTheme.typography.labelLarge)
         Text("${quote.grossTotal.setScale(2).toPlainString()} € s DPH", style = TaxidoType.price,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         Spacer(Modifier.height(TaxidoSpacing.base))
