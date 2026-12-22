@@ -76,6 +76,31 @@
 
 **2026-12-06 · SANDBOX-AUDIT-01 (#81), DEMO NO-GO.** Na `main` / `02f819e65492de297784c26938cb681c66b3e9a2` prešlo 168 cielených backendových testov. Izolovaná sonda zároveň reprodukovala externý refund s neaktuálnou účtenkou a zárobkom (#28). Historický V40 runner odmietol V58 JAR, aktuálny staging preflight odmietol OSRM. Prvá chyba posledného reálneho incidentu zostáva neidentifikovaná. GoPay Sandbox a staging E2E sú BLOCKED do schváleného okna a identifikácie kandidáta. [Audit, reprodukcie a plán pre #83](audits/SANDBOX-AUDIT-01.md).
 
+## BOOKING-LOCATION-EXPERIENCE-02 (2026-12-22)
+
+Lokálne na `codex/customer-ui-01`, bez push a PR. Spoločný mapový výber nástupu a cieľa
+([architektúra](architecture/customer-android.md#výber-miesta-na-mape-booking-location-experience-02-2026-12-22)),
+automatické načítanie a centrovanie mapy na Home, zjednotené piny, animovaná trasa, odstránený `FLAG_SECURE`
+v oboch aplikáciách (externé GoPay rozhranie nedotknuté). Stav: `CUSTOMER_LOCATION_PICKER_INTEGRATED`,
+`CUSTOMER_LOCATION_EXPERIENCE_READY_FOR_VISUAL_APPROVAL`; vizuálne schválenie **PENDING**.
+
+**Syntetické overenie** (bez živých Google/GoPay volaní): Customer a Driver JVM, lint, debug/release/androidTest
+build; Customer Compose sada (test viewportu vyžaduje širšiu obrazovku, landscape test 200 % písmo — oba prešli
+na zodpovedajúcom nastavení); Route E2E 2/2, Checkout E2E 7/7, párový `--detail` Customer+Driver PASS.
+Driver Compose 184 testov: zlyhania viazané na stav zariadenia prešli po vyčistení; neuzavreté ostávajú
+`DriverBindingDeviceTest.uncertaintyAndApprovalHaveDifferentGuardedActions`,
+`RideTrackingDeviceTest.httpErrorsAccountBookingPhasesAndPermissionAreFailClosedOnAndroid` (testovaný kód sa v tomto
+tasku nemenil, na baseline neoverené) a fixture testy `DriverOffersRecoveryDeviceTest` a `PushDeviceTest`
+(spustené bez fixture); `DriverLandscapeDeviceTest` a `Live*` nespustené.
+
+**Živé overenie** (emulátor Google Play, lokálny dev stack): mapa, centrovanie na GPS, Places návrhy a výber v
+pickeri, posun mapy so zmenou adresy, návrat bez potvrdenia, body z mapy/GPS, reálna trasa, štyri odhady,
+serverový quote pre Business. V tokoch so snímkami 3× `ride-options` a 3× `quotes`.
+
+**Neoverené / blokované:** cena pre body z Places — brána `TAXIDO_LOCAL_PLACES_BOOKING_APPROVED` je vypnutá a jej
+zapnutie vyžaduje rozhodnutie vlastníka účtu; checkout a živá jazda (GoPay Sandbox vypnutý); Driver Navigation a
+ARRIVE na živom zariadení. `BOOKING_OPERATIONAL_POINT_CONSISTENCY_VERIFIED` sa preto neudeľuje.
+
 ## CUSTOMER-INTEGRATION-CLOSURE-01
 
 2026-12-21 · vetva `codex/customer-ui-01`; testovaný kód `74132c52` (tree `34a02107`), lokálne bez push. Dokumentačný commit nasleduje a kód nemení.
