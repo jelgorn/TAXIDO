@@ -37,6 +37,7 @@ class BrandingResourcesDeviceTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         assertEquals(R.mipmap.ic_launcher, context.applicationInfo.icon)
         assertTrue(context.getDrawable(R.mipmap.ic_launcher) is AdaptiveIconDrawable)
+        assertEquals(Color.parseColor("#FFD101"), context.getColor(R.color.launcher_background))
         assertTrue(context.getDrawable(R.mipmap.ic_launcher_round) is AdaptiveIconDrawable)
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             assertNotNull((context.getDrawable(R.mipmap.ic_launcher) as AdaptiveIconDrawable).monochrome)
