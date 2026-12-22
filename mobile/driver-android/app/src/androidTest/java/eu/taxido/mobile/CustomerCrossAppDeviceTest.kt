@@ -466,8 +466,12 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         compose.onNodeWithTag("history-ride-$first").assertDoesNotExist()
         compose.onNodeWithTag("history-ride-$second").assertDoesNotExist()
         if (earnings) {
-            backFromHistory()
+            // History is a main section without a back arrow; the other owner's earnings have their own tab.
+            compose.openDriverSection("Zárobky")
             waitText("Zatiaľ bez zárobkov")
+            compose.onNodeWithTag("earnings-list").performScrollToNode(hasText("Zatiaľ bez zárobkov"))
+            compose.onNodeWithText("Zatiaľ bez zárobkov").assertIsDisplayed()
+            compose.onNodeWithTag("earnings-entry").assertDoesNotExist()
         }
         File(context.noBackupFilesDir, "i25-c-driver-results.json").writeText(
             "{\"status\":\"PASS\",\"driverHistoryRestart\":true,\"twoCompletedRides\":true,\"pendingThenCaptured\":true,\"ownerSwitchClearedHistory\":true}")

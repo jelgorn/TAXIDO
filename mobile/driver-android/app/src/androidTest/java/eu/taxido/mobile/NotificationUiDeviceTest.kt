@@ -27,6 +27,7 @@ class NotificationUiDeviceTest {
             }
         }
         compose.onNodeWithText("Upozornenia na ponuky nie sú v tejto verzii dostupné.", substring = true).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Systémové upozornenia", substring = true).performScrollTo().assertIsDisplayed()
+        val permission = if (push.allowed()) "Systémové upozornenia sú povolené." else "Upozornenia sú v Androide vypnuté."
+        compose.onNodeWithText(permission, substring = true).performScrollTo().assertIsDisplayed()
     }
 }

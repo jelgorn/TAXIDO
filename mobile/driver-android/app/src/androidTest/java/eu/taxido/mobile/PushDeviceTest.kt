@@ -129,7 +129,7 @@ class PushDeviceTest {
                 if (button != null) { button.performAction(AccessibilityNodeInfo.ACTION_CLICK); break }; delay(50)
             }
         }
-        text("Systémové upozornenia sú blokované.", substring = true); assertFalse(push.allowed())
+        text("Upozornenia sú v Androide vypnuté.", substring = true); assertFalse(push.allowed())
         registry.synchronize(fid, false); control(c, "/push/permission-denied")
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
@@ -185,7 +185,7 @@ class PushDeviceTest {
         control(c, "/push/lose-revoke")
         auth.logout(); assertEquals(SessionStatus.ANONYMOUS, auth.state.value.status); assertTrue(manager.activeNotifications.isEmpty())
         compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
-        text("Revokácia zariadenia nebola potvrdená.", substring = true)
+        text("Vypnutie upozornení na tomto zariadení sa nepodarilo potvrdiť.", substring = true)
         assertEquals(RegistrationStatus.REVOCATION_UNCONFIRMED, push.state.value)
         control(c, "/push/revoked")
         auth.login(c.getString("otherEmail"), c.getString("password")); text("Ste offline")
