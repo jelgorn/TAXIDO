@@ -2,6 +2,7 @@ package eu.taxido.mobile
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
@@ -153,7 +154,14 @@ class DriverWorkspaceDeviceTest {
         val bounds = java.time.ZoneId.of("Europe/Bratislava")
         val day = java.time.LocalDate.now(bounds)
         val totals = """{"totalCompletedRides":2,"grossRideValue":20.00,"totalPlatformCommission":1.00,"totalDriverEarnings":19.00,"pendingEarnings":9.00,"confirmedEarnings":10.00,"reconciliationRequired":0,"refundedRides":0}"""
-        val api = ScriptedApi().apply {
+        val api = object : ScriptedApi() {
+            // The section pages only need to open here; their content has its own test.
+            override suspend fun request(method: String, path: String, body: String?, access: String,
+                epoch: Long, query: OfferQuery?): String =
+                if (path.endsWith("/bookings/history") || path.endsWith("/earnings/sandbox") || path.endsWith("/me/profile"))
+                    throw AuthException(Failure.NETWORK)
+                else super.request(method, path, body, access, epoch, query)
+        }.apply {
             earningsSummary = """{"timeZone":"Europe/Bratislava","date":"$day","currency":"EUR","allTime":$totals,"day":$totals}"""
         }
         val auth = AuthRepository(api, object : SessionStore {
@@ -169,7 +177,15 @@ class DriverWorkspaceDeviceTest {
         })
         runBlocking { auth.login(api.identity.email, "test-only") }
         val epoch = auth.state.value.epoch
-        compose.setContent { DriverWorkspace(auth, api.identity, epoch, commands, push = null) }
+        var mapsCreated = 0
+        var mapsDisposed = 0
+        compose.setContent {
+            DriverWorkspace(auth, api.identity, epoch, commands, push = null) { modifier ->
+                DisposableEffect(Unit) { mapsCreated++; onDispose { mapsDisposed++ } }
+                Box(modifier)
+            }
+        }
+        fun assertOneMap() = compose.runOnIdle { assertEquals(1 to 0, mapsCreated to mapsDisposed) }
         val action = compose.onNodeWithTag("driver-availability-action")
         val loading = SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Načítava sa")
         val confirmed = "Dnes potvrdené v sandboxe · " +
@@ -202,12 +218,20 @@ class DriverWorkspaceDeviceTest {
             click("Prejsť online")
             waitText("Ste online")
             assertEquals(3, api.calls.count { it == "PATCH presence" })
+            for (section in listOf("História", "Zárobky", "Účet", "Jazdiť")) {
+                compose.openDriverSection(section)
+                compose.driverTab(section).assertIsDisplayed().assertIsSelected()
+                assertOneMap()
+            }
             api.offerVisible = true
             waitText("Nová ponuka jazdy")
             compose.onNodeWithText("Nová ponuka jazdy").assertIsDisplayed()
+            compose.assertNoDriverNavigation()
+            assertOneMap()
             api.closedOffer = "REVOKED"
             waitText("Ponuka bola stiahnutá.")
             compose.onNodeWithText("Prijať jazdu").assertDoesNotExist()
+            compose.driverTab("Jazdiť").assertIsDisplayed()
             assertTrue(api.calls.none { it.startsWith("POST") })
         } finally {
             api.presenceGate?.complete(Unit)

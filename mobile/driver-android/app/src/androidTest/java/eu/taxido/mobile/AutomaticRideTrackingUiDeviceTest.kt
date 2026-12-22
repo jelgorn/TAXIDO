@@ -67,7 +67,7 @@ class AutomaticRideTrackingUiDeviceTest {
 
             val first = api.booking
             api.offerVisible = true
-            val locationRequired = hasText("Na prijatie jazdy potrebujete aktuálnu presnú polohu.")
+            val locationRequired = hasText("Aktuálna poloha zatiaľ nie je potvrdená.")
             compose.waitUntil(20_000) { compose.onAllNodes(locationRequired).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Prijať jazdu").assertIsNotEnabled()
             assertFalse(api.calls.contains("POST accept"))
@@ -117,8 +117,7 @@ class AutomaticRideTrackingUiDeviceTest {
             assertEquals(listOf(first, second), api.prepared.toList())
             assertFalse(requireNotNull(app.currentShift).location.rideState.value.active)
             assertAvailabilityHidden()
-            val locationUnavailable = hasText("Poloha zariadenia nie je dostupná.", substring = true) or
-                hasText("Polohu sa nepodarilo zdieľať.", substring = true)
+            val locationUnavailable = hasText("Poloha zariadenia je vypnutá.", substring = true)
             compose.waitUntil(20_000) { compose.onAllNodes(locationUnavailable).fetchSemanticsNodes().isNotEmpty() }
             compose.onNode(locationUnavailable).assertExists()
             compose.confirmArrival()
