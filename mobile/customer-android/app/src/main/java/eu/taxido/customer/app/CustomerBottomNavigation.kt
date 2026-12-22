@@ -48,7 +48,7 @@ fun CustomerBottomNavigation(destination: CustomerDestination, home: () -> Unit,
     val selected = when(destination) { CustomerDestination.HOME -> 0; CustomerDestination.ACCOUNT -> 2; else -> 1 }
     val sections = listOf(Triple("Domov",TaxidoIcons.Home to TaxidoIcons.HomeActive,home), Triple("Moje jazdy",TaxidoIcons.Rides to TaxidoIcons.RidesActive,rides),
         Triple("Účet",TaxidoIcons.Account to TaxidoIcons.AccountActive,account))
-    BoxWithConstraints(Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(shape).background(c.surface).border(1.dp,c.border,shape)
+    BoxWithConstraints(Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(shape).background(c.surface).border(1.dp,c.divider,shape)
         .padding(6.dp).selectableGroup()) {
         val width = maxWidth / 3
         val cellWidth = with(LocalDensity.current) { width.toPx() }
