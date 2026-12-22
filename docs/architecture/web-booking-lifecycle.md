@@ -94,7 +94,7 @@ coverage activation, full history or 04C work is included.
 The full 04A UI creation path is exercised before detail/cancel. Additional driver/race cases seed an
 owned quote and CASH booking through real HTTP APIs and fresh CSRF metadata, independently of the
 anonymous paid-operation budget and of any recovery journal. This is test preparation, not a new UI
-or product bypass. A BUSINESS fixture vehicle initially failed against the actual Comfort=ECONOMY
+or product bypass. A BUSINESS fixture vehicle initially failed against the actual Economy=ECONOMY
 category; it was corrected to ECONOMY. Reusing a pre-quote CSRF token in preparation was correctly
 rejected 403; preparation now reuses the existing fresh-token helper. No authorization/assertion was
 relaxed. No business status is fabricated.

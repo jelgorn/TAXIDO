@@ -135,7 +135,7 @@ Importy a ich poradie vlastní `layout.tsx`. `globals.css` poskytuje sémantick�
 ## Overenie v prehliadači
 
 - **WEB-VISUAL-TESTING-01 · TEST_INFRASTRUCTURE_DEFECT.** Historický live filter započítal `GetPlaceWidgetMetadata` do rozpočtu detailov a zastavil požiadavky `GetPlace` pred odoslaním. V repozitári sa nenašiel opätovne použiteľný klasifikátor. Budúci harness má oddeliť metadáta widgetu od detailov a overiť ich deterministicky bez zvýšenia limitov. [Pôvodný živý beh](../STATUS.md#živý-beh-po-výnimke-vlastníka).
-- **Výslovná výmena podkladov.** Comfort, Business, First Class a XXL používajú štyri samostatné WebP obrázky dodané vlastníkom, každý 600 × 400 px s alfou. Testy kontrolujú priradenie, pomer strán, zarovnanie v pôvodnom obale a čitateľnosť výberu v oboch paletách. [Produkčné kontroly](../../web/tests/backend-contract/visual-critical.spec.ts).
+- **Výslovná výmena podkladov.** Economy, Business, First Class a XXL používajú štyri samostatné WebP obrázky dodané vlastníkom, každý 600 × 400 px s alfou. Testy kontrolujú priradenie, pomer strán, zarovnanie v pôvodnom obale a čitateľnosť výberu v oboch paletách. [Produkčné kontroly](../../web/tests/backend-contract/visual-critical.spec.ts).
 
 Šírky 320, 375, 390, 430, 768, 1024, 1280, 1440 a 1920 px pri výške 950 px. Každá šírka má predvolenú svetlú schému a explicitne aplikovanú existujúcu triedu `.dark`. Matica zahŕňa preview a produkčný frontend s deterministickými API odpoveďami. Kontroluje skutočné rozmery, orezanie textu, šírku dokumentu, lokálny presah ovládaní a mapový viewport. Pokrýva úvod a menu, hlavné kroky rezervácie, platbu, históriu, sledovanie, účty, autentifikačné a právne stránky, consent, rozbalenú mapu, načítavanie ceny a prázdny a chybový stav.
 

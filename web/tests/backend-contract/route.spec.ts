@@ -225,8 +225,8 @@ for(const width of [390,768,1440])test("MAP selection, drag, keyboard center, cl
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  expect((await new AxeBuilder({page}).include("main").analyze()).violations).toEqual([]);
  expect(state.mutations.filter(p=>/quotes|bookings/.test(p))).toEqual([]);
- for(const name of ["Comfort","Business","First Class","XXL"])await expect(page.getByRole("button",{name:"Vybrať "+name,exact:true})).toBeEnabled();
- await page.getByRole("button",{name:"Vybrať Comfort",exact:true}).click();
+ for(const name of ["Economy","Business","First Class","XXL"])await expect(page.getByRole("button",{name:"Vybrať "+name,exact:true})).toBeEnabled();
+ await page.getByRole("button",{name:"Vybrať Economy",exact:true}).click();
  await expect(page.getByRole("button",{name:"Pokračovať",exact:false})).toBeEnabled();
  expect(state.mutations.filter(p=>p.includes("bookings"))).toEqual([]);
  await page.getByRole("link",{name:"TAXIDO – úvod",exact:true}).click();await expect(page).toHaveURL("/");
@@ -254,7 +254,7 @@ test("MAP draws only the current server route, disposes it on edits and never re
   });
   await page.goto("/jazda"); await expect(page.locator("gmp-basic-place-autocomplete")).toHaveCount(2);
   await selectFixtureLocation(page, "cieľa", "48.2", "17.2"); await selectFixtureLocation(page, "vyzdvihnutia", "48.1", "17.1");
-  await expect(page.getByRole("button", { name: "Vybrať Comfort", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Vybrať Economy", exact: true })).toBeEnabled();
   const activeLines = () => page.evaluate(() => (window as unknown as { __routeGoogle: { polylines: { map: unknown }[] } }).__routeGoogle.polylines.filter(line => line.map).length);
   expect(await activeLines()).toBe(1); expect(computations).toBe(1);
   const overlays = await page.evaluate(() => {
@@ -271,7 +271,7 @@ test("MAP draws only the current server route, disposes it on edits and never re
     lines: ["#111111"],
     pins: ["booking-map-marker pickup", "booking-map-marker destination"],
   });
-  await page.getByRole("button", { name: "Vybrať Comfort", exact: true }).click();
+  await page.getByRole("button", { name: "Vybrať Economy", exact: true }).click();
   await page.setViewportSize({ width: 900, height: 800 });
   await page.evaluate(() => document.documentElement.classList.add("dark"));
   expect(await activeLines()).toBe(1); expect(computations).toBe(1);

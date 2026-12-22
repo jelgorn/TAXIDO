@@ -60,7 +60,7 @@ for (const width of [320,390,768,1440]) for (const dark of [false,true]) test(`r
   await page.getByRole("button",{name:"Potvrdiť cieľ",exact:true}).click();
   await input(0).fill("long");await input(0).press("Enter");
   if (!after) await page.getByRole("button",{name:"Zobraziť jazdy",exact:true}).click();
-  await page.getByRole("button",{name:"Vybrať Comfort",exact:true}).click();
+  await page.getByRole("button",{name:"Vybrať Economy",exact:true}).click();
   await shot("vehicles");
   await page.getByRole("button",{name:"Pokračovať",exact:true}).click();
   await page.locator(".checkout-summary").waitFor();
@@ -111,7 +111,7 @@ test("Priebeh výberu trasy – video", async ({ browser, baseURL }, info) => {
     await expect(field(0).locator("gmp-place-address")).toHaveText("Eurovea, Bratislava");
     await pause();
     await page.getByRole("button",{name:"Zobraziť ceny"}).click();
-    await page.getByRole("button",{name:"Vybrať Comfort",exact:true}).click();
+    await page.getByRole("button",{name:"Vybrať Economy",exact:true}).click();
     await pause();
     await page.getByRole("button",{name:"Pokračovať",exact:true}).click();
     await page.locator(".checkout-summary").waitFor();

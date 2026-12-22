@@ -36,7 +36,7 @@ test("empty scopes, read-only refresh, no periodic list polling and no demo rece
 test("20-item page, opaque nextCursor, deduplication, tie timestamps, four categories and mobile accessibility",async({page})=>{
   const s=await fixture(page);s.active=Array.from({length:20},(_,i)=>item(i+1,["SEARCHING","ASSIGNED","ARRIVED","IN_PROGRESS"][i%4]));s.next=cursor;s.second=[item(20),...Array.from({length:5},(_,i)=>item(i+21))];
   await page.setViewportSize({width:390,height:844});await page.goto("/moje-jazdy");await expect(cards(page)).toHaveCount(20);
-  for(const category of ["Comfort","Business","First Class","XXL"])await expect(page.locator(".customer-bookings")).toContainText(category);
+  for(const category of ["Economy","Business","First Class","XXL"])await expect(page.locator(".customer-bookings")).toContainText(category);
   await page.getByRole("button",{name:"Načítať ďalšie",exact:true}).dblclick();await expect(cards(page)).toHaveCount(25);expect(s.reads.filter(q=>q.includes("cursor="))).toHaveLength(1);expect(s.reads.at(-1)).toContain("cursor="+cursor);await expect(page.getByRole("button",{name:"Načítať ďalšie",exact:true})).toHaveCount(0);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   expect((await new AxeBuilder({page}).include("main").analyze()).violations).toEqual([]);

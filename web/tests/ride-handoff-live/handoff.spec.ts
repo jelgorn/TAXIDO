@@ -22,7 +22,7 @@ async function choose(page: Page, logged = false) {
   await selectVehicle(page);
 }
 async function selectVehicle(page: Page) {
-  await expect(page.locator(".vehicle-amount").first()).toContainText("€"); await page.getByRole("button", { name: "Vybrať Comfort", exact: true }).click();
+  await expect(page.locator(".vehicle-amount").first()).toContainText("€"); await page.getByRole("button", { name: "Vybrať Economy", exact: true }).click();
   await page.getByRole("button", { name: "Pokračovať", exact: false }).click();
   await expect(page).toHaveURL(/jazda\/potvrdenie$/);
 }

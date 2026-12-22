@@ -64,11 +64,11 @@ test("map library outage leaves Places usable and recovery keeps selected points
     await input.fill(id);
     await input.press("Enter");
   }
-  await expect(page.getByRole("button", { name: "Vybrať Comfort" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Vybrať Economy" })).toBeEnabled();
   await page.evaluate(() => Reflect.deleteProperty(window, "__routeGoogleFailure"));
   await retry.click();
   await expect(page.getByRole("button", { name: "Zväčšiť mapu" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Vybrať Comfort" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Vybrať Economy" })).toBeEnabled();
   await expect(page.getByRole("button", { name: "Zobraziť celú trasu" })).toHaveCount(0);
   expect(state.external).toEqual([]);
 });

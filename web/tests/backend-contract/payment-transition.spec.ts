@@ -144,7 +144,7 @@ test("@visual-payment-transition expired checkout restores the prior route and a
   state.intentStatus = "EXPIRED";
   await page.clock.fastForward(21_000);
   await expect(page.getByText("Platnosť platby vypršala.", { exact: true })).toBeVisible();
-  await expect(page.locator(".checkout-summary")).toContainText("Comfort");
+  await expect(page.locator(".checkout-summary")).toContainText("Economy");
   await expect(page.getByRole("button", { name: "Overiť cenu znova" })).toBeVisible();
   await expect(page.getByRole("button", { name: checkoutAction, exact: true })).toHaveCount(0);
   expect(state.posts).toBe(1);

@@ -46,7 +46,7 @@ for (const [width, height, dark] of [[320, 640, false], [768, 900, false], [1920
     await page.goto("/jazda");
     await selectFixtureLocation(page, "cieľa", "48.2", "17.2");
     await selectFixtureLocation(page, "vyzdvihnutia", "48.1", "17.1");
-    const comfort = page.getByRole("button", { name: "Vybrať Comfort", exact: true });
+    const comfort = page.getByRole("button", { name: "Vybrať Economy", exact: true });
     await comfort.click();
     await expect(page.locator(".route-form-panel")).toBeVisible();
     const clipped = await page.locator(".vehicle-option").evaluateAll(cards => cards.flatMap(card => {

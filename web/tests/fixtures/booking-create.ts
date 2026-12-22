@@ -81,7 +81,7 @@ export async function fixture(page: Page, now = Date.now) {
     return route.fulfill({status:404,json:{code:"UNEXPECTED_ENDPOINT"}});
   }); return Object.assign(state,{control});
 }
-export async function selection(page: Page, category = "Comfort") {
+export async function selection(page: Page, category = "Economy") {
   await page.goto("/jazda"); await page.waitForLoadState("networkidle");
   for(const [label,lat,lon] of [["cieľa","48.2","17.2"],["vyzdvihnutia","48.1","17.1"]]) {
     await selectFixtureLocation(page, label, lat, lon);

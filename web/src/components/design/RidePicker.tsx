@@ -10,7 +10,7 @@ import { initialEstimate, type EstimateState } from "@/features/route/ride-optio
 import { feedback } from "@/lib/feedback";
 export const vehicles = [
   {
-    name: "Comfort",
+    name: "Economy",
     desc: "Pohodlná jazda na každý deň",
     seats: 4,
     price: "7,50",
@@ -38,7 +38,7 @@ export const vehicles = [
   },
 ];
 export const publicVehicles = [
-  { category: "ECONOMY", name: "Comfort", desc: vehicles[0].desc, image: vehicles[0].image, tag: vehicles[0].tag },
+  { category: "ECONOMY", name: "Economy", desc: vehicles[0].desc, image: vehicles[0].image, tag: vehicles[0].tag },
   { category: "BUSINESS", name: "Business", desc: vehicles[1].desc, image: vehicles[1].image, tag: vehicles[1].tag },
   { category: "FIRST_CLASS", name: "First Class", desc: "Najvyššia trieda vozidla", image: "/assets/vehicle-first-class-v2.webp", tag: "First Class" },
   { category: "XX7", name: "XXL", desc: vehicles[2].desc, image: vehicles[2].image, tag: vehicles[2].tag },

@@ -572,7 +572,7 @@ a neposielajte do logov. Prvý Driver začína OFFLINE so schváleným vozidlom.
 syntetický profil. Druhý Driver ostane OFFLINE.
 
 1. Na webe zadajte súradnice vyzdvihnutia `48.1, 17.1` a cieľa `48.2, 17.2`.
-   Vyberte Comfort, overte a odsúhlaste serverovú cenu. Vyberte CASH a vytvorte objednávku; CARD sa neponúka.
+   Vyberte Economy, overte a odsúhlaste serverovú cenu. Vyberte CASH a vytvorte objednávku; CARD sa neponúka.
 2. V APK sa prihláste ako Driver. Prejdite online, povoľte polohu a potvrďte spustenie zdieľania.
    Runner dodáva syntetickú GPS polohu pri vyzdvihnutí. Počkajte na SYSTEM ponuku z AD03, otvorte ju a prijmite.
 3. V APK potvrďte príchod, začatie a dokončenie. Web zobrazí stav jazdy a históriu.
