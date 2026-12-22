@@ -42,7 +42,6 @@ class RideE2eDeviceTest {
     }
     private fun waitText(text: String) { privacy.stage = "b-wait-" + text; compose.waitUntil(30000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() } }
     private fun click(text: String) {
-        if (text == "Zrušiť vyhľadávanie") compose.awaitKeyboard(compose.activity.window.decorView)
         privacy.stage = "b-click-" + text
         // Icon-only controls (home, back) expose a content description instead of text.
         val action = (hasText(text) or hasContentDescription(text)) and hasClickAction()
@@ -68,7 +67,7 @@ class RideE2eDeviceTest {
         }
     }
     private fun quote() {
-        click("Kam cestujete?"); click("Zrušiť vyhľadávanie"); click("Nástup"); fixturePoint("48.1", "17.1"); click("Cieľ"); fixturePoint("48.2", "17.2")
+        click("Kam cestujete?"); compose.closeSearch(compose.activity.window.decorView); click("Nástup"); fixturePoint("48.1", "17.1"); click("Cieľ"); fixturePoint("48.2", "17.2")
         click("Pokračovať ku kategórii"); click("Vybrať Comfort"); waitText("Potvrďte svoju jazdu"); waitText("1.23 € s DPH")
     }
     /** One card intent, then only the verified authorization creates the booking and opens the active ride. */

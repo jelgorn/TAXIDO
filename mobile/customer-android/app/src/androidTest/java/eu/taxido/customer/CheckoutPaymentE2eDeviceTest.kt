@@ -51,7 +51,6 @@ class CheckoutPaymentE2eDeviceTest {
         }
     }
     private fun click(text: String) {
-        if (text == "Zrušiť vyhľadávanie") compose.awaitKeyboard(compose.activity.window.decorView)
         compose.waitUntil(30000) { compose.onAllNodes((hasText(text, substring = true) or hasContentDescription(text)) and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode((hasText(text, substring = true) or hasContentDescription(text)) and hasClickAction()).scrollToVisible().performClick()
     }
@@ -69,7 +68,7 @@ class CheckoutPaymentE2eDeviceTest {
     /** Home -> editor A/B -> four estimates -> selected category -> authoritative quote -> checkout. */
     private fun reachCheckout() {
         privacy.stage = "i24-checkout-route"
-        click("Kam cestujete?"); click("Zrušiť vyhľadávanie"); click("Nástup"); point("48.1", "17.1"); click("Cieľ"); point("48.2", "17.2")
+        click("Kam cestujete?"); compose.closeSearch(compose.activity.window.decorView); click("Nástup"); point("48.1", "17.1"); click("Cieľ"); point("48.2", "17.2")
         click("Pokračovať ku kategórii")
         waitText("Vybrať Comfort"); click("Vybrať Comfort")
         // The binding offer opens checkout by itself; there is no separate summary step.
@@ -96,7 +95,7 @@ class CheckoutPaymentE2eDeviceTest {
         val config = fixture(); val gateway = gatewayMonitor()
         try {
             login(config); reachCheckout()
-            waitText("z toho DPH"); compose.onNodeWithText("Upraviť trasu").assertExists()
+            waitText("z toho DPH"); compose.onNodeWithContentDescription("Späť").assertExists()
             compose.onNodeWithText("Platba kartou cez GoPay").assertExists(); compose.onNodeWithText("Hotovosť").assertDoesNotExist()
             val intent = payAndWaitForIntent(config)
             control(config, "/batch") // the real worker creates the synthetic GoPay payment; the gateway URL then reaches the app

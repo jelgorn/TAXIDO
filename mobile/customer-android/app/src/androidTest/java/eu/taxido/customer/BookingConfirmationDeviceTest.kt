@@ -34,7 +34,8 @@ class BookingConfirmationDeviceTest {
     private val font = mutableFloatStateOf(1f)
     private val route = mutableStateOf(RouteState())
     private lateinit var model: BookingViewModel
-    private var edits = 0
+    private val profileState = mutableStateOf(ProfileState())
+    private var backs = 0; private var profileOpens = 0; private var profileReloads = 0; private var renewals = 0
     private fun open() {
         val api = RouteDeviceApi(); val auth = AuthRepository(api, RouteTestStore()); runBlocking { auth.login("synthetic@example.test", "synthetic-password") }
         val store = object : PendingBookingStore { override fun load(account: UUID): PendingBooking? = null; override fun save(value: PendingBooking) {}; override fun clear(account: UUID) {} }
@@ -45,13 +46,13 @@ class BookingConfirmationDeviceTest {
             "2.46".toBigDecimal(), "2.00".toBigDecimal(), "0.46".toBigDecimal(), 23.toBigDecimal(), now, now.plusSeconds(300))
         route.value = RouteState(draft = draft, quote = quote, epoch = auth.state.value.epoch)
         val profile = CustomerProfile(UUID.randomUUID(), auth.state.value.identity!!.accountId, "Žofia", "Testová", "+421900000025", "sk", now, now)
-        val profileState = ProfileState(profile, profile.form(), loaded = true, epoch = auth.state.value.epoch)
+        profileState.value = ProfileState(profile, profile.form(), loaded = true, epoch = auth.state.value.epoch)
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, font.floatValue)) {
                 TaxidoDesignTheme(dark.value) {
                     Surface(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), color = LocalTaxidoColors.current.background) {
-                        BookingScreen(state.value, route.value, profileState, model, {}, {}, null) { edits++ }
+                        BookingScreen(state.value, route.value, profileState.value, model, { backs++ }, { profileOpens++ }, null, { profileReloads++ }, { renewals++ })
                     }
                 }
             }
@@ -76,7 +77,10 @@ class BookingConfirmationDeviceTest {
             compose.onNodeWithText("Hotovosť").assertDoesNotExist(); capture("confirmation-$suffix")
         }
         compose.runOnIdle { route.value = route.value.copy(expired = true) }
-        compose.onNodeWithText("Pokračovať k platbe").performScrollTo().assertIsNotEnabled(); capture("expired")
+        // One reason and one action: the expired price is renewed, payment is not offered next to it.
+        compose.onNodeWithText("Pokračovať k platbe").assertDoesNotExist()
+        compose.onNodeWithText("Obnoviť cenu").performScrollTo().assertHeightIsAtLeast(48.dp).performClick(); capture("expired")
+        assertEquals(1, renewals)
         compose.runOnIdle { state.value = BookingState(ready = true, pending = PendingBooking(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID().toString(), Instant.now())) }
         compose.onNodeWithText("Overiť pôvodnú objednávku opätovným odoslaním").performScrollTo().performClick()
         compose.onNodeWithText("Overiť pôvodnú objednávku?").assertExists()
@@ -93,14 +97,38 @@ class BookingConfirmationDeviceTest {
         compose.onNodeWithText("z toho DPH 0.46 € (23 %)").assertExists()
         compose.onNodeWithText("Platba kartou cez GoPay").assertExists()
         compose.onNodeWithText("Objednávka vznikne až po overenej autorizácii", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("Upraviť trasu").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
-        assertEquals(1, edits)
+        // The arrow is the way back to the route; there is no second one in the content.
+        compose.onNodeWithText("Upraviť trasu").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Späť").assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(1, backs)
         compose.onNodeWithText("Pokračovať k platbe").performScrollTo().assertIsEnabled()
         // Creating the payment shows its progress inside the action; a second click cannot start another command.
         compose.runOnIdle { state.value = BookingState(ready = true, cardAvailable = true, busy = true, committing = true) }
         compose.onNodeWithText("Overujeme objednávku", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Pripravujeme platbu…").performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithText("Upraviť trasu").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Späť").performClick()
+        assertEquals("no way out while the payment is being created", 1, backs)
+    }
+    @Test fun everyBlockedCheckoutShowsOneReasonAndTheStepThatSolvesIt() {
+        open()
+        val complete = profileState.value
+        compose.runOnIdle { state.value = BookingState(busy = true) }
+        // The first check keeps the title and content; only the action waits.
+        compose.onNodeWithText("Potvrďte svoju jazdu").assertIsDisplayed()
+        compose.onNodeWithText("Overujeme objednávku…").performScrollTo().assertIsNotEnabled()
+        compose.runOnIdle { state.value = BookingState(ready = true, cardAvailable = false); profileState.value = complete.copy(profile = null, editing = true) }
+        compose.onNodeWithText("Platba kartou teraz nie je dostupná", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Doplniť profil").performScrollTo().performClick(); assertEquals(1, profileOpens)
+        compose.runOnIdle { profileState.value = ProfileState(failure = Failure.NETWORK, epoch = complete.epoch) }
+        compose.onNodeWithText("Skúsiť znova").performScrollTo().performClick(); assertEquals(1, profileReloads)
+        compose.runOnIdle { profileState.value = ProfileState(busy = true, epoch = complete.epoch) }
+        compose.onNodeWithText("Načítavame profil…").performScrollTo().assertIsNotEnabled()
+        compose.runOnIdle { profileState.value = complete }
+        compose.onNodeWithText("Platba kartou teraz nie je dostupná. Trasa zostáva pripravená.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Pokračovať k platbe").assertDoesNotExist()
+        compose.onNodeWithText("Skúsiť znova").performScrollTo().assertIsEnabled()
+        compose.runOnIdle { state.value = state.value.copy(cardAvailable = true) }
+        compose.onNodeWithText("Pokračovať k platbe").performScrollTo().assertIsEnabled()
     }
     @Test fun authorizedCardIsNeverPresentedAsPaidOrAsAConfirmedRide() {
         open()

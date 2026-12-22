@@ -168,10 +168,10 @@ private fun RouteFacts(trip: Trip, full: Boolean) {
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(trip.category, style = TaxidoType.button)
         if (full) {
-            RideRouteRow(trip.origin, false, "Nástup")
-            trip.stop?.let { RideRouteRow(it, false, "Zastávka") }
+            TaxidoRouteStops(listOf(RouteStopLine(RouteStop.PICKUP, trip.origin, "Nástup")))
+            trip.stop?.let { TaxidoRouteStops(listOf(RouteStopLine(RouteStop.VIA, it, "Zastávka"))) }
         }
-        RideRouteRow(trip.destination, true, "Cieľ")
+        TaxidoRouteStops(listOf(RouteStopLine(RouteStop.DESTINATION, trip.destination, "Cieľ")))
         trip.metrics?.let { Text(it, style = TaxidoType.supporting) }
     }
 }

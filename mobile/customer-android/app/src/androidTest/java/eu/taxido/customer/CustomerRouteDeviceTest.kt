@@ -141,7 +141,7 @@ class CustomerRouteDeviceTest {
         val id = model.state.value.quote!!.quoteId
         click("Upraviť body trasy")
         openActiveField()
-        click("Zrušiť vyhľadávanie")
+        click("Späť")
         compose.runOnIdle { model.step(3) }
         compose.waitUntil(10_000) { map.quoteRoad == expected }
         assertEquals(id, model.state.value.draft.quoteReference)
@@ -173,7 +173,7 @@ class CustomerRouteDeviceTest {
         assertFalse(home.value); assertTrue(model.state.value.searching)
         click("Syntetická adresa · test adapter")
         assertNotNull(model.state.value.draft.pickup); assertFalse(model.state.value.searching)
-        openActiveField(); click("Zrušiť vyhľadávanie")
+        openActiveField(); click("Späť")
         assertFalse(model.state.value.searching); assertTrue(model.search.state.value.suggestions.isEmpty())
         model.viewModelScope.cancel()
     }

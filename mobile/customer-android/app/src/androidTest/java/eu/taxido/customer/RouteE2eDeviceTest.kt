@@ -40,7 +40,6 @@ class RouteE2eDeviceTest {
     }
     private fun waitText(text: String) { compose.waitUntil(30000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() } }
     private fun click(text: String) {
-        if (text == "Zrušiť vyhľadávanie") compose.awaitKeyboard(compose.activity.window.decorView)
         // Icon-only controls (for example the home button) expose a content description instead of text.
         compose.waitUntil(30000) { compose.onAllNodes((hasText(text, substring = true) or hasContentDescription(text)) and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode((hasText(text) or hasContentDescription(text)) and hasClickAction()).scrollToVisible().performClick()
@@ -58,7 +57,7 @@ class RouteE2eDeviceTest {
     @Test fun realQuoteInvalidationErrorsLossAndAccountIsolation() {
         val config = fixture(); privacy.stage = "i24-login"
         waitText("Prihlásenie"); fill("E-mail", config.getString("email")); fill("Heslo", config.getString("password")); click("Prihlásiť sa")
-        waitHome(); click("Účet"); click("Osobné údaje"); waitText("Doplňte svoj profil"); click("Späť"); click("Domov"); click("Kam cestujete?"); click("Zrušiť vyhľadávanie"); click("Nástup"); waitText("Mapa teraz nie je dostupná"); click("Zrušiť vyhľadávanie")
+        waitHome(); click("Účet"); click("Osobné údaje"); waitText("Doplňte svoj profil"); click("Späť"); click("Domov"); click("Kam cestujete?"); compose.closeSearch(compose.activity.window.decorView); click("Nástup"); waitText("Mapa teraz nie je dostupná"); compose.closeSearch(compose.activity.window.decorView)
         compose.onNodeWithText("Diagnostika / test súradníc").assertDoesNotExist()
         click("Pokračovať ku kategórii"); waitText("Vyberte a potvrďte všetky body trasy.")
         assertEquals(0, control(config, "/counts").getInt("posts"))
@@ -83,20 +82,21 @@ class RouteE2eDeviceTest {
         val economy = model().state.value.quote!!.quoteId
         // The checkout has one way back: the vehicle step, the editor, then Home; nothing is lost on the way.
         click("Späť"); waitText("Potvrdená cena"); click("Späť"); waitText("Kam cestujete?"); click("Späť"); waitHome()
-        compose.onNodeWithText("Kam cestujete?").assertIsDisplayed(); click("Účet"); click("Osobné údaje"); click("Späť"); click("Domov"); click("Kam cestujete?"); click("Zrušiť vyhľadávanie")
+        compose.onNodeWithText("Kam cestujete?").assertIsDisplayed(); click("Účet"); click("Osobné údaje"); click("Späť"); click("Domov"); click("Kam cestujete?"); compose.closeSearch(compose.activity.window.decorView)
         // The editor reopens at step 1 with the complete draft; the retained quote must be shown again without a new POST.
         privacy.stage = "i24-retained-quote"
         click("Pokračovať ku kategórii"); waitText("Potvrdená cena"); click("Pokračovať")
         checkout("1.23 € s DPH"); assertEquals(economy, model().state.value.quote!!.quoteId)
         assertEquals(1, control(config, "/counts").getInt("posts"))
-        click("Upraviť trasu"); waitText("Potvrdená cena"); click("Zmeniť kategóriu"); click("Business"); assertNull(model().state.value.quote)
+        click("Späť"); waitText("Potvrdená cena"); click("Zmeniť kategóriu"); click("Business"); assertNull(model().state.value.quote)
         assertNull(model().state.value.draft.quoteReference); assertEquals(1, control(config, "/counts").getInt("posts"))
         privacy.stage = "i24-business"; click("Vybrať Business"); checkout("2.46 € s DPH"); control(config, "/assert-business")
         assertNotEquals(economy, model().state.value.quote!!.quoteId)
         assertEquals(2, control(config, "/counts").getInt("posts"))
         privacy.stage = "i24-expiry"
-        compose.waitUntil(35000) { model().state.value.expired }; waitText("Cenová ponuka už nie je platná.")
-        click("Upraviť trasu"); waitText("Cenová ponuka už neplatí.")
+        compose.waitUntil(35000) { model().state.value.expired }; waitText("Cenová ponuka už neplatí.")
+        compose.onNodeWithText("Pokračovať k platbe").assertDoesNotExist(); compose.onNodeWithText("Obnoviť cenu").assertExists()
+        click("Späť"); waitText("Vyberte vozidlo"); waitText("Cenová ponuka už neplatí.")
         compose.onNodeWithText("Pokračovať").assertDoesNotExist(); assertEquals(2, control(config, "/counts").getInt("posts"))
         // Refreshing after expiry is explicit, keeps the category and never creates a quote by itself.
         click("Obnoviť ceny"); waitText("Vybrať Business"); assertEquals(2, control(config, "/counts").getInt("posts"))
@@ -112,7 +112,7 @@ class RouteE2eDeviceTest {
         compose.onNodeWithText("Potvrďte svoju jazdu").assertDoesNotExist(); assertEquals(5, control(config, "/counts").getInt("posts"))
         // Without estimates for the changed route the separate summary step stays the fallback, including the read-only quote check.
         privacy.stage = "i24-fallback"
-        click("Upraviť body trasy"); click("Nástup"); fixturePoint("47.1", "17.1"); assertNull(model().state.value.quote)
+        click("Späť"); click("Nástup"); fixturePoint("47.1", "17.1"); assertNull(model().state.value.quote)
         click("Pokračovať ku kategórii"); compose.waitUntil(30000) { model().offers.value.failure != null }
         control(config, "/ok"); click("Skontrolovať trasu a cenu"); waitText("Zhrnutie jazdy"); quote(); waitText("€ s DPH")
         click("Overiť existujúcu ponuku"); compose.waitUntil(30000) { !model().state.value.busy }
@@ -125,7 +125,7 @@ class RouteE2eDeviceTest {
         assertEquals(0, control(config, "/counts").getInt("bookings")); control(config, "/assert-business")
         privacy.stage = "i24-account-switch"; click("Späť"); waitText("Vyberte vozidlo"); click("Späť"); click("Späť"); waitHome(); click("Účet"); click("Odhlásiť sa"); waitText("Odhlásenie je potvrdené.")
         fill("E-mail", config.getString("otherEmail")); fill("Heslo", config.getString("password")); click("Prihlásiť sa"); waitHome()
-        click("Kam cestujete?"); click("Zrušiť vyhľadávanie"); click("Nástup"); assertNull(model().state.value.draft.pickup); assertNull(model().state.value.quote)
+        click("Kam cestujete?"); compose.closeSearch(compose.activity.window.decorView); click("Nástup"); assertNull(model().state.value.draft.pickup); assertNull(model().state.value.quote)
         fixturePoint("48.1", "17.1") // A new private draft must disappear on true process death.
         assertEquals(0, control(config, "/counts").getInt("bookings"))
         File(context.noBackupFilesDir, "i24-stage-one.json").writeText("""{"realSpring":true,"serverPricing":true,"quoteLossNoRetry":true,"accountSwitch":true,"invalidRoute":true,"rotation":true,"processIdBefore":${android.os.Process.myPid()}}""")
@@ -133,7 +133,7 @@ class RouteE2eDeviceTest {
     @Test fun afterRealProcessDeathSessionRestoresButSensitiveDraftDoesNot() {
         val config = fixture(); privacy.stage = "i24-process-death"
         compose.waitUntil(30000) { auth.state.value.status == SessionStatus.AUTHENTICATED }
-        waitHome(); click("Kam cestujete?"); click("Zrušiť vyhľadávanie"); click("Nástup")
+        waitHome(); click("Kam cestujete?"); compose.closeSearch(compose.activity.window.decorView); click("Nástup")
         assertNull(model().state.value.draft.pickup); assertNull(model().state.value.quote)
         val counts = control(config, "/counts"); assertEquals(0, counts.getInt("bookings")); assertEquals(6, counts.getInt("posts"))
         val result = JSONObject(File(context.noBackupFilesDir, "i24-stage-one.json").readText())

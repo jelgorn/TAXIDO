@@ -39,7 +39,9 @@ internal fun CompletedRideSection(title: String, content: @Composable ColumnScop
 
 @Composable
 internal fun CompletedRideRouteSection(detail: BookingView) = CompletedRideSection("Trasa") {
-    detail.routeLines().forEach { RideRouteRow(it.title, it.destination, it.subtitle); Spacer(Modifier.height(12.dp)) }
+    TaxidoRouteStops(detail.routeLines().map {
+        RouteStopLine(if (it.destination) RouteStop.DESTINATION else if (it.historicVia) RouteStop.VIA else RouteStop.PICKUP, it.title, it.subtitle)
+    })
 }
 
 /** Price and payment: ride completion, chosen method and confirmed settlement are kept apart. */

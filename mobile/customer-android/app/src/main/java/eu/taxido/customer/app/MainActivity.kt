@@ -224,14 +224,20 @@ class MainActivity : ComponentActivity() {
                                 shell.open(CustomerDestination.HOME)
                             }
                         },
-                        profile = { ProfileScreen(if (profile.epoch == state.epoch) profile else ProfileState(), profiles,
+                        profile = {
+                            // Opened from the checkout to fill in what is missing: a saved profile leads straight back to the ride.
+                            if (navigation.profileFromCheckout) LaunchedEffect(profile.saveConfirmed, profile.profile != null) {
+                                if (profile.epoch == state.epoch && profile.profile != null && !profile.editing && !profile.busy && profile.saveConfirmed != false) shell.back()
+                            }
+                            ProfileScreen(if (profile.epoch == state.epoch) profile else ProfileState(), profiles,
                             { shell.back() }) },
                         account = { AccountScreen(form, state, model) },
                         booking = { BookingScreen(if (booking.epoch == state.epoch) booking else BookingState(), routeState, profile, bookings,
                             // The held quote stays valid, so back returns to the order. A payment in progress never reopens the editor.
                             { shell.open(if (paymentInProgress || booking.booking != null || routeState.draft.error() != null) CustomerDestination.HOME else CustomerDestination.ROUTE) },
                             { shell.open(CustomerDestination.PROFILE) }, { id -> shell.rides(eu.taxido.customer.core.network.BookingScope.ACTIVE); shell.detail(id) },
-                            editRoute = { shell.open(CustomerDestination.ROUTE) }) },
+                            reloadProfile = profiles::reload,
+                            renewPrice = { route.step(2); route.refreshEstimates(); shell.open(CustomerDestination.ROUTE) }) },
                         rides = { RideScreen(if (ride.epoch == state.epoch) ride else RideState(), navigation.bookingScope, navigation.bookingId,
                             rides, graph.map, shell::detail, shell::rides, { shell.open(CustomerDestination.HOME) },
                             { shell.open(CustomerDestination.SUPPORT) },

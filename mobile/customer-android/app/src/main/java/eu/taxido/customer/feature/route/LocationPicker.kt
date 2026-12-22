@@ -27,7 +27,6 @@ internal fun LocationPicker(state: RouteState, search: PlaceSearchState, model: 
         if (state.searching) Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(TaxidoSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
             AddressPicker(search, model::queryAddress, model::suggestion, model.search.googleAttribution)
-            TaxidoButton("Zrušiť vyhľadávanie", model::cancelEdit, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY)
         } else {
             TaxidoDestinationSearch("Vyhľadať adresu", Modifier.fillMaxWidth().padding(horizontal = TaxidoSpacing.base, vertical = TaxidoSpacing.sm), model::openSearch)
             Box(Modifier.weight(1f).fillMaxWidth()) {

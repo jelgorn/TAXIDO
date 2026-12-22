@@ -178,7 +178,7 @@ class CrossAppE2eDeviceTest {
         }
     }
     private fun create(second: Boolean = false, pickupLatitude: String? = null): String {
-        click("Kam cestujete?"); click("Zrušiť vyhľadávanie", invokeSemantics = true)
+        click("Kam cestujete?"); compose.closeSearch(compose.activity.window.decorView)
         click("Nástup", invokeSemantics = true)
         fixturePoint("pickup", pickupLatitude ?: if (customerRoutes && second) "48.145678" else "48.123456", "17.123456")
         click("Cieľ", invokeSemantics = true); fixturePoint("dropoff", "48.4", "17.4")
@@ -229,9 +229,9 @@ class CrossAppE2eDeviceTest {
                 checkNotNull(value.quote).quoteId
             }
             lastRouteQuote = quote.toString()
-            click("Upraviť trasu"); waitText("Potvrdená cena")
-            click("Upraviť body trasy")
-            compose.onNodeWithTag("route-field-" + route.state.value.target).performClick(); click("Zrušiť vyhľadávanie", invokeSemantics = true)
+            click("Späť"); waitText("Potvrdená cena")
+            click("Späť")
+            compose.onNodeWithTag("route-field-" + route.state.value.target).performClick(); compose.closeSearch(compose.activity.window.decorView)
             click("Pokračovať ku kategórii", invokeSemantics = true)
             waitText("Potvrdená cena")
             compose.runOnIdle { assertEquals(quote, route.state.value.draft.quoteReference) }

@@ -28,6 +28,7 @@ import eu.taxido.customer.core.ui.message
 import eu.taxido.customer.feature.profile.ProfileState
 import eu.taxido.customer.feature.route.RouteState
 import eu.taxido.customer.feature.route.displayName
+import eu.taxido.customer.feature.route.stopLines
 
 internal suspend fun pollCheckout(read: () -> Unit, exhausted: () -> Unit) {
     repeat(300) { delay(3000); read() }
@@ -40,7 +41,8 @@ private fun launchGateway(context: android.content.Context, url: java.net.URI): 
 
 @Composable
 fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState, model: BookingViewModel,
-    back: () -> Unit, openProfile: () -> Unit, openBooking: ((java.util.UUID) -> Unit)? = null, editRoute: (() -> Unit)? = null) {
+    back: () -> Unit, openProfile: () -> Unit, openBooking: ((java.util.UUID) -> Unit)? = null,
+    reloadProfile: () -> Unit = {}, renewPrice: () -> Unit = back) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var launchFailed by remember(state.pending?.key) { mutableStateOf(false) }
@@ -60,6 +62,8 @@ fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState,
         }
     }
     if (state.committing) created = true
+    // The first check runs under the finished checkout with its action loading, so titles and content do not swap.
+    val confirming = state.pending == null && state.booking == null && (state.ready || state.busy && state.failure == null)
     val gateway = state.payment?.takeIf { it.status in setOf(PaymentIntentStatus.PENDING_AUTHORIZATION, PaymentIntentStatus.UNKNOWN) && it.gwUrl != null }
     LaunchedEffect(gateway?.id, gateway?.gwUrl, created) {
         if (gateway != null && created && !opened && java.time.Instant.now().isBefore(gateway.expiresAt)) {
@@ -76,7 +80,7 @@ fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState,
         confirmButton = { TaxidoButton("Opätovne odoslať pôvodnú objednávku", { replay = false; model.replay() }) },
         dismissButton = { TaxidoButton("Späť", { replay = false }, variant = TaxidoButtonVariant.TEXT) })
     Column(Modifier.fillMaxSize()) {
-    TaxidoTopBar(if (state.booking != null) "Objednávka je potvrdená" else if (state.pending != null || !state.ready) "Overenie objednávky" else "Potvrďte svoju jazdu", { if (!state.busy) back() })
+    TaxidoTopBar(if (state.booking != null) "Objednávka je potvrdená" else if (!confirming) "Overenie objednávky" else "Potvrďte svoju jazdu", { if (!state.busy) back() })
     TaxidoFormLayout("", "", showBrand = false) {
         state.failure?.let {
             TaxidoFormFeedback(if (it == Failure.STORAGE) "Uložená objednávka sa nedá overiť, preto teraz nemôžete objednať ďalšiu. Skontrolujte Moje jazdy alebo kontaktujte podporu. Odinštalovanie aplikácie objednávku nezruší."
@@ -101,7 +105,11 @@ fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState,
                 PaymentIntentStatus.EXPIRED -> if (payment.checkoutResolved) "Čas na platbu vypršal a objednávka nevznikla. Vyžiadajte novú cenu."
                     else stringResource(R.string.payment_release_pending)
             }
-            TaxidoFormFeedback(message)
+            TaxidoFormFeedback(message, when {
+                payment.status == PaymentIntentStatus.REJECTED -> TaxidoFeedbackTone.ERROR
+                payment.status == PaymentIntentStatus.EXPIRED -> TaxidoFeedbackTone.WARNING
+                else -> TaxidoFeedbackTone.INFO
+            })
             if (payment.status in setOf(PaymentIntentStatus.PENDING_AUTHORIZATION, PaymentIntentStatus.UNKNOWN) && payment.gwUrl != null)
                 TaxidoButton("Otvoriť GoPay", {
                     opened = true; launchFailed = !launchGateway(context, payment.gwUrl)
@@ -110,8 +118,8 @@ fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState,
         if (launchFailed) TaxidoFormFeedback("Platobnú bránu sa nepodarilo otvoriť. Skúste to znova; nová platba tým nevznikne.", TaxidoFeedbackTone.ERROR)
         if (pollingPaused) TaxidoFormFeedback(stringResource(R.string.payment_polling_paused), TaxidoFeedbackTone.WARNING)
         when {
-            state.busy && !(state.ready && state.committing && state.pending == null && state.booking == null) ->
-                TaxidoFormFeedback("Overujeme objednávku…")
+            confirming -> RideConfirmation(route, profile, state, { model.create(route, profile) }, model::restore, openProfile, reloadProfile, renewPrice)
+            state.busy -> TaxidoFormFeedback("Overujeme objednávku…")
             state.pending != null -> {
                 TaxidoFormFeedback("Výsledok pôvodnej objednávky nie je potvrdený. Mohla už vzniknúť, preto zostáva uložená a novú platbu neponúkame.", TaxidoFeedbackTone.WARNING)
                 TaxidoButton("Načítať stav objednávky", model::restore, Modifier.fillMaxWidth())
@@ -121,45 +129,57 @@ fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState,
                 BookingReceipt(state.booking)
                 openBooking?.let { TaxidoButton("Sledovať jazdu", { it(state.booking.id) }, Modifier.fillMaxWidth()) }
             }
-            state.ready -> RideConfirmation(route, profile, state.cardAvailable, state.busy, { model.create(route, profile) }, openProfile, editRoute)
             else -> TaxidoButton("Skúsiť znova", model::restore, Modifier.fillMaxWidth())
         }
     }
     }
 }
 
-/** Compact checkout: vehicle, A -> B, authoritative price with VAT and one payment action. */
+/** Compact checkout: vehicle, A -> B, payment, authoritative price and exactly one action, the next step that is really possible. */
 @Composable
-private fun RideConfirmation(route: RouteState, profile: ProfileState, cardAvailable: Boolean, busy: Boolean, confirm: () -> Unit,
-    openProfile: () -> Unit, editRoute: (() -> Unit)?) {
+private fun RideConfirmation(route: RouteState, profile: ProfileState, state: BookingState, confirm: () -> Unit, recheck: () -> Unit,
+    openProfile: () -> Unit, reloadProfile: () -> Unit, renewPrice: () -> Unit) {
+    val c = LocalTaxidoColors.current
     val quote = route.quote
-    val usable = quote != null && !route.expired
     TaxidoSurface(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
-            if (quote != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
-                Image(painterResource(quote.category.rideOptionImage()), null, Modifier.size(width = 72.dp, height = 48.dp), contentScale = ContentScale.Fit)
+            if (quote != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.md)) {
+                Image(painterResource(quote.category.rideOptionImage()), null, Modifier.size(width = 72.dp, height = 44.dp), contentScale = ContentScale.Fit)
                 Text(quote.category.displayName(), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             }
-            route.draft.entries().forEach { entry ->
-                Column { Text(entry.title, style = MaterialTheme.typography.labelMedium, color = LocalTaxidoColors.current.mutedForeground)
-                    Text(entry.point?.label ?: "Vyberte miesto") }
-            }
-            if (editRoute != null) TaxidoButton("Upraviť trasu", editRoute, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT, enabled = !busy)
+            TaxidoRouteStops(route.draft.stopLines())
+            HorizontalDivider(color = c.divider)
+            Text("Platba kartou cez GoPay", style = MaterialTheme.typography.bodyMedium)
             if (quote != null) Column {
                 Text("${quote.grossTotal.toPlainString()} € s DPH", style = TaxidoType.price)
                 Text("z toho DPH ${quote.vatTotal.toPlainString()} € (${quote.vatPercent.stripTrailingZeros().toPlainString()} %)",
-                    style = MaterialTheme.typography.bodySmall, color = LocalTaxidoColors.current.mutedForeground)
+                    style = MaterialTheme.typography.bodySmall, color = c.mutedForeground)
             }
-            Text("Platba kartou cez GoPay", style = MaterialTheme.typography.titleSmall)
-            if (profile.profile == null || !profile.loaded) {
-                Text("Pred platbou doplňte a načítajte zákaznícky profil.")
-                TaxidoButton("Otvoriť profil", openProfile, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY)
-            }
-            if (!usable) Text("Cenová ponuka už nie je platná. Upravte trasu a vyžiadajte novú cenu.")
-            if (cardAvailable) TaxidoButton("Pokračovať k platbe", confirm, Modifier.fillMaxWidth(), loading = busy, loadingLabel = "Pripravujeme platbu…",
-                enabled = usable && !busy && profile.loaded && !profile.busy && profile.profile != null)
-            else Text("Platba kartou momentálne nie je dostupná. Novú jazdu zatiaľ nemožno objednať.")
         }
+    }
+    // The first reason that stops the order is the only one shown.
+    val full = Modifier.fillMaxWidth()
+    when {
+        state.busy -> TaxidoButton("Pokračovať k platbe", confirm, full, enabled = false, loading = true,
+            loadingLabel = if (state.committing) "Pripravujeme platbu…" else "Overujeme objednávku…")
+        quote == null || route.expired -> {
+            TaxidoFormFeedback("Cenová ponuka už neplatí.", TaxidoFeedbackTone.WARNING)
+            TaxidoButton("Obnoviť cenu", renewPrice, full)
+        }
+        profile.profile == null && !profile.loaded && profile.failure != null -> {
+            TaxidoFormFeedback("Profil sa nepodarilo načítať. " + profile.failure.message(), TaxidoFeedbackTone.ERROR)
+            TaxidoButton("Skúsiť znova", reloadProfile, full, loading = profile.busy, loadingLabel = "Načítavame profil…")
+        }
+        !profile.loaded || profile.busy -> TaxidoButton("Pokračovať k platbe", confirm, full, enabled = false, loading = true, loadingLabel = "Načítavame profil…")
+        profile.profile == null -> {
+            TaxidoFormFeedback("Na objednanie potrebujeme vaše meno a telefón. Jazda vás tu počká.")
+            TaxidoButton("Doplniť profil", openProfile, full)
+        }
+        !state.cardAvailable -> {
+            TaxidoFormFeedback("Platba kartou teraz nie je dostupná. Trasa zostáva pripravená.", TaxidoFeedbackTone.WARNING)
+            TaxidoButton("Skúsiť znova", recheck, full)
+        }
+        else -> TaxidoButton("Pokračovať k platbe", confirm, full, loadingLabel = "Pripravujeme platbu…")
     }
 }
 

@@ -79,25 +79,27 @@ fun VehicleSelectionPanel(ui: VehicleSelectionUi, onSelect: (VehicleCategory) ->
     onDeclinePriceChange: () -> Unit, modifier: Modifier = Modifier, maxRowsHeight: Dp = 360.dp, showAction: Boolean = true,
     scrollRows: Boolean = true) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
-        // One shared availability note is said once; differing categories keep their own.
+        // One shared availability note is said once, together with the message; differing categories keep their own.
         val shared = ui.rows.map { it.note }.distinct().singleOrNull()?.takeIf { ui.rows.size > 1 }
-        StatusMessage(shared, ui.rows.firstOrNull()?.tone == RowTone.WARNING)
+        val status = if (ui.warning) ui.message else listOfNotNull(shared, ui.message).joinToString(". ").ifEmpty { null }
+        // A state that blocks the order comes first; an ordinary note stays below the four categories.
+        if (ui.warning) StatusMessage(status, true)
         // Inside an already scrolling screen the rows must not scroll a second time.
         if (ui.rows.isNotEmpty()) Column((if (scrollRows) Modifier.heightIn(max = maxRowsHeight).verticalScroll(rememberScrollState()) else Modifier)
             .selectableGroup(),
             verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
-            ui.rows.forEach { row -> VehicleOptionRow(row, shared == null, onSelect) }
+            ui.rows.forEach { row -> VehicleCard(row.category, row.name, row.selected, { onSelect(row.category) }, row.priceText,
+                row.note.takeIf { shared == null }, row.tone == RowTone.WARNING, row.selectable) }
         }
-        // Below the list, so all four categories keep their place; the shared note above carries the meaning.
+        // Below the list, so all four categories keep their place; the note next to it carries the meaning.
         if (ui.noDrivers) TaxidoIllustration(R.drawable.illustration_no_drivers, Modifier.align(Alignment.CenterHorizontally), 160.dp)
         // Placeholders keep the panel's size while the four estimates load; they never carry a price.
-        // The message below already announces the loading.
-        if (ui.rows.isEmpty() && ui.stage == VehicleSelectionStage.LOADING) TaxidoLoadingSkeleton(label = null) {
+        if (ui.rows.isEmpty() && ui.stage == VehicleSelectionStage.LOADING) TaxidoLoadingSkeleton(label = "Načítavame ceny…") {
             Column(verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) { VehicleCategory.entries.forEach { VehicleSkeleton(it) } }
         }
         // Estimates are already on the cards; only a binding or changed price is repeated.
         if (ui.priceText != null && (ui.binding || ui.stage == VehicleSelectionStage.PRICE_CHANGED)) VehiclePriceBlock(ui)
-        StatusMessage(ui.message, ui.warning)
+        if (!ui.warning) StatusMessage(status, shared != null && ui.rows.first().tone == RowTone.WARNING)
         if (ui.stage == VehicleSelectionStage.PRICE_CHANGED || ui.stage == VehicleSelectionStage.OFFER_READY)
             TaxidoButton("Zmeniť kategóriu", onDeclinePriceChange, Modifier.fillMaxWidth(), variant = TaxidoButtonVariant.TEXT)
         if (showAction) VehicleSelectionAction(ui, onAction)
@@ -113,19 +115,19 @@ fun VehicleSelectionAction(ui: VehicleSelectionUi, onAction: (VehicleAction) -> 
         enabled = !checking && ui.cta.enabled && ui.cta.action != VehicleAction.NONE, loading = checking || ui.cta.busy, loadingLabel = label)
 }
 
+/** Every image gets the same box, so the four cars line up. */
+private val VehicleImage = Modifier.size(width = 72.dp, height = 44.dp)
+private val VehicleRowHeight = 60.dp
+
 @Composable
 private fun VehicleSkeleton(category: VehicleCategory) {
     val c = LocalTaxidoColors.current
-    Surface(Modifier.fillMaxWidth().heightIn(min = 76.dp), color = c.surfaceAlt,
-        shape = RoundedCornerShape(TaxidoDimensions.optionRadius)) {
-        Row(Modifier.padding(TaxidoSpacing.sm), verticalAlignment = Alignment.CenterVertically,
+    Surface(Modifier.fillMaxWidth().heightIn(min = VehicleRowHeight), color = c.surface, shape = RoundedCornerShape(TaxidoDimensions.optionRadius),
+        border = BorderStroke(1.dp, c.divider)) {
+        Row(Modifier.padding(horizontal = TaxidoSpacing.md, vertical = TaxidoSpacing.sm), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.md)) {
-            Image(painterResource(category.rideOptionImage()), null, Modifier.size(width = 92.dp, height = 56.dp),
-                contentScale = ContentScale.Fit, alpha = 0.35f)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
-                TaxidoSkeletonBlock(Modifier.fillMaxWidth(.6f).height(20.dp))
-                TaxidoSkeletonBlock(Modifier.fillMaxWidth(.9f).height(14.dp))
-            }
+            Image(painterResource(category.rideOptionImage()), null, VehicleImage, contentScale = ContentScale.Fit, alpha = 0.35f)
+            Box(Modifier.weight(1f)) { TaxidoSkeletonBlock(Modifier.fillMaxWidth(.5f).height(20.dp)) }
             TaxidoSkeletonBlock(Modifier.size(56.dp, 20.dp))
         }
     }
@@ -150,59 +152,43 @@ private fun StatusMessage(text: String?, warning: Boolean) = ProvideTextStyle(Ma
     TaxidoFormFeedback(text, if (warning) TaxidoFeedbackTone.WARNING else TaxidoFeedbackTone.INFO)
 }
 
-/** One selectable category card of either list. Only colour and outline move on selection, so its size stays. */
+/**
+ * One selectable category row: image, name, price and a fixed place for the check mark, so choosing never moves anything.
+ * The class description is the text alternative of the image; it takes no room on the screen.
+ */
 @Composable
-internal fun VehicleCard(selected: Boolean, onSelect: () -> Unit, selectedFill: Color, content: Color, modifier: Modifier, padding: Dp,
-    enabled: Boolean = true, row: @Composable RowScope.() -> Unit) {
+internal fun VehicleCard(category: VehicleCategory, name: String, selected: Boolean, onSelect: () -> Unit, priceText: String? = null,
+    note: String? = null, warning: Boolean = false, enabled: Boolean = true) {
     val c = LocalTaxidoColors.current
     val view = LocalView.current
     val interactions = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(TaxidoDimensions.optionRadius)
+    // Light: neutral fill inside a dark frame. Dark: tinted fill inside a yellow frame.
+    val selectedFill = if (c.surface.luminance() < 0.5f) c.selected else c.surfaceAlt
     val fill by animateColorAsState(if (selected) selectedFill else c.surface, TaxidoMotionTokens.standardTween(), label = "vehicleFill")
     val outline by animateColorAsState(if (selected) c.primary else c.divider, TaxidoMotionTokens.standardTween(), label = "vehicleOutline")
     val stroke by animateDpAsState(if (selected) 2.dp else 1.dp, TaxidoMotionTokens.standardTween(), label = "vehicleStroke")
-    Surface(Modifier.taxidoPressScale(interactions).taxidoFocusRing(interactions, shape), color = fill, contentColor = content, shape = shape,
-        border = BorderStroke(stroke, outline)) {
-        Row(Modifier.fillMaxWidth().then(modifier)
+    // With large text the price moves under the name, so neither is broken mid-word.
+    val large = LocalDensity.current.fontScale > 1.3f
+    Surface(Modifier.taxidoPressScale(interactions).taxidoFocusRing(interactions, shape), color = fill,
+        contentColor = if (enabled || selected) c.foreground else c.mutedForeground, shape = shape, border = BorderStroke(stroke, outline)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = VehicleRowHeight)
             .selectable(selected, interactions, LocalIndication.current, enabled = enabled, role = Role.RadioButton) {
                 // Confirms the changed choice only, never a price or an availability.
                 if (!selected) ViewCompat.performHapticFeedback(view, HapticFeedbackConstantsCompat.SEGMENT_TICK)
                 onSelect()
             }
             .semantics(mergeDescendants = true) { if (selected) stateDescription = "Vybrané" }
-            .padding(padding), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.md), content = row)
-    }
-}
-
-@Composable
-private fun VehicleOptionRow(row: VehicleRowUi, showNote: Boolean, onSelect: (VehicleCategory) -> Unit) {
-    val c = LocalTaxidoColors.current
-    val muted = row.tone == RowTone.MUTED || !row.selectable && !row.selected
-    // Light: neutral fill inside a dark frame. Dark: tinted fill inside a yellow frame.
-    val fill = if (c.surface.luminance() < 0.5f) c.selected else c.surfaceAlt
-    // With large text the price moves under the description, so names are not broken mid-word.
-    val large = LocalDensity.current.fontScale > 1.3f
-    val price: @Composable () -> Unit = {
-        Column(horizontalAlignment = if (large) Alignment.Start else Alignment.End) {
-            Text(row.priceText ?: "—", style = MaterialTheme.typography.titleLarge)
-            if (row.selected) Row(verticalAlignment = Alignment.CenterVertically) {
-                TaxidoGlyph(TaxidoIcons.Success)
-                Text("Vybrané", style = MaterialTheme.typography.bodySmall)
+            .padding(horizontal = TaxidoSpacing.md, vertical = TaxidoSpacing.sm), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.md)) {
+            Image(painterResource(category.rideOptionImage()), category.rideOptionDescription(), VehicleImage, contentScale = ContentScale.Fit)
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleMedium)
+                if (large && priceText != null) Text(priceText, style = MaterialTheme.typography.titleMedium)
+                note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (warning) c.warning else c.mutedForeground) }
             }
+            if (!large && priceText != null) Text(priceText, style = MaterialTheme.typography.titleMedium)
+            Box(Modifier.size(24.dp)) { if (selected) TaxidoGlyph(TaxidoIcons.Success) }
         }
-    }
-    VehicleCard(row.selected, { onSelect(row.category) }, fill, if (muted) c.mutedForeground else c.foreground,
-        Modifier.heightIn(min = 76.dp), TaxidoSpacing.sm, enabled = row.selectable) {
-        Image(painterResource(row.category.rideOptionImage()), null, if (large) Modifier.size(width = 56.dp, height = 40.dp) else Modifier.size(width = 92.dp, height = 56.dp),
-            contentScale = ContentScale.Fit)
-        Column(Modifier.weight(1f)) {
-            Text(row.name, style = MaterialTheme.typography.titleMedium)
-            Text(row.description, style = MaterialTheme.typography.bodySmall, color = c.mutedForeground)
-            row.note?.takeIf { showNote }?.let { Text(it, style = MaterialTheme.typography.bodySmall,
-                color = if (row.tone == RowTone.WARNING) c.warning else c.mutedForeground) }
-            if (large) price()
-        }
-        if (!large) price()
     }
 }

@@ -20,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import eu.taxido.customer.core.ui.design.*
-import eu.taxido.customer.feature.booking.RideRouteRow
 
 enum class Concept(val title: String) {
     Home("Domov"), Route("Kam cestujete?"), Vehicles("Vyberte si jazdu"), Checkout("Potvrďte jazdu"),
@@ -129,8 +128,8 @@ private fun Details(screen: Concept) {
                 }
             }
             HorizontalDivider()
-            if (screen == Concept.Assigned) RideRouteRow("Nivy", false, "Miesto nástupu")
-            else RideRouteRow("Hlavná stanica", true, "Cieľ jazdy")
+            if (screen == Concept.Assigned) TaxidoRouteStops(listOf(RouteStopLine(RouteStop.PICKUP, "Nivy", "Miesto nástupu")))
+            else TaxidoRouteStops(listOf(RouteStopLine(RouteStop.DESTINATION, "Hlavná stanica", "Cieľ jazdy")))
         }
         Concept.History -> {
             Text("Dnes · 14:32", style = TaxidoType.supporting)
@@ -177,8 +176,8 @@ private fun Clear() {
 
 @Composable
 private fun Stops() {
-    RideRouteRow("Nivy", false, "Bratislava")
-    RideRouteRow("Hlavná stanica", true, "Bratislava")
+    TaxidoRouteStops(listOf(RouteStopLine(RouteStop.PICKUP, "Nivy", "Bratislava")))
+    TaxidoRouteStops(listOf(RouteStopLine(RouteStop.DESTINATION, "Hlavná stanica", "Bratislava")))
 }
 
 @Composable

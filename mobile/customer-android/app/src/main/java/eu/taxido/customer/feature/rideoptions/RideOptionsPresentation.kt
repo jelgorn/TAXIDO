@@ -85,7 +85,7 @@ fun RideOptionsFailure.text(): String = when (this) {
     RideOptionsFailure.INVALID_RESPONSE -> "Ceny sa nepodarilo overiť. Skúste to znova."
 }
 
-private const val ESTIMATE_NOTICE = "Orientačný odhad ceny. Záväznú cenu potvrdíme po výbere kategórie."
+private const val ESTIMATE_NOTICE = "Orientačný odhad ceny. Záväznú potvrdíme po výbere."
 
 internal fun buildVehicleSelectionUi(model: RideOfferModel, now: Instant): VehicleSelectionUi {
     val snapshot = model.snapshot
@@ -158,7 +158,7 @@ internal fun buildVehicleSelectionUi(model: RideOfferModel, now: Instant): Vehic
                 else VehicleCtaUi(VehicleAction.RETRY, "Skúsiť znova", enabled = true))
     }
     if (snapshot == null) {
-        return if (model.estimatePhase == EstimatePhase.LOADING) ui(VehicleSelectionStage.LOADING, message = "Načítavame orientačné ceny…",
+        return if (model.estimatePhase == EstimatePhase.LOADING) ui(VehicleSelectionStage.LOADING,
             cta = VehicleCtaUi(VehicleAction.NONE, "Načítavame ceny…", enabled = false, busy = true))
         else ui(VehicleSelectionStage.IDLE, cta = VehicleCtaUi(VehicleAction.NONE, "Najprv potvrďte trasu", enabled = false))
     }
@@ -172,7 +172,6 @@ internal fun buildVehicleSelectionUi(model: RideOfferModel, now: Instant): Vehic
     val selectedPrice = selected?.let { snapshot.estimate.option(it).grossTotal }?.let(::formatEuro)
     if (model.refreshing) {
         return ui(VehicleSelectionStage.REFRESHING, rows(showPrices = true, selectable = false), caption = "Odhad ceny", price = selectedPrice,
-            message = "Obnovujeme ceny. Výber kategórie zostáva zachovaný.",
             cta = VehicleCtaUi(VehicleAction.NONE, "Obnovujeme ceny…", enabled = false, busy = true), validUntil = snapshot.validUntil)
     }
     val anyPriced = snapshot.estimate.options.any { it.priced }

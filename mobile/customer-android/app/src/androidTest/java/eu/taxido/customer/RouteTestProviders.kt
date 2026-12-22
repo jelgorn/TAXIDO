@@ -101,6 +101,13 @@ internal fun androidx.compose.ui.test.junit4.ComposeTestRule.awaitKeyboard(view:
     waitForIdle()
 }
 
+/** The arrow in the top bar is the only way out of an address search; the draft stays. */
+internal fun androidx.compose.ui.test.junit4.ComposeTestRule.closeSearch(view: android.view.View) {
+    awaitKeyboard(view)
+    onNode(hasContentDescription("Späť") and hasClickAction()).assertIsDisplayed().performClick()
+    waitForIdle()
+}
+
 /** The ride list is lazy: walks the whole loaded list, so presence, count and absence never depend on the viewport. */
 internal fun SemanticsNodeInteractionsProvider.listedRides(): Set<String> {
     val list = onNodeWithTag(eu.taxido.customer.feature.booking.RIDE_LIST_TAG)

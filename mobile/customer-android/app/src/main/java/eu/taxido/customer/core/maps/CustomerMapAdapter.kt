@@ -29,6 +29,10 @@ import kotlinx.coroutines.launch
 
 interface CustomerMapAdapter {
     val configured: Boolean
+    /** False also while the picker map failed to load, so choosing on the map is never offered as a dead end. */
+    val pickerAvailable: Boolean get() = configured
+    /** Opening the route editor gives a failed map another chance. */
+    fun recheckPicker() {}
     @Composable fun HomeViewport(modifier: Modifier = Modifier) {
         Column(modifier) { Content(RouteDraft(), "pickup", {}, {}) }
     }
@@ -53,6 +57,9 @@ interface CustomerMapAdapter {
 }
 
 class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAdapter {
+    private var pickerFailed by mutableStateOf(false)
+    override val pickerAvailable get() = configured && !pickerFailed
+    override fun recheckPicker() { pickerFailed = false }
     @Composable override fun HomeViewport(modifier: Modifier) { HomeViewport(HomeLocation(), modifier) }
     @Composable override fun HomeViewport(location: HomeLocation, modifier: Modifier) { CustomerHomeMapViewport(configured, location, modifier) }
     @Composable override fun QuoteViewport(draft: RouteDraft, road: List<Coordinates>?, modifier: Modifier) {
@@ -65,7 +72,7 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
         RouteMap(draft, target, select, point, modifier, false)
     }
     @Composable override fun PickerViewport(target: String, position: Coordinates?, cameraRequest: Long, moved: (Coordinates) -> Unit, modifier: Modifier) {
-        LocationPickerMap(configured, position, cameraRequest, moved, modifier)
+        LocationPickerMap(configured, position, cameraRequest, moved, modifier) { pickerFailed = it }
     }
     @Composable override fun BookingViewport(draft: RouteDraft, modifier: Modifier) { RouteMap(draft, "", {}, {}, modifier, true) }
     @Composable override fun TrackedBookingViewport(draft: RouteDraft, location: DriverLocationSnapshot?, stale: Boolean, modifier: Modifier) {

@@ -137,7 +137,7 @@ class KeyboardInsetsDeviceTest {
                     key(mapAvailable.value) {
                         CustomerRouteLayout(RouteState(searching = true), WindowInsets.isImeVisible, mapAvailable.value,
                             mapContent = { Box(it) }, back = {},
-                            primary = { TaxidoButton("Zrušiť vyhľadávanie", {}, Modifier.testTag("cancel")) }) {
+                            primary = {}) {
                             Box(Modifier.testTag("address")) { AddressPicker(PlaceSearchState(), {}, {}, false) }
                         }
                     }
@@ -148,9 +148,8 @@ class KeyboardInsetsDeviceTest {
             compose.runOnIdle { mapAvailable.value = available }
             compose.onNodeWithText("Adresa alebo miesto").assertIsFocused()
             visibleAboveIme("address")
-            val cancel = compose.onNodeWithTag("cancel")
-            if (hasAnyAncestor(hasScrollAction()).matches(cancel.fetchSemanticsNode())) cancel.performScrollTo()
-            cancel.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            // The way out of the search stays in the fixed top bar, above the keyboard.
+            compose.onNodeWithContentDescription("Späť").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
             compose.onNodeWithText("Adresa alebo miesto").performScrollTo().performClick().performImeAction()
             compose.waitUntil(5_000) { imeBottom() == 0 }
         }

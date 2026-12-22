@@ -26,7 +26,8 @@ import kotlinx.coroutines.delay
  * Only a user gesture that really moves the target reports a point; programmatic centring, first load and pure zoom do not.
  */
 @Composable
-internal fun LocationPickerMap(configured: Boolean, position: Coordinates?, cameraRequest: Long, moved: (Coordinates) -> Unit, modifier: Modifier) {
+internal fun LocationPickerMap(configured: Boolean, position: Coordinates?, cameraRequest: Long, moved: (Coordinates) -> Unit, modifier: Modifier,
+    failure: (Boolean) -> Unit = {}) {
     val anchor by rememberUpdatedState(position?.let { LatLng(it.latitude.toDouble(), it.longitude.toDouble()) })
     val report by rememberUpdatedState(moved)
     // Plain remember: precise coordinates stay out of the saved instance state; the ViewModel keeps the candidate.
@@ -35,7 +36,7 @@ internal fun LocationPickerMap(configured: Boolean, position: Coordinates?, came
     val scope = rememberCoroutineScope()
     var loaded by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(15_000); if (!loaded) failed = true }
+    LaunchedEffect(Unit) { delay(15_000); if (!loaded) { failed = true; failure(true) } }
     LaunchedEffect(loaded, cameraRequest) {
         val target = anchor
         if (loaded && target != null) camera.move(CameraUpdateFactory.newLatLngZoom(target, maxOf(camera.position.zoom, 17f)))
@@ -60,7 +61,7 @@ internal fun LocationPickerMap(configured: Boolean, position: Coordinates?, came
             GoogleMap(Modifier.matchParentSize(), cameraPositionState = camera,
                 uiSettings = MapUiSettings(mapToolbarEnabled = false, myLocationButtonEnabled = false, zoomControlsEnabled = false,
                     rotationGesturesEnabled = false, tiltGesturesEnabled = false, scrollGesturesEnabledDuringRotateOrZoom = false),
-                onMapLoaded = { loaded = true })
+                onMapLoaded = { loaded = true; failure(false) })
             // Purely visual: the needle lifts while the map moves and lands back; the chosen point is the camera target.
             val still = scope.coroutineContext[MotionDurationScale]?.scaleFactor == 0f
             val lift by animateDpAsState(if (camera.isMoving && !still) 8.dp else 0.dp, TaxidoMotionTokens.standardTween(), label = "pin-lift")

@@ -72,8 +72,8 @@ internal fun ActiveRidePanel(model: ActiveRidePanelModel, onCancel: () -> Unit, 
             model.route?.let { route ->
                 Column(verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.md)) {
                     Text("Trasa", style = TaxidoType.button, modifier = Modifier.semantics { heading() })
-                    RideRouteRow(route.pickup, false, route.pickupDetail)
-                    RideRouteRow(route.dropoff, true, route.dropoffDetail)
+                    TaxidoRouteStops(listOf(RouteStopLine(RouteStop.PICKUP, route.pickup, route.pickupDetail),
+                        RouteStopLine(RouteStop.DESTINATION, route.dropoff, route.dropoffDetail)))
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {

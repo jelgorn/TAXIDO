@@ -23,8 +23,10 @@ internal fun CustomerRouteLayout(state: RouteState, imeVisible: Boolean, mapAvai
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val short = maxHeight < 500.dp || LocalDensity.current.fontScale > 1.3f || imeVisible
             val scroll = rememberScrollState()
-            Column(Modifier.fillMaxSize().then(if (short) Modifier.verticalScroll(scroll) else Modifier)) {
-                TaxidoTopBar(if (formOnly) state.stepTitle() else "Vaša cesta", back)
+            Column(Modifier.fillMaxSize()) {
+            // The only way back stays in reach while the rest scrolls or the keyboard is open.
+            TaxidoTopBar(if (formOnly) state.stepTitle() else "Vaša cesta", back)
+            Column(Modifier.weight(1f).then(if (short) Modifier.verticalScroll(scroll) else Modifier)) {
                 if (!formOnly && !state.searching) mapContent(Modifier.fillMaxWidth().height(96.dp))
                 Column(Modifier.fillMaxWidth().then(if (short) Modifier else Modifier.weight(1f).verticalScroll(scroll))
                     .padding(TaxidoSpacing.lg), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
@@ -34,7 +36,8 @@ internal fun CustomerRouteLayout(state: RouteState, imeVisible: Boolean, mapAvai
                     }
                     content()
                 }
-                Box(Modifier.fillMaxWidth().padding(TaxidoSpacing.base)) { primary() }
+                if (!state.searching) Box(Modifier.fillMaxWidth().padding(TaxidoSpacing.base)) { primary() }
+            }
             }
         }
         return
@@ -46,12 +49,13 @@ internal fun CustomerRouteLayout(state: RouteState, imeVisible: Boolean, mapAvai
         val vehicles = state.step == 2
         val scroll = rememberScrollState()
         LaunchedEffect(state.step, state.searching) { scroll.scrollTo(0) }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val viewport = maxHeight
             CustomerMapSheet("panel trasy", expanded, { expanded = it },
-                // The category step is as tall as its content, keeping a usable strip of map above it.
+                // The category step is as tall as its content but leaves almost half of the window to the map.
                 // Every step leaves room for the map controls and, above them, the Google logo.
                 collapsedContent = if (vehicles) Dp.Infinity else 112.dp,
-                collapsedMap = if (vehicles) TaxidoDimensions.touchMin * 3 else TaxidoDimensions.touchMin * 2, expandedMap = TaxidoDimensions.touchMin,
+                collapsedMap = if (vehicles) viewport * .45f else TaxidoDimensions.touchMin * 2, expandedMap = TaxidoDimensions.touchMin,
                 background = colors.surfaceAlt, map = mapContent, sheetModifier = Modifier.semantics { paneTitle = state.stepTitle() }, scroll = scroll,
                 header = {
                     Column(Modifier.padding(horizontal = TaxidoSpacing.lg).padding(bottom = TaxidoSpacing.base)) {

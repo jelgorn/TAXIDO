@@ -1,7 +1,6 @@
 package eu.taxido.customer.feature.route
 
 import eu.taxido.customer.feature.rideoptions.VehicleCard
-import eu.taxido.customer.feature.rideoptions.rideOptionImage
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
@@ -37,46 +36,48 @@ internal fun RouteStatusPanel(message: String?, warning: Boolean = false) =
 
 internal fun fieldLabel(entry: RouteEntry) = when (entry.id) { "pickup" -> "Nástup"; else -> "Cieľ" }
 
-/** Compact connected address fields. Tapping a field opens search for that exact point; the active one is highlighted. */
+/** One connected card. Tapping an end opens search for that exact point; the active one is outlined. */
 @Composable
 internal fun RouteFields(state: RouteState, search: PlaceSearchState, open: (String) -> Unit, clear: (String) -> Unit,
     query: (String) -> Unit, swap: () -> Unit, queryFocus: FocusRequester = remember { FocusRequester() }) {
+    val c = LocalTaxidoColors.current
     val draft = state.editingDraft
-    Column(verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
-        draft.entries().forEachIndexed { position, entry ->
-            key(entry.id) {
-                val active = entry.id == state.target
-                if (state.searching && active) RouteQueryField(fieldLabel(entry), search.query, query, entry.id, queryFocus)
-                else RouteAddressField(entry, active, { open(entry.id) }, { clear(entry.id) })
-            }
-            if (position == 0) {
-                Row(Modifier.fillMaxWidth().heightIn(min = TaxidoDimensions.touchMin).clickable(
-                    enabled = draft.pickup != null || draft.dropoff != null, role = Role.Button, onClick = swap).testTag("route-swap"),
-                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    TaxidoGlyph(TaxidoIcons.Swap)
-                    Spacer(Modifier.width(TaxidoSpacing.sm))
-                    Text("Vymeniť miesta", style = MaterialTheme.typography.labelLarge,
-                        color = if (draft.pickup != null || draft.dropoff != null) c().foreground else c().mutedForeground)
+    val entries = draft.entries()
+    Surface(Modifier.fillMaxWidth(), color = c.surface, contentColor = c.foreground, shape = RoundedCornerShape(TaxidoDimensions.optionRadius),
+        border = BorderStroke(1.dp, c.border)) {
+        Row(Modifier.padding(start = TaxidoSpacing.base, end = TaxidoSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                entries.forEachIndexed { index, entry ->
+                    key(entry.id) {
+                        val active = entry.id == state.target
+                        TaxidoRouteStopRow(if (entry.id == "pickup") RouteStop.PICKUP else RouteStop.DESTINATION, index == 0, index == entries.lastIndex) {
+                            Box(Modifier.weight(1f).padding(vertical = TaxidoSpacing.xs)) {
+                                if (state.searching && active) RouteQueryField(fieldLabel(entry), search.query, query, entry.id, queryFocus)
+                                else RouteAddressField(entry, active, { open(entry.id) }, { clear(entry.id) })
+                            }
+                        }
+                    }
                 }
+            }
+            // While an address is typed, the row keeps its full width for the text.
+            if (!state.searching) Box(Modifier.testTag("route-swap")) {
+                TaxidoIconButton(TaxidoIcons.Swap, "Vymeniť miesta", enabled = draft.pickup != null || draft.dropoff != null, action = swap)
             }
         }
     }
 }
 
-@Composable private fun c() = LocalTaxidoColors.current
-
 @Composable
 private fun RouteAddressField(entry: RouteEntry, active: Boolean, open: () -> Unit, clear: () -> Unit) {
     val c = LocalTaxidoColors.current
     val label = fieldLabel(entry)
-    Surface(Modifier.fillMaxWidth(), color = c.surface, contentColor = c.foreground,
-        shape = RoundedCornerShape(TaxidoDimensions.inputRadius),
-        border = BorderStroke(if (active) 2.dp else 1.dp, if (active) c.primary else c.border)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).heightIn(min = TaxidoDimensions.touchMin)
+    Surface(Modifier.fillMaxWidth(), color = c.surface, contentColor = c.foreground, shape = RoundedCornerShape(TaxidoDimensions.inputRadius),
+        border = if (active) BorderStroke(2.dp, c.primary) else null) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).heightIn(min = 56.dp)
                 .testTag("route-field-${entry.id}").clickable(role = Role.Button, onClick = open)
                 .semantics { if (active) stateDescription = "Vybrané" }
-                .padding(start = TaxidoSpacing.base, top = TaxidoSpacing.sm, bottom = TaxidoSpacing.sm), verticalArrangement = Arrangement.Center) {
+                .padding(horizontal = TaxidoSpacing.md, vertical = TaxidoSpacing.sm), verticalArrangement = Arrangement.Center) {
                 Text(label, style = MaterialTheme.typography.bodySmall, color = c.mutedForeground)
                 Text(entry.point?.label ?: "Vyberte miesto", style = MaterialTheme.typography.bodyLarge,
                     color = if (entry.point == null) c.mutedForeground else c.foreground)
@@ -149,24 +150,17 @@ internal fun AddressPicker(state: PlaceSearchState, query: (String) -> Unit, sel
     PlaceResults(state, select, google) { focus.requestFocus(); keyboard?.show() }
 }
 
+/** The same four rows without estimates: a category can still be chosen and priced by its binding quote. */
 @Composable
 internal fun VehicleCategorySelector(selected: VehicleCategory, change: (VehicleCategory) -> Unit) {
-    val c = LocalTaxidoColors.current
     Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
-        VehicleCategory.entries.forEach { category ->
-            val active = category == selected
-            VehicleCard(active, { change(category) }, c.selected, c.foreground, Modifier.heightIn(min = 88.dp), TaxidoSpacing.base) {
-                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(category.rideOptionImage()), null,
-                    Modifier.size(92.dp, 56.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
-                Column(Modifier.weight(1f)) {
-                    Text(category.displayName(), style = MaterialTheme.typography.titleMedium)
-                    Text(category.description(), style = MaterialTheme.typography.bodySmall, color = c.mutedForeground)
-                    if (active) Text("Vybrané", style = MaterialTheme.typography.bodySmall, color = c.primary)
-                }
-                RadioButton(active, onClick = null)
-            }
-        }
+        VehicleCategory.entries.forEach { category -> VehicleCard(category, category.displayName(), category == selected, { change(category) }) }
     }
+}
+
+/** Both ends with their visible labels, for the quote and the checkout. */
+internal fun RouteDraft.stopLines() = entries().map { entry ->
+    RouteStopLine(if (entry.id == "pickup") RouteStop.PICKUP else RouteStop.DESTINATION, entry.point?.label ?: "Vyberte miesto", label = entry.title)
 }
 
 @Composable
@@ -183,12 +177,7 @@ internal fun QuoteReview(state: RouteState, recover: (UUID) -> Unit, category: (
         else -> "Cenu, cestnú vzdialenosť a čas vypočítame podľa platnej tarify. Výpočet spustíte potvrdením."
     }, warning = status !in listOf(QuotePresentation.LOADING, QuotePresentation.NOT_REQUESTED))
     Text("Vaša trasa", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-    state.draft.entries().forEach { entry ->
-        Column {
-            Text(entry.title, style = MaterialTheme.typography.labelLarge, color = LocalTaxidoColors.current.mutedForeground)
-            Text(entry.point?.label ?: "Vyberte miesto")
-        }
-    }
+    TaxidoRouteStops(state.draft.stopLines())
     Text("Kategória: ${state.draft.vehicleCategory.displayName()}")
     if (state.quote == null && state.knownQuoteId != null) TaxidoButton("Obnoviť známu ponuku", { recover(state.knownQuoteId) }, variant = TaxidoButtonVariant.SECONDARY, enabled = !state.busy)
     if (status == QuotePresentation.VALID) state.quote?.let { quote ->

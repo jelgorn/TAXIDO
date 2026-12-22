@@ -48,6 +48,7 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
     if (state.step >= 2) LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); clock = java.time.Instant.now() } }
     val priceChangePending = offers.priceChange != null && state.quote != null
     val lifecycle = LocalLifecycleOwner.current
+    LaunchedEffect(map) { map.recheckPicker() }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val queryFocus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -118,7 +119,7 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
         back = ::goBack,
         primary = {
             when {
-                state.searching -> TaxidoButton("Zrušiť vyhľadávanie", ::closeInput, Modifier.fillMaxWidth(), variant = TaxidoButtonVariant.SECONDARY)
+                state.searching -> Unit // Back closes the search.
                 state.step == 1 -> TaxidoButton("Pokračovať ku kategórii", { model.step(2) }, Modifier.fillMaxWidth(),
                     enabled = !state.locating)
                 // With estimates the footer carries the vehicle panel's only action.
@@ -140,13 +141,13 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
                     clear = model::clear, query = model::queryAddress, swap = model::swap, queryFocus = queryFocus)
                 // Suggestions sit directly under the fields so the on-screen keyboard never hides them behind the action rows.
                 if (state.searching) PlaceResults(search, { model.suggestion(it) }, model.search.googleAttribution) { queryFocus.requestFocus(); keyboard?.show() }
-                if (map.configured) RouteActionRow(TaxidoIcons.ChooseOnMap, "Vybrať na mape") { model.openPicker(state.target) }
+                if (map.pickerAvailable) RouteActionRow(TaxidoIcons.ChooseOnMap, "Vybrať na mape") { model.openPicker(state.target) }
                 RouteActionRow(TaxidoIcons.MyLocation, "Použiť moju polohu", enabled = !state.locating, onClick = ::requestLocation)
                 if (state.locating) {
                     RouteStatusPanel("Získavame jednu aktuálnu polohu…")
                     TaxidoButton("Zrušiť získanie polohy", ::closeInput, variant = TaxidoButtonVariant.TEXT)
                 }
-                if (!map.configured) Text("Mapa teraz nie je dostupná. Adresu potvrdíte výberom z návrhov vyhľadávania.", style = MaterialTheme.typography.bodyMedium)
+                if (!map.pickerAvailable) Text("Mapa teraz nie je dostupná. Adresu potvrdíte výberom z návrhov vyhľadávania.", style = MaterialTheme.typography.bodyMedium)
                 if (!state.searching) RouteAttributions(state.draft)
             }
             state.step == 2 -> {
@@ -165,11 +166,8 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
                     // Estimates are unavailable (disabled, offline, rejected): the existing server-quote path stays fully usable.
                     RouteStatusPanel(offers.failure?.takeIf { it != eu.taxido.customer.feature.rideoptions.RideOptionsFailure.ESTIMATES_DISABLED }?.text(),
                         warning = true)
-                    Text("Cenu a dostupnosť pre zvolenú kategóriu overíme. Kapacita závisí od konkrétneho vozidla.",
-                        style = MaterialTheme.typography.bodyMedium)
                     VehicleCategorySelector(state.draft.vehicleCategory, model::selectVehicle)
                 }
-                TaxidoButton("Upraviť body trasy", { model.step(1) }, variant = TaxidoButtonVariant.TEXT)
             }
             else -> {
                 if (priceChangePending) eu.taxido.customer.feature.rideoptions.VehicleSelectionPanel(offers.presentation(clock), {},

@@ -52,7 +52,6 @@ class BookingCreateE2eDeviceTest {
     }
     private fun waitText(text: String) { compose.waitUntil(30000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() } }
     private fun click(text: String) {
-        if (text == "Zrušiť vyhľadávanie") compose.awaitKeyboard(compose.activity.window.decorView)
         // Icon-only controls (home, back) expose a content description instead of text.
         val action = (hasText(text) or hasContentDescription(text)) and hasClickAction()
         compose.waitUntil(30000) { compose.onAllNodes(action and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
@@ -81,7 +80,7 @@ class BookingCreateE2eDeviceTest {
     @Test fun createLostResponseAccountIsolationAndPrepareProcessDeath() = withoutGateway { runBlocking<Unit> {
         val c = fixture(); privacy.stage = "i25-a-login"
         login(c.getString("email"), c.getString("password"))
-        click("Kam cestujete?"); click("Zrušiť vyhľadávanie"); click("Nástup"); fixturePoint("48.1", "17.1"); click("Cieľ"); fixturePoint("48.2", "17.2")
+        click("Kam cestujete?"); compose.closeSearch(compose.activity.window.decorView); click("Nástup"); fixturePoint("48.1", "17.1"); click("Cieľ"); fixturePoint("48.2", "17.2")
         // The binding offer for the selected category opens checkout by itself.
         click("Pokračovať ku kategórii"); click("Vybrať Comfort"); waitText("Potvrďte svoju jazdu"); waitText("1.23 € s DPH")
         compose.onNodeWithText("Platba kartou cez GoPay").assertExists(); compose.onNodeWithText("Hotovosť").assertDoesNotExist()
