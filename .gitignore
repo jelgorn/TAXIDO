@@ -76,3 +76,7 @@ __pycache__/
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# Local screenshots and evidence written by device/UI runners (never versioned)
+/Screenshot_*.png
+docs/**/*-evidence/

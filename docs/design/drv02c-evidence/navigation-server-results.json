@@ -1,7 +1,0 @@
-{
-  "navigationArrivalDoesNotArrive": "PASS",
-  "androidPlatformGpsAndRealUpload": "PASS",
-  "explicitHttpArrive": "PASS",
-  "explicitHttpCompleteHistorySingleReservationRelease": "PASS",
-  "navigationArrivalDoesNotCompleteOrUploadGps": "PASS"
-}
