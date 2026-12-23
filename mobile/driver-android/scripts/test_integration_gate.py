@@ -282,8 +282,8 @@ class GateHost:
                 selector=a[a.index('class')+1]
                 failed=self.fail_test is not None and self.fail_test in selector
                 count=3 if selector.count(',')==2 else 1
-                count = {'eu.taxido.mobile.LoginUiDeviceTest':3, 'eu.taxido.mobile.SecureStorageDeviceTest':3,
-                         'eu.taxido.mobile.DriverScreenDeviceTest':4, 'eu.taxido.mobile.I22DeviceSuite':14}.get(selector, count)
+                count = {'eu.taxido.mobile.LoginUiDeviceTest':5, 'eu.taxido.mobile.SecureStorageDeviceTest':3,
+                         'eu.taxido.mobile.DriverScreenDeviceTest':7, 'eu.taxido.mobile.I22DeviceSuite':14}.get(selector, count)
                 if 'prepareLostDecision' in selector or 'I22DeviceSuite' in selector:
                     name = 'drv02a-offer-recovery.json' if self.args.gate == 'drv02c' else 'i22-process-context.json'
                     self.memory[name]=json.dumps({'phaseAPid':int(self.pid), 'ciphertextSha256':hashlib.sha256(self.memory['driver-command.v1']).hexdigest()}).encode()
@@ -301,7 +301,7 @@ class GateHost:
             elif 'input' in a and 'tap' in a:self.tapped=True;self.pid='1232'
             elif 'uiautomator' in a:pass
             elif 'cat' in a and a[-1]=='/sdcard/taxido-gate-window.xml':
-                out='<hierarchy><node package="eu.taxido.mobile.debug" text="Ste online"/><node package="eu.taxido.mobile.debug" text="Overiť pôvodný príkaz"/><node text="MD01 &#183; opakovan&#253; event" bounds="[0,0][10,10]"/></hierarchy>'.encode()
+                out='<hierarchy><node package="eu.taxido.mobile.debug" text="Ste online"/><node package="eu.taxido.mobile.debug" resource-id="driver-pending-command"/><node text="MD01 &#183; opakovan&#253; event" bounds="[0,0][10,10]"/></hierarchy>'.encode()
             elif 'cat' in a and a[-1].startswith('no_backup/'):out=self.memory[a[-1].split('/')[-1]]
         return subprocess.CompletedProcess(a,code,out,b'')
     def execute(self, cli=False):
@@ -385,7 +385,7 @@ class SecureGateRegressionTest(unittest.TestCase):
         with self.assertRaises(RuntimeError): h.execute()
         self.assertEqual('historical-process-death',h.result()['errors'][0]['phase'])
     def test_default_i21_and_md01_selection_is_preserved(self):
-        for name,expected in (('i21',16),('md01',8)):
+        for name,expected in (('i21',21),('md01',8)):
             h=self.host(gate_name=name,default=True);h.execute()
             self.assertEqual('PASS',h.result()['status'])
             self.assertEqual(expected,sum(s.get('tests',0) for s in h.result()['scenarios']))
