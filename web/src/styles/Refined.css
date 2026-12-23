@@ -17,7 +17,6 @@
 .tx .step-top{display:flex;align-items:center;gap:16px}
 .tx .step-count{font-size:12px;color:var(--foreground);font-weight:700;font-variant-numeric:tabular-nums}
 .tx .step-connector{flex:1;height:1px;background:var(--border)}
-.tx .step-icon{display:block;width:144px;height:144px;object-fit:contain;margin:8px 0 16px -20px}
 .tx .journey-step h3{font-size:22px;line-height:1.3;max-width:300px}
 .tx .journey-step p{max-width:310px;font-size:16px;line-height:1.65;margin-top:12px}
 .tx .overview-section{grid-template-columns:1fr 1.05fr;gap:24px;padding:56px 48px;min-height:420px;background:var(--surface-raised);overflow:hidden}
@@ -25,8 +24,8 @@
 .tx .overview-visual img{display:block;width:100%;height:auto;object-fit:contain}
 .tx .overview-note{color:var(--muted-foreground);font-size:12px;line-height:1.5;margin-top:24px}
 @media(max-width:1050px){.tx .benefits{gap:24px}.tx .benefit{display:block}.tx .overview-section{padding:40px 32px}.tx .journey-step h3{font-size:20px}}
-@media(max-width:760px){.tx .benefits{gap:24px;padding:32px 0}.tx .benefit{display:grid;grid-template-columns:80px 1fr;gap:16px;align-items:start}.tx .benefit h3{font-size:19px}.tx .benefit p{font-size:15px}.tx .how{padding:56px 0}.tx .steps{gap:32px;margin-top:32px}.tx .journey-step{display:grid;grid-template-columns:104px 1fr;column-gap:16px;align-items:start}.tx .step-top{grid-column:1 / -1;margin-bottom:12px}.tx .step-icon{grid-column:1;grid-row:2 / 4;width:112px;height:112px;margin:-8px 0 0 -8px}.tx .journey-step h3{grid-column:2;font-size:20px;max-width:none;margin-top:4px}.tx .journey-step p{grid-column:2;max-width:none;font-size:15px;line-height:1.6;margin-top:8px}.tx .overview-section{grid-template-columns:1fr;padding:32px 24px 16px;gap:8px;min-height:0}.tx .overview-visual img{max-width:420px}.tx .trust-list{font-size:15px;gap:14px}.tx .overview-note{margin-top:20px}}
-@media(max-width:360px){.tx .benefit{grid-template-columns:64px 1fr;gap:12px}.tx .journey-step{grid-template-columns:80px 1fr;gap:0 12px}.tx .step-icon{width:96px;height:96px;margin-left:-12px}.tx .overview-section{padding-inline:20px}}
+@media(max-width:760px){.tx .benefits{gap:24px;padding:32px 0}.tx .benefit{display:grid;grid-template-columns:80px 1fr;gap:16px;align-items:start}.tx .benefit h3{font-size:19px}.tx .benefit p{font-size:15px}.tx .how{padding:56px 0}.tx .steps{gap:32px;margin-top:32px}.tx .journey-step{display:grid;grid-template-columns:104px 1fr;column-gap:16px;align-items:start}.tx .step-top{grid-column:1 / -1;margin-bottom:12px}.tx .journey-step h3{grid-column:2;font-size:20px;max-width:none;margin-top:4px}.tx .journey-step p{grid-column:2;max-width:none;font-size:15px;line-height:1.6;margin-top:8px}.tx .overview-section{grid-template-columns:1fr;padding:32px 24px 16px;gap:8px;min-height:0}.tx .overview-visual img{max-width:420px}.tx .trust-list{font-size:15px;gap:14px}.tx .overview-note{margin-top:20px}}
+@media(max-width:360px){.tx .benefit{grid-template-columns:64px 1fr;gap:12px}.tx .journey-step{grid-template-columns:80px 1fr;gap:0 12px}.tx .overview-section{padding-inline:20px}}
 
 /* Restrained visual hierarchy: photography, typography, one supporting 3D illustration. */
 .tx .booking{width:448px;padding:28px}

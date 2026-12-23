@@ -44,6 +44,8 @@ Verejné zdrojové URL a SHA-256 pôvodných assetov (vrátane písma Lato) zazn
 
 ## Testy
 
+Starý Vite web a jeho neportované E2E testy sú dostupné v tagu `archive/web-vite-before-next-01`.
+
 ```powershell
 npm run lint
 npm run typecheck
