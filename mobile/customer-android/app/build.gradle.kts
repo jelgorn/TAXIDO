@@ -51,6 +51,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            buildConfigField("boolean", "LOCAL_MEASUREMENT", "true")
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.debug.baseUrl"))
             // With customer SSE on, REST tracking is off, so ride tracking would silently show nothing.
             // It therefore follows rideTracking unless the account-only mode is requested explicitly.
@@ -73,6 +74,7 @@ android {
                 buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.debug.firebase.$key", if (key == "environment") "test" else ""))
         }
         release {
+            buildConfigField("boolean", "LOCAL_MEASUREMENT", "false")
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.release.baseUrl"))
             buildConfigField("boolean", "CUSTOMER_SSE_ENABLED", "false")
             buildConfigField("boolean", "CUSTOMER_TRACKING_SSE_ENABLED", "false")
@@ -83,7 +85,9 @@ android {
             for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))
                 buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.release.firebase.$key"))
             // Unsigned: Customer production signing is configured independently outside Git.
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
     }
     buildTypes.create("benchmark") {
@@ -93,7 +97,14 @@ android {
         signingConfig = signingConfigs.getByName("debug")
         matchingFallbacks += "release"
         buildConfigField("String", "API_BASE_URL", endpoint("taxido.debug.baseUrl"))
-        if (synthetic) manifestPlaceholders["customerNetworkConfig"] = "@xml/synthetic_network_security_config"
+        if (synthetic) {
+            // Only a synthetic build may measure signed-in screens against the local loopback backend.
+            buildConfigField("boolean", "LOCAL_MEASUREMENT", "true")
+            for ((field, property) in listOf("CUSTOMER_SSE_ENABLED" to "customerSse", "CUSTOMER_TRACKING_SSE_ENABLED" to "customerTrackingSse",
+                    "RIDE_TRACKING_ENABLED" to "rideTracking"))
+                buildConfigField("boolean", field, (providers.gradleProperty("taxido.uat.$property").orNull == "true").toString())
+            manifestPlaceholders["customerNetworkConfig"] = "@xml/synthetic_network_security_config"
+        }
     }
     sourceSets.getByName("benchmark").res.directories += "src/debug/res"
     buildFeatures { compose = true; buildConfig = true }

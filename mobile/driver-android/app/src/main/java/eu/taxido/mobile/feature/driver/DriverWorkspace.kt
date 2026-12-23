@@ -106,7 +106,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         return (fine || coarse) to (coarse && !fine)
     }
     var permissionState by remember { mutableStateOf(permissions()) }
-    val rideAvailable = BuildConfig.DEBUG && BuildConfig.RIDE_TRACKING_ENABLED
+    val rideAvailable = BuildConfig.LOCAL_MEASUREMENT && BuildConfig.RIDE_TRACKING_ENABLED
     val automaticRideTracking = rideAvailable && BuildConfig.TRACKING_GRANT_ENABLED
     val disclosure = remember(identity.accountId, rideAvailable, automaticRideTracking) { LocationDisclosure(
         eu.taxido.mobile.core.security.AndroidAtomicBlob(java.io.File(context.noBackupFilesDir, "location-disclosure-${identity.accountId}.json")),

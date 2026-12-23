@@ -53,6 +53,7 @@ android {
             buildConfigField("boolean", "DRIVER_SSE_ENABLED", (providers.gradleProperty("taxido.uat.driverSse").orNull == "true").toString())
             buildConfigField("boolean", "ADAPTIVE_GPS_ENABLED", (providers.gradleProperty("taxido.uat.adaptiveGps").orNull == "true").toString())
             applicationIdSuffix = ".debug"
+            buildConfigField("boolean", "LOCAL_MEASUREMENT", "true")
             manifestPlaceholders["driverNetworkConfig"] = when {
                 synthetic -> "@xml/synthetic_network_security_config"
                 driverMapResources != null -> "@xml/driver_demo_network_security_config"
@@ -70,6 +71,7 @@ android {
                 buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.debug.firebase.$key", if (key == "environment") "test" else ""))
         }
         release {
+            buildConfigField("boolean", "LOCAL_MEASUREMENT", "false")
             manifestPlaceholders["driverNetworkConfig"] = "@xml/network_security_config"
             buildConfigField("boolean", "TRACKING_GRANT_ENABLED", "false")
             buildConfigField("boolean", "RIDE_TRACKING_ENABLED", "false")
@@ -79,7 +81,9 @@ android {
             for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))
                 buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.release.firebase.$key"))
             // Unsigned output; signing material is supplied outside this repository.
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
     }
     buildTypes.create("benchmark") {
@@ -89,7 +93,14 @@ android {
         signingConfig = signingConfigs.getByName("debug")
         matchingFallbacks += "release"
         buildConfigField("String", "API_BASE_URL", endpoint("taxido.debug.baseUrl"))
-        if (synthetic) manifestPlaceholders["driverNetworkConfig"] = "@xml/synthetic_network_security_config"
+        if (synthetic) {
+            // Only a synthetic build may measure signed-in screens against the local loopback backend.
+            buildConfigField("boolean", "LOCAL_MEASUREMENT", "true")
+            for ((field, property) in listOf("DRIVER_SSE_ENABLED" to "driverSse", "TRACKING_GRANT_ENABLED" to "trackingGrant",
+                    "RIDE_TRACKING_ENABLED" to "rideTracking", "ADAPTIVE_GPS_ENABLED" to "adaptiveGps"))
+                buildConfigField("boolean", field, (providers.gradleProperty("taxido.uat.$property").orNull == "true").toString())
+            manifestPlaceholders["driverNetworkConfig"] = "@xml/synthetic_network_security_config"
+        }
     }
     sourceSets.getByName("benchmark").res.directories += "src/debug/res"
     sourceSets.getByName("benchmark").kotlin.directories += "src/release/java"
