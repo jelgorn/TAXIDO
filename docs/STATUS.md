@@ -76,6 +76,24 @@
 
 **2026-12-06 · SANDBOX-AUDIT-01 (#81), DEMO NO-GO.** Na `main` / `02f819e65492de297784c26938cb681c66b3e9a2` prešlo 168 cielených backendových testov. Izolovaná sonda zároveň reprodukovala externý refund s neaktuálnou účtenkou a zárobkom (#28). Historický V40 runner odmietol V58 JAR, aktuálny staging preflight odmietol OSRM. Prvá chyba posledného reálneho incidentu zostáva neidentifikovaná. GoPay Sandbox a staging E2E sú BLOCKED do schváleného okna a identifikácie kandidáta. [Audit, reprodukcie a plán pre #83](audits/SANDBOX-AUDIT-01.md).
 
+## MOBILE-EXPERIENCE-QUALITY-03 (2026-12-23)
+
+Vetva `codex/customer-ui-01`, lokálne commity bez pushu. Verdikt na merge: **NO-GO**, kým nie sú vyriešené otvorené P1 a vizuál neschváli vlastník.
+
+| Kontrola | Výsledok |
+|---|---|
+| JVM, lint, debug a release build oboch appiek (synteticky) | PASS |
+| Backend `DispatchOffersIntegrationTest` 71, `SandboxEarningsTest` + `GoPayLifecycleIntegrationTest` 75 (Testcontainers) | PASS |
+| Driver brána unit testy `test_integration_gate` | 33/37, 4 FAIL: falošné UI v teste má starý text tlačidla obnovy |
+| Driver brána `i21` | FAIL v `scheduler-decisions-lifecycle` (ponuka sa na zariadení nezobrazila); kroky pred ním PASS |
+| Driver brána `i22` | FAIL `real_start_response_loss`; príčina neurčená |
+| Device testy na emulátoroch | izolované fixtures preskočené; `BrandingResourcesDeviceTest` FAIL na emulátore s okrúhlymi ikonami |
+| Platba po smrti procesu (`processDeathStageOne/Two`) | 3/3 PASS na čerstvej fixture; pôvodný pád sa nezopakoval, príčina neznáma |
+| Macrobenchmark studený štart, TTID medián | emulátor 429 ms / 447 ms; Galaxy S9 (Android 10, bez kompilačného profilu) 1253 ms / 1477 ms (Customer / Driver) |
+| Macrobenchmark prepínanie sekcií a scroll histórie | nezmerané (chýbala prihlásená relácia v benchmark builde) |
+
+Otvorené: prvá poloha vodiča sa zákazníkovi zobrazí asi po 30-55 s (P1); Driver navigácia, strata GPS a internetu, obnova a svetlá/tmavá téma neoverené naživo (P1); jank pod 5 % nepreukázaný (P1); TalkBack, haptika, GPS vonku a veľké písmo na telefóne sú manuálne (P2); licenčná otázka systémového geokodéra pri mape Google (P2). Živá platba je odložená.
+
 ## BOOKING-LOCATION-EXPERIENCE-02 (2026-12-22)
 
 Lokálne na `codex/customer-ui-01`, bez push a PR. Spoločný mapový výber nástupu a cieľa
