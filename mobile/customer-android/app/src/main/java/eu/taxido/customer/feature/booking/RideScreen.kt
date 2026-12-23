@@ -1,7 +1,11 @@
 package eu.taxido.customer.feature.booking
 
+import eu.taxido.customer.feature.route.Coordinates
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.core.view.HapticFeedbackConstantsCompat
+import androidx.core.view.ViewCompat
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -10,9 +14,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -24,12 +25,13 @@ import eu.taxido.customer.core.maps.CustomerMapAdapter
 import eu.taxido.customer.core.network.BookingScope
 import eu.taxido.customer.core.ui.design.*
 import eu.taxido.customer.core.ui.message
+import eu.taxido.customer.core.ui.LoadFailure
+import eu.taxido.customer.core.ui.LocalContentShown
 import eu.taxido.customer.feature.route.*
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import eu.taxido.customer.R
 
 fun BookingStatus.label() = when (this) {
     BookingStatus.SEARCHING -> "Hľadáme dostupného vodiča."
@@ -47,7 +49,8 @@ private fun java.time.Instant.display() = DateTimeFormatter.ofPattern("d. M. yyy
 
 @Composable
 fun RideScreen(state: RideState, scope: BookingScope, id: UUID?, model: RideViewModel,
-    map: CustomerMapAdapter, select: (UUID) -> Unit, list: (BookingScope) -> Unit, home: () -> Unit, help: () -> Unit) {
+    map: CustomerMapAdapter, select: (UUID) -> Unit, list: (BookingScope) -> Unit, home: () -> Unit, help: () -> Unit,
+    retry: () -> Unit = home) {
     val driverLocation by model.driverLocation.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current
     DisposableEffect(model, lifecycle, scope, id) {
@@ -62,21 +65,73 @@ fun RideScreen(state: RideState, scope: BookingScope, id: UUID?, model: RideView
             openItem = { item -> list(if (item.status.active() || item.status == BookingStatus.WAITING_PAYMENT) BookingScope.ACTIVE else BookingScope.HISTORY); select(item.id) })
     } else {
         var cancel by remember(id, state.epoch, state.detail?.status) { mutableStateOf(false) }
-        if (cancel) CancelConfirmationDialog({ cancel = false }, { cancel = false; model.cancel() })
+        // A dialog is its own window above any cover, so a covered screen has none; the choice is kept.
+        if (cancel && LocalContentShown.current) CancelConfirmationDialog({ cancel = false }, { cancel = false; model.cancel() })
         ActiveBookingScreen(state.takeIf { it.id == id } ?: RideState(), map, { cancel = true }, model::refresh, { list(scope) }, home,
             driverLocation.takeIf { scope == BookingScope.ACTIVE && state.id == id && state.detail?.id == id &&
-                it.bookingId == id && it.epoch == state.epoch && model.currentLocation(it) } ?: TrackingReading(), model::rate, help)
+                it.bookingId == id && it.epoch == state.epoch && model.currentLocation(it) } ?: TrackingReading(), model::rate, help,
+            receipt = scope == BookingScope.HISTORY, retry = retry)
     }
 }
 
+/**
+ * [receipt] is a ride opened from history; its only way out is the back arrow. A ride followed live ends with one finishing
+ * action that opens Home.
+ */
 @Composable
 fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () -> Unit, refresh: () -> Unit,
     back: () -> Unit, home: () -> Unit, tracking: TrackingReading = TrackingReading(),
-    rate: (Int) -> Unit = {}, help: (() -> Unit)? = null) {
+    rate: (Int) -> Unit = {}, help: (() -> Unit)? = null, receipt: Boolean = false,
+    retry: () -> Unit = home) {
     val detail = state.detail
-    val point = tracking.point.takeIf { state.fresh && detail?.status?.assigned() == true }
+    if (receipt && detail == null && state.failure == null) {
+        Column(Modifier.fillMaxSize()) {
+            TaxidoTopBar("Detail jazdy", back)
+            ReceiptSkeleton(map.configured)
+        }
+        return
+    }
+    if (detail == null && state.failure != null && !state.loading) {
+        Column(Modifier.fillMaxSize()) {
+            TaxidoTopBar("Detail jazdy", back)
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+                LoadFailure("Stav jazdy sa nepodarilo načítať", state.failure, refresh)
+                if (help != null) TaxidoButton("Pomoc a podpora", help, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT)
+            }
+        }
+        return
+    }
+    val point = tracking.point.takeIf { (state.fresh || tracking.status == TrackingStatus.STALE) && detail?.status?.assigned() == true }
+    val mapReady = map.configured && detail != null && detail.stops.all { it.coordinates != null }
+    val panel = activeRidePanelModel(state, tracking, mapAvailable = map.configured && (detail == null || mapReady))
+    if (panel != null) {
+        // One shared adaptive panel over the existing map; the host bounds its height.
+        Column(Modifier.fillMaxSize()) {
+            TaxidoTopBar("Detail jazdy", back)
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val panelMax = if (mapReady) maxHeight * 0.66f else maxHeight
+                val density = LocalDensity.current
+                var panelHeight by remember { mutableStateOf(0.dp) }
+                if (mapReady && detail != null) {
+                    val draft = remember(detail) {
+                        fun BookingStop.point() = RoutePoint(requireNotNull(coordinates), displayTitle())
+                        RouteDraft(detail.stops.first().point(), detail.stops.last().point(), vehicleCategory = detail.price.category)
+                    }
+                    // The map keeps its points above the panel.
+                    CompositionLocalProvider(eu.taxido.customer.core.maps.LocalMapCovered provides panelHeight,
+                        eu.taxido.customer.core.maps.LocalMapFocus provides rideFocus(detail.status, detail.stops)) {
+                        map.TrackedBookingViewport(draft, panel.mapDriverPoint, panel.mapDriverPointOld, Modifier.fillMaxSize())
+                    }
+                }
+                ActiveRidePanel(panel, cancel, refresh, Modifier.align(Alignment.BottomCenter).heightIn(max = panelMax)
+                    .onSizeChanged { panelHeight = with(density) { it.height.toDp() } },
+                    onSupport = help, onRetry = retry.takeIf { !receipt }, driverPhoto = state.photo.takeIf { state.fresh })
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxSize()) {
-        TaxidoTopBar("Detail jazdy", back) { TaxidoIconButton(R.drawable.ui_home, "Úvod", home) }
+        TaxidoTopBar("Detail jazdy", back)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
             if (detail == null || detail.status.active()) BookingStatusPanel(state, cancel, refresh)
             else {
@@ -85,40 +140,23 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
                 if (detail.abortedByDriver) Text("Vodič ukončil jazdu pred jej začatím.", fontSize = 16.sp)
                 Text(detail.createdAt.display(), color = LocalTaxidoColors.current.mutedForeground, fontSize = 14.sp,
                     modifier = Modifier.padding(top = 7.dp, bottom = 20.dp))
-                state.failure?.let { TaxidoFormFeedback(it.message(), TaxidoFeedbackTone.ERROR) }
+                TaxidoFormFeedback(state.failure?.message(), TaxidoFeedbackTone.ERROR)
                 if (state.cancelUnknown) TaxidoFormFeedback("Výsledok zrušenia nie je potvrdený. Jazda mohla pokračovať alebo byť zrušená. Načítajte aktuálny stav.", TaxidoFeedbackTone.WARNING)
                 if (!state.fresh) TaxidoFormFeedback("Posledný potvrdený stav. Obnovujeme údaje; akcie sú do overenia nedostupné.", TaxidoFeedbackTone.WARNING)
             }
             if (detail != null) {
-                if (detail.paymentMethod == "CARD" || detail.payment?.mode == "DEMO") {
-                    val receipt = detail.payment
-                    if (receipt?.environment == "SANDBOX") TaxidoFormFeedback(androidx.compose.ui.res.stringResource(eu.taxido.customer.R.string.payment_sandbox_receipt))
-                    val message = when {
-                        receipt == null -> eu.taxido.customer.R.string.payment_unconfirmed
-                        receipt.mode == "DEMO" -> eu.taxido.customer.R.string.payment_historical
-                        !state.fresh -> eu.taxido.customer.R.string.payment_unconfirmed
-                        receipt.reconciliation != null || receipt.status in setOf("UNKNOWN","RECONCILIATION_REQUIRED","REVIEW") -> R.string.payment_under_review
-                        receipt.status == "AUTHORIZED" &&
-                            detail.status in setOf(BookingStatus.CANCELLED, BookingStatus.EXPIRED, BookingStatus.ABORTED) -> R.string.ride_payment_release_pending
-                        receipt.status == "AUTHORIZED" -> eu.taxido.customer.R.string.payment_authorized
-                        receipt.status == "CAPTURED" -> eu.taxido.customer.R.string.payment_captured
-                        receipt.status == "VOIDED" -> eu.taxido.customer.R.string.payment_voided
-                        receipt.status == "REFUNDED" -> eu.taxido.customer.R.string.payment_refunded
-                        else -> eu.taxido.customer.R.string.payment_unconfirmed
-                    }
-                    TaxidoFormFeedback(androidx.compose.ui.res.stringResource(message))
-                }
                 if (map.configured && detail.stops.all { it.coordinates != null }) {
                     val draft = remember(detail) {
                         fun BookingStop.point() = RoutePoint(requireNotNull(coordinates), displayTitle())
-                        RouteDraft(detail.stops.first().point(), detail.stops.last().point(),
-                            detail.stops.drop(1).dropLast(1).map { Via(it.position.toString(), it.point()) }, detail.price.category)
+                        RouteDraft(detail.stops.first().point(), detail.stops.last().point(), vehicleCategory = detail.price.category)
                     }
-                    val viewport = Modifier.fillMaxWidth().height(220.dp)
+                    val viewport = Modifier.fillMaxWidth().padding(bottom = TaxidoSpacing.md).height(220.dp).clip(MaterialTheme.shapes.large)
                     if (detail.status == BookingStatus.COMPLETED) {
                         map.QuoteViewport(draft, detail.routeGeometry?.road, viewport)
                         detail.routeGeometry?.let { Text("Plánovaná trasa · zdroj ${it.provider}", fontSize = 12.sp) }
-                    } else map.TrackedBookingViewport(draft, point, tracking.status == TrackingStatus.STALE, viewport)
+                    } else CompositionLocalProvider(eu.taxido.customer.core.maps.LocalMapFocus provides rideFocus(detail.status, detail.stops)) {
+                        map.TrackedBookingViewport(draft, point, tracking.status == TrackingStatus.STALE, viewport)
+                    }
                 }
                 if (detail.status.assigned()) {
                     val status = if (point == null && tracking.status in setOf(TrackingStatus.CONFIRMED, TrackingStatus.STALE))
@@ -133,30 +171,38 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
                         TrackingStatus.NETWORK -> "Poloha vodiča sa nedá načítať. Skontrolujte pripojenie."
                     })
                 }
-                ReceiptSection("Trasa") {
-                    detail.stops.forEach { stop ->
-                        RideRouteRow(stop.name ?: stop.formattedAddress ?: stop.displayTitle(), stop.kind == "DROPOFF",
-                            stop.formattedAddress.takeIf { stop.name != null })
-                        Spacer(Modifier.height(12.dp))
-                    }
-                }
-                ReceiptSection("Platba a kategória") {
-                    ReceiptPair("Cena objednávky vrátane DPH", "${detail.price.gross.toPlainString().replace('.', ',')} €")
-                    ReceiptPair("Zvolená platba", if (detail.paymentMethod == "CARD") "Karta" else "Hotovosť")
-                    ReceiptPair("Kategória", detail.price.category.displayName())
-                    Text("Spôsob platby neznamená potvrdenú úhradu.", fontSize = 12.sp, color = LocalTaxidoColors.current.mutedForeground,
-                        modifier = Modifier.padding(top = 8.dp))
-                }
+                CompletedRideRouteSection(detail)
+                CompletedRidePaymentSection(detail, state.fresh)
                 if (detail.status in setOf(BookingStatus.COMPLETED, BookingStatus.ABORTED))
-                    ReceiptSection("Vodič a vozidlo") { BookingIdentity(state) }
-                if (detail.rating != null || detail.canRate()) BookingRating(state, detail, rate)
+                    CompletedRideSection("Vodič a vozidlo", carded = false) { BookingIdentity(state) }
+                if (detail.rating != null || detail.canRate()) RideRatingSection(state, detail, rate)
                 if (!detail.status.active()) {
                     TaxidoButton("Načítať aktuálny stav", refresh, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT,
                         enabled = !state.loading && !state.ratingBusy)
-                    TaxidoButton("Späť na úvod", home, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY)
+                    if (!receipt) TaxidoButton("Hotovo", home, Modifier.fillMaxWidth())
                 }
             }
             if (help != null) TaxidoButton("Pomoc a podpora", help, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT)
+        }
+    }
+}
+
+/** Heading, date, map and the first sections of a receipt; no invented values. */
+@Composable
+private fun ReceiptSkeleton(map: Boolean) = TaxidoLoadingSkeleton(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), "Načítavame detail jazdy") {
+    val base = LocalTextStyle.current
+    val small = base.copy(fontSize = 14.sp)
+    Column {
+        TaxidoSkeletonLine(.7f, base.copy(fontSize = 28.sp, lineHeight = 32.sp))
+        TaxidoSkeletonLine(.4f, small, Modifier.padding(top = 7.dp, bottom = 20.dp))
+        if (map) TaxidoSkeletonBlock(Modifier.fillMaxWidth().height(220.dp))
+        // Two route ends, then the three payment rows.
+        for ((rows, gap, style) in listOf(Triple(2, TaxidoSpacing.sm, TaxidoType.body), Triple(3, 9.dp, small))) {
+            HorizontalDivider(color = LocalTaxidoColors.current.divider)
+            Column(Modifier.padding(vertical = 16.dp)) {
+                TaxidoSkeletonLine(.3f, base.copy(fontSize = 15.sp), Modifier.padding(bottom = 12.dp))
+                repeat(rows) { TaxidoSkeletonLine(1f, style, Modifier.heightIn(min = if (rows == 2) 40.dp else 0.dp).padding(vertical = gap)) }
+            }
         }
     }
 }
@@ -167,26 +213,6 @@ fun BookingStatus.receiptTitle() = when (this) {
     BookingStatus.EXPIRED -> "Objednávka vypršala"
     BookingStatus.ABORTED -> "Jazda ukončená skôr"
     else -> label()
-}
-
-@Composable
-private fun ReceiptSection(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        HorizontalDivider(color = LocalTaxidoColors.current.divider)
-        Column(Modifier.padding(vertical = 16.dp)) {
-            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Black, modifier = Modifier.semantics { heading() })
-            Spacer(Modifier.height(12.dp))
-            content()
-        }
-    }
-}
-
-@Composable
-private fun ReceiptPair(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(label, Modifier.weight(1f), color = LocalTaxidoColors.current.mutedForeground, fontSize = 14.sp)
-        Text(value, Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-    }
 }
 
 fun BookingStop.displayTitle() = when (kind) {
@@ -200,11 +226,11 @@ fun BookingStatusPanel(state: RideState, cancel: () -> Unit, refresh: () -> Unit
     val detail = state.detail
     TaxidoSurface(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
-            TaxidoGlyph(if (detail?.status == BookingStatus.COMPLETED) R.drawable.ui_check else R.drawable.ui_car)
+            TaxidoGlyph(if (detail?.status == BookingStatus.COMPLETED) TaxidoIcons.Success else TaxidoIcons.Car)
             Text(detail?.status?.label() ?: "Overujeme stav jazdy…", style = TaxidoType.stepHeading,
                 modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite })
-            if (state.loading && detail == null) TaxidoLoadingSkeleton()
-            if (state.cancelling) TaxidoFormFeedback("Overujeme zrušenie. Výsledok potvrdí server.")
+            if (state.loading && detail == null) ActiveRideSkeleton()
+            if (state.cancelling) TaxidoFormFeedback("Overujeme zrušenie jazdy…")
             if (state.cancelUnknown) TaxidoFormFeedback("Výsledok zrušenia nie je potvrdený. Jazda mohla pokračovať alebo byť zrušená. Načítajte aktuálny stav.", TaxidoFeedbackTone.WARNING)
             state.failure?.let { TaxidoFormFeedback(it.message(), TaxidoFeedbackTone.ERROR) }
             if (detail != null) {
@@ -225,77 +251,31 @@ fun BookingStatusPanel(state: RideState, cancel: () -> Unit, refresh: () -> Unit
 private fun BookingIdentity(state: RideState) {
     val detail = state.detail ?: return
     val driver = detail.driver
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.base),
-        verticalAlignment = Alignment.CenterVertically) {
-        val photo = state.photo.takeIf { state.fresh }
-        if (photo == null) TaxidoGlyph(R.drawable.ui_user)
-        else Image(photo.asImageBitmap(), "Fotografia vodiča", Modifier.size(48.dp).clip(CircleShape), contentScale = ContentScale.Crop)
-        Column(Modifier.weight(1f)) {
-            Text(driver?.name ?: "Meno vodiča nie je dostupné", style = MaterialTheme.typography.titleMedium)
-            if (driver != null) {
-                val count = "Hodnotení ${driver.count}"
-                val average = driver.average?.toPlainString()?.replace('.', ',')
-                Text(if (average == null) count else "$average z 5 · $count")
-            }
-        }
+    val average = driver?.average?.toPlainString()?.replace('.', ',')
+    val vehicle = detail.vehicle?.let { v ->
+        ActiveRideVehicle(v.registration, "${v.brand} ${v.model}",
+            listOfNotNull(v.color, v.category.displayName()).joinToString(" · "))
+    } ?: state.assignment?.let { a ->
+        ActiveRideVehicle(a.registration, "${a.brand} ${a.model}", a.category.displayName())
     }
-    val vehicle = detail.vehicle
-    when {
-        vehicle != null -> {
-            Text("${vehicle.brand} ${vehicle.model}", style = MaterialTheme.typography.titleMedium)
-            Text("EČV ${vehicle.registration}", style = MaterialTheme.typography.labelLarge)
-            Text(listOfNotNull(vehicle.color, vehicle.category.displayName()).joinToString(" · "),
-                color = LocalTaxidoColors.current.mutedForeground)
-        }
-        state.assignment != null -> AssignedDriverCard(state.assignment)
-        else -> Text("Údaje o pridelenom vozidle sa momentálne nedajú overiť.")
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun BookingRating(state: RideState, detail: BookingView, rate: (Int) -> Unit) {
-    var stars by remember(state.epoch, detail.id) { mutableIntStateOf(0) }
-    var skipped by remember(state.epoch, detail.id) { mutableStateOf(false) }
-    ReceiptSection("Hodnotenie vodiča") {
-        if (detail.rating != null) Text("Uložené hodnotenie · ${detail.rating} z 5")
-        else if (skipped) TaxidoButton("Ohodnotiť jazdu", { skipped = false }, variant = TaxidoButtonVariant.TEXT)
-        else {
-            val enabled = state.fresh && !state.ratingBusy && !state.loading
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (score in 1..5) {
-                    FilterChip(selected = stars == score, onClick = { stars = score },
-                        label = { Text("★ $score") }, enabled = enabled,
-                        modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "$score z 5 hviezdičiek" })
-                }
-            }
-            if (state.ratingBusy) TaxidoFormFeedback("Ukladáme hodnotenie…")
-            if (state.ratingFailure != null) TaxidoFormFeedback(
-                "Výsledok hodnotenia sa nepodarilo potvrdiť. Načítajte aktuálny stav jazdy.", TaxidoFeedbackTone.WARNING)
-            TaxidoButton("Potvrdiť hodnotenie", { rate(stars) }, Modifier.fillMaxWidth(), enabled = enabled && stars != 0)
-            TaxidoButton("Preskočiť", { skipped = true; stars = 0 }, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT,
-                enabled = !state.ratingBusy)
-        }
-    }
-}
-
-@Composable
-fun AssignedDriverCard(assignment: BookingAssignment) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
-        TaxidoGlyph(R.drawable.ui_car)
-        Column {
-            Text("Potvrdené vozidlo", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-            Text("${assignment.brand} ${assignment.model}")
-            Text("EČV ${assignment.registration}", style = MaterialTheme.typography.labelLarge)
-            Text(assignment.category.displayName(), color = LocalTaxidoColors.current.mutedForeground)
-        }
-    }
+    RideVehicleDriverCard(vehicle, ActiveRideDriver(driver?.name ?: DRIVER_NAME_UNAVAILABLE,
+        driver?.let { if (average == null) "Hodnotení ${it.count}" else "$average z 5 · Hodnotení ${it.count}" }.orEmpty(),
+        photoVerified = state.fresh), state.photo.takeIf { state.fresh })
+    if (vehicle == null) Text("Údaje o pridelenom vozidle sa momentálne nedajú overiť.")
 }
 
 @Composable
 fun CancelConfirmationDialog(dismiss: () -> Unit, confirm: () -> Unit) {
+    val view = androidx.compose.ui.platform.LocalView.current
     AlertDialog(onDismissRequest = dismiss, title = { Text("Zrušiť hľadanie vodiča?") },
         text = { Text("Ak už vodič jazdu prijal, zrušenie nemusí byť dostupné. Výsledok potvrdí služba TAXIDO.") },
-        confirmButton = { TaxidoButton("Potvrdiť zrušenie", confirm, variant = TaxidoButtonVariant.DESTRUCTIVE) },
+        confirmButton = { TaxidoButton("Potvrdiť zrušenie", { ViewCompat.performHapticFeedback(view, HapticFeedbackConstantsCompat.CONFIRM); confirm() }, variant = TaxidoButtonVariant.DESTRUCTIVE) },
         dismissButton = { TaxidoButton("Pokračovať v hľadaní", dismiss, variant = TaxidoButtonVariant.TEXT) })
+}
+
+/** The place this leg of the ride leads to: the pickup until boarding, then the destination. */
+internal fun rideFocus(status: BookingStatus, stops: List<BookingStop>): Coordinates? = when (status) {
+    BookingStatus.ASSIGNED, BookingStatus.ARRIVED -> stops.firstOrNull()?.coordinates
+    BookingStatus.IN_PROGRESS -> stops.lastOrNull()?.coordinates
+    else -> null
 }

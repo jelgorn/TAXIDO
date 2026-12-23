@@ -211,6 +211,33 @@ class MobileHttpApiTest {
             assertEquals(AuthJson.body("refreshToken" to refresh), logout.body!!.utf8())
         }
     }
+    @Test fun publicRideOptionsRequestNeverCarriesAuthorizationCookiesOrCsrfWhileOtherCallsStayAuthenticated() = runTest {
+        MockWebServer().use { server ->
+            server.start(); val api = MobileHttpApi(server.url("/").toString(), true)
+            server.enqueue(json(tokens()).newBuilder().addHeader("Set-Cookie", "session=must-not-return; Path=/").build())
+            api.login("test@example.test", "synthetic-password", 1)
+            server.enqueue(json("""{"ok":true}""").newBuilder().addHeader("Set-Cookie", "estimate=must-not-return; Path=/").build())
+            val body = """{"pickup":{"latitude":48.1,"longitude":17.1},"dropoff":{"latitude":48.2,"longitude":17.2}}"""
+            assertEquals("""{"ok":true}""", api.rideOptions(body))
+            server.enqueue(json(me)); api.me(access, 1)
+            server.takeRequest()
+            val estimate = server.takeRequest(); val identity = server.takeRequest()
+            assertEquals("POST", estimate.method); assertEquals("/api/v1/public/ride-options", estimate.url.encodedPath)
+            assertEquals(body, estimate.body!!.utf8())
+            assertNull(estimate.headers["Authorization"]); assertNull(estimate.headers["Cookie"]); assertNull(estimate.headers["X-XSRF-TOKEN"])
+            assertEquals("Bearer $access", identity.headers["Authorization"]) // other endpoints keep their authentication
+            assertNull(identity.headers["Cookie"])
+        }
+    }
+    @Test fun publicRideOptionsFailuresCarryTheServerCodeAndNoBody() = runTest {
+        MockWebServer().use { server ->
+            server.start(); val api = MobileHttpApi(server.url("/").toString(), true)
+            server.enqueue(json("""{"code":"PUBLIC_ESTIMATES_DISABLED","message":"secret detail"}""", 404))
+            try { api.rideOptions("{}"); fail("Expected failure") } catch (error: AuthException) {
+                assertEquals("PUBLIC_ESTIMATES_DISABLED", error.code); assertFalse(error.toString().contains("secret"))
+            }
+        }
+    }
     @Test fun statusMappingNeverExposesServerErrorBody() = runTest {
         MockWebServer().use { server ->
             server.start(); val api = MobileHttpApi(server.url("/").toString(), true)

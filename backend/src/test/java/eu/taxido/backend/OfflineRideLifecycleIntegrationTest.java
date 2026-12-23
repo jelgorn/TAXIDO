@@ -56,26 +56,26 @@ class OfflineRideLifecycleIntegrationTest {
             var owner=UUID.fromString(customer.call("GET","/web/auth/me",null,200).path("accountId").asString());
             GoPayTestConfiguration.admit(env,List.of(owner),1000,1,1,1000,"OFFLINE_RIDE_83A");
             assertThat(env.sql.queryForList("SELECT version::int FROM taxido.flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY version::int",Integer.class))
-                    .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1,69).boxed().toList());
+                    .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1,70).boxed().toList());
             var roadLatitude=new BigDecimal("48.12425");
             var pickup=point(manual ? roadLatitude.doubleValue() : 48.123456,17.123456);
             var labels=List.of(manual ? Map.of("source","PLACES") : Map.of("source","PLACES","placeId","fixture-pickup"),
-                    Map.of("source","MANUAL"),Map.of("source","GPS"));
+                    Map.of("source","GPS"));
             env.routing.placeLocations=Map.of("fixture-pickup",new eu.taxido.backend.pricing.domain.RouteRequest.Point(
                     roadLatitude,new BigDecimal("17.123456")));
             var unsupported=customer.call("POST","/quotes",Map.of("serviceType","TAXI","vehicleCategory","ECONOMY",
-                    "pickup",point(48.123456,17.123456),"stops",List.of(point(48.2,17.2)),"dropoff",point(48.4,17.4),
-                    "labels",java.util.Collections.nCopies(3,Map.of("source","PLACES","formattedAddress","fixture"))),422);
+                    "pickup",point(48.123456,17.123456),"dropoff",point(48.4,17.4),
+                    "labels",java.util.Collections.nCopies(2,Map.of("source","PLACES","formattedAddress","fixture"))),422);
             assertThat(unsupported.path("code").asString()).isEqualTo("ROUTE_POINT_SOURCE_UNSUPPORTED");
             assertThat(env.routing.calls.get()).isZero();
             env.routing.mode="NO_ROUTE";
             var missing=customer.call("POST","/quotes",Map.of("serviceType","TAXI","vehicleCategory","ECONOMY",
-                    "pickup",pickup,"stops",List.of(point(48.2,17.2)),"dropoff",point(48.4,17.4),"labels",labels),422);
+                    "pickup",pickup,"dropoff",point(48.4,17.4),"labels",labels),422);
             assertThat(missing.path("code").asString()).isEqualTo("ROUTE_NOT_FOUND");
             env.routing.mode="OK";
             assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isZero();
             var quote=customer.call("POST","/quotes",Map.of("serviceType","TAXI","vehicleCategory","ECONOMY",
-                    "pickup",pickup,"stops",List.of(point(48.2,17.2)),"dropoff",point(48.4,17.4),
+                    "pickup",pickup,"dropoff",point(48.4,17.4),
                     "labels",labels),201);
             String quoteId=quote.path("quoteId").asString();
             var origin=env.routing.requests.getLast().path("origin");
@@ -97,9 +97,9 @@ class OfflineRideLifecycleIntegrationTest {
             assertThat(quote.at("/route/provider").asString()).startsWith("fixture_google_");
             assertThat(env.routing.masks).containsExactlyElementsOf(java.util.Collections.nCopies(2,
                     eu.taxido.backend.pricing.infrastructure.GoogleRoutesRoutingProvider.FIELD_MASK));
-            assertThat(quote.at("/route/distanceMeters").asInt()).isEqualTo(2000);
-            assertThat(quote.at("/route/durationSeconds").asInt()).isEqualTo(120);
-            assertThat(quote.at("/breakdown/grossTotal").decimalValue()).isEqualByComparingTo("2.46");
+            assertThat(quote.at("/route/distanceMeters").asInt()).isEqualTo(1000);
+            assertThat(quote.at("/route/durationSeconds").asInt()).isEqualTo(60);
+            assertThat(quote.at("/breakdown/grossTotal").decimalValue()).isEqualByComparingTo("1.23");
 
             var provider=env.app.getBean(GoPayRecoveryHttpFixture.class);
             var intent=UUID.randomUUID();
@@ -274,7 +274,7 @@ class OfflineRideLifecycleIntegrationTest {
     private static void assertReceipts(FullRideTestEnvironment.Client customer,FullRideTestEnvironment.Client driver,String path,UUID booking) throws Exception {
         var receipt=customer.call("GET",path+"/payment",null,200);
         assertThat(receipt.path("status").asString()).isEqualTo("CAPTURED");
-        assertThat(receipt.path("amount").decimalValue()).isEqualByComparingTo("2.46");
+        assertThat(receipt.path("amount").decimalValue()).isEqualByComparingTo("1.23");
         assertThat(receipt.path("currency").asString()).isEqualTo("EUR");
         var detail=customer.call("GET",path,null,200);
         assertThat(detail.path("status").asString()).isEqualTo("COMPLETED");
@@ -288,9 +288,9 @@ class OfflineRideLifecycleIntegrationTest {
         assertThat(earning.path("currency").asString()).isEqualTo("EUR");
         assertThat(earning.path("environment").asString()).isEqualTo("SANDBOX");
         assertThat(earning.path("policyVersion").asInt()).isEqualTo(2);
-        assertThat(earning.path("grossAmount").decimalValue()).isEqualByComparingTo("2.46");
-        assertThat(earning.path("platformCommission").decimalValue()).isEqualByComparingTo("0.12");
-        assertThat(earning.path("driverEarning").decimalValue()).isEqualByComparingTo("2.34");
+        assertThat(earning.path("grossAmount").decimalValue()).isEqualByComparingTo("1.23");
+        assertThat(earning.path("platformCommission").decimalValue()).isEqualByComparingTo("0.06");
+        assertThat(earning.path("driverEarning").decimalValue()).isEqualByComparingTo("1.17");
     }
 
     private static void assertSettlement(AutomaticDispatchAd02IntegrationTest fixture,UUID booking,UUID reservation,UUID owner,UUID intent,
@@ -308,7 +308,7 @@ class OfflineRideLifecycleIntegrationTest {
         assertThat(fixture.count("dispatch_capacity_reservation",booking,"true")).isOne();
         assertThat(fixture.count("tracking_current_location",booking,"true")).isZero();
         assertThat(sql.queryForList("SELECT kind || ':' || source FROM taxido.booking_stop WHERE booking_id=? ORDER BY position",String.class,booking))
-                .containsExactly("PICKUP:PLACES","VIA:MANUAL","DROPOFF:GPS");
+                .containsExactly("PICKUP:PLACES","DROPOFF:GPS");
         assertThat(sql.queryForObject("SELECT count(*) FROM taxido.booking_stop WHERE booking_id=? AND source='PLACES' AND latitude IS NULL AND longitude IS NULL AND place_id IS NULL",
                 Integer.class,booking)).isOne();
         assertThat(sql.queryForObject("""
@@ -322,7 +322,7 @@ class OfflineRideLifecycleIntegrationTest {
                   AND b.status='COMPLETED' AND b.quote_snapshot_schema_version=2 AND p.status='CAPTURED' AND g.provider_state='PAID'
                   AND g.captured_at IS NOT NULL AND p.currency=b.currency AND b.currency=g.currency AND b.currency='EUR'
                   AND b.gross_total*100=g.amount_cents AND b.gross_total=p.amount AND NOT jsonb_exists(b.quote_snapshot,'route')
-                """,BigDecimal.class,booking,owner,intent,UUID.fromString(quote),provider.paymentId())).isEqualByComparingTo("2.46");
+                """,BigDecimal.class,booking,owner,intent,UUID.fromString(quote),provider.paymentId())).isEqualByComparingTo("1.23");
         assertThat(sql.queryForList("""
                 SELECT e.operation || ':' || e.status || ':' || e.source || ':' || e.adapter_reference
                 FROM taxido.payment_record p JOIN taxido.payment_event e ON e.payment_id=p.id

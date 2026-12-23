@@ -68,7 +68,7 @@ class PaymentRecoveryDeviceTest {
                 }
             }
             compose.waitUntil(10000) { model.state.value.payment != null && !model.state.value.busy }
-            compose.onNodeWithText("Pokračovať na GoPay").performScrollTo().performClick()
+            compose.onNodeWithText("Otvoriť GoPay").performScrollTo().performClick()
             assertEquals(1, monitor.hits)
             instrumentation.removeMonitor(monitor)
             val unavailable = object : Instrumentation.ActivityMonitor() {
@@ -79,7 +79,7 @@ class PaymentRecoveryDeviceTest {
             }
             instrumentation.addMonitor(unavailable)
             try {
-                compose.onNodeWithText("Pokračovať na GoPay").performScrollTo().performClick()
+                compose.onNodeWithText("Otvoriť GoPay").performScrollTo().performClick()
                 compose.onNodeWithText("Platobnú bránu sa nepodarilo otvoriť.", substring = true).performScrollTo().assertIsDisplayed()
                 assertEquals(id, pending!!.intentId); assertNull(model.state.value.booking); assertEquals(0, mutations.get())
             } finally { instrumentation.removeMonitor(unavailable); instrumentation.addMonitor(monitor) }

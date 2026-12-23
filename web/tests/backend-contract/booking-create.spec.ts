@@ -136,7 +136,7 @@ test("BOOKING FIXTURE unresolved recovery blocks a replacement intent across nav
     await page.goto(url);
     await expect(page.getByRole("button",{name:"Zobraziť priebeh platby",exact:true})).toBeVisible();
     await expect(page.getByRole("textbox",{name:"Miesto vyzdvihnutia"})).toHaveCount(0);
-    await expect(page.getByRole("button",{name:/Vybrať Comfort|Overiť aktuálnu cenu/})).toHaveCount(0);
+    await expect(page.getByRole("button",{name:/Vybrať Economy|Overiť aktuálnu cenu/})).toHaveCount(0);
   }
   await page.getByRole("button",{name:"Zobraziť priebeh platby"}).click();
   await expect(verifying(page)).toBeVisible();
@@ -333,7 +333,7 @@ test("terminal payment restores checkout only after server confirms financial re
   await expect(page.getByText("Platba nebola dokončená.",{exact:true})).toBeVisible();
   await expect(page.getByRole("button",{name:/Odsúhlasiť aktuálnu cenu/})).toBeVisible();
   await expect(create(page)).toHaveCount(0);
-  await expect(page.locator(".checkout-summary")).toContainText("Comfort");
+  await expect(page.locator(".checkout-summary")).toContainText("Economy");
   expect(s.posts).toBe(1);
 });
 test("after profile session recovery, quote expiry at final CSRF leaves checkout reusable",async({page})=>{

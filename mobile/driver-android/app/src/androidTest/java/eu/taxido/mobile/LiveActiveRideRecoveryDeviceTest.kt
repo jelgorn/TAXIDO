@@ -33,14 +33,14 @@ class LiveActiveRideRecoveryDeviceTest : ActiveRideDeviceSupport() {
     @Test fun restoredCompleteReplayPreservesCurrentRideAndRequiresExplicitActions() = runBlocking<Unit> {
         val c = fixture(); privacy.stage = "drv01_restored_identity"; login(c); verifyProcessContext("i22-process-context.json")
         val scene = control(c, "/scenario"); val original = scene.getString("originalBookingId"); val next = scene.getString("nextBookingId")
-        recovery(); waitText("Výsledok posledného príkazu zatiaľ nevieme potvrdiť.")
-        waitText("Dokončenie a stav úhrady vyžadujú potvrdenie servera.")
+        recovery(); waitText("Poslednú zmenu zatiaľ nevieme potvrdiť.")
+        waitText("Dokončenie a stav úhrady čakajú na potvrdenie.")
         val pending = pendingStore().load()!!
         assertEquals(DriverOperation.COMPLETE, pending.operation); assertEquals(UUID.fromString(original), pending.bookingId)
         active(); current(next, "ASSIGNED")
         absent("Jazda dokončená"); absent("Synthetic I22A"); absent("Synthetic I22B")
         privacy.stage = "drv01_explicit_original_replay"
-        recovery(); click("Zopakovať pôvodný príkaz"); click("Áno, zopakovať pôvodný príkaz", false)
+        recovery(); click("Zopakovať zmenu"); click("Áno, zopakovať zmenu", false)
         recoveredCompletion(pending, next)
         control(c, "/assert-replayed-a-preserved-b"); waitText("Synthetic I22B"); absent("Synthetic I22A")
         compose.confirmArrival(); current(next, "ARRIVED")
@@ -52,12 +52,12 @@ class LiveActiveRideRecoveryDeviceTest : ActiveRideDeviceSupport() {
     @Test fun restoredCompleteAReplayPreservesBAndContactIsolation() = runBlocking {
         val c = fixture(); privacy.stage = "restored_identity"; login(c); verifyProcessContext("i22-process-context.json")
         val scene = control(c, "/scenario"); val original = scene.getString("originalBookingId"); val next = scene.getString("nextBookingId")
-        recovery(); waitText("Výsledok posledného príkazu zatiaľ nevieme potvrdiť.")
-        waitText("Dokončenie a stav úhrady vyžadujú potvrdenie servera.")
+        recovery(); waitText("Poslednú zmenu zatiaľ nevieme potvrdiť.")
+        waitText("Dokončenie a stav úhrady čakajú na potvrdenie.")
         val pending = pendingStore().load()!!; assertEquals(DriverOperation.COMPLETE, pending.operation); assertEquals(UUID.fromString(original), pending.bookingId)
         active(); current(next, "ASSIGNED"); absent("Jazda dokončená"); absent("Synthetic I22A"); absent("Synthetic I22B")
         privacy.stage = "explicit_original_a_replay"
-        recovery(); click("Zopakovať pôvodný príkaz"); click("Áno, zopakovať pôvodný príkaz", false)
+        recovery(); click("Zopakovať zmenu"); click("Áno, zopakovať zmenu", false)
         recoveredCompletion(pending, next)
         control(c, "/assert-replayed-a-preserved-b"); waitText("Synthetic I22B"); absent("Synthetic I22A")
         privacy.stage = "b_lifecycle_works"

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import eu.taxido.mobile.core.ui.*
 import eu.taxido.mobile.feature.driver.*
+import eu.taxido.mobile.feature.offers.OfferPage
 import java.io.File
 import org.junit.Assert.*
 import org.junit.Rule
@@ -45,15 +46,32 @@ class DriverOffersUiDeviceTest {
         compose.onNodeWithText("Zostávajúci čas · 15 s").assertIsDisplayed();assertEquals(0,calls)
     }
 
+    @Test fun offerListShowsSkeletonFirstAndPullsOnlyWithoutACommand() {
+        var state by mutableStateOf(DriverState(refreshing = true))
+        var refreshed = 0
+        compose.setContent { TaxidoTheme {
+            DriverOfferList(state, java.time.Instant.now(), 0L, {}, { refreshed++ }, {}, open = {})
+        } }
+        fun pull() = compose.onNodeWithTag("offer-list").performTouchInput { swipeDown() }
+        compose.onNodeWithContentDescription("Overujeme ponuky…").assertIsDisplayed()
+        compose.runOnIdle { state = DriverState(fresh = true, offers = OfferPage(emptyList(), 0, 20, false)) }
+        compose.onNodeWithContentDescription("Overujeme ponuky…").assertDoesNotExist()
+        pull()
+        compose.runOnIdle { assertEquals(1, refreshed); state = state.copy(busy = true) }
+        pull()
+        compose.runOnIdle { assertEquals(1, refreshed) }
+    }
+
     @Test fun estimateFallbackLoadingAndExpiry() {
         val standard = DriverUiState(DriverPage.OFFER, enabled = true, seconds = 12, tripMetric = "Približne 8 min · 3 km")
         var ui by mutableStateOf(standard)
         compose.setContent { TaxidoTheme { DriverScreen(ui, DriverActions(), Modifier.safeDrawingPadding()) } }
         compose.onNodeWithText("Približne 8 min · 3 km").assertIsDisplayed()
-        compose.onNodeWithText("Odhad zárobku nie je dostupný").assertIsDisplayed()
+        compose.onNodeWithText("Cena jazdy nie je dostupná").assertIsDisplayed()
         captureOffer("standard")
         compose.runOnIdle { ui = standard.copy(tripMetric = null) }
-        compose.onAllNodesWithText("Čas a vzdialenosť nie sú dostupné").assertCountEquals(2)
+        // Only the trip says so; the pickup row shows its area and never a time or distance.
+        compose.onAllNodesWithText("Čas a vzdialenosť nie sú dostupné").assertCountEquals(1)
         captureOffer("missing")
         compose.runOnIdle { ui = standard.copy(busy = "Overujeme stav jazdy…", enabled = false) }
         compose.onNodeWithText("Overujeme stav jazdy…").assertIsNotEnabled()

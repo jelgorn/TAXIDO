@@ -9,9 +9,11 @@ import kotlinx.coroutines.flow.asStateFlow
 
 enum class CustomerDestination { HOME, ROUTE, PROFILE, BOOKING_CONFIRMATION, ACTIVE_BOOKINGS, BOOKING_DETAIL, BOOKING_HISTORY, ACCOUNT, NOTIFICATIONS, SETTINGS, SUPPORT }
 enum class HomeSheet { COLLAPSED, EXPANDED }
-data class CustomerNavigation(val destination: CustomerDestination = CustomerDestination.HOME, val sheet: HomeSheet = HomeSheet.COLLAPSED, val bookingId: java.util.UUID? = null, val notificationReturn: CustomerDestination = CustomerDestination.HOME,
+data class CustomerNavigation(val destination: CustomerDestination = CustomerDestination.HOME, val sheet: HomeSheet = HomeSheet.COLLAPSED, val bookingId: java.util.UUID? = null,
     val bookingScope: eu.taxido.customer.core.network.BookingScope = eu.taxido.customer.core.network.BookingScope.ACTIVE,
-    val supportFromRide: Boolean = false)
+    val supportFromRide: Boolean = false,
+    /** The profile was opened to complete an order, so leaving it returns to the checkout. */
+    val profileFromCheckout: Boolean = false)
 
 fun SessionState.customerAccess() = status == SessionStatus.AUTHENTICATED && identity?.roles?.contains(Role.CUSTOMER) == true
 
@@ -22,23 +24,25 @@ class CustomerShellViewModel : ViewModel() {
     private var epoch: Long? = null
     private var owner: java.util.UUID? = null
     private var allowed = false
+    private var customer = false
 
     fun session(state: SessionState) {
         val nextOwner = state.identity?.accountId
         val sameRefresh = state.status.keepsOwner && epoch == state.epoch
         if (epoch != state.epoch || (!sameRefresh && (!state.customerAccess() || owner != nextOwner))) mutable.value = CustomerNavigation()
         epoch = state.epoch
-        if (!sameRefresh) owner = nextOwner
+        if (!sameRefresh) { owner = nextOwner; customer = state.customerAccess() }
         allowed = state.customerAccess()
     }
     fun matches(state: SessionState) = epoch == state.epoch && owner == state.identity?.accountId
+    /** The same confirmed customer is only being re-verified. Allows the inert pill, never customer content. */
+    fun retains(state: SessionState) = customer && state.status.keepsOwner && epoch == state.epoch
     fun open(destination: CustomerDestination) {
         if (!allowed) return
         val current = mutable.value
         mutable.value = current.copy(destination = destination,
             supportFromRide = destination == CustomerDestination.SUPPORT && current.destination == CustomerDestination.BOOKING_DETAIL && current.bookingId != null,
-            notificationReturn = if (destination == CustomerDestination.NOTIFICATIONS)
-            (if (current.destination == CustomerDestination.HOME) CustomerDestination.HOME else CustomerDestination.ACCOUNT) else current.notificationReturn)
+            profileFromCheckout = destination == CustomerDestination.PROFILE && current.destination == CustomerDestination.BOOKING_CONFIRMATION)
     }
     fun rides(scope: eu.taxido.customer.core.network.BookingScope) {
         if (allowed) mutable.value = mutable.value.copy(destination = if (scope == eu.taxido.customer.core.network.BookingScope.ACTIVE) CustomerDestination.ACTIVE_BOOKINGS else CustomerDestination.BOOKING_HISTORY, bookingScope = scope, bookingId = null)
@@ -50,16 +54,27 @@ class CustomerShellViewModel : ViewModel() {
         val current = mutable.value
         return when {
             current.destination == CustomerDestination.BOOKING_DETAIL && current.bookingId != null -> { rides(current.bookingScope); true }
-            current.destination == CustomerDestination.NOTIFICATIONS -> { mutable.value = current.copy(destination = current.notificationReturn); true }
             current.destination == CustomerDestination.SUPPORT && current.supportFromRide -> {
                 mutable.value = current.copy(destination = CustomerDestination.BOOKING_DETAIL, supportFromRide = false); true
             }
-            current.destination in setOf(CustomerDestination.PROFILE, CustomerDestination.SETTINGS, CustomerDestination.SUPPORT) -> { mutable.value = current.copy(destination = CustomerDestination.ACCOUNT); true }
+            current.destination == CustomerDestination.PROFILE && current.profileFromCheckout -> {
+                mutable.value = current.copy(destination = CustomerDestination.BOOKING_CONFIRMATION, profileFromCheckout = false); true
+            }
+            current.destination in setOf(CustomerDestination.PROFILE, CustomerDestination.SETTINGS, CustomerDestination.NOTIFICATIONS, CustomerDestination.SUPPORT) -> { mutable.value = current.copy(destination = CustomerDestination.ACCOUNT); true }
             current.destination != CustomerDestination.HOME -> { mutable.value = current.copy(destination = CustomerDestination.HOME); true }
             current.sheet == HomeSheet.EXPANDED -> { mutable.value = current.copy(sheet = HomeSheet.COLLAPSED); true }
             else -> false
         }
     }
+}
+
+/** Single pill policy: the main section to highlight, or null where the pill is hidden. Every other screen has one back arrow. */
+fun CustomerNavigation.section(): CustomerDestination? = when (destination) {
+    CustomerDestination.HOME -> CustomerDestination.HOME
+    CustomerDestination.ACTIVE_BOOKINGS, CustomerDestination.BOOKING_HISTORY -> CustomerDestination.ACTIVE_BOOKINGS
+    CustomerDestination.ACCOUNT -> CustomerDestination.ACCOUNT
+    CustomerDestination.ROUTE, CustomerDestination.BOOKING_CONFIRMATION, CustomerDestination.BOOKING_DETAIL, CustomerDestination.PROFILE,
+    CustomerDestination.SETTINGS, CustomerDestination.NOTIFICATIONS, CustomerDestination.SUPPORT -> null
 }
 
 fun CustomerDestination.isMainSection() = this in setOf(CustomerDestination.HOME, CustomerDestination.ACTIVE_BOOKINGS,

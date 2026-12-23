@@ -36,7 +36,7 @@ for (const [width, height, dark, baseline] of [
     await expect(page.locator(".ride-offers")).toHaveCount(0);
     await capture(page, info, { ...evidence, id: `booking-route-${suffix}` });
     await setRoute(page);
-    await choose(page, "Comfort").click();
+    await choose(page, "Economy").click();
     await expect(page.getByRole("timer")).toContainText("Odhad platí ešte");
     await expect(page.getByRole("timer")).toHaveAttribute("aria-live", "off");
     await page.evaluate(() => scrollTo(0, 0));
@@ -78,7 +78,7 @@ for (const [width, height, dark, baseline] of [
       await expect(page.locator(".booking-selection-actions")).toHaveCSS("position", "static");
       await page.getByRole("button", { name: "Rozumiem, pokračovať", exact: true }).click();
     }
-    await choose(page, "Comfort").click();
+    await choose(page, "Economy").click();
     await page.clock.runFor(2000);
     expect(calls).toEqual({ estimate: 1, quote: 0 });
     await advance(page).click();
@@ -90,7 +90,7 @@ for (const [width, height, dark, baseline] of [
     expect((await new AxeBuilder({ page }).include(".checkout-layout").analyze()).violations).toEqual([]);
     await capture(page, info, { ...evidence, id: `booking-price-${suffix}`, state: "Changed verified price" });
     await page.getByRole("button", { name: "Zmeniť kategóriu", exact: true }).click();
-    await expect(choose(page, "Comfort")).toHaveAttribute("aria-pressed", "true");
+    await expect(choose(page, "Economy")).toHaveAttribute("aria-pressed", "true");
     expect(calls).toEqual({ estimate: 1, quote: 1 });
     console.log("BOOKING UX", width, dark, JSON.stringify({ selectionHeight, action, calls }));
     await page.clock.setSystemTime(visualTime + 87_500);
@@ -138,14 +138,14 @@ test("booking estimate recovers on demand and a rapid retry sends one request", 
     : route.fulfill({ json: rideOptionsFixture(await page.evaluate(() => Date.now())) }));
   await page.goto("/jazda");
   await setRoute(page);
-  await expect(choose(page, "Comfort")).toBeEnabled();
+  await expect(choose(page, "Economy")).toBeEnabled();
   await page.clock.fastForward(91_000);
   const refresh = page.getByRole("button", { name: "Obnoviť cenu", exact: true });
   await refresh.dblclick();
   await expect(page.locator("p[role=alert]")).toContainText("Trasu sa momentálne nepodarilo vypočítať");
   expect(calls).toBe(2);
   await page.locator(".feedback").filter({hasText: "Trasu sa momentálne"}).getByRole("button", { name: "Skúsiť znova", exact: true }).dblclick();
-  await expect(choose(page, "Comfort")).toBeEnabled();
+  await expect(choose(page, "Economy")).toBeEnabled();
   await expect(advance(page)).toBeDisabled();
   expect(calls).toBe(3);
 });
@@ -162,18 +162,18 @@ test("returning to route with the same points reuses the estimate; a real edit i
   await expect(page.locator(".ride-offers")).toHaveCount(0);
   expect(requests).toHaveLength(0);
   await selectFixtureLocation(page, "vyzdvihnutia", "48.1", "17.1");
-  await choose(page, "Comfort").click();
+  await choose(page, "Economy").click();
   await advance(page).click();
   const edit = page.getByRole("button", { name: /Upraviť trasu/ });
   await edit.click();
-  await expect(choose(page, "Comfort")).toHaveAttribute("aria-pressed", "true");
+  await expect(choose(page, "Economy")).toHaveAttribute("aria-pressed", "true");
   expect(requests).toHaveLength(1);
   await page.getByRole("button", { name: "Odstrániť nástup", exact: true }).click();
   await expect(page.locator(".ride-offers")).toHaveCount(0);
   await selectFixtureLocation(page, "vyzdvihnutia", "48.3", "17.3");
-  await expect(choose(page, "Comfort")).toBeEnabled();
+  await expect(choose(page, "Economy")).toBeEnabled();
   await page.getByRole("button", { name: "Vymeniť miesto vyzdvihnutia a cieľ", exact: true }).click();
-  await expect(choose(page, "Comfort")).toBeEnabled();
+  await expect(choose(page, "Economy")).toBeEnabled();
   await expect(advance(page)).toBeDisabled();
   expect(requests).toHaveLength(3);
   expect(requests[2]).toEqual({

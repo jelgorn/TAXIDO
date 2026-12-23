@@ -14,7 +14,7 @@ fun navigationPresentation(status: NavigationStatus): NavigationPresentation = w
     NavigationStatus.ROUTE_LOADING -> NavigationPresentation("Načítavame trasu", "Hľadáme trasu podľa zastávok jazdy.", loading = true)
     NavigationStatus.ROUTE_READY -> NavigationPresentation("Trasa je pripravená", "Google pripravil trasu. Čakáme na spustenie pokynov.", loading = true)
     NavigationStatus.GUIDING -> NavigationPresentation("Navigácia prebieha", "Riaďte sa natívnymi pokynmi Google a aktuálnymi dopravnými podmienkami.")
-    NavigationStatus.ARRIVED_AT_WAYPOINT -> NavigationPresentation("Navigačná zastávka dosiahnutá", "Navigačný príchod nemení serverový stav jazdy.")
+    NavigationStatus.ARRIVED_AT_WAYPOINT -> NavigationPresentation("Navigačná zastávka dosiahnutá", "Príchod v navigácii nemení stav jazdy.")
     NavigationStatus.PAUSED -> NavigationPresentation("Navigácia je pozastavená", "Google podmienky neboli prijaté. Ďalší pokus vyžaduje vedomý štart.")
     NavigationStatus.LOCATION_UNAVAILABLE -> NavigationPresentation("Presná poloha nie je dostupná", "Skontrolujte nastavenia polohy. Jazdu môžete ovládať v tomto paneli.", error = true)
     NavigationStatus.NETWORK_UNAVAILABLE -> NavigationPresentation("Navigácia nemá pripojenie", "Keď sa spojenie obnoví, spustite navigáciu pri bezpečnom státí.", error = true)
@@ -30,10 +30,10 @@ fun NavigationState.canExplicitlyStart(phase: RideStatus?): Boolean = plan == nu
     status !in setOf(NavigationStatus.NOT_CONFIGURED, NavigationStatus.GUIDING, NavigationStatus.ARRIVED_AT_WAYPOINT)
 
 fun navigationTarget(state: NavigationState, phase: RideStatus?): String = state.target?.let {
-    when (it.kind) { "PICKUP" -> "Miesto vyzdvihnutia"; "VIA" -> "Medzizastávka ${it.position}"; else -> "Cieľ jazdy" }
+    when (it.kind) { "PICKUP" -> "Miesto vyzdvihnutia"; else -> "Cieľ jazdy" }
 } ?: when (phase) {
     RideStatus.ASSIGNED -> "Smerovanie k zákazníkovi"
-    RideStatus.IN_PROGRESS -> "Cez zastávky do cieľa"
+    RideStatus.IN_PROGRESS -> "Do cieľa jazdy"
     RideStatus.ARRIVED -> "Čakáme na nastúpenie"
     null -> "Cieľ čaká na overenie"
 }

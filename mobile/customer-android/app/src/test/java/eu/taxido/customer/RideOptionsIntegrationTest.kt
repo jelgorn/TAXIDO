@@ -1,0 +1,173 @@
+package eu.taxido.customer
+
+import androidx.lifecycle.viewModelScope
+import eu.taxido.customer.core.auth.AuthRepository
+import eu.taxido.customer.core.network.AuthException
+import eu.taxido.customer.core.network.Failure
+import eu.taxido.customer.feature.quote.QuoteRepository
+import eu.taxido.customer.feature.rideoptions.*
+import eu.taxido.customer.feature.route.*
+import java.time.Instant
+import kotlinx.coroutines.*
+import kotlinx.coroutines.test.*
+import org.junit.Assert.*
+import org.junit.Test
+
+private class FakeRideOptionsTransport : RideOptionsTransport {
+    var calls = 0
+    val bodies = mutableListOf<String>()
+    var respond: suspend (String) -> String = { rideOptionsBody() }
+    override suspend fun rideOptions(body: String): String { calls++; bodies += body; return respond(body) }
+}
+
+/** Route ViewModel + public estimates + authorized quote: the production flow Route -> four estimates -> one quote. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class RideOptionsIntegrationTest {
+    private class Rig(val api: CustomerApi, val transport: FakeRideOptionsTransport, val model: RouteViewModel, val auth: AuthRepository)
+
+    private fun fresh(categories: String?) = Instant.now().let { at ->
+        if (categories == null) rideOptionsBody(calculatedAt = at, expiresAt = at.plusSeconds(90))
+        else rideOptionsBody(calculatedAt = at, expiresAt = at.plusSeconds(90), categories = categories)
+    }
+    private suspend fun rig(categories: String?): Rig {
+        val api = CustomerApi(); val transport = FakeRideOptionsTransport().apply { respond = { fresh(categories) } }
+        val auth = AuthRepository(api, MemorySession()); auth.login("customer@example.test", "synthetic-password")
+        val model = RouteViewModel(auth, QuoteRepository(auth), FakePlacesProvider(), FakeLocationProvider(),
+            RideOptionsClient(transport)) { Instant.now() }
+        api.respond = { _, _ -> quoteBody(model.state.value.draft, now = Instant.now()) }
+        return Rig(api, transport, model, auth)
+    }
+    private fun confirmRoute(model: RouteViewModel) {
+        model.target("pickup"); model.point(routePoint()); model.target("dropoff"); model.point(routePoint("48.2", "17.2"))
+    }
+    private fun withRig(categories: String? = null, block: suspend TestScope.(Rig) -> Unit) = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val rig = rig(categories)
+        try { runCurrent(); block(rig) } finally { rig.model.viewModelScope.cancel(); Dispatchers.resetMain() }
+    }
+
+    @Test fun oneConfirmedRouteIsPricedByOnePublicRequestAndNothingIsSentBeforeTheCategoryStep() = withRig { r ->
+        confirmRoute(r.model); runCurrent()
+        assertEquals("editing the route never spends the public budget", 0, r.transport.calls)
+        r.model.step(2); runCurrent()
+        assertEquals(1, r.transport.calls)
+        assertFalse(r.transport.bodies.single().contains("stops")); assertFalse(r.transport.bodies.single().contains("vehicleCategory"))
+        assertEquals(4, r.model.offers.value.snapshot!!.estimate.options.size)
+        r.model.step(1); r.model.step(2); r.model.selectVehicle(VehicleCategory.BUSINESS); runCurrent()
+        assertEquals("same route and a category change reuse the held estimates", 1, r.transport.calls)
+        assertEquals(0, r.api.mutations)
+    }
+
+    @Test fun theSelectedCategoryOfTheDraftIsPreselectedWhenPriced() = withRig { r ->
+        confirmRoute(r.model); r.model.step(2); runCurrent()
+        assertEquals(VehicleCategory.ECONOMY, r.model.offers.value.selected)
+    }
+
+    @Test fun onlyTheChosenCategoryGetsAnAuthoritativeQuoteAndAChangedPriceNeedsExplicitConfirmation() = withRig { r ->
+        confirmRoute(r.model); r.model.step(2); runCurrent()
+        r.model.selectVehicle(VehicleCategory.BUSINESS); runCurrent()
+        r.model.requestOffer(); runCurrent()
+        assertEquals("one quote, one category", 1, r.api.mutations)
+        assertEquals(VehicleCategory.BUSINESS, r.model.state.value.quote!!.category)
+        val offers = r.model.offers.value
+        assertNotNull("12.40 estimate differs from the 2.46 server price", offers.priceChange)
+        assertNull("checkout is blocked until the customer confirms", offers.checkoutOffer(Instant.now()))
+        r.model.confirmPriceChange(); runCurrent()
+        assertNotNull(r.model.offers.value.checkoutOffer(Instant.now()))
+        assertEquals(r.model.state.value.quote!!.quoteId, r.model.offers.value.checkoutOffer(Instant.now())!!.quoteId)
+    }
+
+    @Test fun anEqualServerPriceNeedsNoConfirmation() = withRig("""
+        {"category":"ECONOMY","grossTotal":2.46,"currency":"EUR","availability":"AVAILABILITY_UNKNOWN"},
+        {"category":"BUSINESS","grossTotal":3.10,"currency":"EUR","availability":"AVAILABILITY_UNKNOWN"},
+        {"category":"FIRST_CLASS","grossTotal":null,"currency":null,"availability":"UNPRICED"},
+        {"category":"XX7","grossTotal":null,"currency":null,"availability":"UNPRICED"}""") { r ->
+        confirmRoute(r.model); r.model.step(2); runCurrent()
+        r.model.requestOffer(); runCurrent()
+        assertNull(r.model.offers.value.priceChange); assertNotNull(r.model.offers.value.checkoutOffer(Instant.now()))
+    }
+
+    @Test fun decliningTheChangedPriceDropsTheQuoteAndReturnsToTheCategoryChoice() = withRig { r ->
+        confirmRoute(r.model); r.model.step(2); runCurrent(); r.model.requestOffer(); runCurrent()
+        assertNotNull(r.model.offers.value.priceChange)
+        r.model.declinePriceChange(); runCurrent()
+        assertNull(r.model.state.value.quote); assertNull(r.model.state.value.draft.quoteReference)
+        assertEquals(2, r.model.state.value.step); assertNull(r.model.offers.value.offer)
+        assertEquals("declining never creates another quote", 1, r.api.mutations)
+    }
+
+    @Test fun aRouteChangeVoidsEstimatesAndQuoteAndTheNextCategoryStepPricesTheNewRoute() = withRig { r ->
+        confirmRoute(r.model); r.model.step(2); runCurrent(); r.model.requestOffer(); runCurrent()
+        r.model.target("pickup"); r.model.point(routePoint("48.15", "17.15")); runCurrent()
+        assertNull(r.model.state.value.quote); assertNull(r.model.offers.value.snapshot); assertNull(r.model.offers.value.offer)
+        r.model.step(2); runCurrent()
+        assertEquals(2, r.transport.calls); assertNotNull(r.model.offers.value.snapshot)
+    }
+
+    @Test fun aCategoryChangeVoidsTheQuoteButKeepsTheEstimates() = withRig { r ->
+        confirmRoute(r.model); r.model.step(2); runCurrent(); r.model.requestOffer(); runCurrent()
+        r.model.selectVehicle(VehicleCategory.BUSINESS); runCurrent()
+        assertNull(r.model.state.value.quote); assertNull(r.model.offers.value.offer)
+        assertNotNull(r.model.offers.value.snapshot); assertEquals(1, r.transport.calls)
+        assertEquals(VehicleCategory.BUSINESS, r.model.offers.value.selected)
+    }
+
+    @Test fun aLateEstimateOfAnOlderRouteIsDiscarded() = withRig { r ->
+        val gate = CompletableDeferred<String>(); r.transport.respond = { gate.await() }
+        confirmRoute(r.model); r.model.step(2); runCurrent()
+        r.model.target("pickup"); r.model.point(routePoint("48.15", "17.15")); runCurrent()
+        gate.complete(fresh(null)); runCurrent()
+        assertNull("the answer belongs to a route that no longer exists", r.model.offers.value.snapshot)
+    }
+
+    @Test fun unavailableEstimatesLeaveTheAuthoritativeQuotePathFullyUsable() = withRig { r ->
+        r.transport.respond = { throw AuthException(Failure.NOT_FOUND, "PUBLIC_ESTIMATES_DISABLED") }
+        confirmRoute(r.model); r.model.step(2); runCurrent()
+        assertEquals(EstimatePhase.FAILED, r.model.offers.value.estimatePhase)
+        assertEquals(RideOptionsFailure.ESTIMATES_DISABLED, r.model.offers.value.failure)
+        r.model.requestOffer(); runCurrent()
+        assertNotNull(r.model.state.value.quote); assertNull("no estimate means nothing to compare", r.model.offers.value.priceChange)
+    }
+
+    @Test fun aSessionChangeClearsEstimatesAndOffers() = withRig { r ->
+        confirmRoute(r.model); r.model.step(2); runCurrent(); r.model.requestOffer(); runCurrent()
+        assertNotNull(r.model.offers.value.snapshot)
+        r.api.identity = customer.copy(accountId = java.util.UUID.randomUUID())
+        r.auth.revalidate(); runCurrent()
+        assertNull("no estimate of the previous customer survives", r.model.offers.value.snapshot)
+        assertNull(r.model.offers.value.offer); assertNull(r.model.state.value.draft.pickup)
+    }
+
+    @Test fun expiredQuoteIsNeverRecordedAsAnOffer() = withRig { r ->
+        confirmRoute(r.model); r.model.step(2); runCurrent()
+        r.api.respond = { _, _ -> quoteBody(r.model.state.value.draft, now = Instant.now().minusSeconds(600)) }
+        r.model.requestOffer(); runCurrent()
+        assertNull(r.model.offers.value.offer); assertTrue(r.model.state.value.expired)
+    }
+}
+
+class RideOfferAcquiredTest {
+    private fun held() = RideOfferModel().routeChanged(1).estimateRequested(1)
+        .estimateLoaded(1, snapshotOf(estimateOf(VehicleCategory.ECONOMY to "8.90", VehicleCategory.BUSINESS to "12.40")))
+    private fun offer(category: VehicleCategory, gross: String, ttl: Long = 300) =
+        AuthoritativeOffer(java.util.UUID.randomUUID(), category, java.math.BigDecimal(gross), rideNow.plusSeconds(ttl))
+
+    @Test fun aDifferentServerPriceIsAChangeEvenWhenTheEstimateHasMeanwhileExpired() {
+        val later = rideNow.plusSeconds(600) // the 90 s estimate has run out; the comparison still has to happen
+        val model = held().offerAcquired(1, offer(VehicleCategory.ECONOMY, "9.40", 900), later)
+        assertNotNull(model.priceChange); assertTrue(model.priceChange!!.increased)
+        assertNull(model.checkoutOffer(later)); assertNotNull(model.confirmPriceChange().checkoutOffer(later))
+    }
+    @Test fun anEqualPriceIsImmediatelyBookable() {
+        val model = held().offerAcquired(1, offer(VehicleCategory.ECONOMY, "8.9"), rideNow)
+        assertNull(model.priceChange); assertNotNull(model.checkoutOffer(rideNow.plusSeconds(1)))
+    }
+    @Test fun aLateOrExpiredOfferIsIgnored() {
+        assertNull(held().offerAcquired(0, offer(VehicleCategory.ECONOMY, "8.90"), rideNow).offer)
+        assertNull(held().offerAcquired(1, offer(VehicleCategory.ECONOMY, "8.90", -1), rideNow).offer)
+    }
+    @Test fun droppingTheOfferKeepsTheCategoryChoice() {
+        val model = held().offerAcquired(1, offer(VehicleCategory.BUSINESS, "12.40"), rideNow).offerDropped()
+        assertNull(model.offer); assertEquals(VehicleCategory.BUSINESS, model.selected)
+    }
+}

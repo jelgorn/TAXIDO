@@ -15,7 +15,7 @@ import eu.taxido.mobile.feature.ride.RideStatus
 /** Controls for the single navigation owner. The workspace sizes the native view separately. */
 @Composable
 internal fun DriverNavigationControls(state: NavigationState, phase: RideStatus?, canStart: Boolean,
-    onStart: () -> Unit, onStop: () -> Unit, onAdvance: () -> Unit, onMute: () -> Unit, onLocationSettings: (() -> Unit)?) {
+    onStart: () -> Unit, onStop: () -> Unit, onMute: () -> Unit, onLocationSettings: (() -> Unit)?) {
     val presentation = navigationPresentation(state.status)
     val guiding = state.status == NavigationStatus.GUIDING || state.status == NavigationStatus.ARRIVED_AT_WAYPOINT
     val hasPlan = state.plan != null
@@ -26,19 +26,13 @@ internal fun DriverNavigationControls(state: NavigationState, phase: RideStatus?
             })
         if (presentation.loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = DriverStyle.accent)
         if (!guiding) DriverText(presentation.message, 14, color = DriverStyle.muted)
-        if (guiding && state.target?.kind == "VIA") {
-            DriverText(navigationTarget(state, phase), 14, color = DriverStyle.muted)
-        }
         if (guiding && state.rerouting) DriverText("Google prepočítava trasu.", 14, color = DriverStyle.muted)
         if (state.status == NavigationStatus.ARRIVED_AT_WAYPOINT) {
             DriverText(when (state.target?.kind) {
                 "DROPOFF" -> "Dorazili ste do cieľa. Dokončenie potvrďte v paneli jazdy."
                 "PICKUP" -> "Dosiahli ste miesto vyzdvihnutia. Príchod potvrďte v paneli jazdy."
-                else -> "Dosiahli ste medzizastávku. Pokračujte až po bezpečnom zastavení."
+                else -> "Dosiahli ste cieľ navigácie."
             }, 14)
-            if (state.target?.kind == "VIA") {
-                DriverButton("Pokračovať na ďalšiu zastávku", onAdvance, secondary = true)
-            }
         }
         if (hasPlan) {
             DriverTextButton("Zastaviť navigáciu", onStop, Modifier.fillMaxWidth().heightIn(min = 48.dp))

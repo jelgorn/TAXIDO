@@ -33,7 +33,9 @@ class LoginUiDeviceTest {
         var submitted: Pair<String, String>? = null
         compose.setContent { TaxidoTheme { LoginScreen(SessionState(SessionStatus.ANONYMOUS), { e, p -> submitted = e to p }) } }
         compose.onNodeWithText("Prihlásiť sa").performScrollTo().performClick()
-        compose.onNodeWithText("Zadajte platný e-mail a heslo.").assertIsDisplayed()
+        compose.onNodeWithText("Zadajte e-mail.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Zadajte heslo.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("E-mail").assertIsFocused()
         assertNull(submitted)
         compose.onNodeWithContentDescription("E-mail").performScrollTo().performClick().assertIsFocused().performTextInput("test@example.test")
         compose.onNodeWithContentDescription("Heslo").performScrollTo().performTextInput("synthetic-password")
@@ -42,6 +44,27 @@ class LoginUiDeviceTest {
         compose.onNodeWithText("Prihlásiť sa").performScrollTo().performClick()
         assertEquals("test@example.test" to "synthetic-password", submitted)
         compose.onNodeWithText("synthetic-password").assertDoesNotExist()
+    }
+    @Test fun invalidEmailIsReportedAtItsFieldAfterLeavingItAndClearsWhileTyping() {
+        compose.setContent { TaxidoTheme { LoginScreen(SessionState(SessionStatus.ANONYMOUS), { _, _ -> error("Invalid submit") }) } }
+        val wrong = "Zadajte platný e-mail, napríklad vas@email.sk."
+        compose.onNodeWithContentDescription("E-mail").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("E-mail").performTextInput("vodic")
+        compose.onNodeWithText(wrong).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Heslo").performScrollTo().performClick()
+        compose.onNodeWithText(wrong).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Zadajte heslo.").assertDoesNotExist()
+        compose.onNodeWithContentDescription("E-mail").assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Error, wrong))
+        compose.onNodeWithContentDescription("E-mail").performTextInput("@example.test")
+        compose.onNodeWithText(wrong).assertDoesNotExist()
+    }
+    @Test fun rejectedCredentialsMarkBothFieldsAndAreSaidOnce() {
+        val rejected = "Nesprávny e-mail alebo heslo."
+        compose.setContent { TaxidoTheme { LoginScreen(SessionState(SessionStatus.ANONYMOUS,
+            failure = eu.taxido.mobile.core.network.Failure.UNAUTHORIZED), { _, _ -> }) } }
+        compose.onAllNodesWithText(rejected).assertCountEquals(1)
+        for (field in listOf("E-mail", "Heslo")) compose.onNodeWithContentDescription(field)
+            .assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Error, rejected))
     }
     @Test fun darkTwoHundredPercentFontAndBusySemantics() {
         compose.setContent {

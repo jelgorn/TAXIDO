@@ -24,17 +24,21 @@ class LiveActiveRideDeviceTest : ActiveRideDeviceSupport() {
         privacy.stage = "normal_arrive_confirm_back"
         compose.checkUnfinishedArrival(); compose.confirmArrival(); current(first, "ARRIVED")
         privacy.stage = "real_start_response_loss"; control(c, "/lose-start")
-        action("Začať jazdu", "Potvrdiť"); waitText("Overiť pôvodný príkaz")
+        action("Začať jazdu", "Potvrdiť")
+        privacy.stage = "start_loss_wait_stored_command"; compose.waitUntil(15_000) { pendingStore().load() != null }
+        privacy.stage = "start_loss_wait_recovery_offer"; waitText("Overiť poslednú zmenu")
         assertEquals(DriverOperation.START, pendingStore().load()!!.operation); absent("Synthetic I22A")
         control(c, "/assert-start-loss")
         val startMutations = control(c, "/transport").getInt("mobileMutations")
-        recovery(); control(c, "/recover")
+        privacy.stage = "start_loss_open_recovery"; recovery(); control(c, "/recover")
         // Entering RECOVERY starts the original read-only polling/reconciliation. START may already
         // be resolved before its manual-read button can be pressed; no additional command is needed.
-        active()
+        privacy.stage = "start_loss_return_to_ride"; active()
         current(first, "IN_PROGRESS"); assertNull(pendingStore().load())
         assertEquals(startMutations, control(c, "/transport").getInt("mobileMutations"))
-        click("Podrobnosti"); waitText("48.234567°, 17.234567°")
+        privacy.stage = "start_loss_details"; click("Podrobnosti")
+        // Rides are A to B only: the collapsed sheet names the destination, the details name the pickup.
+        privacy.stage = "start_loss_details_destination"; waitText("48.4°, 17.4°"); waitText("48.123456°, 17.123456°")
         privacy.stage = "normal_complete_and_history"
         action("Dokončiť jazdu", "Potvrdiť dokončenie"); waitText("Jazda dokončená")
         noActive(); absent("Synthetic I22A"); absent("+421900000021"); control(c, "/assert-normal")
@@ -45,12 +49,12 @@ class LiveActiveRideDeviceTest : ActiveRideDeviceSupport() {
         privacy.stage = "committed_complete_loss_and_404"; control(c, "/lose-complete")
         action("Dokončiť jazdu", "Potvrdiť dokončenie")
         privacy.stage = "complete_loss_pending_control"
-        waitText("Overiť pôvodný príkaz")
+        waitText("Overiť poslednú zmenu")
         privacy.stage = "complete_loss_recovery_panel"
         recovery()
         privacy.stage = "complete_loss_uncertainty"
-        waitText("Výsledok posledného príkazu zatiaľ nevieme potvrdiť.")
-        waitText("Dokončenie a stav úhrady vyžadujú potvrdenie servera.")
+        waitText("Poslednú zmenu zatiaľ nevieme potvrdiť.")
+        waitText("Dokončenie a stav úhrady čakajú na potvrdenie.")
         noActive(); absent("Jazda dokončená"); absent("Synthetic I22A")
         val pending = pendingStore().load()!!
         assertEquals(DriverOperation.COMPLETE, pending.operation); assertEquals(UUID.fromString(original), pending.bookingId)

@@ -94,15 +94,6 @@ class DriverNavigationOwner(private val engine: DriverNavigationEngine, private 
         if (!provider { engine.stopGuidance() }) return
         mutable.value = s.copy(status = NavigationStatus.ARRIVED_AT_WAYPOINT, meters = null, seconds = null, rerouting = false)
     }
-    fun advanceWaypoint() {
-        val s = state.value
-        if (!current(token) || s.status != NavigationStatus.ARRIVED_AT_WAYPOINT || s.waypointIndex >= (s.plan?.stops?.lastIndex ?: 0)) return
-        if (!provider {
-            engine.advanceWaypoint() // Only the explicit VIA button invokes continueToNextDestination.
-            engine.startGuidance()
-        }) return
-        mutable.value = s.copy(status = NavigationStatus.GUIDING, waypointIndex = s.waypointIndex + 1)
-    }
     fun mute() {
         if (state.value.status !in setOf(NavigationStatus.GUIDING, NavigationStatus.ARRIVED_AT_WAYPOINT)) return
         val value = !state.value.muted

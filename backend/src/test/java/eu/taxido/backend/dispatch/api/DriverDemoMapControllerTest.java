@@ -20,8 +20,8 @@ class DriverDemoMapControllerTest {
     private final UUID own=UUID.randomUUID();
     private final UUID foreign=UUID.randomUUID();
     private final List<BookingView.Stop> stops=List.of(stop(0,"PICKUP","48.1487","17.1071"),
-            stop(1,"VIA","48.147","17.111"),stop(2,"DROPOFF","48.1405","17.1200"));
-    private final RouteRequest request=new RouteRequest(point(0),point(2),List.of(point(1)));
+            stop(1,"DROPOFF","48.1405","17.1200"));
+    private final RouteRequest request=new RouteRequest(point(0),point(1));
 
     @Test void foreignBookingNeverReachesProvider() throws Exception {
         when(dispatch.activeBooking()).thenReturn(booking(own));

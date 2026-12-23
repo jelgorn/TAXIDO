@@ -78,7 +78,7 @@ for (const logged of [false, true]) test("Landing Places to owned checkout, sign
   }
   await expect(page).toHaveURL("/jazda/vyber");
   await expect(page.locator(".route-form-panel").getByRole("button", { name: "Upraviť – Cieľ cesty" })).toHaveText("Bod podľa adresy");
-  await page.getByRole("button", { name: "Vybrať Comfort", exact: true }).click();
+  await page.getByRole("button", { name: "Vybrať Economy", exact: true }).click();
   await page.getByRole("button", { name: "Pokračovať", exact: true }).click();
   await expect(page).toHaveURL("/jazda/potvrdenie");
   await expect(page.locator(".checkout-summary").getByRole("link", { name: /v Mapách Google/ })).toHaveCount(2);

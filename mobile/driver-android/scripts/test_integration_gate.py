@@ -13,9 +13,9 @@ class IntegrationGateTest(unittest.TestCase):
         fixture = dict(email='a@example.test', otherEmail='b@example.test', password='test-only', controlKey='test-only',
                        driverId='00000000-0000-0000-0000-000000000001', backend='http://127.0.0.1:18160',
                        control='http://127.0.0.1:18161', controlledCard='TEST_CLASSPATH_ONLY_NO_HOSTED_CHECKOUT',
-                       identity=dict(migration=69, driverId='00000000-0000-0000-0000-000000000001', springPid=1, database='taxido_ad03_test'))
+                       identity=dict(migration=70, driverId='00000000-0000-0000-0000-000000000001', springPid=1, database='taxido_ad03_test'))
         validate_full_app_fixture(fixture)
-        for migration in (41, 42, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 70, None, '69', 69.0, True):
+        for migration in (41, 42, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, None, '70', 70.0, True):
             with self.subTest(migration=migration), self.assertRaises(RuntimeError):
                 validate_full_app_fixture(dict(fixture, identity=dict(fixture['identity'], migration=migration)))
 
@@ -23,7 +23,7 @@ class IntegrationGateTest(unittest.TestCase):
         fixture = dict(email='a@example.test', otherEmail='b@example.test', password='test-only', controlKey='test-only',
                        driverId='00000000-0000-0000-0000-000000000001', backend='http://127.0.0.1:18160',
                        control='http://127.0.0.1:18161', controlledCard='TEST_CLASSPATH_ONLY_NO_HOSTED_CHECKOUT',
-                       identity=dict(migration=69, driverId='00000000-0000-0000-0000-000000000001', springPid=1, database='taxido_ad03_test'))
+                       identity=dict(migration=70, driverId='00000000-0000-0000-0000-000000000001', springPid=1, database='taxido_ad03_test'))
         validate_full_app_fixture(fixture)
         route = [dict(latitude=49.074748, longitude=19.308005), dict(latitude=49.073861, longitude=19.307856)]
         validate_full_app_fixture(dict(fixture, route=route, simulationOnly=True))
@@ -38,7 +38,7 @@ class IntegrationGateTest(unittest.TestCase):
                 validate_full_app_fixture(dict(fixture, **{key: value}))
 
     def test_google_key_requires_the_explicit_expected_key_and_preserves_default_rejection(self):
-        values = dict(CONFIG, NAVIGATION_API_KEY='synthetic-navigation-key-no-access')
+        values = dict(CONFIG, NAVIGATION_API_KEY='synthetic-navigation-key-no-access', PLACE_NAMES=True)
         gate.isolated_config(values, 'synthetic-navigation-key-no-access')
         with self.assertRaises(RuntimeError):
             gate.isolated_config(values)
@@ -105,7 +105,8 @@ CONFIG = dict(DEBUG=True, APPLICATION_ID=gate.APP, BUILD_TYPE='debug', VERSION_C
               VERSION_NAME='0.1.0', API_BASE_URL='http://127.0.0.1:18130', NAVIGATION_API_KEY='',
               PUSH_APIKEY='', PUSH_APPID='', PUSH_ENVIRONMENT='test', PUSH_PROJECTID='',
               PUSH_SENDERID='', RIDE_TRACKING_ENABLED=False, DRIVER_SSE_ENABLED=False,
-              ADAPTIVE_GPS_ENABLED=False, TRACKING_GRANT_ENABLED=False)
+              ADAPTIVE_GPS_ENABLED=False, TRACKING_GRANT_ENABLED=False, PLACE_NAMES=False,
+              LOCAL_MEASUREMENT=True)
 
 
 def java_config(values):
@@ -282,8 +283,8 @@ class GateHost:
                 selector=a[a.index('class')+1]
                 failed=self.fail_test is not None and self.fail_test in selector
                 count=3 if selector.count(',')==2 else 1
-                count = {'eu.taxido.mobile.LoginUiDeviceTest':3, 'eu.taxido.mobile.SecureStorageDeviceTest':3,
-                         'eu.taxido.mobile.DriverScreenDeviceTest':4, 'eu.taxido.mobile.I22DeviceSuite':14}.get(selector, count)
+                count = {'eu.taxido.mobile.LoginUiDeviceTest':5, 'eu.taxido.mobile.SecureStorageDeviceTest':3,
+                         'eu.taxido.mobile.DriverScreenDeviceTest':7, 'eu.taxido.mobile.I22DeviceSuite':16}.get(selector, count)
                 if 'prepareLostDecision' in selector or 'I22DeviceSuite' in selector:
                     name = 'drv02a-offer-recovery.json' if self.args.gate == 'drv02c' else 'i22-process-context.json'
                     self.memory[name]=json.dumps({'phaseAPid':int(self.pid), 'ciphertextSha256':hashlib.sha256(self.memory['driver-command.v1']).hexdigest()}).encode()
@@ -301,7 +302,7 @@ class GateHost:
             elif 'input' in a and 'tap' in a:self.tapped=True;self.pid='1232'
             elif 'uiautomator' in a:pass
             elif 'cat' in a and a[-1]=='/sdcard/taxido-gate-window.xml':
-                out='<hierarchy><node package="eu.taxido.mobile.debug" text="Ste online"/><node package="eu.taxido.mobile.debug" text="Overiť pôvodný príkaz"/><node text="MD01 &#183; opakovan&#253; event" bounds="[0,0][10,10]"/></hierarchy>'.encode()
+                out='<hierarchy><node package="eu.taxido.mobile.debug" text="Ste online"/><node package="eu.taxido.mobile.debug" resource-id="driver-pending-command"/><node text="MD01 &#183; opakovan&#253; event" bounds="[0,0][10,10]"/></hierarchy>'.encode()
             elif 'cat' in a and a[-1].startswith('no_backup/'):out=self.memory[a[-1].split('/')[-1]]
         return subprocess.CompletedProcess(a,code,out,b'')
     def execute(self, cli=False):
@@ -344,7 +345,7 @@ class SecureGateRegressionTest(unittest.TestCase):
         self.assertEqual([],h.installs,'Unsafe artifact reached installation')
         self.assertFalse(h.instrumented,'Unsafe artifact reached app execution')
     def test_historical_modes_use_snapshots_and_preserve_process_and_ciphertext_boundaries(self):
-        for name, operation, expected in (('drv02c','ACCEPT',2),('drv02c','DECLINE',2),('i22',None,15)):
+        for name, operation, expected in (('drv02c','ACCEPT',2),('drv02c','DECLINE',2),('i22',None,17)):
             with self.subTest(gate=name, operation=operation):
                 h=self.host(gate_name=name,default=True);h.args.operation=operation
                 h.execute(); result=h.result()
@@ -385,7 +386,7 @@ class SecureGateRegressionTest(unittest.TestCase):
         with self.assertRaises(RuntimeError): h.execute()
         self.assertEqual('historical-process-death',h.result()['errors'][0]['phase'])
     def test_default_i21_and_md01_selection_is_preserved(self):
-        for name,expected in (('i21',16),('md01',8)):
+        for name,expected in (('i21',21),('md01',8)):
             h=self.host(gate_name=name,default=True);h.execute()
             self.assertEqual('PASS',h.result()['status'])
             self.assertEqual(expected,sum(s.get('tests',0) for s in h.result()['scenarios']))

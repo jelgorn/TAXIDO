@@ -18,14 +18,15 @@ object TaxidoType {
         fontSize = 16.sp, lineHeight = 24.sp)
     val supporting = TextStyle(fontFamily = TaxidoFontFamily, fontWeight = FontWeight.Normal,
         fontSize = 14.sp, lineHeight = 20.sp)
-    val price = TextStyle(fontFamily = TaxidoFontFamily, fontWeight = FontWeight.Bold,
+    val pageHeading = TextStyle(fontFamily = TaxidoFontFamily, fontWeight = FontWeight.Bold,
         fontSize = 28.sp, lineHeight = 34.sp)
+    val price = pageHeading
     val stepHeading = TextStyle(fontFamily = TaxidoFontFamily, fontWeight = FontWeight.Bold,
         fontSize = 24.sp, lineHeight = 30.sp)
     val button = TextStyle(fontFamily = TaxidoFontFamily, fontWeight = FontWeight.Bold,
-        fontSize = 16.sp, lineHeight = 20.sp)
+        fontSize = 17.sp, lineHeight = 22.sp)
     val sectionHeading = TextStyle(fontFamily = TaxidoFontFamily, fontWeight = FontWeight.Bold,
-        fontSize = 20.sp, lineHeight = 26.sp)
+        fontSize = 22.sp, lineHeight = 28.sp)
 }
 
 val TaxidoTypography = Typography(

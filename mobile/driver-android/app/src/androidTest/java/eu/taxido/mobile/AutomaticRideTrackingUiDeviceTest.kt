@@ -61,15 +61,13 @@ class AutomaticRideTrackingUiDeviceTest {
             deviceCommand("cmd location providers add-test-provider gps")
             deviceCommand("cmd location providers set-test-provider-enabled gps true")
             press("Prejsť online")
-            compose.onNodeWithText("Po potvrdení jazdy sa vaša poloha sprístupní", substring = true).assertExists()
-            compose.onNodeWithText("Zdieľať polohu aj so zákazníkom", substring = true).assertDoesNotExist()
-            press("Rozumiem, pokračovať ONLINE")
+            compose.onNodeWithText("Poloha počas vašej služby").assertDoesNotExist() // no second in-app consent dialog
             compose.waitUntil(20_000) { api.online && app.currentShift?.state?.value?.active == true }
             assertTrue(api.confirmed.isEmpty())
 
             val first = api.booking
             api.offerVisible = true
-            val locationRequired = hasText("Na prijatie jazdy potrebujete aktuálnu presnú polohu.")
+            val locationRequired = hasText("Aktuálna poloha zatiaľ nie je potvrdená.")
             compose.waitUntil(20_000) { compose.onAllNodes(locationRequired).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Prijať jazdu").assertIsNotEnabled()
             assertFalse(api.calls.contains("POST accept"))
@@ -119,8 +117,7 @@ class AutomaticRideTrackingUiDeviceTest {
             assertEquals(listOf(first, second), api.prepared.toList())
             assertFalse(requireNotNull(app.currentShift).location.rideState.value.active)
             assertAvailabilityHidden()
-            val locationUnavailable = hasText("Poloha zariadenia nie je dostupná.", substring = true) or
-                hasText("Polohu sa nepodarilo zdieľať.", substring = true)
+            val locationUnavailable = hasText("Poloha zariadenia je vypnutá.", substring = true)
             compose.waitUntil(20_000) { compose.onAllNodes(locationUnavailable).fetchSemanticsNodes().isNotEmpty() }
             compose.onNode(locationUnavailable).assertExists()
             compose.confirmArrival()

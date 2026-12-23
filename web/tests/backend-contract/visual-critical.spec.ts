@@ -31,7 +31,7 @@ for (const dark of [false, true]) {
     await selectFixtureLocation(page, "vyzdvihnutia", "48.1", "17.1");
     const business = page.getByRole("button", { name: "Vybrať Business", exact: true });
     await business.click();
-    const comfort = page.getByRole("button", { name: "Vybrať Comfort", exact: true });
+    const comfort = page.getByRole("button", { name: "Vybrať Economy", exact: true });
     await page.keyboard.press("Shift+Tab");
     await expect(comfort).toBeFocused();
     await page.keyboard.press("Space");
@@ -40,7 +40,7 @@ for (const dark of [false, true]) {
     await expect(comfort).toHaveCSS("background-color", dark ? "rgb(28, 28, 28)" : "rgb(255, 255, 255)");
     await expect(comfort.locator(".vehicle-name")).toHaveCSS("color", dark ? "rgb(250, 250, 250)" : "rgb(17, 17, 17)");
     await expect(comfort.locator(".selection-dot")).toHaveCSS("background-color", "rgb(255, 210, 0)");
-    for (const [category, file] of [["Comfort", "comfort"], ["Business", "business"], ["First Class", "first-class"], ["XXL", "xxl"]]) {
+    for (const [category, file] of [["Economy", "comfort"], ["Business", "business"], ["First Class", "first-class"], ["XXL", "xxl"]]) {
       const card = page.getByRole("button", { name: `Vybrať ${category}`, exact: true });
       const image = card.locator("img");
       await expect(image).toHaveAttribute("src", new RegExp(`vehicle-${file}-v2\\.webp`));

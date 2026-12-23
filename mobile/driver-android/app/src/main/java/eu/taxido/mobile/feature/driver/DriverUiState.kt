@@ -19,18 +19,25 @@ data class DriverVehicleUi(val name: String = "—", val plate: String = "—", 
 enum class ReadinessAction(val label: String) {
     PROFILE("Môj profil"), VEHICLE("Moje vozidlo"), PERMISSION("Povoliť presnú polohu"),
     GPS("Zapnúť polohu"), RESUME_LOCATION("Obnoviť polohu"), RETRY("Obnoviť stav"),
-    RECOVERY("Overiť pôvodný príkaz")
+    RECOVERY("Overiť poslednú zmenu")
 }
 data class HomeReadinessIssue(val message: String, val action: ReadinessAction)
 
 data class DriverUiState(val page: DriverPage, val name: String = "—", val email: String = "", val approval: String = "Čaká na schválenie",
     val vehicle: DriverVehicleUi = DriverVehicleUi(), val alternatives: List<DriverVehicleUi> = emptyList(), val pickup: String = "—", val destination: String = "—",
     val customer: String? = null, val category: String = "Economy", val pickupMetric: String? = null, val tripMetric: String? = null,
+    val offerPrice: String? = null,
+    val pickupPoint: eu.taxido.mobile.core.location.UnnamedPoint? = null,
+    val destinationPoint: eu.taxido.mobile.core.location.UnnamedPoint? = null,
+    val offerPickupArea: eu.taxido.mobile.core.location.UnnamedPoint? = null,
+    val offerDestinationArea: eu.taxido.mobile.core.location.UnnamedPoint? = null,
     val eta: String? = null, val instruction: String? = null, val instructionDetail: String? = null,
     val seconds: Long = 15, val lifetime: Long = 15, val busy: String = "", val enabled: Boolean = false,
     val feedback: String = "", val snackbar: String = "", val completedAt: String = "—",
     val vehicleLocked: Boolean = true, val feedbackMessage: String? = null,
-    val viaStops: List<String> = emptyList(), val locationWarning: String = "", val locationRecovery: Boolean = false,
+    val locationWarning: String = "", val locationRecovery: Boolean = false,
+    /** Why the driver is offline again without asking for it. */
+    val availabilityNotice: String? = null,
     val routePreview: Boolean = false, val profilePhoto: android.graphics.Bitmap? = null,
     val driverRating: String? = null, val tripEstimate: String? = null,
     val canAbort: Boolean = false, val abortBookingId: UUID? = null,

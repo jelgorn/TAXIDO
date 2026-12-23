@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Only Android 12+ can play an icon; older versions show the still last frame. -->
+    <style name="Theme.Taxido.Starting" parent="Base.Theme.Taxido.Starting">
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_wink</item>
+        <item name="windowSplashScreenAnimationDuration">660</item>
+    </style>
+</resources>

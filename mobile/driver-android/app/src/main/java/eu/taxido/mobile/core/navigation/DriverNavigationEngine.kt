@@ -23,13 +23,13 @@ class NavigationPlan private constructor(val accountId: UUID, val driverId: UUID
             bookingId: UUID, driverId: UUID, vehicleId: UUID): NavigationPlan {
             require(ride.bookingId == bookingId && ride.driverId == driverId && ride.vehicleId == vehicleId)
             require(epoch >= 0 && generation > 0 && ride.status != RideStatus.ARRIVED)
-            require(ride.stops.size in 2..10)
+            require(ride.stops.size == 2) // A ride is one transfer from A to B.
             ride.stops.forEachIndexed { index, stop ->
-                require(stop.position == index && stop.kind == when (index) { 0 -> "PICKUP"; ride.stops.lastIndex -> "DROPOFF"; else -> "VIA" })
+                require(stop.position == index && stop.kind == when (index) { 0 -> "PICKUP"; else -> "DROPOFF" })
                 require(stop.latitude.isFinite() && stop.longitude.isFinite() && stop.latitude in -90.0..90.0 && stop.longitude in -180.0..180.0)
             }
             val stops = if (ride.status == RideStatus.ASSIGNED) ride.stops.take(1) else ride.stops.drop(1)
-            require(stops.zipWithNext().none { (a, b) -> a.latitude == b.latitude && a.longitude == b.longitude })
+            require(ride.stops.zipWithNext().none { (a, b) -> a.latitude == b.latitude && a.longitude == b.longitude })
             return NavigationPlan(accountId, driverId, vehicleId, bookingId, epoch, ride.status,
                 if (ride.status == RideStatus.ASSIGNED) NavigationPhase.PICKUP else NavigationPhase.JOURNEY, stops.toList(), generation)
         }
@@ -50,7 +50,6 @@ interface DriverNavigationEngine {
     fun listen(onArrival: (Int) -> Unit, onProgress: (Int, Int) -> Unit, onRerouting: (Boolean) -> Unit)
     fun startGuidance()
     fun stopGuidance()
-    fun advanceWaypoint()
     fun mute(value: Boolean)
     fun cleanup()
 }

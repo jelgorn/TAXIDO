@@ -159,7 +159,7 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
 
     private fun pauseDispatchConfirmation() {
         location.pauseConfirmation()
-        mutable.value = ShiftState(ShiftStatus.NETWORK, "Session sa overuje; odosielanie polohy je pozastavené.")
+        mutable.value = ShiftState(ShiftStatus.NETWORK, "Overujeme prihlásenie. Poloha sa zatiaľ neposiela.")
     }
 
     private fun uploadAllowed(): Boolean {
@@ -236,8 +236,10 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
         }
         val known = coordinator.state.value.display
         if (known?.profile != profile || known?.ride?.summary() != active) {
+            // A different booking or profile ends collection at once, not at the lease. Pause first: invalidation
+            // can finish a new read inline on the main thread, and its result must not be overwritten.
+            unavailable()
             coordinator.invalidate()
-            unavailable() // A different booking or profile ends collection at once, not at the lease.
         }
     }
 
@@ -252,7 +254,7 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
             launch {
                 coordinator.state.map { it.verified to it.failure }.distinctUntilChanged().collectLatest { (read, failure) ->
                     if (failure?.deniedRead == true || failure == Failure.NOT_FOUND) {
-                        stop(ShiftStatus.SESSION_INVALID, "Server nepotvrdil oprávnenie služby.")
+                        stop(ShiftStatus.SESSION_INVALID, "Službu sa nepodarilo overiť. Spustite ju znova.")
                     } else if (read == null) {
                         if (failure != null) { if (cutOff()) awaitConnection() else unavailable() }
                         else if (checked != null) {
@@ -324,7 +326,7 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
             boundDriver?.let { it != profile.driverId } == true ||
             continuousShift && active == null && !snapshot.dispatchReady ||
             !continuousShift && (active == null || active.bookingId != boundBooking || active.driverId != boundDriver)) {
-            stop(ShiftStatus.SERVICE_INTERRUPTED, "Server nepotvrdil podmienky služby alebo čaká pôvodný príkaz.")
+            stop(ShiftStatus.SERVICE_INTERRUPTED, "Podmienky služby sa nepodarilo overiť. Skúste to znova.")
             return
         }
         // An unconfirmed ride command blocks uploads, but must not end the shift the driver already started.
@@ -383,7 +385,7 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
 
     private fun unavailable() {
         checked = null
-        mutable.value = ShiftState(ShiftStatus.NETWORK, "Čaká sa na nové serverové overenie.")
+        mutable.value = ShiftState(ShiftStatus.NETWORK, "Čaká sa na overenie služby.")
         if (rideRequested) { ridePaused = true; location.pauseRide() } else configure()
     }
 

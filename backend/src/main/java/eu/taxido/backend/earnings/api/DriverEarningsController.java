@@ -25,8 +25,9 @@ class DriverEarningsController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(earnings.history(page,size));
     }
     @GetMapping("/sandbox/summary")
-    ResponseEntity<SandboxEarningsSummary> sandboxSummary(@RequestParam(required=false) String date) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(earnings.sandboxSummary(date));
+    ResponseEntity<SandboxEarningsSummary> sandboxSummary(@RequestParam(required=false) String date,
+            @RequestParam(required=false) String from) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(earnings.sandboxSummary(date,from));
     }
     @GetMapping("/sandbox")
     ResponseEntity<EarningsService.SandboxHistory> sandboxHistory(@RequestParam(defaultValue="0") int page,

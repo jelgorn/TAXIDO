@@ -82,7 +82,7 @@ class RideStartIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("14").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(55);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(56);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
         Files.writeString(coverage,"""
                 {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
@@ -167,8 +167,8 @@ class RideStartIntegrationTest {
         var before=active(driver);assertThat(tree(before).get("startedAt").isNull()).isTrue();assertThat(tree(before).get("status").asString()).isEqualTo("ARRIVED");assertThat(start(driver).statusCode()).isEqualTo(200);
         var response=active(driver);assertThat(response.statusCode()).isEqualTo(200);assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");var result=tree(response);
         assertThat(result.get("status").asString()).isEqualTo("IN_PROGRESS");assertThat(result.get("bookingId").asString()).isEqualTo(bookingId);assertThat(result.get("vehicleId").asString()).isEqualTo(vehicleId.toString());
-        assertThat(Instant.parse(result.get("startedAt").asString())).isEqualTo(startedTime());assertThat(Instant.parse(result.get("arrivedAt").asString())).isEqualTo(arrivalTime());assertThat(result.get("stops").size()).isEqualTo(4);
-        for(int i=0;i<4;i++)assertThat(result.get("stops").get(i).get("position").asInt()).isEqualTo(i);
+        assertThat(Instant.parse(result.get("startedAt").asString())).isEqualTo(startedTime());assertThat(Instant.parse(result.get("arrivedAt").asString())).isEqualTo(arrivalTime());assertThat(result.get("stops").size()).isEqualTo(2);
+        for(int i=0;i<2;i++)assertThat(result.get("stops").get(i).get("position").asInt()).isEqualTo(i);
         assertThat(response.body()).doesNotContain("accountId","customerId","quoteId","reservationId","acceptedOfferId","audit","actor","contact","token","paymentStatus","price","grossTotal");assertStarted();
     }
     @Test void foreignDriverCannotStartOrRetryAndOnlyReadsHisOwnSeparateReservation() throws Exception {
@@ -238,7 +238,7 @@ class RideStartIntegrationTest {
         invalidate("offline");migration.update("UPDATE taxido.identity_session SET revoked_at=now() WHERE account_id=?",driver.id());assertThat(start(driver).statusCode()).isEqualTo(401);assertStarted();
     }
     @Test void v15PrivilegesAndTimeConstraintsProtectTheLifecycleWithoutBroadeningCapacityWrites() throws Exception {
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("69");assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("70");assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();
         for(String sql:List.of("UPDATE taxido.booking SET status='IN_PROGRESS'","UPDATE taxido.booking SET status='IN_PROGRESS',started_at='infinity'","UPDATE taxido.booking SET status='IN_PROGRESS',started_at=arrived_at-interval '1 second'","UPDATE taxido.booking SET started_at=arrived_at","UPDATE taxido.booking SET quote_id=quote_id","UPDATE taxido.booking SET gross_total=gross_total","UPDATE taxido.booking SET contact_name=contact_name","UPDATE taxido.booking_transition_audit SET reason_code=reason_code","DELETE FROM taxido.booking_transition_audit","UPDATE taxido.dispatch_capacity_reservation SET status='RELEASED',released_at=created_at","DELETE FROM taxido.dispatch_capacity_reservation","ALTER TABLE taxido.booking ADD bad integer"))assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         assertThat(start(driver).statusCode()).isEqualTo(200);assertThatThrownBy(()->runtime.execute("UPDATE taxido.booking SET started_at=NULL")).isInstanceOf(DataAccessException.class);assertThatThrownBy(()->runtime.execute("UPDATE taxido.booking SET status='ARRIVED'")).isInstanceOf(DataAccessException.class);assertStarted();
     }
@@ -429,7 +429,6 @@ class RideStartIntegrationTest {
     private Map<String,Object> body(String q) {return Map.of("quoteId",q,"paymentMethod","CASH");}
     private String createQuote(Actor actor,boolean stops) throws Exception {
         var input=new HashMap<String,Object>();input.put("pickup",Map.of("latitude",48.1,"longitude",17.1));input.put("dropoff",Map.of("latitude",48.4,"longitude",17.4));input.put("serviceType","TAXI");input.put("vehicleCategory","ECONOMY");
-        if(stops) input.put("stops",List.of(Map.of("latitude",48.2,"longitude",17.2),Map.of("latitude",48.3,"longitude",17.3)));
         var response=post("/api/v1/quotes",input,actor,null);assertThat(response.statusCode()).isEqualTo(201);return tree(response).get("quoteId").asString();
     }
     private Actor seed(String email,String role,String hash) {

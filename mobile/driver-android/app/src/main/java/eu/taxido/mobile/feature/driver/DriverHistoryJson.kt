@@ -14,6 +14,8 @@ data class DriverHistoryRide(
     val bookingId: UUID, val status: String, val createdAt: Instant, val arrivedAt: Instant?,
     val startedAt: Instant?, val endedAt: Instant, val vehicleCategory: String, val grossTotal: BigDecimal,
     val currency: String, val paymentMethod: String, val trip: RideTrip?,
+    // Streets without house numbers; the server never sends the Driver an exact past address.
+    val pickupStreet: String? = null, val destinationStreet: String? = null,
 )
 
 data class DriverHistoryPage(val items: List<DriverHistoryRide>, val page: Int, val size: Int, val hasMore: Boolean)
@@ -74,7 +76,9 @@ object DriverHistoryJson {
             DriverJson.instant(value.text("endedAt")),
             VehicleCategory.valueOf(value.text("vehicleCategory")).name, amount,
             value.text("currency").also { require(it == "EUR") },
-            value.text("paymentMethod").also { require(it in setOf("CASH", "CARD")) }, ActiveRideJson.trip(value))
+            value.text("paymentMethod").also { require(it in setOf("CASH", "CARD")) }, ActiveRideJson.trip(value),
+            value["pickupStreet"]?.let { value.optional("pickupStreet") },
+            value["destinationStreet"]?.let { value.optional("destinationStreet") })
     }
 
     private fun JsonObject.number(key: String) = getValue(key).jsonPrimitive.also { require(!it.isString) }

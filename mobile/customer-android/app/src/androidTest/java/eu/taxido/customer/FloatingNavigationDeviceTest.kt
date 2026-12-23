@@ -62,7 +62,11 @@ class FloatingNavigationDeviceTest {
                     Spacer(Modifier.height(500.dp));Text("Posledný prvok")
                 } },route={Text("Vnorená obrazovka")},profile={},account={Text("Prihlásenie")},
                 rides={TaxidoFormLayout("Vaše jazdy", "Prehľad jázd") { Text("Zatiaľ nemáte žiadne jazdy") }},
-                accountRoot={TaxidoFormLayout("Váš účet", "Osobné údaje a nastavenia") { Text("Syntetický zákazník") }})
+                accountRoot={TaxidoFormLayout("Váš účet", "Osobné údaje a nastavenia") {
+                    Text("Syntetický zákazník")
+                    var clicks by rememberSaveable { mutableIntStateOf(0) }
+                    TextButton({clicks++}) { Text("Klik $clicks") }
+                }})
         } }
     } }
     private fun tab(label:String)=compose.onNode(hasText(label) and isSelectable())
@@ -91,6 +95,60 @@ class FloatingNavigationDeviceTest {
         compose.onAllNodes(isSelectable()).assertCountEquals(0)
         compose.runOnIdle { session.value=SessionState(SessionStatus.ANONYMOUS,epoch=2) }
         compose.onNodeWithText("Prihlásenie").assertExists();compose.onAllNodes(isSelectable()).assertCountEquals(0)
+    }
+    @Test fun pillPolicyCoversEveryDestination() {
+        val rides=CustomerDestination.ACTIVE_BOOKINGS
+        val history=eu.taxido.customer.core.network.BookingScope.HISTORY
+        val expected=mapOf(CustomerDestination.HOME to CustomerDestination.HOME,CustomerDestination.ACTIVE_BOOKINGS to rides,
+            CustomerDestination.BOOKING_HISTORY to rides,CustomerDestination.ACCOUNT to CustomerDestination.ACCOUNT,
+            CustomerDestination.PROFILE to null,CustomerDestination.SETTINGS to null,
+            CustomerDestination.SUPPORT to null,CustomerDestination.NOTIFICATIONS to null,
+            CustomerDestination.ROUTE to null,CustomerDestination.BOOKING_CONFIRMATION to null,CustomerDestination.BOOKING_DETAIL to null)
+        for(destination in CustomerDestination.entries) {
+            assertTrue("$destination",destination in expected)
+            assertEquals("$destination",expected[destination],CustomerNavigation(destination).section())
+        }
+        assertNull(CustomerNavigation(CustomerDestination.BOOKING_DETAIL,bookingScope=history).section())
+        for(scope in eu.taxido.customer.core.network.BookingScope.entries)
+            assertNull(CustomerNavigation(CustomerDestination.SUPPORT,bookingScope=scope,supportFromRide=true).section())
+    }
+    @Test fun pillLeavesOnSubsectionsAndReturnsWithTheirSection() {
+        open()
+        for(page in listOf(CustomerDestination.PROFILE,CustomerDestination.SETTINGS,CustomerDestination.NOTIFICATIONS,CustomerDestination.SUPPORT)) {
+            compose.runOnIdle { shell.open(page) };compose.onAllNodes(isSelectable()).assertCountEquals(0)
+            compose.runOnIdle { assertTrue(shell.back()) };tab("Účet").assertIsDisplayed().assertIsSelected()
+        }
+        for(page in listOf(CustomerDestination.ROUTE,CustomerDestination.BOOKING_CONFIRMATION)) {
+            compose.runOnIdle { shell.open(page) };compose.onAllNodes(isSelectable()).assertCountEquals(0)
+            compose.runOnIdle { shell.open(CustomerDestination.HOME) };tab("Domov").assertIsDisplayed().assertIsSelected().assertIsEnabled()
+        }
+    }
+    @Test fun revalidationKeepsInertPillWithoutContentForTheSameEpoch() {
+        open();tab("Účet").performClick();compose.onNodeWithText("Klik 0").performClick()
+        val signedIn=session.value
+        fun switch(value:SessionState) {
+            compose.mainClock.autoAdvance=false
+            compose.runOnIdle { session.value=value }
+            repeat(12) { compose.mainClock.advanceTimeByFrame();tab("Účet").assertIsDisplayed().assertIsSelected() }
+            compose.mainClock.autoAdvance=true
+        }
+        for(status in listOf(SessionStatus.REVALIDATING,SessionStatus.REFRESHING,SessionStatus.UNAVAILABLE)) {
+            switch(SessionState(status,epoch=signedIn.epoch))
+            tab("Účet").assertIsNotEnabled()
+            compose.onNodeWithText("Klik 1").assertDoesNotExist()
+            tab("Domov").performTouchInput { down(center);up() }
+            switch(signedIn)
+            tab("Účet").assertIsEnabled();compose.onNodeWithText("Klik 1").assertIsDisplayed()
+        }
+        for(state in listOf(SessionState(SessionStatus.REVALIDATING,epoch=2),SessionState(SessionStatus.SESSION_EXPIRED,epoch=2),
+            SessionState(SessionStatus.LOGGING_OUT,epoch=2))) {
+            // A new epoch must not inherit the previous map camera; within one epoch the host asserts it is retained.
+            val changed=session.value.epoch!=signedIn.epoch
+            val previous=compose.runOnIdle { mapState.also { mapState=null;session.value=signedIn } }
+            tab("Domov").performClick()
+            compose.runOnIdle { assertNotNull(mapState);assertEquals(changed,previous!==mapState) }
+            compose.runOnIdle { session.value=state };compose.onAllNodes(isSelectable()).assertCountEquals(0)
+        }
     }
     @Test fun keyboardHidesPillAndRestoresItAfterDismissal() {
         open();compose.runOnIdle { showInput.value=true }

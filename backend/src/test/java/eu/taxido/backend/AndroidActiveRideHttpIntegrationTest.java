@@ -17,7 +17,7 @@ class AndroidActiveRideHttpIntegrationTest {
             location(f, access); f.operation("/assert-location");
             f.operation("/book-first"); accept(f, access);
             var ride = call(f, access, "GET", "/drivers/me/active-booking", null, 200);
-            assertThat(ride.get("stops").size()).isEqualTo(3);
+            assertThat(ride.get("stops").size()).isEqualTo(2);
             var contact = call(f, access, "GET", "/drivers/me/active-booking/customer-contact", null, 200);
             assertThat(contact.get("bookingId").asString()).isEqualTo(f.first.toString());
             AndroidActiveRideDeviceFixture.require(contact.get("customer").get("phoneNumber").asString().matches("\\+[1-9][0-9]{6,14}"));

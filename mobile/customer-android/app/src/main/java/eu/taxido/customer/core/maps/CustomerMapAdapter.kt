@@ -1,5 +1,8 @@
 package eu.taxido.customer.core.maps
 
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import com.google.android.gms.maps.model.BitmapDescriptor
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -16,6 +19,9 @@ import eu.taxido.customer.core.ui.design.*
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.JointType
+import com.google.android.gms.maps.model.RoundCap
+import androidx.compose.ui.geometry.Offset
 import com.google.android.gms.maps.model.LatLngBounds
 import com.google.maps.android.compose.*
 import eu.taxido.customer.feature.route.*
@@ -26,6 +32,10 @@ import kotlinx.coroutines.launch
 
 interface CustomerMapAdapter {
     val configured: Boolean
+    /** False also while the picker map failed to load, so choosing on the map is never offered as a dead end. */
+    val pickerAvailable: Boolean get() = configured
+    /** Opening the route editor gives a failed map another chance. */
+    fun recheckPicker() {}
     @Composable fun HomeViewport(modifier: Modifier = Modifier) {
         Column(modifier) { Content(RouteDraft(), "pickup", {}, {}) }
     }
@@ -37,6 +47,10 @@ interface CustomerMapAdapter {
         BookingViewport(draft, modifier)
     }
     @Composable fun Content(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit)
+    /** Map under a fixed selection pin. The default (test adapters) reuses [Content] as the source of a moved point. */
+    @Composable fun PickerViewport(target: String, position: Coordinates?, cameraRequest: Long, moved: (Coordinates) -> Unit, modifier: Modifier) {
+        Column(modifier) { Content(RouteDraft(), target, {}, { moved(it.coordinates) }) }
+    }
     @Composable fun RouteViewport(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit, modifier: Modifier) {
         Column(modifier.verticalScroll(rememberScrollState())) { Content(draft, target, select, point) }
     }
@@ -46,6 +60,9 @@ interface CustomerMapAdapter {
 }
 
 class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAdapter {
+    private var pickerFailed by mutableStateOf(false)
+    override val pickerAvailable get() = configured && !pickerFailed
+    override fun recheckPicker() { pickerFailed = false }
     @Composable override fun HomeViewport(modifier: Modifier) { HomeViewport(HomeLocation(), modifier) }
     @Composable override fun HomeViewport(location: HomeLocation, modifier: Modifier) { CustomerHomeMapViewport(configured, location, modifier) }
     @Composable override fun QuoteViewport(draft: RouteDraft, road: List<Coordinates>?, modifier: Modifier) {
@@ -57,29 +74,64 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
     @Composable override fun RouteViewport(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit, modifier: Modifier) {
         RouteMap(draft, target, select, point, modifier, false)
     }
+    @Composable override fun PickerViewport(target: String, position: Coordinates?, cameraRequest: Long, moved: (Coordinates) -> Unit, modifier: Modifier) {
+        LocationPickerMap(configured, position, cameraRequest, moved, modifier) { pickerFailed = it }
+    }
     @Composable override fun BookingViewport(draft: RouteDraft, modifier: Modifier) { RouteMap(draft, "", {}, {}, modifier, true) }
     @Composable override fun TrackedBookingViewport(draft: RouteDraft, location: DriverLocationSnapshot?, stale: Boolean, modifier: Modifier) {
         RouteMap(draft, "", {}, {}, modifier, true, location, stale)
     }
     @Composable private fun RouteMap(draft: RouteDraft, target: String, select: (String) -> Unit, point: (RoutePoint) -> Unit, modifier: Modifier, readOnly: Boolean,
         location: DriverLocationSnapshot? = null, stale: Boolean = false, road: List<Coordinates>? = null) {
-        var enabled by remember { mutableStateOf(false) }
+        var enabled by remember { mutableStateOf(configured) }
         var loaded by remember { mutableStateOf(false) }
         var failed by remember { mutableStateOf(false) }
         // SDK rememberCameraPositionState uses rememberSaveable; keep precise camera coordinates out of Bundle.
-        val camera = remember { CameraPositionState(CameraPosition.fromLatLngZoom(LatLng(48.7, 19.5), 6f)) }
+        // It opens at the first known point, so a ride never starts from a view of the whole country.
+        val camera = remember { CameraPositionState(draft.entries().firstNotNullOfOrNull { it.point?.coordinates }
+            ?.let { CameraPosition.fromLatLngZoom(LatLng(it.latitude.toDouble(), it.longitude.toDouble()), 14f) }
+            ?: CameraPosition.fromLatLngZoom(LatLng(48.7, 19.5), 6f)) }
         val scope = rememberCoroutineScope()
+        val context = androidx.compose.ui.platform.LocalContext.current
+        // A map that failed is tried again each time the screen returns from a cover.
+        val visible = eu.taxido.customer.core.ui.LocalContentShown.current
+        LaunchedEffect(visible) { if (visible) failed = false }
+        // The same identity as in the address lists: a ring with a dot for the pickup, a square for the destination.
+        val pickupPin by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.pickup_marker)) } }
+        val destinationPin by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.destination_marker)) } }
+        val driverCar by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.driver_car)) } }
+        val driverBadge by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.driver_badge)) } }
+        // Outlives the marker, so a reading hidden for a moment does not forget which way the car drove.
+        val driven = remember { arrayOf<DriverTrack?>(null) }
+        val driver = remember(location) { location?.let { driverTrack(driven[0], it).also { track -> driven[0] = track } } }
         var viewport by remember { mutableStateOf(IntSize.Zero) }
-        val padding = with(LocalDensity.current) { 32.dp.roundToPx() }
+        val padding = with(LocalDensity.current) { 56.dp.roundToPx() }
         val line = remember(road) { road.orEmpty().map { LatLng(it.latitude.toDouble(), it.longitude.toDouble()) } }
         val lineColor = LocalTaxidoColors.current.primary
+        // The route draws itself from A to B (same route = one animation; a new route restarts it).
+        val progress = remember(line) { androidx.compose.animation.core.Animatable(if (line.isEmpty()) 1f else 0f) }
+        LaunchedEffect(line, loaded) {
+            if (loaded && line.isNotEmpty()) progress.animateTo(1f, TaxidoMotionTokens.screenTween())
+        }
+        val drawn = line.take(((line.size - 1) * progress.value).toInt() + 1).takeIf { line.size > 1 } ?: line
         val positions = (draft.entries().mapNotNull { it.point?.coordinates?.let { p -> LatLng(p.latitude.toDouble(), p.longitude.toDouble()) } } +
             listOfNotNull(location?.let { LatLng(it.latitude, it.longitude) }) + line).distinct()
+        val focus = LocalMapFocus.current?.let { LatLng(it.latitude.toDouble(), it.longitude.toDouble()) }
+        // The customer asked for the whole route; a new leg of the ride frames the vehicle again.
+        var wholeRoute by remember(focus) { mutableStateOf(false) }
         fun fit() {
-            if (!loaded || positions.isEmpty() || viewport.width <= 0 || viewport.height <= 0) return
-            camera.move(if (positions.size == 1) CameraUpdateFactory.newLatLngZoom(positions.first(), 15f)
-                else CameraUpdateFactory.newLatLngBounds(LatLngBounds.builder().apply { positions.forEach(::include) }.build(),
-                    viewport.width, viewport.height, minOf(padding, viewport.width / 4, viewport.height / 4)))
+            if (!loaded || viewport.width <= 0 || viewport.height <= 0) return
+            val vehicle = location?.let { LatLng(it.latitude, it.longitude) }
+            val shown = if (focus != null && !wholeRoute) listOfNotNull(vehicle, focus) else positions
+            if (shown.isEmpty()) return
+            val bounds = LatLngBounds.builder().apply { shown.forEach(::include) }.build()
+            val span = FloatArray(1)
+            android.location.Location.distanceBetween(bounds.southwest.latitude, bounds.southwest.longitude,
+                bounds.northeast.latitude, bounds.northeast.longitude, span)
+            // Bounds of two nearly identical points would zoom to the pavement.
+            camera.move(if (span[0] < 300f) CameraUpdateFactory.newLatLngZoom(bounds.center, if (shown.size == 1) 15f else 16f)
+                else CameraUpdateFactory.newLatLngBounds(bounds, viewport.width, viewport.height,
+                    minOf(padding, viewport.width / 4, viewport.height / 4)))
         }
         Surface(modifier, color = LocalTaxidoColors.current.surfaceAlt) {
         Column(Modifier.fillMaxSize()) {
@@ -93,35 +145,81 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
                 if (configured && !enabled) TaxidoButton("Zobraziť Google mapu", { enabled = true }, variant = TaxidoButtonVariant.SECONDARY)
             }
             else -> {
-                LaunchedEffect(enabled) { delay(15_000); if (!loaded) failed = true }
-                LaunchedEffect(loaded, draft.revision, location != null, line, viewport) { if (loaded) fit() }
+                LaunchedEffect(enabled, visible) { if (visible) { delay(15_000); if (!loaded) failed = true } }
+                var controls by remember { mutableIntStateOf(0) }
+                // Google terms: the logo stays visible while any of the map is.
+                val covered = with(LocalDensity.current) { (LocalMapCovered.current - controls.toDp()).coerceAtLeast(0.dp) }
+                LaunchedEffect(loaded, draft.revision, location != null, line, viewport, covered, focus) { if (loaded) fit() }
+                // Follow a vehicle that left the visible area, unless the customer moved the map themselves.
+                LaunchedEffect(location?.latitude, location?.longitude) {
+                    val target = location?.let { LatLng(it.latitude, it.longitude) } ?: return@LaunchedEffect
+                    // With a destination for this leg, each confirmed point tightens the frame as the vehicle approaches.
+                    if (loaded && !wholeRoute && camera.cameraMoveStartedReason != CameraMoveStartedReason.GESTURE &&
+                        (focus != null || camera.projection?.visibleRegion?.latLngBounds?.contains(target) == false)) fit()
+                }
                 GoogleMap(Modifier.fillMaxWidth().weight(1f).onSizeChanged { viewport = it }, cameraPositionState = camera,
-                    uiSettings = MapUiSettings(mapToolbarEnabled = false, myLocationButtonEnabled = false),
+                    contentPadding = PaddingValues(bottom = covered),
+                    uiSettings = MapUiSettings(mapToolbarEnabled = false, myLocationButtonEnabled = false, zoomControlsEnabled = false),
                     onMapLoaded = { loaded = true },
                     onMapClick = { latLng -> if (!readOnly) Coordinates.from(latLng.latitude, latLng.longitude)?.let { point(RoutePoint(it, "Bod na mape", source = "MAP")) } }) {
-                    if (line.isNotEmpty()) Polyline(points = line, color = lineColor, width = 8f)
-                    location?.let { driver ->
-                        Marker(state = rememberUpdatedMarkerState(LatLng(driver.latitude, driver.longitude)),
-                            title = if (stale) "Staršia potvrdená poloha vodiča" else "Potvrdená poloha vodiča",
-                            alpha = if (stale) 0.55f else 1f,
-                            icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE))
-                    }
+                    if (drawn.size > 1) Polyline(points = drawn, color = lineColor, width = 12f, startCap = RoundCap(), endCap = RoundCap(),
+                        jointType = JointType.ROUND)
+                    driver?.let { DriverMarker(it, stale, driverCar, driverBadge) }
                     draft.entries().forEach { entry -> entry.point?.let { value ->
                         key(entry.id) {
                             Marker(state = rememberUpdatedMarkerState(LatLng(value.coordinates.latitude.toDouble(), value.coordinates.longitude.toDouble())),
-                                title = entry.title, icon = BitmapDescriptorFactory.defaultMarker(if (entry.id == "dropoff") BitmapDescriptorFactory.HUE_RED else BitmapDescriptorFactory.HUE_VIOLET), snippet = if (readOnly) "Potvrdený bod jazdy" else if (entry.id == target) "Aktuálne upravovaný bod" else "Vybrať tento bod",
+                                title = entry.title, icon = if (entry.id == "dropoff") destinationPin else pickupPin,
+                                anchor = Offset(0.5f, 0.5f), snippet = if (readOnly) "Potvrdený bod jazdy" else if (entry.id == target) "Aktuálne upravovaný bod" else "Vybrať tento bod",
                                 onClick = { select(entry.id); false })
                         }
                     } }
                 }
-                if (!loaded) Text("Načítavame mapu… Vyhľadávanie adresy zostáva dostupné.")
-                Row {
-                    TextButton({ scope.launch { fit() } }, enabled = loaded) { Text("Všetky body") }
-                    TextButton({ enabled = false; loaded = false }) { Text(if (readOnly) "Skryť mapu" else "Späť do formulára") }
+                Column(Modifier.onSizeChanged { controls = it.height }) {
+                    if (!loaded) Text("Načítavame mapu… Vyhľadávanie adresy zostáva dostupné.")
+                    Row {
+                        TextButton({ wholeRoute = true; scope.launch { fit() } }, enabled = loaded) { Text("Všetky body") }
+                        TextButton({ enabled = false; loaded = false }) { Text(if (readOnly) "Skryť mapu" else "Späť do formulára") }
+                    }
                 }
             }
         }
         }
         }
     }
+}
+
+/**
+ * One marker for the assigned driver. It glides and turns between confirmed points only; each frame recomposes
+ * nothing but this marker. A known direction draws the car flat on the map, an unknown one the upright badge.
+ */
+@Composable
+@GoogleMapComposable
+private fun DriverMarker(track: DriverTrack, stale: Boolean, car: BitmapDescriptor, badge: BitmapDescriptor) {
+    val target = LatLng(track.point.latitude, track.point.longitude)
+    val marker = remember { MarkerState(target) }
+    var rotation by remember { mutableFloatStateOf(track.heading ?: 0f) }
+    var directed by remember { mutableStateOf(track.heading != null) }
+    LaunchedEffect(target, track.heading) {
+        val start = marker.position
+        val heading = track.heading
+        // A first direction is shown at once; there is no earlier one to turn from.
+        val from = if (directed) rotation else heading ?: 0f
+        directed = heading != null
+        animate(0f, 1f, animationSpec = tween(1_500)) { fraction, _ ->
+            marker.position = LatLng(start.latitude + (target.latitude - start.latitude) * fraction,
+                start.longitude + (target.longitude - start.longitude) * fraction)
+            rotation = turned(from, heading ?: 0f, fraction)
+        }
+    }
+    Marker(state = marker, title = if (stale) "Staršia potvrdená poloha vodiča" else "Potvrdená poloha vodiča",
+        alpha = if (stale) 0.55f else 1f, icon = if (track.heading == null) badge else car, anchor = Offset(0.5f, 0.5f),
+        rotation = if (track.heading == null) 0f else rotation, flat = track.heading != null)
+}
+
+internal fun pinBitmap(context: android.content.Context, @androidx.annotation.DrawableRes id: Int): android.graphics.Bitmap {
+    val drawable = requireNotNull(context.getDrawable(id))
+    val bitmap = android.graphics.Bitmap.createBitmap(drawable.intrinsicWidth, drawable.intrinsicHeight, android.graphics.Bitmap.Config.ARGB_8888)
+    drawable.setBounds(0, 0, bitmap.width, bitmap.height)
+    drawable.draw(android.graphics.Canvas(bitmap))
+    return bitmap
 }

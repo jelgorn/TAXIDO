@@ -24,9 +24,13 @@ def platform_files():
                  "import androidx.compose.ui.unit.dp", "",
                  "@Immutable", "data class TaxidoColors("]
         lines += [f"    val {key}: Color," for key in semantics]
-        lines += [")", "", "internal object TaxidoPalette {"]
+        lines += ["    /** Brand yellow as an explicit accent. It never replaces the Light theme primary CTA. */",
+                  "    val brandAccent: Color = TaxidoPalette.brandAccent,",
+                  ")", "", "internal object TaxidoPalette {",
+                  f"    val brandAccent = Color(0xFF{spec['customerBrandAccent'][1:]})", ""]
         for mode, palette in reference["theme"].items():
-            palette = {**palette, **spec.get("customerPaletteOverrides", {}).get(mode, {})}
+            # Active neutral palette comes from the implementation spec; the plum reference is historical only.
+            palette = spec["customerPalette"][mode]
             lines += [f"    object {mode.title()} {{"]
             lines += [f"        val {key} = Color(0xFF{value[1:]})" for key, value in palette.items()]
             lines += ["    }"]
@@ -36,16 +40,21 @@ def platform_files():
             lines += [f"    {key} = TaxidoPalette.{mode.title()}.{source}," for key, source in semantics.items()]
             lines += [")", ""]
         lines += ["object TaxidoSpacing {"]
-        for key, value in reference["space"].items():
+        for key, value in spec["customerSpace"].items():
             name = {"2xl": "xxl", "3xl": "xxxl"}.get(key, key)
             lines += [f"    val {name} = {value}.dp"]
         lines += ["}", "", "object TaxidoDimensions {"]
+        lines += [f'    val sheetElevation = {spec["customerSheetElevation"]}.dp']
         for key, value in {**reference["shape"], **spec.get("customerShapeOverrides", {})}.items():
             lines += [f"    val {key}Radius = {value}.dp"]
         lines += [f'    val touchMin = {reference["interaction"]["androidTouchMinDp"]}.dp',
                   f'    val focusWidth = {spec["technical"]["focusWidth"]}.dp',
-                  f'    val focusGap = {spec["technical"]["focusGap"]}.dp',
-                  f'    const val motionMs = {spec["technical"]["motionMs"]}', "}"]
+                  f'    val focusGap = {spec["technical"]["focusGap"]}.dp', "}", "",
+                  "/** Raw values; components use TaxidoMotionTokens. */", "internal object TaxidoMotionValues {"]
+        # Durations are Int milliseconds, everything else is a Float factor or stiffness.
+        lines += [f"    const val {key} = {value}" + ("" if key.endswith("Ms") else "f")
+                  for key, value in spec["customerMotion"].items()]
+        lines += ["}"]
         files[f"mobile/{product}-android/app/src/main/java/{package.replace('.', '/')}/core/ui/design/TaxidoTokens.kt"] = "\n".join(lines) + "\n"
         type_lines = [f"package {package}.core.ui.design", "",
                       "import androidx.compose.material3.Typography",
@@ -59,16 +68,14 @@ def platform_files():
                       "    Font(R.font.lato_regular, FontWeight.Normal),",
                       "    Font(R.font.lato_bold, FontWeight.Bold),",
                       ")", "", "object TaxidoType {"]
-        for key, value in reference["type"]["android"].items():
-            size, line = [int(x.replace("sp", "")) for x in value.split("/")]
-            weight = "Bold" if key in ("price", "stepHeading") else "Normal"
+        for key, value in spec["customerType"].items():
+            size, line = [int(x) for x in value.split("/")]
+            weight = "Normal" if key in ("body", "supporting") else "Bold"
             type_lines += [f"    val {key} = TextStyle(fontFamily = TaxidoFontFamily, fontWeight = FontWeight.{weight},",
                            f"        fontSize = {size}.sp, lineHeight = {line}.sp)"]
-        type_lines += ["    val button = TextStyle(fontFamily = TaxidoFontFamily, fontWeight = FontWeight.Bold,",
-                       "        fontSize = 16.sp, lineHeight = 20.sp)",
-                       "    val sectionHeading = TextStyle(fontFamily = TaxidoFontFamily, fontWeight = FontWeight.Bold,",
-                       "        fontSize = 20.sp, lineHeight = 26.sp)", "}", "",
-                       "val TaxidoTypography = Typography("]
+            if key == "pageHeading":
+                type_lines += ["    val price = pageHeading"]
+        type_lines += ["}", "", "val TaxidoTypography = Typography("]
         # All M3 roles deliberately inherit Lato; no unconfigured default font roles.
         for role in ["displayLarge", "displayMedium", "displaySmall", "headlineLarge", "headlineMedium", "headlineSmall",
                      "titleLarge", "titleMedium", "titleSmall", "bodyLarge", "bodyMedium", "bodySmall",

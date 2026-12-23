@@ -27,7 +27,7 @@ TEST_RUNNER = 'androidx.test.runner.AndroidJUnitRunner'
 CONFIG_FIELDS = {'DEBUG', 'APPLICATION_ID', 'BUILD_TYPE', 'VERSION_CODE', 'VERSION_NAME', 'API_BASE_URL',
                  'NAVIGATION_API_KEY', 'PUSH_APIKEY', 'PUSH_APPID', 'PUSH_ENVIRONMENT', 'PUSH_PROJECTID',
                  'PUSH_SENDERID', 'RIDE_TRACKING_ENABLED', 'DRIVER_SSE_ENABLED', 'ADAPTIVE_GPS_ENABLED',
-                 'TRACKING_GRANT_ENABLED'}
+                 'TRACKING_GRANT_ENABLED', 'PLACE_NAMES', 'LOCAL_MEASUREMENT'}
 ANDROID_ATTR = '{http://schemas.android.com/apk/res/android}'
 
 
@@ -77,7 +77,8 @@ def isolated_config(values, navigation_key="", ride_tracking=False):
     expected = dict(DEBUG=True, APPLICATION_ID=APP, BUILD_TYPE='debug', API_BASE_URL=ORIGIN,
                     NAVIGATION_API_KEY=navigation_key, PUSH_APIKEY='', PUSH_APPID='', PUSH_ENVIRONMENT='test',
                     PUSH_PROJECTID='', PUSH_SENDERID='', RIDE_TRACKING_ENABLED=ride_tracking,
-                    DRIVER_SSE_ENABLED=False, ADAPTIVE_GPS_ENABLED=False, TRACKING_GRANT_ENABLED=False)
+                    DRIVER_SSE_ENABLED=False, ADAPTIVE_GPS_ENABLED=False, TRACKING_GRANT_ENABLED=False,
+                    PLACE_NAMES=bool(navigation_key), LOCAL_MEASUREMENT=True)
     for field, value in expected.items():
         if type(values[field]) is not type(value) or values[field] != value:
             raise RuntimeError('Unsafe APK configuration field: ' + field)
@@ -226,8 +227,8 @@ def validate_full_app_fixture(fixture):
                         for k, limit in (('latitude', 90), ('longitude', 180))) for p in route)):
             raise RuntimeError('Approved simulated route must contain two finite WGS84 points')
     identity = fixture.get('identity', {})
-    if type(identity.get('migration')) is not int or identity['migration'] != 69:
-        raise RuntimeError('Full-app requires validated V69 database provenance')
+    if type(identity.get('migration')) is not int or identity['migration'] != 70:
+        raise RuntimeError('Full-app requires validated V70 database provenance')
     if (fixture.get('backend') != 'http://127.0.0.1:18160' or fixture.get('control') != 'http://127.0.0.1:18161'
             or fixture.get('controlledCard') != 'TEST_CLASSPATH_ONLY_NO_HOSTED_CHECKOUT'
             or identity.get('driverId') != fixture['driverId']
@@ -386,7 +387,7 @@ def main(args):
 
     def wait_ui(expected, allow_restored_session=False):
         wait_until(lambda: any(n.get('package') == APP and (
-                       n.get('text') == expected or (allow_restored_session and n.get('resource-id') == 'driver-screen'))
+                       n.get('text') == expected or n.get('resource-id') == expected or (allow_restored_session and n.get('resource-id') == 'driver-screen'))
                    for n in ui_nodes()),
                    40, 'Current workspace did not reach the expected recovery state')
 
@@ -642,11 +643,11 @@ def main(args):
                     creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
             instrument('browser-card-lost-accept', 'eu.taxido.mobile.LiveDriverDeviceTest#fullAppBrowserBookingAcceptsWithResponseLoss',
                        1, ('-e', 'fullAppE2e', 'yes'))
-            launch('Overiť pôvodný príkaz')
+            launch('driver-pending-command')
             ciphertext = checked_pending(private('driver-command.v1'))
             business_posts = control('/fullapp/state')['businessPosts']
             previous = kill_process()
-            launch('Overiť pôvodný príkaz')
+            launch('driver-pending-command')
             current = pids()
             if (len(current) != 1 or current[0] == previous or private('driver-command.v1') != ciphertext
                     or control('/fullapp/state')['businessPosts'] != business_posts):
@@ -705,9 +706,9 @@ def main(args):
             extra = ('-e', 'drv02aRecovery', 'yes', '-e', 'operation', args.operation) if args.gate == 'drv02c' else ()
             instrument('selected-diagnostic', args.test_class, extra=extra)
         elif args.gate == 'earn02':
-            instrument('earnings-compose', 'eu.taxido.mobile.EarningsUiDeviceTest', 2)
-            instrument('earnings-navigation', 'eu.taxido.mobile.DriverScreenDeviceTest', 3)
-            instrument('active-ride-and-offer-ui', 'eu.taxido.mobile.ActiveRideUiDeviceTest,eu.taxido.mobile.DriverOffersUiDeviceTest', 8)
+            instrument('earnings-compose', 'eu.taxido.mobile.EarningsUiDeviceTest', 3)
+            instrument('earnings-navigation', 'eu.taxido.mobile.DriverScreenDeviceTest', 7)
+            instrument('active-ride-and-offer-ui', 'eu.taxido.mobile.ActiveRideUiDeviceTest,eu.taxido.mobile.DriverOffersUiDeviceTest', 13)
             instrument('earnings-recorded-confirmed', 'eu.taxido.mobile.LiveEarningsDeviceTest#recordedThenConfirmed',
                        1, ('-e', 'earn02', 'yes'))
             launch('Ste offline')
@@ -722,8 +723,8 @@ def main(args):
                                 oldPid=int(previous), newPid=int(current[0]), serverEvidence=control('/earnings-verify')))
         elif args.gate == 'i21':
             instrument('permission-matrix', 'eu.taxido.mobile.AndroidLocationPermissionDeviceTest', 1)
-            for test, count in (('DriverUiDeviceTest', 1), ('LoginUiDeviceTest', 3),
-                                ('SecureStorageDeviceTest', 3), ('DriverScreenDeviceTest', 4)):
+            for test, count in (('DriverUiDeviceTest', 1), ('LoginUiDeviceTest', 5),
+                                ('SecureStorageDeviceTest', 3), ('DriverScreenDeviceTest', 7)):
                 instrument(test, 'eu.taxido.mobile.' + test, count)
             instrument('real-auth', 'eu.taxido.mobile.LiveAuthDeviceTest#realLoginRestartRotationMeLogoutAndAccountBoundary', 1)
             if args.recover_lost_accept:
@@ -738,11 +739,11 @@ def main(args):
                 instrument('prepare-auth', 'eu.taxido.mobile.LiveAuthDeviceTest#prepareProcessDeath', 1, ('-e', 'prepareDeath', 'yes'))
                 instrument('prepare-pending', 'eu.taxido.mobile.LiveDriverDeviceTest#preparePendingProcessDeath', 1, ('-e', 'i21Death', 'yes'))
                 phase = 'i21-process-death'
-                launch('Overiť pôvodný príkaz')
+                launch('driver-pending-command')
                 before = private('driver-command.v1')
                 mutations = control('/mutation-count')['count']
                 previous = kill_process()
-                launch('Overiť pôvodný príkaz')
+                launch('driver-pending-command')
                 current = pids()
                 if len(current) != 1 or current[0] == previous or private('driver-command.v1') != before:
                     raise RuntimeError('I21 process replacement/pending ciphertext invariant failed')
@@ -753,9 +754,9 @@ def main(args):
             offers = args.gate == 'drv02c'
             extra = ('-e', 'drv02aRecovery', 'yes', '-e', 'operation', args.operation) if offers else ()
             instrument('prepare-original-recovery', 'eu.taxido.mobile.DriverOffersRecoveryDeviceTest#prepareLostDecision'
-                       if offers else 'eu.taxido.mobile.I22DeviceSuite', 1 if offers else 14, extra)
+                       if offers else 'eu.taxido.mobile.I22DeviceSuite', 1 if offers else 16, extra)
             phase = 'historical-process-death'
-            launch('Overiť pôvodný príkaz')
+            launch('driver-pending-command')
             before = checked_pending(private('driver-command.v1'))
             context_name = 'drv02a-offer-recovery.json' if offers else 'i22-process-context.json'
             original = json.loads(private(context_name))
@@ -776,14 +777,14 @@ def main(args):
                 wait_until(lambda: subprocess.run(['adb', '-s', args.serial, 'shell', 'test', '-d', '/proc/' + original_pid[0]],
                                                   capture_output=True, timeout=10).returncode == 1,
                            15, 'Permission revoke did not terminate the original PID')
-                launch('Overiť pôvodný príkaz')
+                launch('driver-pending-command')
                 revoked_pid = pids()
                 if len(revoked_pid) != 1 or revoked_pid == original_pid:
                     raise RuntimeError('Permission-revoke process replacement failed')
                 if private('driver-command.v1') != before or mutations() != mutation_count:
                     raise RuntimeError('Permission-revoke bootstrap changed original intent or replayed a mutation')
             previous = kill_process()
-            launch('Overiť pôvodný príkaz')
+            launch('driver-pending-command')
             current = pids()
             if len(current) != 1 or current[0] == previous or private('driver-command.v1') != before or mutations() != mutation_count:
                 raise RuntimeError('Recovery bootstrap identity/ciphertext/no-replay invariant failed')

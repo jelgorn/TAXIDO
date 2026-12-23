@@ -16,11 +16,6 @@ fun activateTestShift(compose: ComposeTestRule, shareWithCustomer: Boolean = fal
     val firstSetup = LocationDisclosure(AndroidAtomicBlob(File(context.noBackupFilesDir, "location-disclosure-$account.json")),
         account, BuildConfig.DEBUG && BuildConfig.RIDE_TRACKING_ENABLED).choice() == null
     action()
-    if (firstSetup) {
-        compose.waitUntil(15000) { compose.onAllNodesWithText("Rozumiem, pokračovať ONLINE").fetchSemanticsNodes().isNotEmpty() }
-        if (shareWithCustomer) compose.onNodeWithText("Zdieľať polohu aj so zákazníkom aktívnej jazdy (voliteľné)").reveal().performClick()
-        compose.onNodeWithText("Rozumiem, pokračovať ONLINE").reveal().performClick()
-    }
     compose.waitUntil(25000) { app.currentShift?.state?.value?.active == true }
     compose.onNodeWithText("Rozumiem, pokračovať ONLINE").assertDoesNotExist()
     compose.onNodeWithText("Zdieľať polohu počas jazdy").assertDoesNotExist()

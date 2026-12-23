@@ -142,6 +142,7 @@ sequenceDiagram
 | Údaj | Zdroj a hranica |
 |---|---|
 | Kategória a platnosť | Existujúci kontrakt ponuky. Klient používa existujúcu monotónnu lehotu a serverové okno 15 s. |
+| Cena a spôsob platby | Voliteľný `payment` (`amount`, `currency`, `method`) z uloženej objednávky, iba pri živej ponuke. Je to cena jazdy, nie zárobok vodiča; nič sa neprepočítava. Appka pri chýbajúcej alebo neplatnej hodnote zobrazí, že cena nie je dostupná. |
 | Čas a vzdialenosť jazdy | Voliteľný `tripEstimate` s celými jednotkami `durationMinutes` a `distanceKilometers`. Server použije iba obe platné, už uložené súhrnné metriky z cenovej ponuky vyhľadávanej objednávky. Zaokrúhli ich na najbližšiu minútu a kilometer (HALF_UP, minimum 1). Hodnoty sprístupní iba pri vlastnej dostupnej ponuke a bez trasy alebo geometrie. Klient funguje aj so starším kontraktom. |
 | Čas a vzdialenosť jazdy z Google Routes | NEEDS_PRODUCT_DECISION pre schválený prenos čerstvých údajov. Produkčná Google trasa sa v cenovom snapshote neuchováva. Táto zmena nemení retenciu a neposiela žiadnu ďalšiu požiadavku. |
 | Čas a vzdialenosť k nástupu | NEEDS_PRODUCT_DECISION. Čerstvé ETA z Matrix patrí do interného radenia kandidátov a dnešný kontrakt ho nezverejňuje. |

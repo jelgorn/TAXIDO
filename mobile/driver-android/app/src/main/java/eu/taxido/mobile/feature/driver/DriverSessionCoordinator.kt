@@ -911,8 +911,11 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
 
     fun requireAuthority(read: VerifiedReadiness) {
         val latest = authority()
-        if (!allowed(read) || latest?.invalidation != read.invalidation || latest.snapshot != read.snapshot)
+        if (!allowed(read) || latest?.invalidation != read.invalidation || latest.snapshot != read.snapshot) {
+            if (mutation.value != null) eu.taxido.mobile.feature.offers.CommandDiagnostics.record("authority.stale allowed=${allowed(read)} " +
+                "latest=${latest != null} invalidation=${latest?.invalidation == read.invalidation} snapshot=${latest?.snapshot == read.snapshot}")
             throw AuthException(Failure.STALE)
+        }
     }
 
     fun reject(failure: Failure) {
@@ -953,7 +956,16 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
     suspend fun revalidate(): VerifiedReadiness {
         val previous = inFlight
         if (previous?.isCompleted == false) previous.join()
-        return read(retryNetwork = true).getOrThrow().also(::requireAuthority)
+        val revision = repository.auth.state.value.revision
+        val result = read(retryNetwork = true)
+        // The access token expired during this read: the same session rotated it (same epoch and identity) and the
+        // answer belongs to the previous credentials. Read once more under the rotated credentials instead of
+        // failing the caller's command as stale.
+        val session = repository.auth.state.value
+        val rotated = (result.exceptionOrNull() as? AuthException)?.failure == Failure.STALE && session.revision != revision &&
+            session.authorizes(repository.epoch, session.revision) && session.identity == repository.identity
+        if (rotated) eu.taxido.mobile.feature.offers.CommandDiagnostics.record("revalidate.rotatedReread")
+        return (if (rotated) read(retryNetwork = true) else result).getOrThrow().also(::requireAuthority)
     }
 
     private suspend fun read(scheduled: Boolean = false, retryNetwork: Boolean = false): Result<VerifiedReadiness> {

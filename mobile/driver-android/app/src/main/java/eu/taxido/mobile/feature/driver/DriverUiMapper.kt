@@ -22,6 +22,15 @@ fun DriverState.hasFinishedSelectedOffer(allowLocationRecovery: Boolean = false)
             !(allowLocationRecovery && it.unavailabilityReason == "CANDIDATE_NOT_ELIGIBLE"))
     } == true
 
+/**
+ * The offer list shows no countdown: it changes only when a listed offer can no longer be answered.
+ * Null when nothing listed can run out any more.
+ */
+internal fun offerListChangeMillis(offers: List<OfferView>, now: Instant, elapsedNanos: Long): Long? = offers
+    .flatMap { listOf(it.remaining(now, elapsedNanos).toNanos(),
+        if (it.actionDeadlineNanos == Long.MAX_VALUE) 0L else it.actionDeadlineNanos - elapsedNanos) }
+    .filter { it > 0 }.minOrNull()?.let { (it - 1) / 1_000_000 + 1 }
+
 fun DriverState.shouldOpenActiveRide(destination: DriverDestination): Boolean =
     active != null && !busy && pending == null && destination != DriverDestination.ACTIVE_RIDE
 
@@ -52,6 +61,10 @@ fun DriverState.toDriverUiState(destination: DriverDestination, identity: Identi
     val remaining = offer?.remaining(now, elapsedNanos) ?: Duration.ZERO
     val expired = offer?.effectiveStatus == OfferStatus.EXPIRED || offer?.actionable == true && remaining <= Duration.ZERO
     fun stop(kind: String): String = displayedRide?.stops?.firstOrNull { it.kind == kind }?.address() ?: "—"
+    fun unnamed(kind: String) = displayedRide?.stops?.firstOrNull { it.kind == kind && it.name == null && it.formattedAddress == null }
+        ?.let { eu.taxido.mobile.core.location.UnnamedPoint(it.latitude.toString().toDouble(), it.longitude.toString().toDouble()) }
+    fun area(kind: String) = offer?.takeIf { it.actionable && !expired }?.routePreview?.firstOrNull { it.kind == kind }
+        ?.let { eu.taxido.mobile.core.location.UnnamedPoint(it.latitude, it.longitude) }
     fun car(v: VehicleView) = DriverVehicleUi("${v.brand} ${v.model}", v.registrationNumber, offerCategory(v.category),
         v.approvalStatus == Approval.APPROVED, v.passengerCapacity, v.approvalStatus)
     val own = profile?.takeIf { fresh && it.accountId == identity.accountId }
@@ -67,12 +80,16 @@ fun DriverState.toDriverUiState(destination: DriverDestination, identity: Identi
         Approval.APPROVED -> "Schválený vodič"; Approval.SUSPENDED -> "Účet pozastavený"; Approval.REJECTED -> "Účet nie je schválený"; null -> "Profil zatiaľ nie je dostupný"; else -> "Čaká na schválenie"
     }, vehicle = vehicle?.let(::car) ?: DriverVehicleUi(category="—"), alternatives = assignments.filter { it.endedAt == null && it.vehicle.vehicleId != vehicle?.vehicleId }.map { car(it.vehicle) },
         pickup = stop("PICKUP"), destination = stop("DROPOFF"), customer = visibleRideContact()?.name,
-        viaStops = displayedRide?.stops?.filter { it.kind == "VIA" }?.map(RideStop::address).orEmpty(),
         driverRating = own?.ratingCount?.let { count ->
             val average = own.ratingAverage?.toPlainString()?.replace('.', ',')
             if (average == null) "Hodnotení $count" else "$average z 5 · Hodnotení $count"
         },
         tripEstimate = tripEstimate,
+        offerPrice = offer?.payment?.takeIf { offer.actionable && !expired }?.let {
+            eu.taxido.mobile.feature.earnings.formatEarnings(it.amount) + if (it.method == "CARD") " · platba kartou" else " · platba v hotovosti"
+        },
+        pickupPoint = unnamed("PICKUP"), destinationPoint = unnamed("DROPOFF"),
+        offerPickupArea = area("PICKUP"), offerDestinationArea = area("DROPOFF"),
         tripMetric = offer?.tripEstimate?.takeIf { offer.actionable && !expired }?.let {
             "Približne ${it.durationMinutes} min · ${it.distanceKilometers} km"
         },
@@ -80,6 +97,7 @@ fun DriverState.toDriverUiState(destination: DriverDestination, identity: Identi
         seconds = if (offer != null && !offer.terminal && remaining > Duration.ZERO) remaining.seconds + if (remaining.nano > 0) 1 else 0 else 0,
         lifetime = offer?.let { Duration.between(it.createdAt, it.expiresAt).seconds.coerceAtLeast(1) } ?: 15,
         busy = when { busy && arrivalSubmitting -> "Potvrdzujeme príchod…"
+            busy && phase in setOf(DriverPage.OFFLINE, DriverPage.ONLINE) -> "Overujeme dostupnosť…"
             busy -> "Overujeme stav jazdy…"; else -> "" },
         arrivalOutcome = displayedRide?.let { arrivalOutcome(it) } ?: ArrivalOutcome.GPS_UNAVAILABLE,
         enabled = when(phase) { DriverPage.OFFER -> visibleFailure == null && canDecideOffer() && offer?.canDecline(now, elapsedNanos) == true; DriverPage.PICKUP,DriverPage.ARRIVED,DriverPage.ACTIVE -> canPrepareRide(); DriverPage.COMPLETED, DriverPage.ABORTED, DriverPage.CANCELLED -> pending == null && !busy; else -> canChangePresence() },
@@ -111,7 +129,7 @@ fun DriverState.toDriverUiState(destination: DriverDestination, identity: Identi
         })
 }
 
-internal const val PENDING_COMMAND_MESSAGE = "Výsledok posledného príkazu čaká na potvrdenie servera."
+internal const val PENDING_COMMAND_MESSAGE = "Poslednú zmenu sa zatiaľ nepodarilo potvrdiť. Zostáva uložená, overte jej výsledok."
 
 private fun DriverState.homeReadinessIssue(): HomeReadinessIssue? = when {
     pending != null -> HomeReadinessIssue(PENDING_COMMAND_MESSAGE, ReadinessAction.RECOVERY)
@@ -137,9 +155,9 @@ fun locationLabel(status: LocationStatus): String = when (status) {
     LocationStatus.INACCURATE -> "Poloha nepresná"
     LocationStatus.STALE -> "Poloha zastaraná"
     LocationStatus.INVALID -> "Poloha alebo čas zariadenia nie sú platné"
-    LocationStatus.UPLOADING -> "Odosielanie"
-    LocationStatus.CONFIRMED -> "Server potvrdil aktuálnu polohu"
-    LocationStatus.REJECTED -> "Server neprijal polohu"
+    LocationStatus.UPLOADING -> "Poloha sa odosiela"
+    LocationStatus.CONFIRMED -> "Poloha je aktuálna"
+    LocationStatus.REJECTED -> "Polohu sa nepodarilo potvrdiť"
     LocationStatus.NETWORK -> "Sieť nedostupná"
 }
 internal fun readinessFailure(failure: Failure) = when (failure) {
@@ -152,7 +170,7 @@ fun driverFailure(failure: Failure) = when (failure) {
     Failure.NETWORK -> "Skontrolujte pripojenie a skúste znova."
     Failure.STORAGE -> "Uložené údaje sa nepodarilo bezpečne načítať."
     Failure.UNAVAILABLE -> "Služba je dočasne nedostupná."
-    Failure.CONFLICT -> "Serverový stav sa zmenil. Obnovte údaje."
+    Failure.CONFLICT -> "Stav sa medzitým zmenil. Obnovte údaje."
     Failure.FORBIDDEN -> "Vodičské oprávnenie bolo odmietnuté."
     Failure.UNAUTHORIZED, Failure.STALE -> "Prihlásenie sa nepodarilo overiť."
     Failure.RATE_LIMITED -> "Príliš veľa požiadaviek. Počkajte na obnovenie."

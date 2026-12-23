@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
@@ -14,18 +15,22 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.GoogleMap
 import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.MapColorScheme
 import com.google.android.gms.maps.model.Marker
 import com.google.android.gms.maps.model.MarkerOptions
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import eu.taxido.mobile.R
 import eu.taxido.mobile.feature.ride.ActiveRide
 import eu.taxido.mobile.feature.ride.scope
+import com.google.android.libraries.navigation.ForceNightMode
 import com.google.android.libraries.navigation.NavigationView
+import com.google.android.libraries.navigation.StylingOptions
 
 /** Provider UI stays inside the platform adapter package. Never restored without conscious route start. */
 @Composable
 fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = Modifier, browsing: Boolean = false, ride: ActiveRide? = null, contentBottom: Int = 0, contentRight: Int = 0, recenterToken: Int = 0, locationAllowed: Boolean = false, onLocationUnavailable: () -> Unit = {}) {
     val view = remember(activity, browsing) { NavigationView(activity) }
+    val night = isSystemInDarkTheme()
     var stopMarkers by remember(view) { mutableStateOf<RideStopMarkers<Marker>?>(null) }
     DisposableEffect(view, activity, browsing) {
         var started = false
@@ -70,18 +75,23 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
         activity.registerComponentCallbacks(callbacks)
         activity.lifecycle.addObserver(observer)
         view.setNavigationUiEnabled(!browsing)
+        if (!browsing) {
+            view.setStylingOptions(guidanceStyle)
+            view.setReportIncidentButtonEnabled(false)
+        }
         view.getMapAsync { map ->
             if (!destroyed) {
                 if (browsing) {
-                    map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(48.1486, 17.1077), 13f))
+                    map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(48.1486, 17.1077), 12f))
                     map.uiSettings.isMyLocationButtonEnabled = true
                     stopMarkers = RideStopMarkers(
                         add = { pin -> map.addMarker(MarkerOptions().position(pin.position())
-                            .icon(stopIcon(activity, pin.kind)).title(stopTitle(pin.kind))) },
+                            .icon(stopIcon(activity, pin.kind)).anchor(0.5f, 0.5f).title(stopTitle(pin.kind))) },
                         update = { marker, previous, next ->
                             if (previous.latitude != next.latitude || previous.longitude != next.longitude) marker.position = next.position()
                             if (previous.kind != next.kind) {
                                 marker.setIcon(stopIcon(activity, next.kind))
+                                marker.setAnchor(0.5f, 0.5f)
                                 marker.title = stopTitle(next.kind)
                             }
                         },
@@ -99,6 +109,15 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
             destroy()
         }
     }
+    DisposableEffect(view, night, browsing) {
+        var disposed = false
+        // Guidance follows the app's own light or dark theme, not the time of day.
+        view.setForceNightMode(if (night) ForceNightMode.FORCE_NIGHT else ForceNightMode.FORCE_DAY)
+        view.getMapAsync { map ->
+            if (!disposed) map.mapColorScheme = if (night) MapColorScheme.DARK else MapColorScheme.LIGHT
+        }
+        onDispose { disposed = true }
+    }
     val markers = stopMarkers
     LaunchedEffect(markers, ride?.scope, ride?.stops) {
         // The view may have been destroyed since this recomposition.
@@ -106,39 +125,58 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
     }
     DisposableEffect(view, contentBottom, contentRight, browsing) {
         var disposed = false
-        if (browsing) view.getMapAsync { map ->
+        // Guidance needs it too: without it the car and the arrival card sit underneath the ride panel.
+        view.getMapAsync { map ->
             if (!disposed) {
-                val padding = mapViewportPadding(view.width, view.height, (96 * activity.resources.displayMetrics.density).toInt(), contentRight, contentBottom)
+                val top = if (browsing) (96 * activity.resources.displayMetrics.density).toInt() else 0
+                val padding = mapViewportPadding(view.width, view.height, top, contentRight, contentBottom)
                 map.setPadding(0, padding.top, padding.right, padding.bottom)
             }
         }
         onDispose { disposed = true }
     }
-    DisposableEffect(view, locationAllowed, recenterToken, browsing) {
+    val position = remember(view) { DriverPosition(activity, ownsCamera = browsing) }
+    DisposableEffect(view, locationAllowed, browsing) {
         var disposed = false
-        if (browsing) view.getMapAsync { map ->
-            if (!disposed) {
-                try {
-                    map.isMyLocationEnabled = locationAllowed
-                    // followMyLocation enables navigation UI; browsing must stay independent of Navigator.
-                    @Suppress("DEPRECATION")
-                    val location = if (locationAllowed) map.myLocation else null
-                    if (location != null) map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(location.latitude, location.longitude), 15f))
-                } catch (_: SecurityException) { onLocationUnavailable() }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) position.listen() else if (event == Lifecycle.Event.ON_PAUSE) position.stop()
+        }
+        view.getMapAsync { map ->
+            map.uiSettings.isMyLocationButtonEnabled = false // the app's own recenter button is the only one
+            // Our own arrow replaces the provider's dot and chevron, during guidance too.
+            @Suppress("MissingPermission")
+            if (locationAllowed) map.isMyLocationEnabled = false
+            if (!disposed && locationAllowed) {
+                position.attach(map)
+                activity.lifecycle.addObserver(observer)
             }
         }
+        onDispose { disposed = true; activity.lifecycle.removeObserver(observer); position.remove() }
+    }
+    DisposableEffect(view, locationAllowed, recenterToken, browsing) {
+        var disposed = false
+        if (browsing && locationAllowed) view.getMapAsync { if (!disposed) position.centre(animate = recenterToken > 0) }
         onDispose { disposed = true }
     }
     AndroidView(factory = { view }, modifier = modifier)
 }
 
+// TAXIDO black and yellow instead of the provider's green and blue header.
+private val guidanceStyle = StylingOptions()
+    .primaryDayModeThemeColor(0xFF111111.toInt()).secondaryDayModeThemeColor(0xFF262626.toInt())
+    .primaryNightModeThemeColor(0xFF111111.toInt()).secondaryNightModeThemeColor(0xFF262626.toInt())
+    .headerLargeManeuverIconColor(0xFFFFD200.toInt()).headerSmallManeuverIconColor(0xFFFFD200.toInt())
+    .headerInstructionsTextColor(0xFFFFFFFF.toInt()).headerNextStepTextColor(0xFFFFFFFF.toInt())
+    .headerDistanceValueTextColor(0xFFFFD200.toInt()).headerDistanceUnitsTextColor(0xFFFFFFFF.toInt())
+    .headerGuidanceRecommendedLaneColor(0xFFFFD200.toInt())
+
+// The pickup ring is centred on the place; the destination needle touches it with its tip (51 of 52).
 private fun StopPin.position() = LatLng(latitude, longitude)
 private fun stopIcon(activity: ComponentActivity, kind: String) =
     BitmapDescriptorFactory.fromBitmap(stopMarker(activity, kind == "PICKUP"))
 private fun stopTitle(kind: String) = when (kind) {
     "PICKUP" -> "Vyzdvihnutie"
-    "DROPOFF" -> "Cieľ"
-    else -> "Medzizastávka"
+    else -> "Cieľ"
 }
 
 private fun stopMarker(activity: ComponentActivity, pickup: Boolean): android.graphics.Bitmap {

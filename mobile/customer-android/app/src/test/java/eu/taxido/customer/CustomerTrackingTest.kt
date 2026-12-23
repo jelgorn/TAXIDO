@@ -85,15 +85,17 @@ class CustomerTrackingTest {
         val previous = api.reply; api.reply = { if (it is BookingRequest.DriverLocation) "" else previous(it) }
         advanceTimeBy(1); runCurrent(); assertEquals(2, api.trackingCount()); assertNull(model.driverLocation.value.point)
     } }
-    @Test fun temporaryFailuresClearAndBackOff15Then30Then60() = runTest { fixture { api, _, model ->
+    @Test fun temporaryFailuresKeepTheOldPointOnlyUntilExpiryAndBackOff15Then30Then60() = runTest { fixture { api, _, model ->
         model.show(BookingScope.ACTIVE, bookingId, true); runCurrent()
         val previous = api.reply; val times = mutableListOf<Long>(); var failures = 0
         api.reply = { if (it is BookingRequest.DriverLocation) {
             times += testScheduler.currentTime
             throw AuthException(listOf(Failure.RATE_LIMITED, Failure.UNAVAILABLE, Failure.NETWORK)[failures++.coerceAtMost(2)])
         } else previous(it) }
-        advanceTimeBy(15_000); runCurrent(); assertNull(model.driverLocation.value.point)
-        advanceTimeBy(180_000); runCurrent()
+        advanceTimeBy(15_000); runCurrent()
+        assertNotNull(model.driverLocation.value.point); assertEquals(TrackingStatus.STALE, model.driverLocation.value.status)
+        advanceTimeBy(30_000); runCurrent(); assertNull(model.driverLocation.value.point)
+        advanceTimeBy(150_000); runCurrent()
         assertEquals(listOf(15_000L, 30_000L, 60_000L, 120_000L, 180_000L), times)
     } }
     @Test fun forbiddenMissingInactiveAndMalformedStopUntilDetailIsReopened() = runTest {

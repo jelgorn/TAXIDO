@@ -37,7 +37,7 @@ class NavigationViewModelTest {
             api.activeBody = RideFixtures.ride("ARRIVED"); model.refresh(); runCurrent()
             assertNull(navigation.state.value.plan); model.navigate(); runCurrent(); assertEquals(1, fake.requests)
             api.activeBody = RideFixtures.ride("IN_PROGRESS"); model.refresh(); runCurrent(); model.navigate(); runCurrent()
-            assertEquals(listOf("VIA", "DROPOFF"), fake.plan!!.stops.map { it.kind })
+            assertEquals(listOf("DROPOFF"), fake.plan!!.stops.map { it.kind })
             api.failure = Failure.NETWORK; model.refresh(); runCurrent(); assertNull(navigation.state.value.plan)
             assertFalse(api.calls.any { it.method != "GET" })
             model.foreground(false, false, false)

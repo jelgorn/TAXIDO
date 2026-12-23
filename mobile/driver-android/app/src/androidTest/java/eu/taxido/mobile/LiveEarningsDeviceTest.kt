@@ -34,20 +34,20 @@ class LiveEarningsDeviceTest {
         reveal("Čaká na potvrdenie").assertIsDisplayed()
         reveal("Hotovosť").assertIsDisplayed()
         assertTrue(control(fixture, "/earnings-settle").getBoolean("confirmed"))
-        reveal("Obnoviť zárobky").performClick()
-        await("Evidovaný zárobok za celé obdobie")
+        refreshAction().performClick()
+        await("Za celé obdobie")
         assertAmount("earnings-confirmed", amount)
-        val confirmed = hasText("Potvrdené v DEMO") and hasAnyAncestor(hasTestTag("earnings-entry"))
+        val confirmed = hasText("Potvrdené") and hasAnyAncestor(hasTestTag("earnings-entry"))
         compose.onNodeWithTag("earnings-list").performScrollToNode(confirmed)
         compose.onNode(confirmed).assertIsDisplayed()
-        reveal("Obnoviť zárobky").assertIsDisplayed()
+        refreshAction().assertIsDisplayed()
     }
 
     @Test fun restoredSessionLoadsConfirmedEarnings() = runBlocking<Unit> {
         val fixture = fixture()
         openEarnings()
-        reveal("Dokončené jazdy: 1").assertIsDisplayed()
-        val confirmed = hasText("Potvrdené v DEMO") and hasAnyAncestor(hasTestTag("earnings-entry"))
+        reveal("1 dokončená jazda").assertIsDisplayed()
+        val confirmed = hasText("Potvrdené") and hasAnyAncestor(hasTestTag("earnings-entry"))
         compose.onNodeWithTag("earnings-list").performScrollToNode(confirmed)
         compose.onNode(confirmed).assertIsDisplayed()
         auth.logout()
@@ -55,7 +55,7 @@ class LiveEarningsDeviceTest {
         compose.onNodeWithTag("earnings-list").assertDoesNotExist()
         auth.login(fixture.getString("otherEmail"), fixture.getString("password"))
         openEarnings()
-        reveal("Zatiaľ bez záznamov").assertIsDisplayed()
+        reveal("Zatiaľ bez zárobkov").assertIsDisplayed()
         assertTrue(control(fixture, "/earnings-verify").getBoolean("foreignOwnerIsolated"))
     }
 
@@ -79,13 +79,17 @@ class LiveEarningsDeviceTest {
     private fun openEarnings() {
         await("Ste offline")
         assertEquals(SessionStatus.AUTHENTICATED, auth.state.value.status)
-        compose.onNodeWithContentDescription("Otvoriť menu").performClick()
-        compose.onNodeWithText("Zárobky").performClick()
-        await("Evidovaný zárobok za celé obdobie")
+        compose.openDriverSection("Zárobky")
+        await("Za celé obdobie")
     }
 
     private fun await(text: String) = compose.waitUntil(30_000) {
         compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun refreshAction(): SemanticsNodeInteraction {
+        compose.onNodeWithTag("earnings-list").performScrollToNode(hasContentDescription("Obnoviť zárobky"))
+        return compose.onNodeWithContentDescription("Obnoviť zárobky")
     }
 
     private fun reveal(text: String): SemanticsNodeInteraction {

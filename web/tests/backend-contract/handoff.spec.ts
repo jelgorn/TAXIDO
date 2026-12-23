@@ -38,7 +38,7 @@ async function choose(page: Page, logged = false, holdFonts = false) {
     await selectFixtureLocation(page, label, lat, lon);
   }
   if (!logged) { await page.getByRole("button", { name: "Zobraziť ceny" }).click(); await page.getByRole("textbox", { name: "Emailová adresa" }).fill("fixture@example.test"); await page.getByRole("textbox", { name: "Heslo", exact: true }).fill("FixturePassword123!"); await page.locator(".auth-submit").click(); }
-  await page.getByRole("button", { name: "Vybrať Comfort", exact: true }).click();
+  await page.getByRole("button", { name: "Vybrať Economy", exact: true }).click();
   await page.getByRole("button", { name: "Pokračovať", exact: false }).click();
   await expect(page).toHaveURL(/jazda\/potvrdenie$/);
 }
@@ -47,7 +47,7 @@ test("QUOTE FIXTURE explicit owned quote, changed price acceptance, safe route e
   const state = await fixture(page); await choose(page); expect(state.quotePosts).toBe(0);
   const recap = page.locator(".checkout-summary");
   await expect(recap.getByText("Poloha zariadenia", { exact: true })).toHaveCount(2);
-  await expect(recap.getByText("Comfort", { exact: true })).toBeVisible();
+  await expect(recap.getByText("Economy", { exact: true })).toBeVisible();
   await expect(page.locator("#verified-ride-price")).toHaveText(/11,37\s*€/);
   expect(state.mutations.filter(path => path.endsWith("/ride-options"))).toHaveLength(1);
   await expect(page.getByRole("button", { name: /Odsúhlasiť aktuálnu cenu/ })).toHaveCount(0); await calculate(page).click();
@@ -123,7 +123,7 @@ test("QUOTE FIXTURE registration and verification return to login without authen
   await expect(page).toHaveURL(/overenie-emailu$/); await page.getByRole("textbox", { name: "Overovací kód" }).fill("123456"); await page.getByRole("button", { name: "Overiť účet", exact: false }).click(); await expect(page).toHaveURL(/prihlasenie$/);
   expect(state.logged).toBe(false); expect(state.quotePosts).toBe(0);
   await page.getByRole("textbox", { name: "Heslo", exact: true }).fill("FixturePassword123!"); await page.locator(".auth-submit").click();
-  await page.getByRole("button", { name: "Vybrať Comfort", exact: true }).click();
+  await page.getByRole("button", { name: "Vybrať Economy", exact: true }).click();
   await page.getByRole("button", { name: "Pokračovať", exact: false }).click();
   await expect(page).toHaveURL(/jazda\/potvrdenie$/); expect(state.quotePosts).toBe(0);
 });

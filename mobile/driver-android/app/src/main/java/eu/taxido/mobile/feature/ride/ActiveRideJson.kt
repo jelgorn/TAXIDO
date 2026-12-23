@@ -21,13 +21,13 @@ object ActiveRideJson {
     private inline fun <T> parse(body: String, block: (JsonObject) -> T): T = try { block(Json.parseToJsonElement(body).jsonObject) }
         catch (_: Exception) { throw AuthException(Failure.PROTOCOL) }
     fun ride(body: String, driverId: UUID, expected: PendingCommand? = null): ActiveRide = parse(body) { v ->
-        val points = v.getValue("stops").jsonArray.also { require(it.size in 2..10) }
+        val points = v.getValue("stops").jsonArray.also { require(it.size == 2) }
         val located = points.count { it.jsonObject["latitude"]?.let { value -> value != JsonNull } == true }
         val stops = points.mapIndexedNotNull { index, value ->
             val point = value.jsonObject
             val position = (point.getValue("position") as JsonPrimitive).also { require(!it.isString) }.int
             val kind = point.text("kind")
-            require(position == index && kind == when (index) { 0 -> "PICKUP"; points.lastIndex -> "DROPOFF"; else -> "VIA" })
+            require(position == index && kind == when (index) { 0 -> "PICKUP"; else -> "DROPOFF" })
             if (point["latitude"] == null || point["latitude"] == JsonNull) {
                 require(listOf("longitude","name","formattedAddress").all { point[it] == null || point[it] == JsonNull })
                 require(located == 0 || point.text("source") == "PLACES")

@@ -41,7 +41,7 @@ test("Web CARD intent/recovery → SYSTEM offer → real Driver APK lifecycle �
     await selectFixtureLocation(page, label, lat, lon);
   }
   expect((await options).status()).toBe(200);
-  await page.getByRole("button", { name: "Vybrať Comfort", exact: true }).click();
+  await page.getByRole("button", { name: "Vybrať Economy", exact: true }).click();
   await page.getByRole("button", { name: "Pokračovať", exact: false }).click();
   const quoteReply = page.waitForResponse(r => r.url().endsWith("/quotes") && r.request().method() === "POST");
   await page.getByRole("button", { name: "Overiť aktuálnu cenu", exact: true }).click();

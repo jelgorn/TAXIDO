@@ -29,12 +29,12 @@ fun DriverSettingsScreen(state: DriverState, location: LocationState, service: S
             service.reason?.let { DriverText(it,14,color=DriverStyle.muted) }
             tracking.receipt?.let {
                 val format = java.time.format.DateTimeFormatter.ofPattern("d. M. yyyy · HH:mm:ss z").withZone(java.time.ZoneId.systemDefault())
-                DriverText("Server prijal polohu: ${format.format(it.receivedAt)} · platnosť do ${format.format(it.expiresAt)}",14,color=DriverStyle.muted)
+                DriverText("Poloha prijatá: ${format.format(it.receivedAt)} · platnosť do ${format.format(it.expiresAt)}",14,color=DriverStyle.muted)
             }
             if(approximate) DriverText("Povolená je iba približná poloha. Pre jazdy povoľte presnú polohu.",14,color=DriverStyle.muted)
             if (automaticRideTracking) {
                 DriverText("Počas potvrdenej jazdy sa poloha sprístupní pridelenému zákazníkovi. Dostupnosť môžete zmeniť po ukončení aktívnej jazdy.",14,color=DriverStyle.muted)
-            } else DriverText("Vedome aktivovaná ONLINE služba používa presnú polohu. Povolenie Androidu a vaše nastavenie zdieľania platia aj pre ďalšie jazdy; prihlásenie službu nespustí.",14,color=DriverStyle.muted)
+            } else DriverText("Počas služby online sa používa vaša presná poloha. Povolenie v Androide a nastavenie zdieľania platia aj pre ďalšie jazdy. Prihlásenie službu nespustí.",14,color=DriverStyle.muted)
             if (service.active) {
                 if (!automaticRideTracking || state.active == null)
                     DriverButton(if (automaticRideTracking) "Zastaviť GPS službu" else "Zastaviť zdieľanie",onStop,secondary=true)

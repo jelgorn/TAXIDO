@@ -98,6 +98,16 @@ aktívne jazdy. Route vedie na Booking Confirmation, zoznamy ACTIVE/HISTORY a po
 Back z detailu vracia do príslušného zoznamu. Shell počas overovania skryje chránený obsah, pri zmene
 epochy/vlastníka resetuje navigáciu a pri rovnakom refreshi ju môže zachovať.
 
+Pri overovaní rovnakého vlastníka (`REVALIDATING`, `REFRESHING`, `UNAVAILABLE`) a mimo popredia zostávajú
+jeho obrazovky v composition, ale
+[ProtectedContent](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/app/ProtectedContent.kt)
+ich nevykreslí, umiestni mimo okno (aby ich nezasiahol ani hit test natívnej mapy), vyradí zo sémantiky a prístupnosti, zablokuje dotyk a focus a obmedzí ich lifecycle
+(`CREATED` počas overovania, `STARTED` pri pauze). Mapa sa preto pozastaví, nie zruší. Čo opúšťa vlastnú
+plochu obrazovky (dialóg, otvorenie platobnej brány, programová navigácia) čaká na `LocalContentShown`;
+nový takýto efekt ho musí rešpektovať. Iná epocha alebo strata prístupu obrazovky zruší. Od Android 13
+aplikácia vypína snímku v prehľade nedávnych aplikácií; na starších verziách ju nahrádza iba kryt
+vykreslený pri pauze, čo systém nezaručuje. `FLAG_SECURE` sa nepoužíva.
+
 | Vlastník | Stav a životnosť |
 |---|---|
 | Shell a Activity ViewModels | Navigácia, formuláre, profil, draft, quote, zoznam a detail sú v pamäti. Activity ViewModels môžu prežiť rekonfiguráciu, ale opätovná validácia relácie napríklad resetuje profilový formulár a načíta profil znova. Po smrti procesu vznikne nový shell na HOME a najprv rozhodne bootstrap relácie. |
@@ -107,8 +117,8 @@ epochy/vlastníka resetuje navigáciu a pri rovnakom refreshi ju môže zachova�
 
 Compose volá akcie modelov a renderuje loading, empty, error, stale alebo potvrdený stav podľa toku.
 `SideEffect` synchronizuje shell s reláciou. `LaunchedEffect` po overenej objednávke invaliduje
-zodpovedajúci quote v RouteViewModel. Lifecycle observer pri `ON_RESUME` volá overenie identity,
-route ruší vstupné operácie pri `ON_STOP` a ride screen riadi viditeľnosť read loopu cez lifecycle
+zodpovedajúci quote v RouteViewModel. Lifecycle observer pri `ON_RESUME` volá overenie identity
+(stav `REVALIDATING` je publikovaný ešte pred zložením krytu z pauzy), route ruší vstupné operácie pri `ON_STOP` a ride screen riadi viditeľnosť read loopu cez lifecycle
 observer a jeho odstránenie pri opustení obrazovky.
 
 ## 4. Mobilná autentifikácia a bezpečnosť
@@ -128,7 +138,7 @@ a [EncryptedSessionStore](../../mobile/customer-android/app/src/main/java/eu/tax
 a recovery marker. Používajú AtomicFile v `noBackupFilesDir`, AES-256-GCM s náhodným IV a
 kľúč Android Keystore. Nečitateľný záznam zlyhá bezpečne a nemôže autorizovať UI.
 [Manifest](../../mobile/customer-android/app/src/main/AndroidManifest.xml) vypína backup a
-Activity nastavuje `FLAG_SECURE`. Kód neposkytuje dôkaz hardvérovej úrovne Keystore.
+Activity už nenastavuje `FLAG_SECURE` (odstránené na žiadosť produktu; snímky obrazovky sú povolené). Kód neposkytuje dôkaz hardvérovej úrovne Keystore.
 
 - Bootstrap z platného READY rotuje refresh priamo a následne overí `/me`. Pred odoslaním
   jednorazového tokenu musí uložiť ROTATING. Po prerušenej rotácii alebo expirácii bootstrap
@@ -207,7 +217,7 @@ označí ako výsledok čítania a nepotvrdí pôvodnú mutáciu. Samotné ulož
 
 [RouteScreen](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/route/RouteScreen.kt) vedie cez výber bodov, kategóriu a kontrolu ceny.
 [RouteViewModel](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/route/RouteViewModel.kt) vlastní [RouteDraft](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/route/RouteDraft.kt)
-s pickup, drop-off, najviac ôsmimi zoraditeľnými via bodmi a kategóriou. Potvrdené súradnice sú
+s pickup, drop-off a kategóriou; jazda je vždy jedna preprava z bodu A do bodu B bez medzizastávok (produktové rozhodnutie). Potvrdené súradnice sú
 povinné, susedné body sa musia líšiť. Úprava draftu zvyšuje revision a zahodí väzbu na quote.
 
 Explicitná akcia vyžiada `POST /api/v1/quotes`. [QuoteRepository](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/quote/QuoteRepository.kt)
@@ -217,8 +227,28 @@ draft revision a generation. Pri strate odpovede na POST vyžaduje ďalší výp
 akciu. Cestný routing, pokrytie, tarifu, výslednú cenu a platnosť určuje Spring Pricing.
 Platný quote neposkytuje rezerváciu vodiča.
 
-DEMO-06 zachová potvrdený draft aj quote počas vyhľadávania. Dočasná VIA pri existujúcom
-quote ostáva mimo potvrdených zastávok až do výberu bodu. Quote expiry pokračuje.
+INT-04: v kroku výberu kategórie `RouteViewModel` pošle pre potvrdenú trasu jednu verejnú požiadavku `POST /api/v1/public/ride-options`
+(cez `MobileHttpApi`, bez Authorization a bez cookies) a dostane orientačné ceny štyroch kategórií (ECONOMY = Economy, BUSINESS, FIRST_CLASS,
+XX7 = XXL). `RideOptionsCoordinator` drží najviac jednu požiadavku, zahadzuje neskoré odpovede podľa revízie trasy a nič neopakuje sám.
+Záväzný quote sa naďalej vyžiada len pre vybranú kategóriu existujúcim `POST /api/v1/quotes`; ak sa jeho cena líši od odhadu, zákazník ju musí
+explicitne potvrdiť skôr, než ho kontextové CTA pustí do checkoutu. Zmena trasy zneplatní odhady aj quote, zmena kategórie len quote. Ak sú odhady
+nedostupné (vypnuté, offline, odmietnuté), ostáva pôvodný výber kategórie a quote bez porovnania ceny. Odhad nie je ponuka ani rezervácia vodiča.
+Odpovede s neprázdnym `stops` Customer odmieta; stará história s VIA sa číta tolerantne.
+
+INT-05: checkout ([BookingScreen](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/BookingScreen.kt)) ukazuje vybranú kategóriu s obrázkom vozidla,
+nástup a cieľ, „Upraviť trasu“, serverovú celkovú cenu s DPH (`vatTotal`, `vatPercent` z quote) a jedinú platbu kartou cez GoPay s CTA „Pokračovať k platbe“; priebeh
+vytvárania zámeru je priamo v CTA a ďalší ťuk nespustí druhý príkaz (`BookingViewModel.run`). Po vytvorení zámeru sa GoPay otvorí raz a len z tejto obrazovky
+(obnovený zámer ho znovu neotvára; ručne ho otvorí „Otvoriť GoPay“). Návrat z GoPay nič nepotvrdzuje: stav určuje čítanie zámeru cez backend (poll počas RESUMED),
+AUTHORIZED ani UNKNOWN nie je „zaplatené“ a UNKNOWN nikdy nevytvorí náhradný zámer (replay používa pôvodný kľúč). Až serverom vytvorená rezervácia (`BOOKING_CREATED`)
+automaticky otvorí existujúcu aktívnu jazdu. Zmena kategórie zo zhrnutia ceny uvoľní držanú ponuku (`RouteViewModel.changeCategory`).
+
+<a id="int-06b"></a>INT-06B/07B: `ActiveBookingScreen` pre SEARCHING, ASSIGNED, ARRIVED, IN_PROGRESS a EXPIRED skladá jeden `ActiveRidePanel` nad existujúcim mapovým
+adaptérom (výšku panelu ohraničuje hostiteľ, zrušenie iba v SEARCHING, EČV je najvýraznejší údaj, bez ETA/fotky/hodnotenia mimo kontraktu). EXPIRED vzniká iba zo SEARCHING
+po serverovom termíne, preto text „Nenašli sme vodiča.“; nie je to expirácia quote ani ponuky vodičovi. `restoredAfterRecovery` sa nepremosťuje: obnovu určuje len serverový stav
+(žiadny falošný „recovery“ po rotácii). Dokončená jazda ostáva v existujúcej vetve (`PaymentResult`, `CompletedRideDetail`, `RideRatingSection`). „Zaplatené kartou“ iba pri CAPTURED;
+kým je dokončená jazda PROCESSING/UNDER_REVIEW/UNCONFIRMED, existujúca jediná čítacia slučka `RideViewModel` pokračuje (min. 8 s) až do serverového výsledku, aj keď je realtime zdravý.
+
+DEMO-06 zachová potvrdený draft aj quote počas vyhľadávania. Quote expiry pokračuje.
 Pozadie Home mapy používa jeden foreground location request a jednorazovú akciu kamery.
 Platný quote odovzdá dekódovanú serverovú cestu do existujúceho mapového adaptéra.
 [Route a quote kontrakt](../product/android-customer-quotes.md#demo-06-na-v43).
@@ -338,6 +368,41 @@ s pridelením vodiča. [Produktový kontrakt #45](../product/android-customer-ri
   viditeľnosti, oprávnenia alebo freshness. Core neuchováva históriu ani nedokladuje
   spotrebu batérie na fyzickom zariadení. Upload polohy vlastní Driver APK.
   [I26 core](../product/i26-customer-tracking-core.md)
+- **Marker vodiča.** Mapa kreslí potvrdený bod ako autíčko zhora otočené podľa smeru medzi dvoma
+  potvrdenými bodmi; server smer neposiela a kompas sa nepoužíva. Kým smer nie je známy (aj po
+  medzere dlhšej než 45 s alebo skoku nad 1 km), ukáže neutrálny vzpriamený odznak s autom. Státie a
+  chvenie GPS smer nemenia
+  ([DriverDirection](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/maps/DriverDirection.kt)).
+  Pohyb medzi bodmi je iba prezentácia a starší bod je priehľadný; expiráciu, tracking ani server
+  to nemení.
+
+### Výber miesta na mape (BOOKING-LOCATION-EXPERIENCE-02, 2026-12-22)
+
+Jeden komponent [LocationPicker](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/route/LocationPicker.kt)
+a [LocationPickerMap](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/maps/LocationPickerMap.kt)
+slúži pre nástup aj cieľ. Mapa sa posúva pod pevným špendlíkom, ktorého špička leží na strede mapy (camera target,
+bez map paddingu). Kandidát žije v `RouteViewModel`; `RouteDraft`, odhady a quote sa menia až potvrdením.
+
+- Bod hlási iba používateľské gesto, ktoré reálne posunie cieľ kamery. Programové centrovanie, prvé načítanie a
+  zoom bez posunu ho nemenia, preto nezneplatnia Place ID.
+- Pôvod: Places výsledok = `PLACES` s Place ID; jeho ručná korekcia = `PLACES` bez ID (súradnica je smerodajná,
+  dočasná retencia ostáva); nezávislý bod = `MAP`; poloha zariadenia = `GPS`.
+- Adresa pod špendlíkom je iba prezentačná: platformový `Geocoder` (bez ďalšieho kľúča), 500 ms debounce po
+  zastavení kamery, zastaraná odpoveď sa zahodí, bez odpovede ostáva „Vybrané miesto na mape“.
+- Počas posúvania sa nevolá Routes, ride-options ani quote.
+
+#### Doplnenie FINAL-UI-POLISH-01 (2026-12-22)
+
+- Vyhľadané miesto si ponecháva súradnice a Place ID; text z Places sa nahradí adresou zo súradníc
+  ([analýza a otvorené otázky](google-places-eea-compliance.md)).
+- Na kroku 2 nesie pätička jedinú akciu panela vozidiel. Checkout sa otvorí až pri záväznej ponuke; zmenenú cenu
+  treba najprv potvrdiť. Krok 3 ostáva iba ako fallback bez odhadov.
+- Nadvihnutie špendlíka je len vizuálne a rešpektuje vypnuté systémové animácie.
+
+**Brána Places.** Reálny backend prijíma `PLACES` iba s `TAXIDO_LOCAL_PLACES_BOOKING_APPROVED=true`
+([demo](../demo/README.md), [ADR-006](adr-006-google-routing.md)). Bez nej odmietne požiadavku
+`ROUTE_POINT_SOURCE_UNSUPPORTED` a klient ju **neobchádza** prebalením súradníc na `MAP`; zobrazí návod
+vybrať nezávislý bod na mape alebo polohu zariadenia.
 
 ## 10. Platby a hranice parity
 
@@ -444,7 +509,7 @@ likvidácia starého pohľadu nesmie zastaviť novú selection. Žiadny druhý p
 Home začína cieľovou adresou, potom miesto nástupu potvrdí existujúci RouteViewModel. Polohu získava
 existujúci jednorazový provider až cez natívne oprávnenie. Chýbajúca mapa má kompaktný textový fallback
 s prístupnou cestou do plánovania. Chýbajúci Places provider neumožní predstierať overenú adresu.
-Mapové body, 8 zastávok, reorder/remove, quote validácia, serverové ceny a GoPay CARD-only zámer/recovery
+Mapové body, quote validácia, serverové ceny a GoPay CARD-only zámer/recovery
 zostávajú pôvodné. Nové UI nezbiera PAN/CVC/expiráciu ani neobsahuje demo wallet alebo CASH voľbu.
 
 Detail oddeľuje stav, potvrdené body, vozidlo a platbu. Pôvodný CUST-UI-02 checkpoint ešte nečítal
@@ -456,8 +521,8 @@ iba pre zhodné aktívne ID, čerstvý detail a assigned fázy. Stale/terminal/h
 **Tracking activation zostáva OFF** cez pôvodný default RideViewModel/CustomerTrackingCore; tento redesign
 neautorizuje provider/deployment/physical gates. Renderer nepridáva sieťové volania, interpolovaný pohyb ani perzistenciu polohy.
 
-Účet zobrazuje iba potvrdené profilové údaje alebo neutrálny nadpis. Profil/jazyk používa existujúci
-repository. Nastavenia otvárajú reálne Android app permissions; podpora obsahuje statické FAQ bez
+Účet zobrazuje iba potvrdené profilové údaje alebo neutrálny nadpis. Profil používa existujúci
+repository (voľbu jazyka appka neponúka, uložená preferencia ostáva). Nastavenia otvárajú reálne Android app permissions; podpora obsahuje statické FAQ bez
 vymyslených kontaktov alebo právnych dokumentov. Zvonček je na Domove, prístup je aj z Účtu.
 Customer nemá zapojený notification inbox/event kontrakt ani schválenú lokálnu históriu. Preto stránka
 Upozornenia otvorene uvádza nepripojené centrum a ponúka Moje jazdy / systémové nastavenia.
@@ -476,7 +541,7 @@ Nezobrazuje fake udalosti, počty, unread badge alebo falošnú operáciu mark-a
   renderovanie syntetického bodu nie je aktivácia produkčného trackingu.
 - Samostatné licenčné overenie distribuovaných vozidiel pred release; nahradiť glyph First Class iba schváleným originálom.
 
-MOBILE-BRAND-01 (splash, približne 150 dp logo, fade-out, launcher vrstvy) a FLAG_SECURE sa nemenia.
+MOBILE-BRAND-01 (splash, približne 150 dp logo, fade-out, launcher vrstvy) sa nemenia.
 Vykonané kontroly, source identity a vizuálne schválenie vlastní [STATUS](../STATUS.md#cust-ui-02).
 
 <a id="customer-rides-magicpath"></a>
@@ -522,7 +587,7 @@ Manuálne súradnicové vstupy plánovača sú dostupné iba pri `BuildConfig.DE
 testovom Activity extra `taxido.test.routeDiagnostics=true`. Normálny debug aj release tok
 ich skrývajú. Existujúce syntetické E2E testy opt-in zadávajú výslovne; bezpečnostné assertiony
 a provider flagy sa nemenili. Serverové quote/booking/payment a recovery pravidlá zostávajú pôvodné.
-Natívny splash, `FLAG_SECURE` a predchádzajúca IME oprava sú zachované.
+Natívny splash a predchádzajúca IME oprava sú zachované.
 Rozsah overení, dirty source identity a PREVIEW dôkazy: [STATUS](../STATUS.md#mobile-ux-polish-01).
 
 ## CUST-UX-03 — floating glass navigácia

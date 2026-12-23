@@ -59,18 +59,17 @@ class GoogleRoutesRoutingTest {
         var restored=mapper.treeToValue(json,eu.taxido.backend.pricing.domain.RoutingProvider.VerifiedRoute.class);
         assertThat(restored).isEqualTo(original);assertThat(restored.validFor(request())).isTrue();
     }
-    @ParameterizedTest @ValueSource(ints={0,1,2,3,4,5,6,7,8})
-    void preservesPointOrderAndRequestsOnlyEssentialFields(int count) throws Exception {
+    @Test
+    void preservesPointOrderAndRequestsOnlyEssentialFields() throws Exception {
+        final int count=0;
         try(var mock=new GoogleRoutesMock();var provider=provider(settings(mock.endpoint(),0,60,4),mapper)) {
-            var stops=new ArrayList<RouteRequest.Point>();for(int i=0;i<count;i++) stops.add(point("48."+(20+i),"17.2"));
-            var request=new RouteRequest(point("48.1","17.1"),point("48.4","17.4"),stops);
+            var request=new RouteRequest(point("48.1","17.1"),point("48.4","17.4"));
             var route=provider.route(request);assertThat(route.validFor(request)).isTrue();assertThat(route.distanceMeters()).isEqualByComparingTo(BigDecimal.valueOf(1000L*(count+1)));
             assertThat(route.encodedPolyline()).isNotBlank();assertThat(route.provider()).isEqualTo("fixture_google_nationwide");
             var body=mock.requests.getFirst();assertThat(body.get("travelMode").asString()).isEqualTo("DRIVE");
             assertThat(body.get("routingPreference").asString()).isEqualTo("TRAFFIC_UNAWARE");
             assertThat(body.get("computeAlternativeRoutes").asBoolean()).isFalse();assertThat(body.get("optimizeWaypointOrder").asBoolean()).isFalse();
-            assertThat(body.get("intermediates").size()).isEqualTo(count);
-            for(int i=0;i<count;i++) assertThat(body.get("intermediates").get(i).get("location").get("latLng").get("latitude").asDecimal()).isEqualByComparingTo(stops.get(i).latitude());
+            assertThat(body.has("intermediates")).isFalse();
             assertThat(body.has("routeModifiers")).isFalse();assertThat(mock.masks).containsExactly(GoogleRoutesRoutingProvider.FIELD_MASK);assertThat(mock.keys).containsExactly(KEY);
         }
     }
@@ -82,11 +81,11 @@ class GoogleRoutesRoutingTest {
             assertThat(route.encodedPolyline()).isNull();
         }
     }
-    @ParameterizedTest @ValueSource(strings={"POLYLINE_INVALID","POLYLINE_WRONG_ROUTE","ZERO","NEGATIVE","STRING_METRIC","DISTANCE_LIMIT","DURATION_LIMIT","DURATION_FORMAT","DURATION_ZERO","TOTAL","TIME_TOTAL","LEGS","MULTIPLE","SNAP","STOP_SNAP","ORDER","INVALID_LOCATION","MISSING_LOCATION","MISSING_METRIC","ZERO_LEG","JSON","DUPLICATE","TRAILING","FALLBACK","OVERSIZE","HTML","ENCODING"})
+    @ParameterizedTest @ValueSource(strings={"POLYLINE_INVALID","POLYLINE_WRONG_ROUTE","ZERO","NEGATIVE","STRING_METRIC","DISTANCE_LIMIT","DURATION_LIMIT","DURATION_FORMAT","DURATION_ZERO","TOTAL","TIME_TOTAL","LEGS","MULTIPLE","SNAP","ORDER","INVALID_LOCATION","MISSING_LOCATION","MISSING_METRIC","ZERO_LEG","JSON","DUPLICATE","TRAILING","FALLBACK","OVERSIZE","HTML","ENCODING"})
     void rejectsInvalidProviderResponsesWithoutFallback(String mode) throws Exception {
         try(var mock=new GoogleRoutesMock();var provider=provider(settings(mock.endpoint(),1,60,4),mapper)) {
             mock.mode=mode;
-            var request=new RouteRequest(point("48.1","17.1"),point("48.4","17.4"),java.util.List.of(point("48.2","17.2")));
+            var request=new RouteRequest(point("48.1","17.1"),point("48.4","17.4"));
             assertThatThrownBy(()->provider.route(request)).isInstanceOf(PricingException.class)
                     .satisfies(error->assertThat(((PricingException)error).code()).isEqualTo("ROUTING_INVALID"));assertThat(mock.calls.get()).isEqualTo(1);
         }
@@ -154,21 +153,21 @@ class GoogleRoutesRoutingTest {
             assertThat(mock.calls.get()).isEqualTo(3);
         }
     }
-    @Test void directPlacesAndCoordinatesPreserveWaypointOrder() throws Exception {
+    @Test void directPlacesAndCoordinatesPreservePointOrder() throws Exception {
         try(var mock=new GoogleRoutesMock();var provider=provider(settings(mock.endpoint(),0,60,4),mapper)) {
-            mock.placeLocations=java.util.Map.of("pickup-id",request().pickup(),"via-id",point("48.2","17.2"),"destination-id",request().dropoff());
-            var route=new RouteRequest(request().pickup(),request().dropoff(),java.util.List.of(point("48.2","17.2")));
-            assertThat(provider.publicRoute(route,java.util.Map.of(0,"pickup-id",1,"via-id",2,"destination-id")).validFor(route)).isTrue();
+            mock.placeLocations=java.util.Map.of("pickup-id",request().pickup(),"destination-id",request().dropoff());
+            var route=new RouteRequest(request().pickup(),request().dropoff());
+            assertThat(provider.publicRoute(route,java.util.Map.of(0,"pickup-id",1,"destination-id")).validFor(route)).isTrue();
             var input=mock.requests.getFirst();
             assertThat(input.at("/origin/placeId").asString()).isEqualTo("pickup-id");
-            assertThat(input.at("/intermediates/0/placeId").asString()).isEqualTo("via-id");
+            assertThat(input.has("intermediates")).isFalse();
             assertThat(input.at("/destination/placeId").asString()).isEqualTo("destination-id");
             assertThat(input.get("origin").has("location")).isFalse();
-            assertThat(provider.ownedQuoteRoute(route,java.util.UUID.randomUUID(),java.util.Map.of(2,"destination-id")).validFor(route)).isTrue();
+            assertThat(provider.ownedQuoteRoute(route,java.util.UUID.randomUUID(),java.util.Map.of(1,"destination-id")).validFor(route)).isTrue();
             assertThat(mock.requests.getLast().get("origin").has("location")).isTrue();
-            assertThatThrownBy(()->provider.publicRoute(route,java.util.Map.of(2,"unknown-id")))
+            assertThatThrownBy(()->provider.publicRoute(route,java.util.Map.of(1,"unknown-id")))
                     .isInstanceOfSatisfying(PricingException.class,error->assertThat(error.code()).isEqualTo("ROUTE_NOT_FOUND"));
-            assertThatThrownBy(()->provider.publicRoute(route,java.util.Map.of(2,"pickup-id")))
+            assertThatThrownBy(()->provider.publicRoute(route,java.util.Map.of(1,"pickup-id")))
                     .isInstanceOfSatisfying(PricingException.class,error->assertThat(error.code()).isEqualTo("ROUTING_INVALID"));
         }
     }
@@ -209,9 +208,9 @@ class GoogleRoutesRoutingTest {
         var good=directory.resolve("coverage.json");coverage();String data=Files.readString(good);String cell=data.substring(data.indexOf("[{" )+1,data.indexOf("}]" )+1);
         Files.writeString(path,data.replace(cell,cell+","+cell));assertThatThrownBy(()->new PilotCoverage(path,mapper)).isInstanceOf(IllegalArgumentException.class);
     }
-    @Test void stopsValidateOrderLimitsAndConsecutiveDuplicates() {
-        assertThatThrownBy(()->new RouteRequest(request().pickup(),request().dropoff(),java.util.Collections.nCopies(9,point("48.2","17.2")))).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(()->new RouteRequest(request().pickup(),request().dropoff(),java.util.List.of(request().pickup()))).isInstanceOf(IllegalArgumentException.class);
+    @Test void aRideIsOneTransferAndIdenticalEndsAreRejected() {
+        assertThatThrownBy(()->new RouteRequest(request().pickup(),request().pickup())).isInstanceOf(IllegalArgumentException.class);
+        assertThat(new RouteRequest(request().pickup(),request().dropoff()).orderedPoints()).hasSize(2);
         assertThatThrownBy(()->point("91","17")).isInstanceOf(IllegalArgumentException.class);
     }
 }

@@ -1,14 +1,25 @@
 package eu.taxido.mobile.feature.earnings
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.*
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -21,11 +32,13 @@ import eu.taxido.mobile.core.ui.*
 import eu.taxido.mobile.feature.driver.DriverRepository
 import eu.taxido.mobile.feature.driver.DriverHistoryPayment
 import eu.taxido.mobile.feature.driver.DriverReadState
+import eu.taxido.mobile.feature.driver.StartDriving
 import eu.taxido.mobile.feature.driver.deniedRead
 import eu.taxido.mobile.feature.driver.paymentLabel
 import eu.taxido.mobile.feature.driver.retryableRead
 import java.math.BigDecimal
 import java.text.NumberFormat
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -34,16 +47,17 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 @Composable
-internal fun EarningsRoute(repository: DriverRepository, back: () -> Unit, openHistory: () -> Unit) {
+internal fun EarningsRoute(repository: DriverRepository, drive: () -> Unit, online: Boolean, bottomPadding: Dp = 0.dp) {
     val session by repository.auth.state.collectAsState()
     if (session.status != SessionStatus.AUTHENTICATED || session.epoch != repository.epoch || session.identity != repository.identity) {
-        EarningsScreen(EarningsState.Failed(Failure.STALE), back, {}, {})
+        EarningsScreen(EarningsState.Failed(Failure.STALE), drive, {}, {}, bottomPadding = bottomPadding)
         return
     }
     val scope = rememberCoroutineScope()
     var sandbox by remember(repository) { mutableStateOf(true) }
     val owner = remember(repository, scope, sandbox) {
-        if (sandbox) EarningsOwner(scope, repository::sandboxEarningsSummary, repository::sandboxEarnings, repository::checkSession)
+        if (sandbox) EarningsOwner(scope, { repository.sandboxEarningsSummary() }, repository::sandboxEarnings, repository::checkSession,
+            repository::sandboxEarningsDays)
         else EarningsOwner(scope, repository::earningsSummary, repository::earnings, repository::checkSession)
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -63,108 +77,272 @@ internal fun EarningsRoute(repository: DriverRepository, back: () -> Unit, openH
     }
     key(owner) {
         val state by owner.state.collectAsState()
-        EarningsScreen(state, back, owner::refresh, owner::more, sandbox, openHistory) { sandbox = !sandbox }
+        EarningsScreen(state, drive, owner::refresh, owner::more, sandbox, bottomPadding, online, owner::select) { sandbox = !sandbox }
     }
 }
 
 private val slovak = Locale.forLanguageTag("sk-SK")
+private val shortDate = DateTimeFormatter.ofPattern("d. M.", slovak)
+private val weekday = DateTimeFormatter.ofPattern("EEEE d. M.", slovak)
 internal fun formatEarnings(amount: BigDecimal): String = NumberFormat.getCurrencyInstance(slovak).format(amount)
 
+/** Puts the label of a text button on the content edge; its touch area keeps the inner padding. */
+private val alignStart = Modifier.offset(x = (-12).dp)
+
+internal fun completedRides(count: Long) = when (count) {
+    1L -> "1 dokončená jazda"
+    in 2L..4L -> "$count dokončené jazdy"
+    else -> "$count dokončených jázd"
+}
+
+internal fun dayDescription(date: LocalDate, day: EarningsSummary) =
+    "${date.format(weekday)}, ${formatEarnings(day.totalDriverEarnings)}, ${completedRides(day.totalCompletedRides)}"
+
+private fun periodTitle(period: EarningsPeriod, today: LocalDate) = when (period) {
+    EarningsPeriod.DAY -> "Dnes · ${today.format(shortDate)}"
+    EarningsPeriod.WEEK -> "Tento týždeň · od ${period.days(today).first().format(shortDate)}"
+    EarningsPeriod.MONTH -> "Tento mesiac · ${today.format(DateTimeFormatter.ofPattern("LLLL yyyy", slovak))}"
+}
+
+/**
+ * Order: period total, ride count, period filter, daily bars, recent records, note about the test ledger.
+ * [bottomPadding] is the height covered by the floating navigation; the list adds its own spacing to it.
+ * [drive] only opens the map; it never changes the availability.
+ */
 @Composable
-fun EarningsScreen(state: EarningsState, back: () -> Unit, refresh: () -> Unit, loadMore: () -> Unit,
-    sandboxSelected: Boolean = false, openHistory: (() -> Unit)? = null, switchLedger: (() -> Unit)? = null) {
-    val date = remember(sandboxSelected) { DateTimeFormatter.ofPattern("d. MMM · HH:mm", slovak)
+fun EarningsScreen(state: EarningsState, drive: () -> Unit, refresh: () -> Unit, loadMore: () -> Unit,
+    sandboxSelected: Boolean = false, bottomPadding: Dp = 0.dp, online: Boolean = false,
+    select: (EarningsPeriod) -> Unit = {}, switchLedger: (() -> Unit)? = null) {
+    val time = remember(sandboxSelected) { DateTimeFormatter.ofPattern("d. MMM · HH:mm", slovak)
         .withZone(if (sandboxSelected) ZoneId.of("Europe/Bratislava") else ZoneId.systemDefault()) }
+    val ready = state as? EarningsState.Ready
     var breakdown by remember { mutableStateOf(false) }
-    LazyColumn(Modifier.fillMaxSize().testTag("earnings-list"),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item { DriverSectionHeader("Zárobky", back) }
-        openHistory?.let { item { DriverButton("História jázd", it, secondary = true) } }
-        if (state !is EarningsState.Failed || !state.failure.deniedRead) item {
-            DriverText(if (sandboxSelected) "Sandbox · demo evidencia, nevyplatiteľná"
-                else "Historická DEMO evidencia · nevyplatiteľná", 14, color = DriverStyle.muted)
-        }
-        if (switchLedger != null) item {
-            DriverTextButton(if (sandboxSelected) "Historická DEMO evidencia" else "Sandbox zárobky", switchLedger)
-        }
-        when (state) {
-            EarningsState.Initial, EarningsState.Loading, EarningsState.Refreshing -> item {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CircularProgressIndicator(Modifier.size(24.dp), color = DriverStyle.accent)
-                    DriverText(if (state == EarningsState.Refreshing) "Obnovujeme zárobky…" else "Načítavame zárobky…", 15)
+    var byDay by remember { mutableStateOf(false) }
+    var picked by remember(ready?.period, ready?.today) { mutableStateOf<LocalDate?>(null) }
+    val denied = (state as? EarningsState.Failed)?.failure?.deniedRead == true
+    DriverRefreshBox(ready?.refreshing == true, refresh, Modifier.fillMaxSize(), enabled = !denied) {
+        LazyColumn(Modifier.fillMaxSize().testTag("earnings-list"),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp + bottomPadding),
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            item { DriverSectionHeader("Zárobky") {
+                if (ready != null) DriverRefreshAction("Obnoviť zárobky", refresh, !ready.refreshing)
+            } }
+            when (state) {
+                EarningsState.Initial, EarningsState.Loading, EarningsState.Refreshing -> item {
+                    EarningsSkeleton(if (state == EarningsState.Refreshing) "Obnovujeme zárobky…" else "Načítavame zárobky…", sandboxSelected)
                 }
-            }
-            is EarningsState.Failed -> item {
-                DriverEmptyState(eu.taxido.mobile.R.drawable.empty_earnings, "Zárobky sa nenačítali", failureText(state.failure)) {
-                    if (!state.failure.deniedRead) DriverButton("Skúsiť znova", refresh, secondary = true)
+                is EarningsState.Failed -> item {
+                    DriverErrorState(state.failure, "Zárobky sa nenačítali", failureText(state.failure), refresh.takeUnless { denied })
                 }
-            }
-            is EarningsState.Ready -> {
-                item {
+                is EarningsState.Ready -> {
                     val summary = state.summary
-                    summary.sandbox?.let {
-                        DriverText("Dnešný evidovaný zárobok · ${it.date.format(DateTimeFormatter.ofPattern("d. M. yyyy", slovak))}", 14, color = DriverStyle.muted)
-                        if (it.day.totalCompletedRides > 0) {
-                            DriverHeading(formatEarnings(it.day.totalDriverEarnings), 34, Modifier.testTag("earnings-today"), heavy = true)
-                            DriverText("Dokončené jazdy dnes · ${it.day.totalCompletedRides}", 14)
-                        } else DriverText("Dnes bez zaevidovaných jázd", 16)
-                        if (it.reconciliationRequired > 0)
-                            DriverText("Jazdy čakajúce na kontrolu platby · ${it.reconciliationRequired}", 14)
-                        Spacer(Modifier.height(20.dp))
-                    }
-                    DriverText("Evidovaný zárobok za celé obdobie", 14, color = DriverStyle.muted)
-                    Spacer(Modifier.height(8.dp))
-                    if (summary.sandbox == null || summary.totalCompletedRides > 0)
-                        DriverHeading(formatEarnings(summary.totalDriverEarnings), 34, Modifier.testTag("earnings-total"), heavy = true)
-                    else DriverText("Zatiaľ bez evidovaného zárobku", 16)
-                    Spacer(Modifier.height(8.dp))
-                    Spacer(Modifier.height(24.dp))
-                    HorizontalDivider(color = DriverStyle.border)
-                    Row(Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        DriverText("Dokončené jazdy", 16)
-                        DriverText(summary.totalCompletedRides.toString(), 18, true)
-                    }
-                    HorizontalDivider(color = DriverStyle.border)
-                    DriverTextButton(if (breakdown) "Skryť rozpis" else "Rozpis zárobkov", { breakdown = !breakdown })
-                    if (breakdown) {
-                        summary.sandbox?.day?.let { day ->
-                            Amount("Dnes potvrdené v Sandboxe", day.confirmedDemoEarnings)
-                            Amount("Dnes čaká na potvrdenie", day.pendingDemoConfirmation)
+                    val today = state.today
+                    val days = state.periodDays
+                    val day = days?.firstOrNull { it.first == picked }
+                    val shown = if (today == null) summary else day?.second ?: days?.map { it.second }?.total()
+                    val empty = state.history.items.isEmpty() && summary.totalCompletedRides == 0L
+                    state.refreshFailure?.let { item { DriverRefreshFailure(it, refresh) } }
+                    item {
+                        when {
+                            shown != null -> PeriodTotal(when {
+                                today == null -> "Za celé obdobie"
+                                day != null -> day.first.format(weekday)
+                                else -> periodTitle(state.period, today)
+                            }, shown, when {
+                                today == null -> "earnings-total"
+                                day == null && state.period == EarningsPeriod.DAY -> "earnings-today"
+                                else -> "earnings-period"
+                            })
+                            state.periodFailure != null -> PeriodFailure(state.periodFailure) { select(state.period) }
+                            else -> DriverSkeleton(label = "Načítavame zárobky za obdobie…", spacing = 4.dp) { PeriodSkeleton() }
                         }
-                        Amount(if (summary.sandbox == null) "Potvrdené v DEMO" else "Za celé obdobie potvrdené v Sandboxe",
-                            summary.confirmedDemoEarnings, Modifier.testTag("earnings-confirmed"))
-                        Amount("Za celé obdobie čaká na potvrdenie", summary.pendingDemoConfirmation, Modifier.testTag("earnings-pending"))
-                        Amount(if (summary.sandbox == null) "Hrubá hodnota jázd" else "Cena jázd s DPH po korekciách", summary.grossRideValue)
-                        Amount("Provízia TAXIDO", summary.totalPlatformCommission)
+                    }
+                    // The switch stays even before the first ride, so the driver sees which periods exist.
+                    if (today != null) {
+                        item { PeriodFilter(state.period, select) }
+                        if (state.period != EarningsPeriod.DAY && days == null && state.periodFailure == null) item {
+                            DriverSkeleton(Modifier.clearAndSetSemantics { }) { DriverSkeletonBlock(Modifier.fillMaxWidth().height(144.dp)) }
+                        }
+                        if (state.period != EarningsPeriod.DAY && days != null && days.any { it.second.totalCompletedRides > 0 }) item {
+                            Column {
+                                EarningsChart(state.period, days, picked) { picked = it }
+                                DriverTextButton(if (byDay) "Skryť dni" else "Po dňoch", { byDay = !byDay }, alignStart)
+                                if (byDay) DayList(days)
+                            }
+                        }
+                    }
+                    if (shown != null && !empty) item {
+                        DriverTextButton(if (breakdown) "Skryť rozpis" else "Rozpis zárobkov", { breakdown = !breakdown }, alignStart)
+                        if (breakdown) Breakdown(shown, summary.takeIf { today != null })
+                    }
+                    if (today != null && !empty) item {
+                        AmountRow("Za celé obdobie", summary.totalDriverEarnings, "earnings-total")
+                        summary.sandbox?.reconciliationRequired?.takeIf { it > 0 }?.let {
+                            DriverText("Jazdy čakajúce na kontrolu platby · $it", 14, color = DriverStyle.muted)
+                        }
+                    }
+                    if (empty) item {
+                        DriverEmptyState("Zatiaľ bez zárobkov", "Zárobky z dokončených jázd sa zobrazia tu.",
+                            illustration = eu.taxido.mobile.R.drawable.illustration_driver_wallet) { StartDriving(online, drive) }
+                    } else item { DriverHeading("Posledné zárobky", 18, bold = true) }
+                    items(state.history.items, key = { it.earningId.toString() }) { EarningEntry(it, time) }
+                    if (state.pageFailure != null || state.history.hasMore) item {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            state.pageFailure?.let { EarningsNotice(failureText(it)) }
+                            if (state.history.hasMore && state.history.page < 10000) DriverButton(when {
+                                state.loadingMore -> "Načítavame ďalšie…"
+                                state.pageFailure != null -> "Skúsiť znova"
+                                else -> "Načítať ďalšie"
+                            }, loadMore, secondary = true, loading = state.loadingMore)
+                            else if (state.history.hasMore) DriverText("Staršie záznamy sa v aplikácii nezobrazujú.", 14, color = DriverStyle.muted)
+                        }
                     }
                 }
-                item { DriverHeading("Evidencia zárobkov", 18, Modifier.semantics { heading() }) }
-                if (state.history.items.isEmpty()) item {
-                    DriverEmptyState(eu.taxido.mobile.R.drawable.empty_earnings, "Zatiaľ bez záznamov", "Evidované zárobky sa zobrazia tu.")
+            }
+            if (ready != null || state is EarningsState.Failed && !denied) item {
+                Column {
+                    DriverText(if (sandboxSelected) "Testovacia evidencia. Zárobky nie sú vyplatiteľné."
+                        else "Historická testovacia evidencia. Zárobky nie sú vyplatiteľné.", 13, color = DriverStyle.muted)
+                    if (switchLedger != null) DriverTextButton(if (sandboxSelected) "Zobraziť historickú evidenciu" else "Zobraziť aktuálnu evidenciu",
+                        switchLedger, alignStart, color = DriverStyle.muted, size = 14)
                 }
-                items(state.history.items, key = { it.earningId.toString() }) { earning ->
-                    var expanded by remember(earning.bookingId) { mutableStateOf(false) }
-                    Column(Modifier.testTag("earnings-entry"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            DriverText(date.format(earning.completedAt),14,color=DriverStyle.muted,modifier=Modifier.weight(1f))
-                            DriverText(formatEarnings(earning.sandbox?.netDriverEarning ?: earning.driverEarning),18,true)
-                        }
-                        DriverText(if (earning.paymentMethod == EarningsPaymentMethod.CASH) "Hotovosť" else "Karta",14)
-                        DriverText(earningStatus(earning.status),13,color=DriverStyle.muted)
-                        if (earning.sandbox != null) {
-                            DriverTextButton(if (expanded) "Skryť rozpis jazdy" else "Rozpis jazdy", { expanded = !expanded })
-                            if (expanded) SandboxBreakdown(earning)
-                        }
-                        HorizontalDivider(color = DriverStyle.border)
-                    }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PeriodTotal(title: String, value: EarningsSummary, tag: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        DriverText(title, 15, color = DriverStyle.muted, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        BasicText(formatEarnings(value.totalDriverEarnings), Modifier.fillMaxWidth().testTag(tag),
+            style = DriverStyle.style(44, true, DriverStyle.text, 1.2f).copy(fontWeight = FontWeight.Black, letterSpacing = (-.5).sp),
+            maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = 44.sp))
+        DriverText(completedRides(value.totalCompletedRides), 16)
+        averagePerRide(value)?.let { DriverText("Priemer na jazdu ${formatEarnings(it)}", 15, color = DriverStyle.muted) }
+    }
+}
+
+/** Server totals divided for reading only; nothing is stored or paid from it. */
+internal fun averagePerRide(value: EarningsSummary): BigDecimal? = value.totalCompletedRides.takeIf { it > 0 }
+    ?.let { value.totalDriverEarnings.divide(it.toBigDecimal(), 2, java.math.RoundingMode.HALF_UP) }
+
+/** Same lines as [PeriodTotal]. */
+@Composable
+private fun ColumnScope.PeriodSkeleton() {
+    DriverSkeletonLine(15, .45f)
+    DriverSkeletonLine(38, .55f)
+    DriverSkeletonLine(16, .4f)
+}
+
+@Composable
+private fun PeriodFailure(failure: Failure, retry: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        DriverFeedback(if (failure == Failure.NETWORK) "connection" else "server",
+            if (failure == Failure.NETWORK) "Bez pripojenia. Zvolené obdobie sa nenačítalo." else "Zvolené obdobie sa nepodarilo načítať.")
+        DriverTextButton("Skúsiť znova", retry, alignStart)
+    }
+}
+
+/** Wraps at large fonts instead of cutting the labels. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PeriodFilter(selected: EarningsPeriod, select: (EarningsPeriod) -> Unit) {
+    val view = LocalView.current
+    val scheme = DriverStyle.palette.scheme
+    val shape = RoundedCornerShape(12.dp)
+    FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (period in EarningsPeriod.entries) {
+            val on = period == selected
+            Box(Modifier.heightIn(min = 48.dp)
+                .semantics { this.selected = on }
+                .driverClickable(shape, role = Role.RadioButton) { if (!on) { DriverHaptics.select(view); select(period) } }
+                .background(if (on) scheme.onSurface else scheme.surface, shape)
+                .border(1.dp, if (on) scheme.onSurface else scheme.outline, shape)
+                .padding(horizontal = 18.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+                DriverText(period.label, 15, on, if (on) scheme.surface else scheme.onSurface)
+            }
+        }
+    }
+}
+
+/** The bars as text, newest first. Days without a ride are left out and say so. */
+@Composable
+private fun DayList(days: List<Pair<LocalDate, EarningsSummary>>) {
+    Column(Modifier.testTag("earnings-days"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val worked = days.filter { it.second.totalCompletedRides > 0 }.asReversed()
+        worked.forEach { (date, value) ->
+            Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.weight(1f)) {
+                    DriverText(date.format(weekday), 15)
+                    DriverText(completedRides(value.totalCompletedRides), 13, color = DriverStyle.muted)
                 }
-                item {
-                    state.pageFailure?.let { EarningsNotice(failureText(it)) }
-                    if (state.history.hasMore && state.history.page < 10000) DriverButton(if (state.pageFailure == null) "Načítať ďalšie" else "Skúsiť znova", loadMore, secondary = true, loading = state.loadingMore)
-                    else if (state.history.hasMore) DriverText("Dosiahli ste limit prezerania histórie.",14,color=DriverStyle.muted)
-                    DriverTextButton("Obnoviť zárobky",refresh)
-                }
+                DriverText(formatEarnings(value.totalDriverEarnings), 16, true)
+            }
+        }
+        if (worked.size < days.size) DriverText("Ostatné dni sú bez dokončených jázd.", 13, color = DriverStyle.muted)
+    }
+}
+
+/** [allTime] is null when [shown] already covers the whole ledger. */
+@Composable
+private fun Breakdown(shown: EarningsSummary, allTime: EarningsSummary?) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        AmountRow("Cena jázd vrátane DPH", shown.grossRideValue)
+        AmountRow("Provízia TAXIDO", shown.totalPlatformCommission)
+        AmountRow("Potvrdené zárobky", shown.confirmedDemoEarnings, "earnings-confirmed".takeIf { allTime == null })
+        AmountRow("Zatiaľ nepotvrdené", shown.pendingDemoConfirmation, "earnings-pending".takeIf { allTime == null })
+        if (allTime != null) {
+            AmountRow("Potvrdené za celé obdobie", allTime.confirmedDemoEarnings, "earnings-confirmed")
+            AmountRow("Nepotvrdené za celé obdobie", allTime.pendingDemoConfirmation, "earnings-pending")
+        }
+    }
+}
+
+@Composable
+private fun AmountRow(label: String, value: BigDecimal, tag: String? = null) {
+    Row((if (tag == null) Modifier else Modifier.testTag(tag)).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        DriverText(label, 15, color = DriverStyle.muted, modifier = Modifier.weight(1f))
+        DriverText(formatEarnings(value), 15, true)
+    }
+}
+
+/** A record of the current ledger opens its breakdown; the historical ledger has nothing more to show. */
+@Composable
+private fun EarningEntry(earning: DriverEarning, time: DateTimeFormatter) {
+    var expanded by remember(earning.bookingId) { mutableStateOf(false) }
+    val turn by animateFloatAsState(if (expanded) 90f else 0f, DriverMotion.state(), label = "earningChevron")
+    Column(Modifier.testTag("earnings-entry"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row((if (earning.sandbox == null) Modifier else Modifier
+            .driverClickable(RoundedCornerShape(8.dp), label = if (expanded) "Skryť rozpis jazdy" else "Rozpis jazdy") { expanded = !expanded }
+            .semantics { if (expanded) collapse { expanded = false; true } else expand { expanded = true; true } })
+            .fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                DriverText(time.format(earning.completedAt), 15)
+                if (earning.sandbox == null) DriverText(if (earning.paymentMethod == EarningsPaymentMethod.CASH) "Hotovosť" else "Karta", 13,
+                    color = DriverStyle.muted)
+                DriverText(earningStatus(earning.status), 13, color = DriverStyle.muted)
+            }
+            DriverText(formatEarnings(earning.sandbox?.netDriverEarning ?: earning.driverEarning), 17, true)
+            if (earning.sandbox != null) Box(Modifier.rotate(turn)) { DriverIcon(DriverIcons.open, 20, DriverStyle.muted) }
+        }
+        if (expanded) SandboxBreakdown(earning, heading = false)
+    }
+}
+
+/** Total, ride count, filter and the first records; no amounts are suggested. */
+@Composable
+private fun EarningsSkeleton(label: String, periods: Boolean) {
+    DriverSkeleton(label = label, spacing = 16.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { PeriodSkeleton() }
+        if (periods) DriverSkeletonBlock(Modifier.width(248.dp).height(48.dp), 12.dp)
+        Spacer(Modifier.height(8.dp))
+        DriverSkeletonLine(18, .5f)
+        repeat(3) {
+            Column(Modifier.heightIn(min = 56.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                DriverSkeletonLine(15)
+                DriverSkeletonLine(13, .45f)
             }
         }
     }
@@ -280,15 +458,15 @@ internal fun CompletionFinancialPanel(repository: DriverRepository, booking: UUI
     }
     current.payment?.let { payment ->
         DriverText(paymentLabel(payment), 13, modifier = Modifier.testTag("completion-payment-status"))
-        if (payment.environment == "SANDBOX") DriverText("GoPay Sandbox · testovací platobný stav", 13, color = DriverStyle.muted)
+        if (payment.environment == "SANDBOX") DriverText("GoPay · testovacia platba", 13, color = DriverStyle.muted)
         if (payment.reconciliation != null || payment.status == "RECONCILIATION_REQUIRED")
             DriverText("Platobná operácia čaká na overenie.", 13, color = DriverStyle.muted)
     } ?: DriverText("Stav úhrady sa nepodarilo overiť.", 13, color = DriverStyle.muted)
     current.earning?.let { earning ->
         val terms = requireNotNull(earning.sandbox)
-        DriverText("Evidovaný demo zárobok · ${formatEarnings(terms.netDriverEarning)}",
+        DriverText("Zárobok · ${formatEarnings(terms.netDriverEarning)}",
             15, true, modifier = Modifier.testTag("completion-earning"))
-        DriverText(earningStatus(earning.status) + " · nevyplatiteľné", 13, color = DriverStyle.muted)
+        DriverText(earningStatus(earning.status) + " · testovacia evidencia, nevyplatiteľné", 13, color = DriverStyle.muted)
     }
     if (current.earning == null && (current.payment != null || !current.failed))
         DriverText(if (current.failed) "Zárobok sa nepodarilo načítať." else "Evidovaný zárobok nie je dostupný.",
@@ -300,11 +478,13 @@ internal fun CompletionFinancialPanel(repository: DriverRepository, booking: UUI
 }
 
 @Composable
-private fun SandboxBreakdown(earning: DriverEarning) {
+private fun SandboxBreakdown(earning: DriverEarning, heading: Boolean = true) {
     val terms = requireNotNull(earning.sandbox)
     Column(Modifier.testTag("sandbox-booking-earning"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        DriverHeading("Demo zárobok", 18, bold = true)
-        DriverText("Sandbox · nevyplatiteľné", 13, color = DriverStyle.muted)
+        if (heading) {
+            DriverHeading("Zárobok", 18, bold = true)
+            DriverText("Testovacia evidencia · nevyplatiteľné", 13, color = DriverStyle.muted)
+        }
         Amount("Cena jazdy vrátane DPH", earning.grossAmount)
         Amount("Provízia TAXIDO · ${formatRate(terms.rate)}", earning.platformCommission, Modifier.testTag("sandbox-commission"))
         Amount("Pôvodný zárobok", earning.driverEarning)
@@ -318,9 +498,9 @@ private fun formatRate(rate: BigDecimal): String =
     NumberFormat.getPercentInstance(slovak).apply { maximumFractionDigits = 6 }.format(rate)
 
 private fun earningStatus(status: EarningsStatus) = when (status) {
-    EarningsStatus.PAYMENT_CONFIRMED_DEMO -> "Potvrdené v DEMO"
+    EarningsStatus.PAYMENT_CONFIRMED_DEMO -> "Potvrdené"
     EarningsStatus.EARNING_RECORDED, EarningsStatus.PENDING -> "Čaká na potvrdenie"
-    EarningsStatus.CONFIRMED -> "Potvrdené v Sandboxe"
+    EarningsStatus.CONFIRMED -> "Potvrdené"
     EarningsStatus.UNKNOWN -> "Výsledok platby zatiaľ nepotvrdený"
     EarningsStatus.REVIEW -> "Čaká na kontrolu platby"
     EarningsStatus.VOIDED -> "Autorizácia uvoľnená"

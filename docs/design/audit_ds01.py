@@ -58,7 +58,7 @@ def font_has_glyph(data, codepoint):
 
 def audit():
     references = {
-        "05-developer-handoff.md": "043bc04896f4c2b5183b62311fc338eb06ffb300ee0cf78360c2ae5b24b0a05b",
+        "05-developer-handoff-v1-original.md": "043bc04896f4c2b5183b62311fc338eb06ffb300ee0cf78360c2ae5b24b0a05b",
         "design-tokens.reference.json": "c0799ff3333d2cb2e1c41ce0ed39864d21ab73094aa9f13f8172210331a0832f",
     }
     for name, expected in references.items():

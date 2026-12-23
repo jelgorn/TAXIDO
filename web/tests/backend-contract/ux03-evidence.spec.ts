@@ -80,7 +80,7 @@ for (const theme of ["light", "dark"]) {
     await page.goto("/jazda");
     await selectFixtureLocation(page, "cieľa", "48.2", "17.2");
     await selectFixtureLocation(page, "vyzdvihnutia", "48.1", "17.1");
-    await page.getByRole("button", { name: "Vybrať Comfort", exact: true }).click();
+    await page.getByRole("button", { name: "Vybrať Economy", exact: true }).click();
     await page.getByRole("button", { name: "Pokračovať", exact: true }).click();
     await expect(page.getByText("Cenu môžete overiť aj počas výpadku platby.")).toBeVisible();
     await save("payment-unavailable");

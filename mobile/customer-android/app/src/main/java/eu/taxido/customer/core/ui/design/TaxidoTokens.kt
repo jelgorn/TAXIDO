@@ -29,62 +29,66 @@ data class TaxidoColors(
     val dangerBackground: Color,
     val disabled: Color,
     val onDisabled: Color,
+    /** Brand yellow as an explicit accent. It never replaces the Light theme primary CTA. */
+    val brandAccent: Color = TaxidoPalette.brandAccent,
 )
 
 internal object TaxidoPalette {
+    val brandAccent = Color(0xFFFFD200)
+
     object Light {
-        val primary = Color(0xFF664B68)
+        val primary = Color(0xFF111111)
         val onPrimary = Color(0xFFFFFFFF)
-        val pressed = Color(0xFF4C3650)
-        val soft = Color(0xFFF1E9F2)
-        val onSoft = Color(0xFF5B4160)
-        val page = Color(0xFFF8F7F8)
+        val pressed = Color(0xFF404040)
+        val soft = Color(0xFFFFF5C2)
+        val onSoft = Color(0xFF111111)
+        val page = Color(0xFFFFFFFF)
         val surface = Color(0xFFFFFFFF)
-        val alt = Color(0xFFF6F4F5)
-        val deeper = Color(0xFFEDE8EE)
-        val text = Color(0xFF262329)
-        val muted = Color(0xFF67616A)
-        val line = Color(0xFFD7CED8)
-        val line2 = Color(0xFFEAE6EB)
+        val alt = Color(0xFFF5F5F5)
+        val deeper = Color(0xFFE5E5E5)
+        val text = Color(0xFF111111)
+        val muted = Color(0xFF525252)
+        val line = Color(0xFFD4D4D4)
+        val line2 = Color(0xFFE5E5E5)
         val map = Color(0xFFEFF0EF)
         val road = Color(0xFFDBDFDC)
         val park = Color(0xFFE1E9E0)
         val river = Color(0xFFDEE8E9)
-        val route = Color(0xFF725577)
+        val route = Color(0xFF111111)
         val halo = Color(0xFFFFFFFF)
-        val success = Color(0xFF25654F)
-        val successBg = Color(0xFFE5F2EB)
-        val warning = Color(0xFF845C17)
-        val warningBg = Color(0xFFFCF2DF)
-        val danger = Color(0xFFA03349)
-        val dangerBg = Color(0xFFFBEDED)
+        val success = Color(0xFF166534)
+        val successBg = Color(0xFFDCFCE7)
+        val warning = Color(0xFF92400E)
+        val warningBg = Color(0xFFFFF7ED)
+        val danger = Color(0xFFB91C1C)
+        val dangerBg = Color(0xFFFEE2E2)
     }
     object Dark {
-        val primary = Color(0xFFE0C8E3)
-        val onPrimary = Color(0xFF342539)
-        val pressed = Color(0xFFF0DBF2)
-        val soft = Color(0xFF403443)
-        val onSoft = Color(0xFFF1DCF3)
-        val page = Color(0xFF19171B)
-        val surface = Color(0xFF242127)
-        val alt = Color(0xFF302B33)
-        val deeper = Color(0xFF403743)
-        val text = Color(0xFFF8F4F8)
-        val muted = Color(0xFFC9BDC9)
-        val line = Color(0xFF6F6071)
-        val line2 = Color(0xFF48414B)
-        val map = Color(0xFF302F33)
-        val road = Color(0xFF555259)
+        val primary = Color(0xFFFFD200)
+        val onPrimary = Color(0xFF111111)
+        val pressed = Color(0xFFD9B200)
+        val soft = Color(0xFF443900)
+        val onSoft = Color(0xFFFFE64D)
+        val page = Color(0xFF111111)
+        val surface = Color(0xFF1C1C1C)
+        val alt = Color(0xFF262626)
+        val deeper = Color(0xFF303030)
+        val text = Color(0xFFFAFAFA)
+        val muted = Color(0xFFBDBDBD)
+        val line = Color(0xFF666666)
+        val line2 = Color(0xFF404040)
+        val map = Color(0xFF303030)
+        val road = Color(0xFF555555)
         val park = Color(0xFF38463E)
         val river = Color(0xFF354B52)
-        val route = Color(0xFFE0C8E3)
-        val halo = Color(0xFF262429)
-        val success = Color(0xFFA7E6C0)
-        val successBg = Color(0xFF264335)
-        val warning = Color(0xFFF0D299)
-        val warningBg = Color(0xFF4A3D2A)
-        val danger = Color(0xFFFFB8B9)
-        val dangerBg = Color(0xFF512F35)
+        val route = Color(0xFFFFD200)
+        val halo = Color(0xFF262626)
+        val success = Color(0xFF86EFAC)
+        val successBg = Color(0xFF052E16)
+        val warning = Color(0xFFFDBA74)
+        val warningBg = Color(0xFF431407)
+        val danger = Color(0xFFFCA5A5)
+        val dangerBg = Color(0xFF450A0A)
     }
 }
 
@@ -143,6 +147,7 @@ object TaxidoSpacing {
     val sm = 8.dp
     val md = 12.dp
     val base = 16.dp
+    val gutter = 20.dp
     val lg = 24.dp
     val xl = 32.dp
     val xxl = 48.dp
@@ -150,6 +155,7 @@ object TaxidoSpacing {
 }
 
 object TaxidoDimensions {
+    val sheetElevation = 6.dp
     val inputRadius = 12.dp
     val optionRadius = 12.dp
     val cardRadius = 16.dp
@@ -157,5 +163,17 @@ object TaxidoDimensions {
     val touchMin = 48.dp
     val focusWidth = 3.dp
     val focusGap = 4.dp
-    const val motionMs = 160
+}
+
+/** Raw values; components use TaxidoMotionTokens. */
+internal object TaxidoMotionValues {
+    const val pressInMs = 90
+    const val standardMs = 200
+    const val screenMs = 240
+    const val skeletonMs = 1800
+    const val pressedScale = 0.96f
+    const val selectedIconScale = 1.08f
+    const val spatialStiffness = 600f
+    const val pressStiffness = 900f
+    const val maxNavigationStretch = 0.06f
 }

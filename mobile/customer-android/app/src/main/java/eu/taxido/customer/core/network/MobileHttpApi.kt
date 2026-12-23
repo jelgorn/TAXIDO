@@ -21,7 +21,7 @@ import okio.BufferedSink
 import kotlinx.serialization.json.jsonObject
 
 /** The only HTTP adapter. No cookies/authenticator/logging; unsafe request bodies cannot repeat. */
-class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutMillis: Long = 25_000) : AuthApi, AccountApi {
+class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutMillis: Long = 25_000) : AuthApi, AccountApi, eu.taxido.customer.feature.rideoptions.RideOptionsTransport {
     private val epochGuard = Any()
     private var minimumEpoch = Long.MIN_VALUE
     private val base = baseUrl.toHttpUrl().also {
@@ -66,6 +66,9 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
         require(quote || device || path == "/api/v1/customers/me" && method in setOf("GET", "POST", "PATCH"))
         return send(method, path, body, access, epoch, if (quote && method == "POST") setOf(201) else if (method == "POST") setOf(200, 201) else setOf(200))
     }
+    /** Public, credential-free estimate call: no Authorization header and no cookies (CookieJar.NO_COOKIES). One call = four estimates. */
+    override suspend fun rideOptions(body: String): String =
+        send("POST", "/api/v1/public/ride-options", body, null, Long.MAX_VALUE, setOf(200))
     override suspend fun register(email: String, password: String, epoch: Long) {
         accepted(send("POST", "/api/v1/auth/register", AuthJson.body("email" to email, "password" to password), null, epoch, setOf(202)))
     }
@@ -256,13 +259,14 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
                 else kotlinx.serialization.json.Json.parseToJsonElement(source.readUtf8()).jsonObject["code"]
                     ?.let { it as? kotlinx.serialization.json.JsonPrimitive }?.takeIf { it.isString && it.content in setOf(
                         "EMAIL_VERIFICATION_REQUIRED", "INVALID_VERIFICATION", "INVALID_RESET", "INVALID_EMAIL_CORRECTION",
-                        "CUSTOMER_NOT_FOUND", "INVALID_REQUEST", "ROUTE_NOT_FOUND", "ROUTING_OUTSIDE_COVERAGE",
+                        "CUSTOMER_NOT_FOUND", "INVALID_REQUEST", "ROUTE_NOT_FOUND", "ROUTE_POINT_SOURCE_UNSUPPORTED", "ROUTING_OUTSIDE_COVERAGE",
                         "ROUTING_TIMEOUT", "ROUTING_UPSTREAM_LIMITED", "ROUTING_RATE_LIMITED", "ROUTING_BUSY",
                         "ROUTING_UNAVAILABLE", "ROUTING_INVALID", "ROUTING_UPSTREAM_ERROR", "TARIFF_UNAVAILABLE",
                         "PRICE_UNAVAILABLE", "QUOTE_EXPIRED", "QUOTE_NOT_FOUND", "BOOKING_NOT_FOUND", "INVALID_IDEMPOTENCY_KEY",
                         "IDEMPOTENCY_CONFLICT", "QUOTE_ALREADY_USED", "BOOKING_STATE_CONFLICT", "CUSTOMER_PROFILE_REQUIRED",
                         "RESYNC_REQUIRED", "RIDE_TRACKING_INACTIVE", "INTENT_NOT_FOUND",
-                        "GOPAY_ADMISSION_DENIED", "PAYMENT_RECOVERY_REQUIRED") }?.content
+                        "GOPAY_ADMISSION_DENIED", "PAYMENT_RECOVERY_REQUIRED",
+                        "PUBLIC_ESTIMATES_DISABLED", "PUBLIC_ESTIMATES_UNAVAILABLE", "PUBLIC_BUDGET_EXHAUSTED", "PUBLIC_CREDENTIALS_REJECTED") }?.content
             } catch (_: Exception) { null } else null
             throw AuthException(when (response.code) {
             400 -> Failure.BAD_REQUEST; 401 -> Failure.UNAUTHORIZED; 403 -> Failure.FORBIDDEN

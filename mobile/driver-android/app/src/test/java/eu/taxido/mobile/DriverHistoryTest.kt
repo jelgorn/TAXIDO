@@ -38,6 +38,14 @@ class DriverHistoryTest {
         assertEquals(baseline.payment, withoutMetrics.payment)
     }
 
+    @Test fun streetsAreOptionalAndStopsStayRejected() {
+        val without = DriverHistoryJson.detail(detail(ride(first)), first).ride
+        assertNull(without.pickupStreet); assertNull(without.destinationStreet)
+        val with = DriverHistoryJson.detail(detail(ride(first).replace("\"trip\":",
+            "\"pickupStreet\":\"Hlavná\",\"destinationStreet\":\"Obchodná\",\"trip\":")), first).ride
+        assertEquals("Hlavná", with.pickupStreet); assertEquals("Obchodná", with.destinationStreet)
+    }
+
     @Test fun additiveProjectionStillRejectsContactForeignDetailAndInvalidAuthority() {
         assertEquals(listOf(second, first), page("${ride(second)},${ride(first)}", 0, false).items.map { it.bookingId })
         val baseline = DriverHistoryJson.detail(detail(ride(first)), first)
@@ -224,6 +232,88 @@ class DriverHistoryTest {
         owner.refresh()
         runCurrent()
         assertEquals(listOf(second), owner.state.value.page!!.items.map { it.bookingId })
+    }
+
+    @Test fun refreshJoinsTheReadInFlightAndKeepsTheListUntilItSucceeds() = runTest {
+        var gate = CompletableDeferred<Unit>()
+        var failure: Failure? = null
+        var items = ride(first)
+        var reads = 0
+        val owner = DriverHistoryOwner(this, { index, _ ->
+            reads++
+            gate.await()
+            failure?.let { throw AuthException(it) }
+            page(items, index, true)
+        }, { error("Unexpected detail") }, {})
+        owner.refresh(); runCurrent()
+        owner.refresh(); runCurrent()
+        assertEquals(1, reads)
+        gate.complete(Unit); runCurrent()
+        val shown = owner.state.value
+        assertEquals(DriverHistoryState(page = shown.page), shown)
+
+        gate = CompletableDeferred()
+        failure = Failure.NETWORK
+        owner.refresh(); runCurrent()
+        owner.refresh(); owner.more(); runCurrent()
+        assertEquals(2, reads)
+        assertEquals(shown.copy(refreshing = true), owner.state.value)
+        gate.complete(Unit); runCurrent()
+        assertEquals(shown.copy(refreshFailure = Failure.NETWORK), owner.state.value)
+
+        failure = null
+        items = ride(second)
+        owner.refresh(); runCurrent()
+        assertEquals(listOf(second), owner.state.value.page!!.items.map { it.bookingId })
+        assertNull(owner.state.value.refreshFailure)
+        assertFalse(owner.state.value.refreshing)
+    }
+
+    @Test fun deniedRefreshWipesTheListAndClearAllowsANewRead() = runTest {
+        var failure: Failure? = null
+        var gate = CompletableDeferred(Unit)
+        val owner = DriverHistoryOwner(this, { index, _ ->
+            gate.await()
+            failure?.let { throw AuthException(it) }
+            page(ride(first), index, false)
+        }, { error("Unexpected detail") }, {})
+        for (denied in listOf(Failure.STALE, Failure.UNAUTHORIZED, Failure.FORBIDDEN)) {
+            failure = null
+            owner.refresh(); runCurrent()
+            assertNotNull(owner.state.value.page)
+            failure = denied
+            owner.refresh(); runCurrent()
+            assertEquals(DriverHistoryState(failure = denied), owner.state.value)
+        }
+        failure = null
+        owner.refresh(); runCurrent()
+        gate = CompletableDeferred()
+        owner.refresh(); runCurrent()
+        owner.clear()
+        assertEquals(DriverHistoryState(), owner.state.value)
+        gate = CompletableDeferred(Unit)
+        owner.refresh(); runCurrent()
+        assertNotNull(owner.state.value.page)
+    }
+
+    @Test fun refreshInANewGenerationNeitherKeepsTheOldListNorJoinsTheOldRead() = runTest {
+        var generation = 0L
+        var gate = CompletableDeferred(Unit)
+        var reads = 0
+        val owner = DriverHistoryOwner(this, { index, _ ->
+            reads++
+            gate.await()
+            page(ride(first), index, false)
+        }, { error("Unexpected detail") }, {}, { generation })
+        owner.refresh(); runCurrent()
+        gate = CompletableDeferred()
+        owner.refresh(); runCurrent()
+        generation++
+        owner.refresh(); runCurrent()
+        assertEquals(3, reads)
+        assertEquals(DriverHistoryState(loading = true), owner.state.value)
+        gate.complete(Unit); runCurrent()
+        assertNotNull(owner.state.value.page)
     }
 
     @Test fun invalidationReloadsTheOpenPageAndDetailAndFencesTheOlderRead() = runTest {

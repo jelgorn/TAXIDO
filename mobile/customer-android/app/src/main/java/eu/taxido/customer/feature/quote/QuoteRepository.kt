@@ -49,8 +49,9 @@ object QuoteJson {
             }.toPlainString()
             return requireNotNull(Coordinates.parse(plain(lat), plain(lon)))
         }
-        fun points(value: JsonObject) = listOf(point(value.getValue("pickup"))) +
-            value.getValue("stops").jsonArray.map(::point) + point(value.getValue("dropoff"))
+        fun points(value: JsonObject) = listOf(point(value.getValue("pickup")), point(value.getValue("dropoff"))).also {
+            require((value["stops"]?.jsonArray?.size ?: 0) == 0) // A ride is a single A to B transfer.
+        }
         val id = root.uuid("quoteId"); require(root.uuid("ownerAccountId") == owner)
         val route = root.obj("route"); val request = route.obj("request"); val tariff = root.obj("tariff"); val amounts = root.obj("breakdown")
         require(root.text("currency") == "EUR" && tariff.text("currency") == "EUR" && tariff.text("serviceType") == "TAXI")
@@ -111,22 +112,22 @@ class QuoteRepository(private val auth: AuthRepository) {
 
 fun AuthException.quoteMessage(): String = when (code) {
     "ROUTE_NOT_FOUND" -> "Pre tieto body sa nenašla cestná trasa. Upravte návrh."
-    "ROUTE_POINT_SOURCE_UNSUPPORTED" -> "Miesto z vyhľadávania tu zatiaľ nie je dostupné. Vyberte bod na mape alebo použite polohu zariadenia."
-    "ROUTING_OUTSIDE_COVERAGE" -> "Niektorý bod je mimo schváleného pokrytia služby."
+    "ROUTE_POINT_SOURCE_UNSUPPORTED" -> "Miesto z vyhľadávania tu zatiaľ nie je dostupné. Vymažte ho krížikom a vyberte bod priamo na mape alebo použite polohu zariadenia."
+    "ROUTING_OUTSIDE_COVERAGE" -> "Niektoré miesto je mimo oblasti, kde TAXIDO jazdí."
     "ROUTING_TIMEOUT" -> "Overenie trasy trvalo príliš dlho. Cena nevznikla."
-    "ROUTING_UPSTREAM_LIMITED" -> "Poskytovateľ trasy dosiahol kvótu. Skúste neskôr."
+    "ROUTING_UPSTREAM_LIMITED" -> "Výpočet trasy je teraz preťažený. Skúste to neskôr."
     "ROUTING_RATE_LIMITED", "ROUTING_BUSY" -> "Overovanie trás je vyťažené. Skúste neskôr."
     "ROUTING_UNAVAILABLE", "ROUTING_INVALID", "ROUTING_UPSTREAM_ERROR" -> "Cestnú trasu teraz nemožno overiť."
     "TARIFF_UNAVAILABLE", "PRICE_UNAVAILABLE" -> "Pre túto trasu a kategóriu nie je dostupná platná tarifa."
-    "INVALID_REQUEST" -> "Server odmietol trasu. Skontrolujte body a kategóriu."
+    "INVALID_REQUEST" -> "Túto trasu sa nepodarilo naceniť. Skontrolujte miesta a kategóriu."
     "QUOTE_EXPIRED" -> "Cenová ponuka už neplatí. Vyžiadajte novú cenu."
     "QUOTE_NOT_FOUND" -> "Ponuka nie je dostupná pre tento účet."
     else -> when (failure) {
-        Failure.UNAUTHORIZED, Failure.STALE -> "Relácia sa zmenila. Overte účet a vedome vyžiadajte cenu znova."
+        Failure.UNAUTHORIZED, Failure.STALE -> "Vaše prihlásenie sa zmenilo. Vyžiadajte cenu znova."
         Failure.FORBIDDEN -> "Cena vyžaduje zákaznícke oprávnenie."
         Failure.RATE_LIMITED -> "Príliš veľa požiadaviek. Skúste neskôr."
         Failure.UNAVAILABLE -> "Cenová služba teraz nie je dostupná."
-        Failure.PROTOCOL -> "Server nevrátil platnú ponuku pre tento účet, trasu a kategóriu."
+        Failure.PROTOCOL -> "Cenu pre túto trasu a kategóriu sa nepodarilo overiť. Skúste to znova."
         Failure.NETWORK -> "Odpoveď neprišla. Výsledok nevieme potvrdiť; požiadavku sme nezopakovali. Nová cena vyžaduje vaše potvrdenie."
         else -> "Trasu nemožno naceniť. Skontrolujte body a pripojenie."
     }

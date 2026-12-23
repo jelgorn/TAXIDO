@@ -65,7 +65,7 @@ Unit tests používajú virtual time a test-only fake; device test jasne označu
 Autocomplete a Details cez živé Google, restrictions a SKU observation zostávajú NEOVERENÉ/BLOCKED
 bez projektu, key, SHA-1, billing a schváleného opt-in. [Evidencia](android-customer-route-evidence/README.md).
 
-Minimálny live smoke po bránach fakturácie a licencie používa explicitný lokálny debug opt-in
-`-Ptaxido.uat.liveGoogle=true`. Namiesto série editácií zadajte jednu verejnú testovaciu adresu,
+Minimálny live smoke po bránach fakturácie a licencie používa lokálny debug opt-in
+`taxido.debug.google.enabled=true` v ignorovanom `local.properties` (`./dev.ps1 -DeviceSerial`). Namiesto série editácií zadajte jednu verejnú testovaciu adresu,
 vyberte jeden výsledok a potvrďte jeden koncept trasy v pamäti. Neodosielajte quote ani rezerváciu.
 Ak Google odpovie chybou alebo limitom, ukončite smoke a zaznamenajte stav.

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Frames of the approved TAXIDO customer video (30 fps, every second one), from the first one
+     with the whole car, so a system that shows only a still still shows a finished mark. Plays once; the system never waits for it. -->
+<animation-list xmlns:android="http://schemas.android.com/apk/res/android" android:oneshot="true">
+    <item android:drawable="@drawable/splash_wink_00" android:duration="66" />
+    <item android:drawable="@drawable/splash_wink_01" android:duration="66" />
+    <item android:drawable="@drawable/splash_wink_02" android:duration="66" />
+    <item android:drawable="@drawable/splash_wink_03" android:duration="66" />
+    <item android:drawable="@drawable/splash_wink_04" android:duration="66" />
+    <item android:drawable="@drawable/splash_wink_05" android:duration="66" />
+    <item android:drawable="@drawable/splash_wink_06" android:duration="66" />
+    <item android:drawable="@drawable/splash_wink_07" android:duration="66" />
+    <item android:drawable="@drawable/splash_wink_08" android:duration="66" />
+    <item android:drawable="@drawable/splash_wink_09" android:duration="66" />
+</animation-list>

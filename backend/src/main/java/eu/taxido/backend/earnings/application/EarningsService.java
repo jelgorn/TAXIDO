@@ -70,19 +70,30 @@ public class EarningsService {
         return new History(rows.stream().limit(size).toList(),page,size,rows.size()>size);
     }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
-    public SandboxEarningsSummary sandboxSummary(String date) {
+    public SandboxEarningsSummary sandboxSummary(String date,String from) {
         UUID driver=ownDriver();
-        LocalDate day;
+        LocalDate day=date==null?LocalDate.ofInstant(clock.instant(),ACCOUNTING_ZONE):isoDate(date);
+        List<SandboxEarningsSummary.Day> days=null;
+        if(from!=null) {
+            LocalDate first=isoDate(from);
+            // A calendar month is the longest period a Driver can ask for.
+            if(first.isAfter(day) || first.isBefore(day.minusDays(30)))
+                throw new EarningsException(HttpStatus.BAD_REQUEST,"INVALID_REQUEST","Expected at most 31 days.");
+            days=first.datesUntil(day.plusDays(1)).map(value->new SandboxEarningsSummary.Day(value,totals(driver,value))).toList();
+        }
+        return new SandboxEarningsSummary("EUR",ACCOUNTING_ZONE.getId(),day,repository.sandboxTotals(driver,null,null),totals(driver,day),days);
+    }
+    private SandboxEarningsSummary.Totals totals(UUID driver,LocalDate day) {
+        return repository.sandboxTotals(driver,day.atStartOfDay(ACCOUNTING_ZONE).toInstant(),
+                day.plusDays(1).atStartOfDay(ACCOUNTING_ZONE).toInstant());
+    }
+    private static LocalDate isoDate(String value) {
         try {
-            if(date!=null && !date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))
-                throw new DateTimeParseException("Expected ISO date",date,0);
-            day=date==null?LocalDate.ofInstant(clock.instant(),ACCOUNTING_ZONE):LocalDate.parse(date);
+            if(!value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) throw new DateTimeParseException("Expected ISO date",value,0);
+            return LocalDate.parse(value);
         } catch(DateTimeParseException invalid) {
             throw new EarningsException(HttpStatus.BAD_REQUEST,"INVALID_REQUEST","Expected a valid ISO date.");
         }
-        return new SandboxEarningsSummary("EUR",ACCOUNTING_ZONE.getId(),day,repository.sandboxTotals(driver,null,null),
-                repository.sandboxTotals(driver,day.atStartOfDay(ACCOUNTING_ZONE).toInstant(),
-                    day.plusDays(1).atStartOfDay(ACCOUNTING_ZONE).toInstant()));
     }
     public SandboxHistory sandboxHistory(int page,int size) {
         validatePage(page,size);

@@ -3,14 +3,19 @@ package eu.taxido.customer.feature.authentication
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -19,10 +24,12 @@ import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.text.input.*
+import androidx.compose.ui.unit.dp
 import eu.taxido.customer.R
 import eu.taxido.customer.core.auth.SessionState
 import eu.taxido.customer.core.network.Failure
 import eu.taxido.customer.core.ui.design.*
+import eu.taxido.customer.core.ui.onBlur
 import eu.taxido.customer.feature.registration.VerificationScreen
 import kotlinx.coroutines.delay
 
@@ -45,15 +52,34 @@ fun AccountScreen(form: AccountForm, session: SessionState, model: AccountViewMo
     BackHandler(!imeVisible && (form.page != AccountPage.LOGIN || !enabled)) {
         if (enabled) back()
     }
+    val origin = remember { arrayOf(form.page) }
     key(form.page) {
         val confirmationFocus = remember { FocusRequester() }
-        TaxidoFormLayout(stringResource(form.page.title()), stringResource(form.page.supporting())) {
-            session.logoutResult?.let { TaxidoFormFeedback(it.message()) }
+        // Only the new page enters, slightly from its side; two copies of a password form never exist at once.
+        val still = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor == 0f
+        val direction = remember { form.page.compareTo(origin[0]).coerceIn(-1, 1).also { origin[0] = form.page } }
+        val entering = remember { Animatable(if (still || direction == 0) 1f else 0f) }
+        LaunchedEffect(Unit) { entering.animateTo(1f, TaxidoMotionTokens.screenTween()) }
+        val left = remember { mutableStateSetOf<String>() }
+        val errors = form.visibleErrors(left)
+        // After a rejected submit the first wrong field may be off screen; focus stays free, so the keyboard does not reopen.
+        val firstError = remember { BringIntoViewRequester() }
+        val rejected = listOf("email", "newEmail", "code", "password", "confirmation").firstOrNull { it in form.errors }
+        LaunchedEffect(form.message) { if (form.message == R.string.auth_check_fields && rejected != null) firstError.bringIntoView() }
+        @Composable fun field(name: String) = Modifier.onBlur { left += name }
+            .then(if (name == rejected) Modifier.bringIntoViewRequester(firstError) else Modifier)
+        Box(Modifier.fillMaxSize().graphicsLayer {
+            alpha = .4f + .6f * entering.value
+            translationX = direction * (1f - entering.value) * 24.dp.toPx()
+        }) {
+        TaxidoFormLayout(stringResource(form.page.title()), stringResource(form.page.supporting()),
+            entry = true) {
+            TaxidoFormFeedback(session.logoutResult?.message())
             Column(verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
                 if (form.page in setOf(AccountPage.LOGIN, AccountPage.REGISTER, AccountPage.RESET_REQUEST)) {
-                    TaxidoTextField(form.email, model::email, stringResource(R.string.auth_email),
-                        modifier = Modifier.semantics { contentType = ContentType.EmailAddress }, enabled = enabled, singleLine = true,
-                        error = form.errors["email"]?.let { stringResource(it) },
+                    TaxidoTextField(form.email, { left -= "email"; model.email(it) }, stringResource(R.string.auth_email),
+                        modifier = field("email").semantics { contentType = ContentType.EmailAddress }, enabled = enabled, singleLine = true,
+                        error = errors["email"]?.let { stringResource(it) }, leadingIcon = TaxidoIcons.Email,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = if (form.page == AccountPage.RESET_REQUEST) ImeAction.Done else ImeAction.Next),
                         keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) }, onDone = { submit() }))
                 } else if (form.page in setOf(AccountPage.VERIFY, AccountPage.CHANGE_EMAIL, AccountPage.RESET_SENT)) {
@@ -61,32 +87,37 @@ fun AccountScreen(form: AccountForm, session: SessionState, model: AccountViewMo
                 }
                 when (form.page) {
                     AccountPage.LOGIN, AccountPage.REGISTER -> AccountPasswordField(R.string.auth_password, form.password, enabled,
-                        form.errors["password"], form.page == AccountPage.REGISTER, model::password, submit)
-                    AccountPage.VERIFY -> VerificationScreen(form.code, enabled, model::code, form.errors["code"]?.let { stringResource(it) }, submit)
+                        errors["password"], form.page == AccountPage.REGISTER, { left -= "password"; model.password(it) }, submit, field("password"))
+                    AccountPage.VERIFY -> Column(field("code"), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
+                        VerificationScreen(form.code, enabled, { left -= "code"; model.code(it) }, errors["code"]?.let { stringResource(it) }, submit)
+                    }
                     AccountPage.CHANGE_EMAIL -> {
-                        TaxidoTextField(form.newEmail, model::newEmail, stringResource(R.string.auth_new_email), enabled = enabled, singleLine = true,
-                            error = form.errors["newEmail"]?.let { stringResource(it) },
+                        TaxidoTextField(form.newEmail, { left -= "newEmail"; model.newEmail(it) }, stringResource(R.string.auth_new_email), field("newEmail"), enabled = enabled, singleLine = true,
+                            error = errors["newEmail"]?.let { stringResource(it) }, leadingIcon = TaxidoIcons.Email,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
                             keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) }))
-                        AccountPasswordField(R.string.auth_password, form.password, enabled, form.errors["password"], false, model::password, submit)
+                        AccountPasswordField(R.string.auth_password, form.password, enabled, errors["password"], false,
+                            { left -= "password"; model.password(it) }, submit, field("password"))
                     }
                     AccountPage.RESET_CONFIRM -> if (AccountValidation.resetToken(form.token)) {
-                        AccountPasswordField(R.string.auth_new_password, form.password, enabled, form.errors["password"], true, model::password,
-                            { confirmationFocus.requestFocus() }, next = true)
-                        AccountPasswordField(R.string.auth_confirm_password, form.confirmation, enabled, form.errors["confirmation"], true, model::confirmation, submit,
-                            focusRequester = confirmationFocus)
+                        AccountPasswordField(R.string.auth_new_password, form.password, enabled, errors["password"], true,
+                            { left -= "password"; model.password(it) }, { confirmationFocus.requestFocus() }, field("password"), next = true)
+                        AccountPasswordField(R.string.auth_confirm_password, form.confirmation, enabled, errors["confirmation"], true,
+                            { left -= "confirmation"; model.confirmation(it) }, submit, field("confirmation"), focusRequester = confirmationFocus)
                     }
                     else -> Unit
                 }
-                form.message?.takeIf { it != form.page.supporting() }?.let { TaxidoFormFeedback(stringResource(it), if (form.failure != null || form.errors.isNotEmpty() || it == R.string.auth_invalid_link) TaxidoFeedbackTone.ERROR else TaxidoFeedbackTone.INFO) }
                 val failure = form.failure ?: session.failure.takeIf { form.page == AccountPage.LOGIN }
-                if (form.message == null) failure?.let { TaxidoFormFeedback(stringResource(when (it) {
+                val notice = if (form.message != null) form.message.takeIf { it != form.page.supporting() } else when (failure) {
+                    null -> null
                     Failure.NETWORK -> R.string.auth_network_error
                     Failure.RATE_LIMITED -> R.string.auth_rate_error
                     Failure.UNAUTHORIZED -> R.string.auth_credentials_error
                     else -> R.string.auth_service_error
-                }), TaxidoFeedbackTone.ERROR) }
-                if (mailUnavailable) TaxidoFormFeedback(stringResource(R.string.auth_mail_unavailable))
+                }
+                TaxidoFormFeedback(notice?.let { stringResource(it) }, if (form.message == null || form.failure != null || form.errors.isNotEmpty() ||
+                    form.message == R.string.auth_invalid_link) TaxidoFeedbackTone.ERROR else TaxidoFeedbackTone.INFO)
+                TaxidoFormFeedback(if (mailUnavailable) stringResource(R.string.auth_mail_unavailable) else null)
                 if (form.page != AccountPage.RESET_CONFIRM || AccountValidation.resetToken(form.token)) {
                     TaxidoButton(stringResource(form.page.action()), {
                         if (form.page == AccountPage.RESET_SENT) {
@@ -94,7 +125,8 @@ fun AccountScreen(form: AccountForm, session: SessionState, model: AccountViewMo
                             catch (_: ActivityNotFoundException) { mailUnavailable = true }
                             catch (_: SecurityException) { mailUnavailable = true }
                         } else submit()
-                    }, Modifier.fillMaxWidth(), enabled = enabled, loading = form.busy || session.busy)
+                    }, Modifier.fillMaxWidth(), enabled = enabled, loading = form.busy || session.busy,
+                        loadingLabel = form.page.progress()?.let { stringResource(it) })
                 }
                 if (form.page in setOf(AccountPage.VERIFY, AccountPage.RESET_SENT)) {
                     TaxidoButton(if (remaining > 0) stringResource(R.string.auth_resend_countdown, remaining.toInt()) else stringResource(R.string.auth_resend), model::resend,
@@ -112,16 +144,17 @@ fun AccountScreen(form: AccountForm, session: SessionState, model: AccountViewMo
                 }
             }
         }
+        }
     }
 }
 
 @Composable
 private fun AccountPasswordField(label: Int, value: String, enabled: Boolean, error: Int?, newPassword: Boolean,
-    change: (String) -> Unit, submit: () -> Unit, next: Boolean = false, focusRequester: FocusRequester? = null) {
+    change: (String) -> Unit, submit: () -> Unit, modifier: Modifier, next: Boolean = false, focusRequester: FocusRequester? = null) {
     var visible by remember { mutableStateOf(false) }
-    TaxidoTextField(value, change, stringResource(label), modifier = Modifier.semantics {
+    TaxidoTextField(value, change, stringResource(label), modifier = modifier.semantics {
         contentType = if (newPassword) ContentType.NewPassword else ContentType.Password
-    }, focusRequester = focusRequester, enabled = enabled, singleLine = true, error = error?.let { stringResource(it) },
+    }, focusRequester = focusRequester, enabled = enabled, singleLine = true, error = error?.let { stringResource(it) }, leadingIcon = TaxidoIcons.Password,
         supportingText = if (newPassword && label != R.string.auth_confirm_password) stringResource(R.string.auth_password_help) else null,
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = if (next) ImeAction.Next else ImeAction.Done),

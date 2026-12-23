@@ -59,6 +59,33 @@ class DriverHttpTest {
             "GET" to "/api/v1/drivers/me/earnings?driverId=other", "GET" to "/api/v1/drivers/me/earnings/")) {
             try { api.request(method, path, null, "a".repeat(43), 1, OfferQuery(0)); fail() } catch (_: IllegalArgumentException) { }
         }
+        val day = java.time.LocalDate.of(2026, 11, 26)
+        for ((method, path) in listOf("GET" to "/api/v1/drivers/me/earnings/sandbox", "GET" to "/api/v1/drivers/me/earnings/summary",
+            "POST" to "/api/v1/drivers/me/earnings/sandbox/summary")) {
+            try { api.request(method, path, null, "a".repeat(43), 1, OfferQuery(0, date = day)); fail() } catch (_: IllegalArgumentException) { }
+        }
+        try { OfferQuery(1, date = day); fail() } catch (_: IllegalArgumentException) { }
+    }
+
+    @Test fun earningsDayIsRequestedByDateAndAnotherDayIsRejected() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = MobileHttpApi(server.url("/").toString(), true)
+            val base = DriverFixtures.Api()
+            val auth = AuthRepository(object : AuthApi by base {
+                override suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long, query: OfferQuery?) =
+                    api.request(method, path, body, access, epoch, query)
+            }, DriverFixtures.RefreshStore())
+            auth.login("driver@example.test", "test-only")
+            val repo = DriverRepository(auth, auth.state.value.identity!!, auth.state.value.epoch)
+            repeat(2) { server.enqueue(json(EarningsFixture.sandboxSummary)) }
+            val day = java.time.LocalDate.of(2026, 11, 26)
+            assertEquals(day, repo.sandboxEarningsSummary(day).sandbox?.date)
+            assertEquals("/api/v1/drivers/me/earnings/sandbox/summary?date=2026-11-26",
+                server.takeRequest().url.let { it.encodedPath + "?" + it.encodedQuery })
+            try { repo.sandboxEarningsSummary(day.minusDays(1)); fail() }
+            catch (error: AuthException) { assertEquals(Failure.PROTOCOL, error.failure) }
+        }
     }
 
     @Test fun earningsUsesOnlyPinnedBearerReadsAndNeverConvertsFailuresToZero() = runBlocking {

@@ -75,7 +75,7 @@ class PriceQuoteSnapshotV2Test {
         assertThat(read.tariff().regionCode()).isNull();
         assertThat(read.route().encodedPolyline()).isNull();
         assertThat(read.availability()).isNull();
-        assertThat(read.route().request().stops()).isEmpty();
+        assertThat(read.route().request().orderedPoints()).hasSize(2);
         assertThat(read.route().request().pickup().latitude()).isEqualByComparingTo("48.1485962");
         assertThat(read.route().distanceMeters()).isEqualByComparingTo("1005.500");
         assertThat(read.route().durationSeconds()).isEqualByComparingTo("90.125");

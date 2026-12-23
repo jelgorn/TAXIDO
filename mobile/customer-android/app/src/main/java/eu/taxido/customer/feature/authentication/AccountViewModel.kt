@@ -7,6 +7,7 @@ import eu.taxido.customer.core.auth.AuthRepository
 import eu.taxido.customer.core.auth.SessionStatus
 import eu.taxido.customer.core.network.AuthException
 import eu.taxido.customer.core.network.Failure
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -136,6 +137,7 @@ class AccountViewModel(private val auth: AuthRepository, private val accounts: A
     }
     fun logout() { generation++; mutable.value = AccountForm(); pending?.save(null); viewModelScope.launch(Dispatchers.IO) { auth.logout() } }
     fun forgetLocal() { generation++; mutable.value = AccountForm(); pending?.save(null); viewModelScope.launch(Dispatchers.IO) { auth.forgetLocal() } }
-    fun revalidate() { viewModelScope.launch(Dispatchers.IO) { auth.revalidate() } }
+    /** Undispatched: the session already reads REVALIDATING when this returns, so a caller may lift its own cover. */
+    fun revalidate() { viewModelScope.launch(Dispatchers.IO, CoroutineStart.UNDISPATCHED) { auth.revalidate() } }
     fun recover() { viewModelScope.launch(Dispatchers.IO) { auth.bootstrap() } }
 }

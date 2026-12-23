@@ -64,10 +64,10 @@ object DriverJson {
         AssignedVehicleView(v.id("assignmentId"), vehicle(v.getValue("vehicle").jsonObject), v.time("assignedAt"), v.nullTime("endedAt"))
     } } }
     private fun offer(v: JsonObject, requestStartedNanos: Long): OfferView {
-        val points = v.getValue("routePreview").jsonArray.also { require(it.isEmpty() || it.size in 2..10) }.mapIndexed { index, item ->
+        val points = v.getValue("routePreview").jsonArray.also { require(it.isEmpty() || it.size == 2) }.mapIndexed { index, item ->
             val p = item.jsonObject
             AreaPoint(p.int("position"), p.text("kind"), p.number("latitude"), p.number("longitude")).also {
-                require(it.position == index && it.kind == when (index) { 0 -> "PICKUP"; v.getValue("routePreview").jsonArray.lastIndex -> "DROPOFF"; else -> "VIA" })
+                require(it.position == index && it.kind == when (index) { 0 -> "PICKUP"; else -> "DROPOFF" })
                 require(kotlin.math.abs(it.latitude) <= 90 && kotlin.math.abs(it.longitude) <= 180)
                 require(kotlin.math.abs(it.latitude * 100 - kotlin.math.round(it.latitude * 100)) < 0.000001 &&
                     kotlin.math.abs(it.longitude * 100 - kotlin.math.round(it.longitude * 100)) < 0.000001)
@@ -83,6 +83,14 @@ object DriverJson {
                 val kilometers = (estimate["distanceKilometers"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
                 if (minutes != null && minutes in 1..10_080 && kilometers != null && kilometers in 1..10_000)
                     OfferTripEstimate(minutes, kilometers) else null
+            },
+            // Optional like the estimate: a malformed value hides the line, it never hides the offer.
+            payment = (v["payment"] as? JsonObject)?.let { payment ->
+                val amount = (payment["amount"] as? JsonPrimitive)?.takeUnless { it.isString }?.content?.toBigDecimalOrNull()
+                val currency = (payment["currency"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                val method = (payment["method"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                if (amount != null && amount.signum() > 0 && amount < java.math.BigDecimal(100_000) &&
+                    currency == "EUR" && method in setOf("CARD", "CASH")) OfferPayment(amount, currency, method!!) else null
             }).also {
             require(it.expiresAt > it.createdAt)
             require(!it.actionable || (it.status == OfferStatus.OFFERED && it.effectiveStatus == OfferStatus.OFFERED))

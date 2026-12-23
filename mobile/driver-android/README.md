@@ -68,17 +68,19 @@ najprv zastaví službu. Ride gate zostáva existujúci explicitný debug/UAT op
 
 ## Menu vodiča
 
-Menu má štyri vstupy **Jazdiť**, **Zárobky**, **Môj účet** a **Pomoc**. Zoznam ponúk je na obrazovke
+Plávajúci spodný panel má štyri sekcie **Jazdiť**, **História**, **Zárobky** a **Účet**. Jeho viditeľnosť
+určuje iba `navigationSection` v `DriverNavigation.kt`: skryje sa pri ponuke, aktívnej jazde, obnove príkazu,
+otvorenom dialógu a klávesnici. Zoznam ponúk je na obrazovke
 Jazdiť počas ONLINE. Pridelená jazda má prednosť a dostupný kontakt na zákazníka ostáva pri jazde.
-Môj účet združuje profil, schválenie vodiča a vozidla, vozidlo, nastavenia polohy a upozornení,
-oprávnenia Androidu a odhlásenie. Vzhľad sa riadi motívom Androidu. Správca naďalej
+Účet združuje profil, schválenie vodiča a vozidla, vozidlo, nastavenia polohy a upozornení,
+oprávnenia Androidu, Pomoc a odhlásenie. Vzhľad sa riadi motívom Androidu. Správca naďalej
 spravuje doklady a priradenie vozidla. Pomoc vysvetľuje tieto dostupné možnosti.
 
 ## História jázd
 
-**Zárobky → História jázd** otvára `DriverDestination.HISTORY` aj pri OFFLINE stave. Skratka
-po dokončení jazdy vedie do rovnakého zoznamu. Z detailu sa vodič vráti do zoznamu a odtiaľ
-do zárobkov. `DriverHistoryRoute` viaže
+Sekcia **História** aj **Zárobky → História jázd** otvárajú `DriverDestination.HISTORY` aj pri OFFLINE stave.
+Skratka po dokončení jazdy vedie do rovnakého zoznamu. Z detailu sa vodič vráti do zoznamu a odtiaľ
+do zárobkov, ak z nich prišiel, inak na Jazdiť. `DriverHistoryRoute` viaže
 `DriverHistoryOwner` na aktuálny `DriverRepository`, identitu a epochu. Pri otvorení a ON_RESUME
 načíta prvú stránku. Odchod, ON_PAUSE, logout a zmena účtu rušia požiadavku a čistia pamäťový
 stav. Po novom procese sekcia načíta serverové dáta. Zoznam podporuje loading, empty, error,
@@ -87,7 +89,7 @@ retry, obnovu a stránkovanie cez serverové `hasMore`. Detail má vlastný GET,
 `DriverHistoryJson` overuje tvar oboch odpovedí aj identitu detailu. Obrazovka zobrazuje
 dokončené a ukončené jazdy, cenu zákazníka, metódu a osobitný stav platby. Dátumy sú
 v Europe/Bratislava. Pri chýbajúcom historickom štítku alebo snímke vozidla je dostupný
-textový fallback. Zobrazenie používa C2/Lato, existujúce prístupnostné komponenty a FLAG_SECURE.
+textový fallback. Zobrazenie používa C2/Lato, existujúce prístupnostné komponenty. `FLAG_SECURE` sa nepoužíva.
 História má vlastný lifecycle čítania a nepoužíva GPS, foreground service ani mapové SDK.
 
 [API](../../docs/product/booking-fulfillment-details.md#driver-ride-history),
@@ -148,7 +150,7 @@ Všetky cesty nižšie sú pod `app/src/main/java/eu/taxido/mobile/`:
 | `feature/driver/DriverWorkspace.kt` | Existujúci ViewModel, jeho životný cyklus, udalosti a navigácia |
 | `feature/driver/DriverScreen.kt` | Mapa, offline/online, ponuka a priebeh jazdy |
 | `feature/driver/DriverUiState.kt`, `DriverUiMapper.kt` | Údaje pre UI a ich mapovanie zo serverového stavu |
-| `feature/driver/DriverDrawer.kt`, `DriverNavigation.kt` | Menu a navigačné ciele |
+| `feature/driver/DriverBottomNavigation.kt`, `DriverNavigation.kt` | Spodný navigačný panel, jeho viditeľnosť a navigačné ciele |
 | `feature/login/` | Prihlásenie a registračná prezentácia |
 | `feature/account/`, `feature/profile/`, `feature/vehicle/` | Profil, osobné údaje/doklady a vozidlo |
 | `feature/earnings/` | Zárobky v podporovanom stave dostupnosti údajov |

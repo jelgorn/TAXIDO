@@ -111,7 +111,7 @@ export class PendingRide {
         JSON.stringify(rideOptionsRequest(previous.request)) === JSON.stringify(points));
     const intent = sameRoute ? previous : {
       id: crypto.randomUUID(), revision: revision + 1, request: {...(quote.route.operationalRequest ?? quote.route.request), serviceType: "TAXI" as const, vehicleCategory: quote.tariff.vehicleCategory,
-        ...(quote.placesPositions?.length ? { labels: Array.from({length: (quote.route.request.stops?.length ?? 0) + 2}, (_, i) =>
+        ...(quote.placesPositions?.length ? { labels: Array.from({length: 2}, (_, i) =>
           ({ name: null, formattedAddress: null, placeId: null, source: quote.placesPositions!.includes(i) ? "PLACES" : "UNKNOWN" })) } : {})},
       accountId: identity.accountId, generation, anonymous: {grossTotal: quote.breakdown.grossTotal, expiresAt: quote.expiresAt, verified:true as const},
     };

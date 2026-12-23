@@ -20,7 +20,7 @@ class Ds01ToolingTest(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         files = [DESIGN / name for name in (
-            "generate_ds01.py", "audit_ds01.py", "05-developer-handoff.md",
+            "generate_ds01.py", "audit_ds01.py", "05-developer-handoff-v1-original.md",
             "design-tokens.reference.json", "design-tokens.implementation.json",
             "ds01-evidence/font-provenance.json", "ds01-evidence/contrast-results.json",
         )]
@@ -63,6 +63,17 @@ class Ds01ToolingTest(unittest.TestCase):
         self.assertEqual(self.snapshot(), generated)
         self.run_tool("generate_ds01.py", "--check")
         self.assertFalse((self.root / "web").exists())
+
+    def test_motion_values_come_from_the_spec(self):
+        path = self.root / DESIGN / "design-tokens.implementation.json"
+        spec = json.loads(path.read_text(encoding="utf-8"))
+        spec["customerMotion"].update(screenMs=241, pressedScale=.95)
+        path.write_text(json.dumps(spec), encoding="utf-8")
+        self.assertIn("Mapping drift", self.run_tool("generate_ds01.py", "--check", success=False))
+        self.run_tool("generate_ds01.py")
+        tokens = (self.root / CUSTOMER / "TaxidoTokens.kt").read_text(encoding="utf-8")
+        self.assertIn("const val screenMs = 241\n", tokens)
+        self.assertIn("const val pressedScale = 0.95f\n", tokens)
 
     def test_check_rejects_missing_output_without_recreating_it(self):
         (self.root / CUSTOMER / "TaxidoTokens.kt").unlink()

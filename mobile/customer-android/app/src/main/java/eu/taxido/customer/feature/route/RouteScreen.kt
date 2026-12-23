@@ -31,8 +31,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.taxido.customer.core.auth.SessionStatus
 import eu.taxido.customer.core.maps.CustomerMapAdapter
+import eu.taxido.customer.core.ui.LocalContentShown
 import eu.taxido.customer.core.ui.Notice
 import eu.taxido.customer.core.ui.design.*
+import eu.taxido.customer.feature.rideoptions.text
 
 /** Activity-owned model; this host owns only presentation and input lifecycle. */
 @Composable
@@ -41,9 +43,17 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
     val state by model.state.collectAsStateWithLifecycle()
     val session by model.session.collectAsStateWithLifecycle()
     val search by model.search.state.collectAsStateWithLifecycle()
+    val offers by model.offers.collectAsStateWithLifecycle()
+    // Estimate and quote validity are server instants; a one-second tick lets the panel notice expiry without any request.
+    var clock by remember { mutableStateOf(java.time.Instant.now()) }
+    if (state.step >= 2) LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); clock = java.time.Instant.now() } }
+    val priceChangePending = offers.priceChange != null && state.quote != null
     val lifecycle = LocalLifecycleOwner.current
+    val shown = LocalContentShown.current
+    LaunchedEffect(map, shown) { if (shown) map.recheckPicker() }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    val queryFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     DisposableEffect(lifecycle, model) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) model.cancelEdit() }
         lifecycle.lifecycle.addObserver(observer)
@@ -56,15 +66,16 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
         }
         permissionRequest = null
     }
-    if (state.epoch != session.epoch || session.status != SessionStatus.AUTHENTICATED) {
-        RouteStatusPanel("Overujeme zákaznícku reláciu…")
+    // A re-check of the same owner keeps this screen and its map composed; the shell covers it meanwhile.
+    if (state.epoch != session.epoch || (session.status != SessionStatus.AUTHENTICATED && !session.status.keepsOwner)) {
+        RouteStatusPanel("Overujeme vaše prihlásenie…")
         return
     }
     fun closeInput() { keyboard?.hide(); focus.clearFocus(); model.cancelEdit() }
     fun goBack() {
         when {
-            state.pendingMapPoint != null -> model.cancelMapPoint()
-            state.searching || state.locating || state.pendingVia != null -> closeInput()
+            state.picking && !state.searching -> model.cancelPicker()
+            state.searching || state.locating -> closeInput()
             state.previousStep() != null -> model.step(requireNotNull(state.previousStep()))
             else -> back()
         }
@@ -74,14 +85,26 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
     }
     val imeVisible = WindowInsets.isImeVisible
     BackHandler(!imeVisible) { goBack() }
-    var remove by remember { mutableStateOf<String?>(null) }
-    remove?.let { id ->
-        AlertDialog(onDismissRequest = { remove = null }, title = { Text("Odstrániť zastávku?") },
-            text = { Text("Ostatné body zostanú zachované. Pôvodná cenová ponuka sa zruší.") },
-            confirmButton = { TaxidoButton("Odstrániť", { model.remove(id); remove = null }, variant = TaxidoButtonVariant.DESTRUCTIVE) },
-            dismissButton = { TaxidoButton("Ponechať", { remove = null }, variant = TaxidoButtonVariant.TEXT) })
+    fun requestLocation() {
+        permissionRequest = model.locationPermissionRequest()
+        permission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
     }
-    CustomerRouteLayout(state, imeVisible, mapAvailable = map.configured && !state.searching,
+    if (state.picking && map.configured) {
+        LocationPicker(state, search, model, map, ::requestLocation, ::goBack)
+        return
+    }
+    // Step 1 is the compact address form; choosing on the map opens the picker.
+    val formOnly = state.step == 1
+    val vehicleAction: (eu.taxido.customer.feature.rideoptions.VehicleAction) -> Unit = { action -> when (action) {
+        eu.taxido.customer.feature.rideoptions.VehicleAction.REQUEST_OFFER -> model.requestOffer()
+        eu.taxido.customer.feature.rideoptions.VehicleAction.REFRESH_PRICE,
+        eu.taxido.customer.feature.rideoptions.VehicleAction.RETRY -> model.refreshEstimates()
+        eu.taxido.customer.feature.rideoptions.VehicleAction.CONFIRM_PRICE_CHANGE -> model.confirmPriceChange()
+        eu.taxido.customer.feature.rideoptions.VehicleAction.CONTINUE -> book?.invoke() ?: Unit
+        eu.taxido.customer.feature.rideoptions.VehicleAction.EDIT_ROUTE -> model.step(1)
+        else -> Unit
+    } }
+    CustomerRouteLayout(state, imeVisible, mapAvailable = map.configured && !formOnly, formOnly = formOnly,
         mapContent = { modifier ->
             val quote = state.quote?.takeIf { state.step == 3 && !state.expired && state.draft.quoteReference == it.quoteId }
             if (state.searching) Spacer(modifier)
@@ -94,61 +117,71 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
                 }
                 map.QuoteViewport(displayed, quote.road, modifier)
             }
-            else if (state.step == 1) {
-                val preview = state.pendingMapPoint?.let { state.editingDraft.point(state.target, it) } ?: state.draft
-                map.RouteViewport(preview, state.target, model::target, model::previewMapPoint, modifier)
-            } else map.BookingViewport(state.draft, modifier)
+            else map.QuoteViewport(state.draft, offers.snapshot?.estimate?.route?.road, modifier)
         },
-        back = ::goBack, home = { closeInput(); back() },
+        back = ::goBack,
         primary = {
             when {
-                state.searching -> TaxidoButton("Zrušiť vyhľadávanie", ::closeInput, Modifier.fillMaxWidth(), variant = TaxidoButtonVariant.SECONDARY)
-                state.pendingMapPoint != null -> {
-                    val confirm = when (state.target) {
-                        "pickup" -> "Potvrdiť miesto nástupu"
-                        "dropoff" -> "Potvrdiť cieľ"
-                        else -> "Potvrdiť zastávku"
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
-                        TaxidoButton("Zrušiť", model::cancelMapPoint, Modifier.weight(1f), variant = TaxidoButtonVariant.SECONDARY)
-                        TaxidoButton(confirm, model::confirmMapPoint, Modifier.weight(2f))
-                    }
-                }
+                state.searching -> Unit // Back closes the search.
                 state.step == 1 -> TaxidoButton("Pokračovať ku kategórii", { model.step(2) }, Modifier.fillMaxWidth(),
-                    enabled = !state.locating && state.pendingVia == null)
-                state.step == 2 -> TaxidoButton("Skontrolovať trasu a cenu", { model.step(3) }, Modifier.fillMaxWidth())
+                    enabled = !state.locating)
+                // With estimates the footer carries the vehicle panel's only action.
+                state.step == 2 -> when (offers.estimatePhase) {
+                    eu.taxido.customer.feature.rideoptions.EstimatePhase.LOADING,
+                    eu.taxido.customer.feature.rideoptions.EstimatePhase.READY -> eu.taxido.customer.feature.rideoptions.VehicleSelectionAction(
+                        offers.presentation(clock), vehicleAction, checking = state.busy)
+                    else -> TaxidoButton("Skontrolovať trasu a cenu", { model.step(3) }, Modifier.fillMaxWidth())
+                }
+                priceChangePending -> Unit // The price-change card below owns the single confirm action.
                 else -> TaxidoButton(if (state.quote != null || state.message != null) "Vyžiadať novú cenu" else "Potvrdiť výpočet ceny",
-                    { model.price() }, Modifier.fillMaxWidth(), loading = state.busy)
+                    { model.price() }, Modifier.fillMaxWidth(), loading = state.busy, loadingLabel = "Overujeme cenu…")
             }
         }) {
-        state.message?.let { RouteStatusPanel(it, warning = true) }
+        RouteStatusPanel(state.message, warning = true)
         when {
-            state.searching -> AddressPicker(search, model::queryAddress, { model.suggestion(it) }, model.search.googleAttribution)
             state.step == 1 -> {
-                RoutePointsEditor(state, model::target, model::add, { remove = it }, model::move)
-                RouteAttributions(state.draft)
-                val entry = state.editingDraft.entries().first { it.id == state.target }
-                Text("Upravujete: ${entry.title}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-                TaxidoButton("Vyhľadať / zmeniť adresu", model::openSearch, Modifier.fillMaxWidth(), variant = TaxidoButtonVariant.SECONDARY)
-                TaxidoButton("Použiť moju polohu", {
-                    permissionRequest = model.locationPermissionRequest()
-                    permission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
-                }, Modifier.fillMaxWidth(), variant = TaxidoButtonVariant.TEXT, enabled = !state.locating)
+                RouteFields(state, search, open = { id -> model.target(id); model.openSearch() },
+                    clear = model::clear, query = model::queryAddress, swap = model::swap, queryFocus = queryFocus)
+                // Suggestions sit directly under the fields so the on-screen keyboard never hides them behind the action rows.
+                if (state.searching) PlaceResults(search, { model.suggestion(it) }, model.search.googleAttribution) { queryFocus.requestFocus(); keyboard?.show() }
+                if (map.pickerAvailable) RouteActionRow(TaxidoIcons.ChooseOnMap, "Vybrať na mape") { model.openPicker(state.target) }
+                RouteActionRow(TaxidoIcons.MyLocation, "Použiť moju polohu", enabled = !state.locating, onClick = ::requestLocation)
                 if (state.locating) {
                     RouteStatusPanel("Získavame jednu aktuálnu polohu…")
                     TaxidoButton("Zrušiť získanie polohy", ::closeInput, variant = TaxidoButtonVariant.TEXT)
                 }
-                Text(if (map.configured) "Ak chcete bod upraviť, ťuknite na nové miesto na mape a potvrďte ho." else "Adresu potvrdíte výberom z overených výsledkov vyhľadávania.", style = MaterialTheme.typography.bodyMedium)
+                if (!map.pickerAvailable) Text("Mapa teraz nie je dostupná. Adresu potvrdíte výberom z návrhov vyhľadávania.", style = MaterialTheme.typography.bodyMedium)
+                if (!state.searching) RouteAttributions(state.draft)
             }
             state.step == 2 -> {
-                Text("Cenu a dostupnosť pre zvolenú kategóriu overí server. Kapacita závisí od konkrétneho vozidla.",
-                    style = MaterialTheme.typography.bodyMedium)
-                VehicleCategorySelector(state.draft.vehicleCategory, model::category)
-                TaxidoButton("Upraviť body trasy", { model.step(1) }, variant = TaxidoButtonVariant.TEXT)
+                val estimating = offers.estimatePhase == eu.taxido.customer.feature.rideoptions.EstimatePhase.LOADING ||
+                    offers.estimatePhase == eu.taxido.customer.feature.rideoptions.EstimatePhase.READY
+                if (estimating) {
+                    // One public request priced the four categories; the binding quote is requested only for the chosen one.
+                    val panel = offers.presentation(clock)
+                    // Only a binding offer (a changed price already confirmed) may open checkout.
+                    LaunchedEffect(state.checkoutRequested, panel.binding, state.quote?.quoteId, shown) {
+                        if (shown && state.checkoutRequested && panel.binding && state.quote != null && book != null) { model.checkoutOpened(); book() }
+                    }
+                    eu.taxido.customer.feature.rideoptions.VehicleSelectionPanel(panel, model::selectVehicle,
+                        vehicleAction, { if (priceChangePending) model.declinePriceChange() else model.changeCategory() }, showAction = false, scrollRows = false)
+                } else {
+                    // Estimates are unavailable (disabled, offline, rejected): the existing server-quote path stays fully usable.
+                    RouteStatusPanel(offers.failure?.takeIf { it != eu.taxido.customer.feature.rideoptions.RideOptionsFailure.ESTIMATES_DISABLED }?.text(),
+                        warning = true)
+                    // Only a failure that the same request can still overcome; the coordinator drops a repeated tap.
+                    if (offers.failure?.let { !it.needsRouteEdit && it != eu.taxido.customer.feature.rideoptions.RideOptionsFailure.ESTIMATES_DISABLED } == true)
+                        TaxidoButton("Skúsiť znova", model::refreshEstimates, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY)
+                    VehicleCategorySelector(state.draft.vehicleCategory, model::selectVehicle)
+                }
             }
             else -> {
-                QuoteReview(state, { model.price(it) }, { model.step(2) }, { model.step(1) }, book != null)
-                book?.let { TaxidoButton("Pokračovať k objednávke", it, Modifier.fillMaxWidth(), enabled = state.quote != null && !state.expired && !state.busy) }
+                if (priceChangePending) eu.taxido.customer.feature.rideoptions.VehicleSelectionPanel(offers.presentation(clock), {},
+                    { action -> if (action == eu.taxido.customer.feature.rideoptions.VehicleAction.CONFIRM_PRICE_CHANGE) model.confirmPriceChange() },
+                    model::declinePriceChange)
+                QuoteReview(state, { model.price(it) }, model::changeCategory, { model.step(1) }, book != null)
+                book?.let { TaxidoButton("Pokračovať k objednávke", it, Modifier.fillMaxWidth(),
+                    enabled = state.quote != null && !state.expired && !state.busy && !priceChangePending) }
                 RouteAttributions(state.draft)
             }
         }

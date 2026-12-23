@@ -76,7 +76,7 @@ class BookingFulfillmentIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("11").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(58);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(59);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
         Files.writeString(coverage,"""
                 {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
@@ -330,13 +330,11 @@ class BookingFulfillmentIntegrationTest {
     @Test void completedHistoryPreservesOwnedRouteAndFinancialFactsAfterThirtyNinetyAnd365Days() throws Exception {
         var input=new HashMap<String,Object>();
         input.put("pickup",Map.of("latitude",48.1,"longitude",17.1));
-        input.put("stops",List.of(Map.of("latitude",48.2,"longitude",17.2)));
         input.put("dropoff",Map.of("latitude",48.4,"longitude",17.4));
         input.put("serviceType","TAXI");
         input.put("vehicleCategory","ECONOMY");
         input.put("labels",List.of(
-                Map.of("name","Synthetic pickup","formattedAddress","Exact pickup 14","source","MAP"),
-                Map.of("formattedAddress","Exact stop 23","source","MAP"),
+                Map.of("name","Synthetic pickup","formattedAddress","Exact pickup 14","source","MANUAL"),
                 Map.of("formattedAddress","Exact destination 38","source","MAP")));
         var quoted=post("/api/v1/quotes",input,customer,null);
         assertThat(quoted.statusCode()).isEqualTo(201);
@@ -345,8 +343,8 @@ class BookingFulfillmentIntegrationTest {
         var id=UUID.fromString(bookingId);
         accepted();
         var active=ok("/api/v1/drivers/me/active-booking",driver);
-        assertThat(active.get("stops").toString()).contains("Exact pickup 14","Exact stop 23","Exact destination 38");
-        assertThat(active.get("stops").get(1).get("latitude").decimalValue()).isEqualByComparingTo("48.2");
+        assertThat(active.get("stops").toString()).contains("Exact pickup 14","Exact destination 38");
+        assertThat(active.get("stops").get(1).get("latitude").decimalValue()).isEqualByComparingTo("48.4");
         assertContact(ok(CONTACT,driver),bookingId,"Test Customer","+421900123456");
         start();
         assertThat(complete().statusCode()).isEqualTo(200);
@@ -359,7 +357,11 @@ class BookingFulfillmentIntegrationTest {
         assertHistoryRideShape(history.get("ride"));
         assertThat(history.get("ride").get("trip").get("distanceMeters").decimalValue()).isPositive();
         assertThat(history.get("ride").get("trip").get("durationSeconds").decimalValue()).isPositive();
-        assertThat(history.toString()).doesNotContain("Exact pickup","Exact stop","Exact destination","Synthetic pickup","+421900123456");
+        // Owner decision: the Driver keeps only the streets, never the house number, the stop between or a place name.
+        assertThat(history.get("ride").get("pickupStreet").asString()).isEqualTo("Exact pickup");
+        // The map point's text may not be kept, so that row is absent for the Driver.
+        assertThat(history.get("ride").has("destinationStreet")).isFalse();
+        assertThat(history.toString()).doesNotContain("Exact pickup 14","Exact stop","Exact destination 38","Synthetic pickup","+421900123456");
         assertThat(ok(HISTORY,driver).get("items").get(0)).isEqualTo(history.get("ride"));
         denied(getPath(CONTACT,driver));
         error(getPath("/api/v1/drivers/me/active-booking",driver),404,"ACTIVE_BOOKING_NOT_FOUND");
@@ -606,8 +608,10 @@ class BookingFulfillmentIntegrationTest {
         assertThat(count("driver_earning")).isZero();
     }
     private static void assertHistoryRideShape(JsonNode ride) {
-        assertThat(ride.propertyNames()).containsExactlyInAnyOrder("bookingId","status","createdAt","arrivedAt","startedAt",
-                "endedAt","vehicleCategory","grossTotal","currency","paymentMethod","trip");
+        // The streets are present only when the stored address proves them.
+        assertThat(ride.propertyNames().stream().filter(name->!name.equals("pickupStreet") && !name.equals("destinationStreet")).toList())
+                .containsExactlyInAnyOrder("bookingId","status","createdAt","arrivedAt","startedAt",
+                        "endedAt","vehicleCategory","grossTotal","currency","paymentMethod","trip");
         assertThat(ride.get("trip").propertyNames()).containsExactlyInAnyOrder("distanceMeters","durationSeconds");
     }
     @Test void customerAndDriverCookiesUseExistingTransportWithoutCsrfForGet()throws Exception {
@@ -739,7 +743,6 @@ class BookingFulfillmentIntegrationTest {
     private Map<String,Object> body(String q) {return Map.of("quoteId",q,"paymentMethod","CASH");}
     private String createQuote(Actor actor,boolean stops) throws Exception {
         var input=new HashMap<String,Object>();input.put("pickup",Map.of("latitude",48.1,"longitude",17.1));input.put("dropoff",Map.of("latitude",48.4,"longitude",17.4));input.put("serviceType","TAXI");input.put("vehicleCategory","ECONOMY");
-        if(stops) input.put("stops",List.of(Map.of("latitude",48.2,"longitude",17.2),Map.of("latitude",48.3,"longitude",17.3)));
         var response=post("/api/v1/quotes",input,actor,null);assertThat(response.statusCode()).isEqualTo(201);return tree(response).get("quoteId").asString();
     }
     private Actor seed(String email,String role,String hash) {

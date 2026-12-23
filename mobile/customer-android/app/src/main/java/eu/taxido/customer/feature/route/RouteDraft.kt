@@ -31,20 +31,17 @@ data class RoutePoint(val coordinates: Coordinates, val label: String, val googl
     val attributions: List<String> = emptyList(), val formattedAddress: String? = null, val placeId: String? = null, val source: String = "UNKNOWN") {
     override fun toString() = "RoutePoint[redacted]"
 }
-data class Via(val id: String = UUID.randomUUID().toString(), val point: RoutePoint? = null)
 data class RouteEntry(val id: String, val title: String, val point: RoutePoint?)
 
 /** Memory-only: no SavedStateHandle, persistence, GPS history or other-account restoration. */
 data class RouteDraft(
-    val pickup: RoutePoint? = null, val dropoff: RoutePoint? = null, val stops: List<Via> = emptyList(),
+    val pickup: RoutePoint? = null, val dropoff: RoutePoint? = null,
     val vehicleCategory: VehicleCategory = VehicleCategory.ECONOMY, val revision: Long = 0,
     val quoteReference: UUID? = null,
 ) {
-    fun entries() = listOf(RouteEntry("pickup", "Miesto nástupu", pickup)) +
-        stops.mapIndexed { index, via -> RouteEntry(via.id, "Zastávka ${index + 1}", via.point) } +
-        RouteEntry("dropoff", "Cieľ jazdy", dropoff)
+    /** A ride is exactly one transfer from A to B: no intermediate stops exist in the product. */
+    fun entries() = listOf(RouteEntry("pickup", "Miesto nástupu", pickup), RouteEntry("dropoff", "Cieľ jazdy", dropoff))
     fun error(): String? {
-        if (stops.size > 8) return "Povolených je najviac 8 zastávok."
         if (entries().any { it.point?.let { point -> point.googlePlace && point.placeId.isNullOrBlank() } == true })
             return "Vyberte miesto z výsledkov vyhľadávania, bod na mape alebo polohu zariadenia."
         val points = entries().map { it.point?.coordinates ?: return "Vyberte a potvrďte všetky body trasy." }
@@ -55,24 +52,29 @@ data class RouteDraft(
         entries().firstOrNull { it.id == id }?.point == value -> return this
         id == "pickup" -> copy(pickup = value)
         id == "dropoff" -> copy(dropoff = value)
-        stops.any { it.id == id } -> copy(stops = stops.map { if (it.id == id) it.copy(point = value) else it })
         else -> return this
     }.changed()
-    fun add(): RouteDraft = if (stops.size >= 8) this else copy(stops = stops + Via()).changed()
-    fun remove(id: String) = if (stops.none { it.id == id }) this else copy(stops = stops.filterNot { it.id == id }).changed()
-    fun move(id: String, offset: Int): RouteDraft {
-        val index = stops.indexOfFirst { it.id == id }
-        if (index < 0 || offset !in listOf(-1, 1) || index + offset !in stops.indices) return this
-        val next = stops.toMutableList(); val via = next.removeAt(index); next.add(index + offset, via)
-        return copy(stops = next).changed()
+    /** Public estimate request for the confirmed A-to-B route; labels carry provenance only, never names or addresses. */
+    fun rideOptionsRequest(): eu.taxido.customer.feature.rideoptions.RideOptionsRequest? {
+        val from = pickup?.coordinates ?: return null; val to = dropoff?.coordinates ?: return null
+        if (error() != null) return null
+        val labels = runCatching {
+            listOf(pickup, dropoff).map { point ->
+                requireNotNull(point)
+                eu.taxido.customer.feature.rideoptions.RideOptionsLabel(if (point.googlePlace) "PLACES" else point.source,
+                    if (point.googlePlace) point.placeId else null)
+            }
+        }.getOrNull()
+        return runCatching { eu.taxido.customer.feature.rideoptions.RideOptionsRequest(from, to, labels) }.getOrNull()
     }
+    /** Reverses the two ends of the transfer. */
+    fun swap(): RouteDraft = if (pickup == dropoff) this else copy(pickup = dropoff, dropoff = pickup).changed()
     fun category(value: VehicleCategory) = if (value == vehicleCategory) this else copy(vehicleCategory = value).changed()
     private fun changed() = copy(revision = revision + 1, quoteReference = null)
     fun request(): String {
         require(error() == null)
         return buildJsonObject {
             put("pickup", requireNotNull(pickup).coordinates.json()); put("dropoff", requireNotNull(dropoff).coordinates.json())
-            put("stops", JsonArray(stops.map { requireNotNull(it.point).coordinates.json() }))
             put("serviceType", "TAXI"); put("vehicleCategory", vehicleCategory.name)
             put("labels",buildJsonArray {
                 for (entry in entries()) {

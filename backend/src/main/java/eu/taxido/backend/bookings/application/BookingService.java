@@ -73,7 +73,7 @@ public class BookingService {
         if(repository.quoteUsed(quoteId)) throw conflict("QUOTE_ALREADY_USED","Price quote was already used by a booking.");
         var now=clock.instant().truncatedTo(ChronoUnit.MICROS);var stops=new ArrayList<BookingStop>();
         for(int i=0;i<quote.stops().size();i++) {
-            String kind=i==0?"PICKUP":i==quote.stops().size()-1?"DROPOFF":"VIA";
+            String kind=i==0?"PICKUP":"DROPOFF";
             var point=quote.stops().get(i);
             stops.add(new BookingStop(UUID.randomUUID(),i,kind,point.latitude(),point.longitude(),
                     point.label().name(),point.label().formattedAddress(),point.label().source()));
@@ -159,6 +159,9 @@ public class BookingService {
     }
 
     public record OfferTripEstimate(int durationMinutes,int distanceKilometers) { }
+    /** Shown to the Driver beside a live offer: the ride price, never earnings or a new calculation. */
+    public Optional<OfferPayment> offerPayment(UUID bookingId) {return repository.offerPayment(bookingId);}
+    public record OfferPayment(java.math.BigDecimal amount,String currency,String method) { }
     /** Trusted minimal matching read. Pickup comes exclusively from the persisted booking stops. */
     public Optional<DispatchPickup> pickupForDispatch(UUID id) {
         return dispatchContext(id).filter(DispatchContext::ready).flatMap(c->pickupSnapshot(id));
@@ -339,7 +342,34 @@ public class BookingService {
     }
     public record HistoricalRide(UUID bookingId,String status,java.time.Instant createdAt,java.time.Instant arrivedAt,
             java.time.Instant startedAt,java.time.Instant endedAt,String vehicleCategory,java.math.BigDecimal grossTotal,
-            String currency,String paymentMethod,BookingRepository.QuoteMetrics trip) {
+            String currency,String paymentMethod,BookingRepository.QuoteMetrics trip,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String pickupStreet,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String destinationStreet) {
+        private static final java.util.regex.Pattern HOUSE_NUMBER =
+                java.util.regex.Pattern.compile("\\s+(?:č\\.\\s*)?\\d+\\s?\\p{L}?(?:\\s*[/-]\\s*(?:\\d+\\s?\\p{L}?|\\p{L}))*$");
+        /** A postcode with its town, a town district or a part of a building is not a street. */
+        private static final java.util.regex.Pattern NOT_A_STREET =
+                java.util.regex.Pattern.compile("^(?:\\d{3}\\s?\\d{2}\\b.*|Bratislava|Košice|vchod|byt|blok)$",
+                        java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+        /**
+         * The street a finished ride may show the Driver. Only text a person typed may be kept: names that come from
+         * Google (Places, map or GPS geocoding) have no confirmed permission to be stored. Only a part that carried a
+         * house number is known to be a street, so anything else stays hidden.
+         */
+        public static String approximatePlace(String source,String address) {
+            return "MANUAL".equals(source)?street(address):null;
+        }
+        private static String street(String address) {
+            if(address==null) return null;
+            String street=null;
+            for(String part:java.util.Arrays.stream(address.split(",")).limit(2).map(String::strip).toList()) {
+                var number=HOUSE_NUMBER.matcher(part);
+                if(!number.find()) continue;
+                String rest=part.substring(0,number.start()).strip();
+                if(rest.codePoints().anyMatch(Character::isLetter) && !NOT_A_STREET.matcher(rest).matches()) street=rest;
+            }
+            return street;
+        }
         @Override public String toString() {return "HistoricalRide[redacted]";}
     }
     /** Trusted Dispatch boundary, after live DRIVER ownership and ACTIVE accepted-capacity verification. */
@@ -397,7 +427,8 @@ public class BookingService {
         return ride(b).map(BookingRideData.Snapshot::imageId).flatMap(rideData::image).orElseThrow(()->new BookingException(HttpStatus.NOT_FOUND,"IMAGE_NOT_FOUND","Driver image was not found."));
     }
     private BookingView view(Booking b) {
-        var p=b.price();return new BookingView(b.id(),b.customerId(),b.quoteId(),b.status().name(),b.paymentMethod(),b.createdAt(),repository.arrivedAt(b.id()),repository.startedAt(b.id()),repository.completedAt(b.id()),repository.abortedAt(b.id()),
+        var p=b.price();var t=repository.times(b.id());
+        return new BookingView(b.id(),b.customerId(),b.quoteId(),b.status().name(),b.paymentMethod(),b.createdAt(),t.arrivedAt(),t.startedAt(),t.completedAt(),t.abortedAt(),
                 new BookingView.Contact(b.contactName(),b.contactPhone()),new BookingView.Price(p.tariffVersionId(),p.vehicleCategory(),p.currency(),p.netTotal(),p.vatTotal(),p.grossTotal()),stopViews(b));
     }
     private List<BookingView.Stop> stopViews(Booking b) {return repository.stopViews(b.id());}

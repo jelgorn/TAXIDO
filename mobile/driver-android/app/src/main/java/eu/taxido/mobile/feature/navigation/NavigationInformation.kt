@@ -1,7 +1,6 @@
 package eu.taxido.mobile.feature.navigation
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -30,14 +29,12 @@ fun NavigationInformation() {
             Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                 DriverDialog("Google Navigation SDK 8.0.0",
                     "Používajte vlastný úsudok, dodržujte dopravné pravidlá a ovládajte aplikáciu bezpečne pri státí. Používateľ zodpovedá za mýto a ďalšie náklady. Google podmienky pri štarte navigácie sa zobrazujú samostatne.",
-                    "Zavrieť informácie",{show=false},{show=false},details={
+                    "Zavrieť informácie",{show=false},{show=false},lazyDetails={
                         // Megabytes of licence text: compose only what is visible, or the dialog blocks the main thread.
-                        LazyColumn(Modifier.heightIn(max = 240.dp)) {
-                            item {
-                                DriverTextButton("Google navigačné podmienky",{uri.openUri("https://developers.google.com/maps/documentation/navigation/android-sdk/policies")},color=DriverStyle.accent)
-                            }
-                            items(notices) { DriverText(it,13,color=DriverStyle.muted) }
+                        item {
+                            DriverTextButton("Google navigačné podmienky",{uri.openUri("https://developers.google.com/maps/documentation/navigation/android-sdk/policies")},Modifier.padding(top=16.dp),color=DriverStyle.accent)
                         }
+                        items(notices) { DriverText(it,13,color=DriverStyle.muted) }
                     })
             }
         }

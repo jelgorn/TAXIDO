@@ -26,7 +26,7 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 
-/** Production route composition, synthetic providers, offline capture; no FLAG_SECURE change. */
+/** Production route composition, synthetic providers, offline capture. */
 class CustomerRouteDeviceTest {
     @get:Rule val compose = createComposeRule()
     private lateinit var model: RouteViewModel
@@ -54,16 +54,17 @@ class CustomerRouteDeviceTest {
         }
         compose.waitUntil(10000) { model.state.value.epoch == auth.state.value.epoch }
     }
+    private fun openActiveField() { compose.onNodeWithTag("route-field-" + model.state.value.target).performScrollTo().performClick(); compose.waitForIdle() }
     private fun click(label: String) {
-        val node = compose.onNode((if (label in listOf("Späť", "Späť na úvod")) hasContentDescription(label) else hasText(label)) and hasClickAction())
-        if (label !in listOf("Späť", "Späť na úvod", "Znovu otvoriť trasu")) node.scrollToVisible()
+        val node = compose.onNode((if (label == "Späť") hasContentDescription(label) else hasText(label)) and hasClickAction())
+        if (label !in listOf("Späť", "Znovu otvoriť trasu")) node.scrollToVisible()
         node.performClick(); compose.waitForIdle()
     }
     private fun capture(name: String) {
         if (InstrumentationRegistry.getArguments().getString("polishCapture") == "true" && name !in setOf("empty-light-font100","category-selected","quote-light-font100","via")) return
         if (!home.value && !model.state.value.searching) {
             compose.onNodeWithText(model.state.value.stepTitle()).scrollToVisible()
-            if (model.state.value.step == 1) compose.onNodeWithText(model.state.value.draft.entries().first { it.id == model.state.value.target }.title).performScrollTo()
+            if (model.state.value.step == 1) compose.onNodeWithTag("route-field-" + model.state.value.target).performScrollTo()
             if (model.state.value.step == 2) compose.onNodeWithText(model.state.value.draft.vehicleCategory.displayName()).scrollToVisible()
         }
         if (InstrumentationRegistry.getArguments().getString("taxido.capture") != "true" &&
@@ -90,19 +91,19 @@ class CustomerRouteDeviceTest {
         compose.runOnIdle { dark.value = false; font.floatValue = 1f }
         compose.runOnIdle { model.point(syntheticPoint()) }; capture("pickup-selected")
         compose.runOnIdle { model.target("dropoff"); model.point(syntheticPoint("48.2", "17.2")) }; capture("dropoff-selected")
-        compose.runOnIdle { model.add(); model.point(syntheticPoint("48.15", "17.15")) }; capture("via")
         click("Pokračovať ku kategórii"); click("Business"); capture("category-selected")
         click("Skontrolovať trasu a cenu"); assertEquals(0, api.posts)
         click("Potvrdiť výpočet ceny"); compose.waitUntil(10000) { model.state.value.quote != null }
         for (isDark in listOf(false, true)) for (scale in listOf(1f, 2f)) {
             compose.runOnIdle { dark.value = isDark; font.floatValue = scale }
             compose.onNodeWithText("Vyžiadať novú cenu").scrollToVisible().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-            compose.onNodeWithText("2.46 € s DPH").scrollToVisible().assertIsDisplayed()
+            compose.onNodeWithText("2,46\u00A0€ s DPH").scrollToVisible().assertIsDisplayed()
             capture("quote-${if (isDark) "dark" else "light"}-font${(scale * 100).toInt()}")
         }
         compose.runOnIdle { font.floatValue = 1f; dark.value = false }
-        click("Späť na úvod"); click("Znovu otvoriť trasu"); assertEquals(1, api.posts); assertNotNull(model.state.value.quote)
         click("Späť"); assertEquals(2, model.state.value.step); click("Späť"); assertEquals(1, model.state.value.step)
+        // Leaving for Home and returning keeps the draft and the retained quote without another request.
+        click("Späť"); click("Znovu otvoriť trasu"); assertEquals(1, api.posts); assertNotNull(model.state.value.quote)
         assertNotNull(model.state.value.draft.pickup); assertEquals(1, api.posts)
         model.viewModelScope.cancel()
     }
@@ -124,25 +125,23 @@ class CustomerRouteDeviceTest {
     }
     @Test fun quotedRoadReachesMapAdapterInOrderAndCancelRetainsIt() {
         val api = RouteDeviceApi()
-        api.road = "_p~iF~ps|U_ulLnnqC_mqNvxq`@"
+        api.road = "_p~iF~ps|U_c_\\fhde@"
         val map = FakeMapProvider()
         open(api, map)
         compose.runOnIdle {
             model.point(syntheticPoint("38.5", "-120.2"))
-            model.add()
-            model.point(syntheticPoint("40.7", "-120.95"))
             model.target("dropoff")
             model.point(syntheticPoint("43.252", "-126.453"))
             model.step(3)
         }
         click("Potvrdiť výpočet ceny")
-        compose.waitUntil(10_000) { map.quoteRoad?.size == 3 }
+        compose.waitUntil(10_000) { map.quoteRoad?.size == 2 }
         val expected = model.state.value.draft.entries().map { it.point!!.coordinates }
         assertEquals(expected, map.quoteRoad)
         val id = model.state.value.quote!!.quoteId
         click("Upraviť body trasy")
-        click("Vyhľadať / zmeniť adresu")
-        click("Zrušiť vyhľadávanie")
+        openActiveField()
+        click("Späť")
         compose.runOnIdle { model.step(3) }
         compose.waitUntil(10_000) { map.quoteRoad == expected }
         assertEquals(id, model.state.value.draft.quoteReference)
@@ -152,10 +151,14 @@ class CustomerRouteDeviceTest {
     @Test fun addressFocusImeBackAndSheetGesture() {
         open(map = FakeMapProvider())
         compose.runOnIdle { font.floatValue = 2f }
-        click("Rozbaliť panel trasy"); compose.onNodeWithText("Zbaliť panel trasy").assertExists()
-        compose.onNodeWithText("Zbaliť panel trasy").scrollToVisible().performTouchInput { swipeDown() }
-        compose.onNodeWithText("Rozbaliť panel trasy").assertExists()
-        click("Vyhľadať / zmeniť adresu")
+        // The draggable sheet belongs to the map steps; step 1 is the compact form and the picker is its own screen.
+        compose.runOnIdle { model.point(syntheticPoint()); model.target("dropoff"); model.point(syntheticPoint("48.2", "17.2")); model.step(2) }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Rozbaliť panel trasy").performClick(); compose.onNodeWithContentDescription("Zbaliť panel trasy").assertExists()
+        compose.onNodeWithContentDescription("Zbaliť panel trasy").scrollToVisible().performTouchInput { swipeDown() }
+        compose.onNodeWithContentDescription("Rozbaliť panel trasy").assertExists()
+        compose.runOnIdle { model.target("pickup") }
+        openActiveField()
         compose.onNode(hasSetTextAction()).scrollToVisible().performTextInput("synthetic")
         compose.waitUntil(10000) { model.search.state.value.suggestions.isNotEmpty() }
         compose.waitUntil(5000) {
@@ -170,11 +173,62 @@ class CustomerRouteDeviceTest {
         assertFalse(home.value); assertTrue(model.state.value.searching)
         click("Syntetická adresa · test adapter")
         assertNotNull(model.state.value.draft.pickup); assertFalse(model.state.value.searching)
-        click("Vyhľadať / zmeniť adresu"); click("Zrušiť vyhľadávanie")
+        openActiveField(); click("Späť")
         assertFalse(model.state.value.searching); assertTrue(model.search.state.value.suggestions.isEmpty())
         model.viewModelScope.cancel()
     }
-    @Test fun deniedLocationAndEightStableStopsHaveTextRecoveryAtLargeFont() {
+    /** Revoked and user-fixed: Android answers the request as denied without showing the system dialog nobody can answer here. */
+    private fun denyLocationWithoutDialog() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val pkg = instrumentation.targetContext.packageName
+        for (permission in listOf("android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION")) {
+            for (command in listOf("pm revoke $pkg $permission", "pm set-permission-flags $pkg $permission user-fixed")) {
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
+            }
+        }
+    }
+    @Test fun compactFieldsClearSwapAndMapActionFollowAvailability() {
+        open() // map not configured: no map action and a truthful text state
+        compose.onNodeWithText("Vybrať na mape").assertDoesNotExist()
+        compose.onNodeWithText("Mapa teraz nie je dostupná. Adresu potvrdíte výberom z návrhov vyhľadávania.").assertExists()
+        compose.onNodeWithTag("route-swap").assertExists()
+        compose.runOnIdle { model.point(syntheticPoint()); model.target("dropoff"); model.point(syntheticPoint("48.2", "17.2")) }
+        val first = model.state.value.draft.pickup!!.coordinates; val second = model.state.value.draft.dropoff!!.coordinates
+        compose.onNodeWithTag("route-swap").scrollToVisible().performClick(); compose.waitForIdle()
+        assertEquals(second, model.state.value.draft.pickup!!.coordinates); assertEquals(first, model.state.value.draft.dropoff!!.coordinates)
+        compose.onNodeWithContentDescription("Vymazať: Nástup").scrollToVisible().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        compose.onNodeWithContentDescription("Vymazať: Cieľ").scrollToVisible().performClick(); compose.waitForIdle()
+        assertNull(model.state.value.draft.dropoff); assertNotNull(model.state.value.draft.pickup)
+        compose.onNodeWithContentDescription("Vymazať: Cieľ").assertDoesNotExist()
+        compose.onNodeWithText("Pokračovať ku kategórii").scrollToVisible().performClick(); compose.waitForIdle()
+        assertEquals(1, model.state.value.step)
+        model.viewModelScope.cancel()
+    }
+    @Test fun mapActionIsOfferedOnlyWithAConfiguredMapAndStepOneIsTheFormUntilChosen() {
+        open(map = FakeMapProvider())
+        compose.onNodeWithText("Test mapa: potvrdiť bod").assertDoesNotExist()
+        click("Vybrať na mape")
+        compose.onNodeWithText("Test mapa: potvrdiť bod").assertExists()
+        click("Späť")
+        compose.onNodeWithText("Test mapa: potvrdiť bod").assertDoesNotExist()
+        compose.onNodeWithText("Vybrať na mape").assertExists()
+        model.viewModelScope.cancel()
+    }
+    @Test fun pickerPinTipMarksTheCentreOfTheMapAndNothingConfirmsWithoutAPoint() {
+        open(map = GoogleCustomerMapAdapter(true)) // no key in synthetic builds: geometry only, no tiles or requests
+        compose.runOnIdle { model.openPicker("dropoff") }
+        compose.waitForIdle()
+        compose.onNodeWithText("Cieľ jazdy").assertExists()
+        compose.onNodeWithText("Potvrdiť cieľ").assertIsNotEnabled()
+        val area = compose.onNodeWithTag("picker-map").fetchSemanticsNode().boundsInRoot
+        val pin = compose.onNodeWithTag("picker-pin", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val dp = view.resources.displayMetrics.density
+        assertEquals(area.center.x, pin.center.x, 1.5f * dp)
+        assertEquals("pin tip", area.center.y, pin.top + 52 * dp, 1.5f * dp)
+        model.viewModelScope.cancel()
+    }
+    @Test fun deniedLocationAndLongAddressHaveTextRecoveryAtLargeFont() {
+        denyLocationWithoutDialog()
         open()
         click("Použiť moju polohu")
         compose.waitUntil(10000) { model.state.value.message?.contains("nepovolili") == true }
@@ -183,20 +237,10 @@ class CustomerRouteDeviceTest {
             font.floatValue = 2f
             model.point(RoutePoint(syntheticPoint().coordinates, "Syntetická dlhá adresa vyzdvihnutia, Žltučká ulica 123, Bratislava, Slovensko"))
             model.target("dropoff"); model.point(syntheticPoint("48.2", "17.2"))
-            repeat(8) { model.add() }
         }
-        val ids = model.state.value.draft.stops.map { it.id }
-        compose.onNodeWithText("Pridať zastávku (8/8)").scrollToVisible().assertIsNotEnabled()
-        click("Vyššie: zastávka 8")
-        assertEquals(ids.last(), model.state.value.draft.stops[6].id)
-        click("Odstrániť: zastávka 7"); compose.onNodeWithText("Ponechať").performClick()
-        assertEquals(8, model.state.value.draft.stops.size)
-        click("Odstrániť: zastávka 7"); compose.onNodeWithText("Odstrániť").performClick()
-        assertEquals(ids.dropLast(1), model.state.value.draft.stops.map { it.id })
-        assertEquals("pickup", model.state.value.target)
-        compose.onNodeWithContentDescription("Späť na úvod").scrollToVisible()
+        compose.onNodeWithContentDescription("Späť").scrollToVisible()
             .assertIsDisplayed().assertHasClickAction().assertHeightIsAtLeast(48.dp)
-        capture("long-address-font200-via-recovery")
+        capture("long-address-font200-recovery")
         model.viewModelScope.cancel()
     }
 }

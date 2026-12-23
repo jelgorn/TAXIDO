@@ -1,43 +1,43 @@
 package eu.taxido.customer.feature.route
 
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.boundsInRoot
-import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import eu.taxido.customer.core.maps.CustomerMapSheet
 import eu.taxido.customer.core.ui.design.*
 
 /** A route-only sheet owner, mounted instead of Home's scaffold, never inside it. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun CustomerRouteLayout(state: RouteState, imeVisible: Boolean, mapAvailable: Boolean = true,
-    mapContent: @Composable (Modifier) -> Unit, back: () -> Unit, home: () -> Unit,
+internal fun CustomerRouteLayout(state: RouteState, imeVisible: Boolean, mapAvailable: Boolean = true, formOnly: Boolean = false,
+    mapContent: @Composable (Modifier) -> Unit, back: () -> Unit,
     primary: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val colors = LocalTaxidoColors.current
     if (!mapAvailable) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val short = maxHeight < 500.dp || LocalDensity.current.fontScale > 1.3f || imeVisible
             val scroll = rememberScrollState()
-            Column(Modifier.fillMaxSize().then(if (short) Modifier.verticalScroll(scroll) else Modifier)) {
-                TaxidoTopBar("Vaša cesta", back) { TaxidoIconButton(eu.taxido.customer.R.drawable.ui_home, "Späť na úvod", home) }
-                if (!state.searching) mapContent(Modifier.fillMaxWidth().height(96.dp))
+            Column(Modifier.fillMaxSize()) {
+            // The only way back stays in reach while the rest scrolls or the keyboard is open.
+            TaxidoTopBar(if (formOnly) state.stepTitle() else "Vaša cesta", back)
+            Column(Modifier.weight(1f).then(if (short) Modifier.verticalScroll(scroll) else Modifier)) {
+                if (!formOnly && !state.searching) mapContent(Modifier.fillMaxWidth().height(96.dp))
                 Column(Modifier.fillMaxWidth().then(if (short) Modifier else Modifier.weight(1f).verticalScroll(scroll))
                     .padding(TaxidoSpacing.lg), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
-                    Text("Krok ${state.step} z 3", style = MaterialTheme.typography.bodySmall, color = colors.mutedForeground)
-                    Text(state.stepTitle(), style = TaxidoType.stepHeading, modifier = Modifier.semantics { heading() })
+                    if (!formOnly) {
+                        if (state.step != 2) Text("Krok ${state.step} z 3", style = MaterialTheme.typography.bodySmall, color = colors.mutedForeground)
+                        Text(state.stepTitle(), style = TaxidoType.stepHeading, modifier = Modifier.semantics { heading() })
+                    }
                     content()
                 }
-                Box(Modifier.fillMaxWidth().padding(TaxidoSpacing.base)) { primary() }
+                if (!state.searching) Box(Modifier.fillMaxWidth().padding(TaxidoSpacing.base)) { primary() }
+            }
             }
         }
         return
@@ -45,60 +45,29 @@ internal fun CustomerRouteLayout(state: RouteState, imeVisible: Boolean, mapAvai
     var expanded by remember { mutableStateOf(false) }
     LaunchedEffect(state.searching, imeVisible) { if (state.searching || imeVisible) expanded = true }
     Column(Modifier.fillMaxSize()) {
-        TaxidoTopBar("Vaša cesta", back) { TaxidoIconButton(eu.taxido.customer.R.drawable.ui_home, "Späť na úvod", home) }
-        var viewportTop by remember { mutableIntStateOf(-1) }
-        var sheetTop by remember { mutableIntStateOf(-1) }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { viewportTop = it.boundsInRoot().top.roundToInt() }) {
-            val density = LocalDensity.current
-            var headerHeight by remember(density.fontScale) { mutableStateOf(TaxidoDimensions.touchMin * 2) }
-            var footerHeight by remember(density.fontScale) { mutableStateOf(TaxidoDimensions.touchMin + TaxidoSpacing.base) }
-            val maximum = (maxHeight - TaxidoDimensions.touchMin).coerceAtLeast(TaxidoDimensions.touchMin)
-            val peek = (headerHeight + footerHeight + TaxidoDimensions.touchMin * (if (state.step == 2) 7 else 3)).coerceAtMost(maximum)
-            val sheet = rememberStandardBottomSheetState()
-            val scaffold = rememberBottomSheetScaffoldState(bottomSheetState = sheet)
-            LaunchedEffect(expanded, peek) { if (expanded) sheet.expand() else sheet.partialExpand() }
-            val mapHeight = with(density) { if (viewportTop >= 0 && sheetTop >= 0) (sheetTop - viewportTop).toDp() else maxHeight - peek }.coerceIn(0.dp, maxHeight)
-            BottomSheetScaffold(scaffoldState = scaffold, sheetPeekHeight = peek, sheetMaxWidth = maxWidth,
-                sheetSwipeEnabled = false, sheetDragHandle = null,
-                sheetContainerColor = colors.surface, containerColor = colors.surfaceAlt,
-                sheetContent = {
-                    // The entire panel can scroll in a short landscape/IME window. No fixed-height CTA clipping.
-                    val scroll = rememberScrollState()
-                    LaunchedEffect(state.step, state.searching) { scroll.scrollTo(0) }
-                    val header: @Composable () -> Unit = {
-                        Column(Modifier.fillMaxWidth().onSizeChanged { headerHeight = with(density) { it.height.toDp() } }) {
-                            var drag by remember { mutableFloatStateOf(0f) }
-                            TaxidoButton(if (expanded) "Zbaliť panel trasy" else "Rozbaliť panel trasy", { expanded = !expanded },
-                                Modifier.fillMaxWidth().semantics { stateDescription = if (expanded) "Rozbalený" else "Zbalený" }
-                                    .pointerInput(expanded) {
-                                        detectVerticalDragGestures(onDragStart = { drag = 0f }, onDragEnd = {
-                                            if (kotlin.math.abs(drag) >= TaxidoSpacing.sm.toPx()) expanded = drag < 0
-                                        }) { event, amount -> event.consume(); drag += amount }
-                                    }, variant = TaxidoButtonVariant.TEXT)
-                            Column(Modifier.padding(horizontal = TaxidoSpacing.lg).padding(bottom = TaxidoSpacing.base)) {
-                                Text("Krok ${state.step} z 3 · Návrh jazdy", style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.mutedForeground, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                                Text(state.stepTitle(), style = TaxidoType.stepHeading, modifier = Modifier.semantics { heading() })
-                            }
-                        }
+        TaxidoTopBar("Vaša cesta", back)
+        val vehicles = state.step == 2
+        val scroll = rememberScrollState()
+        LaunchedEffect(state.step, state.searching) { scroll.scrollTo(0) }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val viewport = maxHeight
+            CustomerMapSheet("panel trasy", expanded, { expanded = it },
+                // The category step is as tall as its content but leaves almost half of the window to the map.
+                // Every step leaves room for the map controls and, above them, the Google logo.
+                collapsedContent = if (vehicles) Dp.Infinity else 112.dp,
+                collapsedMap = if (vehicles) viewport * .45f else TaxidoDimensions.touchMin * 2, expandedMap = TaxidoDimensions.touchMin,
+                background = colors.surfaceAlt, map = mapContent, sheetModifier = Modifier.semantics { paneTitle = state.stepTitle() }, scroll = scroll,
+                header = {
+                    Column(Modifier.padding(horizontal = TaxidoSpacing.lg).padding(bottom = TaxidoSpacing.base)) {
+                        if (!vehicles) Text("Krok ${state.step} z 3 · Návrh jazdy", style = MaterialTheme.typography.bodyMedium,
+                            color = colors.mutedForeground, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                        Text(state.stepTitle(), style = TaxidoType.stepHeading, modifier = Modifier.semantics { heading() })
                     }
-                    val footer: @Composable () -> Unit = {
-                        Box(Modifier.fillMaxWidth().padding(TaxidoSpacing.base).onSizeChanged { footerHeight = with(density) { it.height.toDp() } }) { primary() }
-                    }
-                    val available = if (expanded) maximum else peek
-                    val shortWindow = available < headerHeight + footerHeight + TaxidoDimensions.touchMin
-                    Column(Modifier.fillMaxWidth().heightIn(max = available)
-                        .onGloballyPositioned { sheetTop = it.boundsInRoot().top.roundToInt() }
-                        .then(if (shortWindow) Modifier.verticalScroll(scroll) else Modifier)
-                        .semantics { paneTitle = state.stepTitle() }) {
-                        header()
-                        Column(Modifier.fillMaxWidth()
-                            .then(if (shortWindow) Modifier else Modifier.weight(1f).verticalScroll(scroll))
-                            .padding(horizontal = TaxidoSpacing.lg),
-                            verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.base), content = content)
-                        footer()
-                    }
-                }) { mapContent(Modifier.fillMaxWidth().height(mapHeight)) }
+                },
+                footer = { Box(Modifier.fillMaxWidth().padding(TaxidoSpacing.base)) { primary() } }) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = TaxidoSpacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(if (vehicles) TaxidoSpacing.sm else TaxidoSpacing.base), content = content)
+            }
         }
     }
 }

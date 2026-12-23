@@ -13,7 +13,7 @@ val LocalTaxidoColors = staticCompositionLocalOf<TaxidoColors> {
     error("Taxido components require TaxidoDesignTheme")
 }
 
-/** C2/Lato host for every implemented Customer screen. */
+/** Fixed TAXIDO/Lato host for every implemented Customer screen. */
 @Composable
 fun TaxidoDesignTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val c = if (dark) DarkTaxidoColors else LightTaxidoColors
@@ -27,11 +27,11 @@ fun TaxidoDesignTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composabl
         background = c.background, onBackground = c.foreground,
         surface = c.surface, onSurface = c.foreground,
         surfaceVariant = c.surfaceAlt, onSurfaceVariant = c.mutedForeground,
-        surfaceTint = c.primary, outline = c.border, outlineVariant = c.divider,
+        surfaceTint = androidx.compose.ui.graphics.Color.Transparent, outline = c.border, outlineVariant = c.divider,
         error = c.danger, onError = c.onPrimary,
         errorContainer = c.dangerBackground, onErrorContainer = c.danger,
         inverseSurface = c.foreground, inverseOnSurface = c.surface, inversePrimary = c.onPrimary,
-        scrim = c.foreground,
+        scrim = androidx.compose.ui.graphics.Color.Black,
         surfaceDim = c.surfaceRaised, surfaceBright = c.surface,
         surfaceContainerLowest = c.background, surfaceContainerLow = c.surface,
         surfaceContainer = c.surface, surfaceContainerHigh = c.surfaceAlt,

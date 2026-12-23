@@ -124,7 +124,7 @@ for (const status of ["BOOKING_CREATED", "REJECTED"] as const) {
     } else {
       await expect(page).toHaveURL(/\/jazda\/potvrdenie$/);
       await expect(page.getByText("Platba sa nepodarila.", { exact: true })).toBeVisible();
-      await expect(page.locator(".checkout-summary")).toContainText("Comfort");
+      await expect(page.locator(".checkout-summary")).toContainText("Economy");
       await expect(page.getByRole("button", { name: /Odsúhlasiť aktuálnu cenu/ })).toBeVisible();
     }
     expect(state.posts).toBe(1);

@@ -12,7 +12,7 @@ object RideFixtures {
     val started = f.time.plusSeconds(2)
     val completed = f.time.plusSeconds(3)
     fun ride(status: String = "ASSIGNED", booking: UUID = f.booking): String =
-        """{"bookingId":"$booking","status":"$status","arrivedAt":${if (status == "ASSIGNED") "null" else "\"$arrived\""},"startedAt":${if (status == "IN_PROGRESS") "\"$started\"" else "null"},"driverId":"${f.driver}","vehicleId":"${f.vehicle}","stops":[{"position":0,"kind":"PICKUP","latitude":48.123456,"longitude":17.123456},{"position":1,"kind":"VIA","latitude":48.234567,"longitude":17.234567},{"position":2,"kind":"DROPOFF","latitude":48.4,"longitude":17.4}]}"""
+        """{"bookingId":"$booking","status":"$status","arrivedAt":${if (status == "ASSIGNED") "null" else "\"$arrived\""},"startedAt":${if (status == "IN_PROGRESS") "\"$started\"" else "null"},"driverId":"${f.driver}","vehicleId":"${f.vehicle}","stops":[{"position":0,"kind":"PICKUP","latitude":48.123456,"longitude":17.123456},{"position":1,"kind":"DROPOFF","latitude":48.4,"longitude":17.4}]}"""
     fun contact(booking: UUID = f.booking, name: String = "Synthetic I22") = """{"bookingId":"$booking","customer":{"name":"$name","phoneNumber":"+421900000001"}}"""
     fun completion(booking: UUID = f.booking) = """{"bookingId":"$booking","status":"COMPLETED","arrivedAt":"$arrived","startedAt":"$started","completedAt":"$completed","driverId":"${f.driver}","vehicleId":"${f.vehicle}","completed":true}"""
     fun intent(operation: DriverOperation = DriverOperation.COMPLETE, booking: UUID = f.booking) = f.intent(operation).copy(bookingId = booking)

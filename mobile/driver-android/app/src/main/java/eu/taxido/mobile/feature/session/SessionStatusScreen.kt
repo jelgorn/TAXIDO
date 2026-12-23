@@ -21,15 +21,19 @@ import androidx.compose.material3.CircularProgressIndicator
 /** Existing security gates have no full reference screen; reuse its session-recovery composition. */
 @Composable
 fun SessionStatusScreen(title: String, message: String, primary: String? = null, onPrimary: () -> Unit = {},
-    secondary: String? = null, onSecondary: () -> Unit = {}, loading: Boolean = false) {
-    Column(Modifier.fillMaxSize().background(DriverStyle.background).safeDrawingPadding().padding(24.dp),verticalArrangement=Arrangement.SpaceBetween) {
-        DriverBrand()
-        Column {
-            if(loading) { Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) { CircularProgressIndicator(Modifier.size(16.dp),color=DriverStyle.accent,strokeWidth=2.dp); DriverText(title,16) } }
+    secondary: String? = null, onSecondary: () -> Unit = {}, loading: Boolean = false,
+    primaryLoading: Boolean = false, brand: Boolean = true) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(DriverStyle.background).safeDrawingPadding()) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min=maxHeight).padding(24.dp),verticalArrangement=Arrangement.SpaceBetween) {
+        // The brand belongs to a fresh start; a check of a session already open must not look like one.
+        if (brand) DriverBrand() else Spacer(Modifier)
+        Column(Modifier.padding(top=24.dp)) {
+            if(loading) { Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) { CircularProgressIndicator(Modifier.size(20.dp),color=DriverStyle.accent,strokeWidth=2.dp); DriverText(title,16) } }
             else { DriverHeading(title,heavy=true); Spacer(Modifier.height(12.dp)); DriverText(message,15,color=DriverStyle.muted) }
-            if(primary!=null) { Spacer(Modifier.height(24.dp)); DriverButton(primary,onPrimary) }
+            if(primary!=null) { Spacer(Modifier.height(24.dp)); DriverButton(primary,onPrimary,loading=primaryLoading) }
             if(secondary!=null) { Spacer(Modifier.height(12.dp)); DriverButton(secondary,onSecondary,secondary=true) }
         }
+    }
     }
 }
 

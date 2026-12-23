@@ -33,10 +33,10 @@ class DriverComponentsDeviceTest {
         compose.setContent {TaxidoTheme {Column {
             DriverButton("Pokračovať",{});DriverButton("Späť",{},secondary=true)
             DriverButton("Čakajte",{},loading=true);DriverButton("Nedostupné",{},enabled=false)
-            DriverIconButton("menu","Otvoriť menu",{})
+            DriverIconButton(eu.taxido.mobile.core.ui.DriverIcons.recenter,"Vycentrovať mapu",{})
         }}}
         for(label in listOf("Pokračovať","Späť","Čakajte","Nedostupné")) compose.onNodeWithText(label).assertHeightIsAtLeast(48.dp).assertHasClickAction()
         compose.onNodeWithText("Čakajte").assertIsNotEnabled();compose.onNodeWithText("Nedostupné").assertIsNotEnabled()
-        compose.onNodeWithContentDescription("Otvoriť menu").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithContentDescription("Vycentrovať mapu").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
     }
 }

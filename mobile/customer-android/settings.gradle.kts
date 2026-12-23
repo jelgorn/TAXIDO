@@ -4,4 +4,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "TaxidoCustomerAndroid"
-include(":app")
+include(":app", ":macrobenchmark")

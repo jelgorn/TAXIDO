@@ -28,11 +28,14 @@ class RouteUiDeviceTest {
     @get:Rule val compose = createComposeRule()
     private lateinit var auth: AuthRepository
     private lateinit var model: RouteViewModel
-    private fun open(api: RouteDeviceApi = RouteDeviceApi(), map: CustomerMapAdapter = FakeMapProvider(), dark: Boolean = false, font: Float = 1f) {
+    private lateinit var view: android.view.View
+    private fun open(api: RouteDeviceApi = RouteDeviceApi(), map: CustomerMapAdapter = FakeMapProvider(), dark: Boolean = false, font: Float = 1f,
+        estimates: eu.taxido.customer.feature.rideoptions.RideOptionsClient? = null) {
         auth = AuthRepository(api, RouteTestStore()); runBlocking { auth.login("synthetic@example.test", "synthetic-password") }
-        model = RouteViewModel(auth, QuoteRepository(auth), DeviceFakePlacesProvider(), DeviceFakeLocationProvider())
+        model = RouteViewModel(auth, QuoteRepository(auth), DeviceFakePlacesProvider(), DeviceFakeLocationProvider(), estimates)
         compose.setContent {
             val density = LocalDensity.current
+            view = androidx.compose.ui.platform.LocalView.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, font)) {
                 TaxidoDesignTheme(dark) { Surface(Modifier.fillMaxSize()) {
                     RouteScreen(model, map) {}
@@ -44,49 +47,41 @@ class RouteUiDeviceTest {
     @Test fun normalRouteDoesNotExposeFixtureCoordinateInputs() {
         open()
         compose.onNodeWithText("Diagnostika / test súradníc").assertDoesNotExist()
-        compose.onNodeWithText("Vyhľadať / zmeniť adresu").assertExists()
+        compose.onNodeWithTag("route-field-pickup").assertExists()
     }
     private fun click(text: String) { compose.onNodeWithText(text, substring = false).scrollToVisible().performClick() }
+    private fun openDropoff() { click("Cieľ"); compose.awaitKeyboard(view) }
     private fun snapshot(name: String) {
         if (androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("taxido.capture") != "true") return
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         java.io.File(context.noBackupFilesDir, name).outputStream().use { compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
     }
     private fun ready() {
-        click("Test mapa: potvrdiť bod"); click("Potvrdiť miesto nástupu")
-        click("Cieľ jazdy"); click("Test mapa: potvrdiť bod"); click("Potvrdiť cieľ")
+        click("Vybrať na mape"); click("Test mapa: potvrdiť bod"); click("Potvrdiť nástup")
+        openDropoff(); click("Vybrať na mape"); click("Test mapa: potvrdiť bod"); click("Potvrdiť cieľ")
         click("Pokračovať ku kategórii")
         assertEquals("Route primary action must advance a valid draft", 2, model.state.value.step)
         click("Skontrolovať trasu a cenu")
     }
-    @Test fun routeMapTargetViaReorderRemovalAndCategory() {
+    @Test fun routeMapTargetAndCategory() {
         open()
-        click("Test mapa: potvrdiť bod"); assertNull(model.state.value.draft.pickup)
+        click("Vybrať na mape"); click("Test mapa: potvrdiť bod"); assertNull(model.state.value.draft.pickup)
         snapshot("location-android-pin-preview.png")
-        click("Zrušiť"); assertNull(model.state.value.draft.pickup)
-        click("Test mapa: potvrdiť bod"); click("Potvrdiť miesto nástupu"); assertNotNull(model.state.value.draft.pickup)
-        click("Cieľ jazdy"); click("Test mapa: potvrdiť bod"); click("Potvrdiť cieľ"); assertNotNull(model.state.value.draft.dropoff)
+        // Back without confirmation drops only the candidate.
+        compose.onNodeWithContentDescription("Späť").performClick(); compose.waitForIdle(); assertNull(model.state.value.draft.pickup); assertNull(model.state.value.pendingMapPoint)
+        click("Vybrať na mape")
+        click("Test mapa: potvrdiť bod"); click("Potvrdiť nástup"); assertNotNull(model.state.value.draft.pickup)
+        openDropoff(); click("Vybrať na mape"); click("Test mapa: potvrdiť bod"); click("Potvrdiť cieľ"); assertNotNull(model.state.value.draft.dropoff)
         snapshot("location-android-confirmed.png")
-        click("Pridať zastávku (0/8)")
-        val id = model.state.value.target
-        click("Vyhľadať / zmeniť adresu")
-        compose.onNode(hasSetTextAction() and hasText("Adresa alebo miesto")).performTextInput("synthetic")
-        compose.waitUntil(10000) { model.search.state.value.suggestions.isNotEmpty() }
-        click("Syntetická adresa · test adapter")
-        compose.waitUntil(10000) { model.state.value.draft.stops.single().point != null }
-        click("Pridať zastávku (1/8)"); click("Vyššie: zastávka 2")
-        assertEquals(id, model.state.value.draft.stops.last().id)
-        click("Odstrániť: zastávka 1"); compose.onNodeWithText("Ponechať").performClick(); assertEquals(2, model.state.value.draft.stops.size)
-        click("Odstrániť: zastávka 1"); compose.onNodeWithText("Odstrániť").performClick(); assertEquals(1, model.state.value.draft.stops.size)
         model.viewModelScope.cancel()
     }
     @Test fun quoteLoadingSuccessAndInvalidationRequireExplicitPost() {
         val api = RouteDeviceApi(); api.delayMillis = 600
         open(api); ready(); assertEquals(0, api.posts)
         click("Potvrdiť výpočet ceny")
-        compose.onNodeWithText("Server overuje trasu a cenu…").assertExists()
+        compose.onNodeWithText("Overujeme trasu a cenu…").assertExists()
         compose.waitUntil(10000) { model.state.value.quote != null }
-        compose.onNodeWithText("2.46 € s DPH").assertExists(); assertEquals(1, api.posts)
+        compose.onNodeWithText("2,46\u00A0€ s DPH").assertExists(); assertEquals(1, api.posts)
         snapshot("i24-quote-light.png")
         click("Zmeniť kategóriu"); click("Business"); assertNull(model.state.value.quote)
         assertEquals(1, api.posts); model.viewModelScope.cancel()
@@ -105,13 +100,36 @@ class RouteUiDeviceTest {
     }
     @Test fun disabledGoogleDark200PercentFontAndValidationRemainAccessible() {
         open(map = GoogleCustomerMapAdapter(false), dark = true, font = 2f)
-        compose.onNodeWithText("Mapa teraz nie je dostupná. Vyhľadajte adresu alebo skúste mapu neskôr.").scrollToVisible().assertIsDisplayed()
+        compose.onNodeWithText("Mapa teraz nie je dostupná. Adresu potvrdíte výberom z návrhov vyhľadávania.").scrollToVisible().assertIsDisplayed()
         snapshot("i24-route-dark200.png")
         click("Pokračovať ku kategórii")
         compose.onNodeWithText("Vyberte a potvrďte všetky body trasy.").scrollToVisible().assertIsDisplayed()
         compose.onNode(hasSetTextAction() and hasText("Zemepisná šírka")).assertDoesNotExist()
         compose.onNode(hasSetTextAction() and hasText("Zemepisná dĺžka")).assertDoesNotExist()
         assertNull(model.state.value.draft.pickup); model.viewModelScope.cancel()
+    }
+    @Test fun failedEstimatesCanBeRetriedOnceAndKeepTheChosenCategory() {
+        var requests = 0; var held: CompletableDeferred<String>? = null
+        open(estimates = eu.taxido.customer.feature.rideoptions.RideOptionsClient(object : eu.taxido.customer.feature.rideoptions.RideOptionsTransport {
+            override suspend fun rideOptions(body: String): String { requests++; return held?.await() ?: throw eu.taxido.customer.core.network.AuthException(eu.taxido.customer.core.network.Failure.NETWORK) }
+        }))
+        compose.runOnIdle { model.point(syntheticPoint()); model.target("dropoff"); model.point(syntheticPoint("48.2", "17.2")); model.step(2) }
+        compose.waitUntil(10000) { model.offers.value.failure != null }
+        for (name in listOf("Economy", "Business", "First Class", "XXL")) compose.onNodeWithText(name).scrollToVisible().assertExists()
+        click("Business")
+        val answer = CompletableDeferred<String>(); held = answer
+        compose.onNodeWithText("Skúsiť znova").scrollToVisible().assertHeightIsAtLeast(48.dp).performClick()
+        compose.waitUntil(10000) { requests == 2 }
+        // While it runs only the placeholders are shown: no second retry, no spinner text next to them.
+        compose.onNodeWithText("Skúsiť znova").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Načítavame ceny…").assertExists()
+        compose.onNodeWithText("Načítavame ceny…").assertDoesNotExist()
+        compose.runOnIdle { model.refreshEstimates() }; assertEquals(2, requests)
+        answer.completeExceptionally(eu.taxido.customer.core.network.AuthException(eu.taxido.customer.core.network.Failure.NETWORK))
+        compose.waitUntil(10000) { model.offers.value.failure != null }
+        compose.onNodeWithText("Skúsiť znova").scrollToVisible().assertIsEnabled()
+        assertEquals(VehicleCategory.BUSINESS, model.state.value.draft.vehicleCategory)
+        model.viewModelScope.cancel()
     }
     @Test fun sessionTimeoutClearsQuoteAndSensitiveDraft() {
         val api = RouteDeviceApi(); open(api); ready(); click("Potvrdiť výpočet ceny")

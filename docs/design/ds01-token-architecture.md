@@ -81,7 +81,7 @@ sa nenašiel; obsah pôvodného packu má presne oba SHA-256 požadované zadan�
 | Zdroj | SHA-256 |
 |---|---|
 | ZIP | `50671e4d3ebbf9ad41dd9e166ec854af5e1e7b92daf88433596023a8823959aa` |
-| [Originálny blueprint](05-developer-handoff.md) | `043bc04896f4c2b5183b62311fc338eb06ffb300ee0cf78360c2ae5b24b0a05b` |
+| [Originálny blueprint](05-developer-handoff-v1-original.md) | `043bc04896f4c2b5183b62311fc338eb06ffb300ee0cf78360c2ae5b24b0a05b` |
 | [Originálny JSON](design-tokens.reference.json) | `c0799ff3333d2cb2e1c41ce0ed39864d21ab73094aa9f13f8172210331a0832f` |
 
 Oba zdroje sú strict UTF-8, bez obsahovej či newline zmeny; JSON je parsovateľný.
@@ -131,7 +131,8 @@ React a Compose komponenty sú samostatne implementované, nie generované.
 - **Disabled:** nepriehľadný alt/muted, žiadna univerzálna opacity. Aj disabled
   text plní interný cieľ 4,5:1; nejde o tvrdenie, že WCAG túto hodnotu vyžaduje
   pre neaktívne komponenty.
-- **Motion:** 160 ms v blueprint rozsahu 120–220 ms; web reduced-motion = 0 ms.
+- **Motion:** pôvodný blueprint 160 ms (rozsah 120–220 ms); Android stlačenie 90 ms, stav 200 ms, obrazovka 240 ms
+  ([mobilné pravidlá](../architecture/mobile-experience-quality.md#motion)); web reduced-motion = 0 ms.
   Loading používa text bez nekonečnej vlastnej animácie.
 - **Font weights:** iba skutočné Regular 400 a Bold 700, bez syntetických váh.
 - **Button radius:** option 14; Surface/Card 20; future Input 12 a Sheet 28

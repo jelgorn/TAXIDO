@@ -27,6 +27,8 @@ fun googleKey(variant: String): String {
     require(value.isEmpty() || value.matches(Regex("[A-Za-z0-9_-]{20,200}"))) { "Invalid Customer Google key" }
     return if (local.getProperty("taxido.$variant.google.enabled", "false") == "true") value else ""
 }
+// Automated test tasks must never carry a live Google key; they run through test.ps1 with -Ptaxido.synthetic=true.
+val automatedTestRequested = gradle.startParameter.taskNames.any { Regex("(?i)unittest|androidtest|^connected").containsMatchIn(it) }
 val authLinkHost = local.getProperty("taxido.auth.linkHost", "sandbox.taxido.eu").also {
     require(it.matches(Regex("[a-z0-9]+([.-][a-z0-9]+)*\\.[a-z]{2,}"))) { "Invalid auth link host" }
 }
@@ -49,19 +51,30 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            buildConfigField("boolean", "LOCAL_MEASUREMENT", "true")
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.debug.baseUrl"))
-            buildConfigField("boolean", "CUSTOMER_TRACKING_SSE_ENABLED", (providers.gradleProperty("taxido.uat.customerTrackingSse").orNull == "true").toString())
+            // With customer SSE on, REST tracking is off, so ride tracking would silently show nothing.
+            // It therefore follows rideTracking unless the account-only mode is requested explicitly.
+            val trackingSse = providers.gradleProperty("taxido.uat.customerTrackingSse").orNull
+                ?: (providers.gradleProperty("taxido.uat.customerSse").orNull == "true" &&
+                    providers.gradleProperty("taxido.uat.rideTracking").orNull == "true").toString()
+            buildConfigField("boolean", "CUSTOMER_TRACKING_SSE_ENABLED", (trackingSse == "true").toString())
             buildConfigField("boolean", "CUSTOMER_SSE_ENABLED", (providers.gradleProperty("taxido.uat.customerSse").orNull == "true").toString())
             buildConfigField("boolean", "RIDE_TRACKING_ENABLED", (providers.gradleProperty("taxido.uat.rideTracking").orNull == "true").toString())
             buildConfigField("boolean", "CONTROLLED_PUSH", (providers.gradleProperty("taxido.uat.push").orNull == "true").toString())
             if (synthetic) manifestPlaceholders["customerNetworkConfig"] = "@xml/synthetic_network_security_config"
-            val debugGoogleKey = if (!synthetic && gradle.startParameter.projectProperties["taxido.uat.liveGoogle"] == "true") googleKey("debug") else ""
+            // Manual debug builds use the live Maps/Places key from ignored local.properties (taxido.debug.google.enabled=true).
+            val debugGoogleKey = if (synthetic) "" else googleKey("debug")
+            require(debugGoogleKey.isEmpty() || !automatedTestRequested) {
+                "Automated tests must not use a live Google key. Run ./test.ps1 -Suite Android (-Ptaxido.synthetic=true)."
+            }
             buildConfigField("String", "GOOGLE_KEY", "\"$debugGoogleKey\"")
             manifestPlaceholders["customerGoogleKey"] = debugGoogleKey
             for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))
                 buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.debug.firebase.$key", if (key == "environment") "test" else ""))
         }
         release {
+            buildConfigField("boolean", "LOCAL_MEASUREMENT", "false")
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.release.baseUrl"))
             buildConfigField("boolean", "CUSTOMER_SSE_ENABLED", "false")
             buildConfigField("boolean", "CUSTOMER_TRACKING_SSE_ENABLED", "false")
@@ -72,9 +85,33 @@ android {
             for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))
                 buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.release.firebase.$key"))
             // Unsigned: Customer production signing is configured independently outside Git.
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
     }
+    buildTypes.create("benchmark") {
+        // Measurements only: release code, not debuggable, installed over the debug test app.
+        initWith(buildTypes.getByName("release"))
+        applicationIdSuffix = ".debug"
+        signingConfig = signingConfigs.getByName("debug")
+        matchingFallbacks += "release"
+        buildConfigField("String", "API_BASE_URL", endpoint("taxido.debug.baseUrl"))
+        // Profile rules are collected with source names; R8 rewrites them for the minified builds.
+        if (providers.gradleProperty("taxido.profile").orNull == "true") {
+            isMinifyEnabled = false
+            isShrinkResources = false
+        }
+        if (synthetic) {
+            // Only a synthetic build may measure signed-in screens against the local loopback backend.
+            buildConfigField("boolean", "LOCAL_MEASUREMENT", "true")
+            for ((field, property) in listOf("CUSTOMER_SSE_ENABLED" to "customerSse", "CUSTOMER_TRACKING_SSE_ENABLED" to "customerTrackingSse",
+                    "RIDE_TRACKING_ENABLED" to "rideTracking"))
+                buildConfigField("boolean", field, (providers.gradleProperty("taxido.uat.$property").orNull == "true").toString())
+            manifestPlaceholders["customerNetworkConfig"] = "@xml/synthetic_network_security_config"
+        }
+    }
+    sourceSets.getByName("benchmark").res.directories += "src/debug/res"
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -114,5 +151,7 @@ dependencies {
     androidTestImplementation(libs.android.test.runner)
     androidTestImplementation(libs.android.test.junit)
     androidTestImplementation(libs.espresso.core)
+    debugImplementation("androidx.compose.ui:ui-tooling-preview")
+    debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation(libs.compose.ui.test.manifest)
 }

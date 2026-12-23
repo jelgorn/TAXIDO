@@ -46,6 +46,88 @@ class RideLifecycleTest {
         model.refresh(); runCurrent(); assertEquals(6, api.calls.size)
     } }
 
+    @Test fun refreshKeepsBothSectionsUntilTheReplacementArrivesAndAfterAnError() = runTest { fixture { api, _, _, model ->
+        val historyId = UUID.randomUUID()
+        val history = bookingPage().replace(bookingId.toString(), historyId.toString()).replace("SEARCHING", "COMPLETED")
+        api.reply = { request -> if (request == activePage) bookingPage() else history }
+        model.show(BookingScope.HISTORY, null, true, overview = true)
+        assertTrue(model.state.value.loading); assertFalse(model.state.value.refreshing)
+        runCurrent()
+        val before = model.state.value
+        assertFalse(before.refreshing)
+
+        // The active read succeeds and the history read fails: neither section may change.
+        val release = CompletableDeferred<Unit>()
+        api.reply = { request -> if (request == activePage) bookingPage(false) else { release.await(); throw AuthException(Failure.NETWORK) } }
+        model.refresh(); runCurrent()
+        with(model.state.value) {
+            assertTrue(refreshing && loaded); assertFalse(fresh)
+            assertEquals(before.items, items); assertEquals(before.activeItems, activeItems)
+        }
+        release.complete(Unit); runCurrent()
+        with(model.state.value) {
+            assertFalse(refreshing || loading || fresh); assertTrue(loaded); assertEquals(Failure.NETWORK, failure)
+            assertEquals(before.items, items); assertEquals(before.activeItems, activeItems)
+        }
+
+        api.reply = { request -> if (request == activePage) bookingPage(false) else history.replace(historyId.toString(), bookingId.toString()) }
+        model.refresh(); runCurrent()
+        with(model.state.value) {
+            assertTrue(fresh && activeItems.isEmpty()); assertNull(failure)
+            assertEquals(bookingId, items.single().id)
+        }
+    } }
+
+    @Test fun concurrentRefreshSharesTheReadInFlight() = runTest { fixture { api, _, _, model ->
+        model.show(BookingScope.HISTORY, null, true); model.refresh(); runCurrent()
+        assertEquals(listOf(historyPage), api.calls)
+        val release = CompletableDeferred<Unit>()
+        api.reply = { release.await(); bookingPage() }
+        model.refresh(); runCurrent(); model.refresh(); model.refresh(); runCurrent()
+        assertEquals(listOf(historyPage, historyPage), api.calls)
+        release.complete(Unit); runCurrent()
+        assertEquals(1, model.state.value.items.size); assertFalse(model.state.value.refreshing)
+        model.refresh(); runCurrent(); assertEquals(3, api.calls.size)
+    } }
+
+    @Test fun nextPageIsNotReportedAsRefreshingAndYieldsToARefresh() = runTest { fixture { api, _, _, model ->
+        api.reply = { bookingPage().replace("\"nextCursor\":null", "\"nextCursor\":\"next\"") }
+        model.show(BookingScope.HISTORY, null, true); runCurrent()
+        val release = CompletableDeferred<Unit>()
+        api.reply = { request -> if ((request as BookingRequest.List).cursor != null) release.await(); bookingPage() }
+        model.more(); runCurrent()
+        assertTrue(model.state.value.loadingMore && model.state.value.loading); assertFalse(model.state.value.refreshing)
+        model.refresh(); runCurrent()
+        assertFalse(model.state.value.loading); assertNull(model.state.value.cursor)
+        release.complete(Unit); runCurrent(); assertEquals(1, model.state.value.items.size)
+    } }
+
+    @Test fun lostAccessClearsTheListButTransientErrorsKeepIt() = runTest { fixture { api, _, _, model ->
+        for ((reason, kept) in listOf(Failure.NETWORK to true, Failure.UNAVAILABLE to true, Failure.RATE_LIMITED to true,
+            Failure.FORBIDDEN to false, Failure.STALE to false)) {
+            api.reply = { bookingPage() }
+            model.show(BookingScope.HISTORY, null, true); model.refresh(); runCurrent()
+            assertEquals(1, model.state.value.items.size)
+            api.reply = { throw AuthException(reason) }
+            model.refresh(); runCurrent()
+            assertEquals(reason, model.state.value.failure)
+            assertEquals(kept, model.state.value.items.isNotEmpty()); assertEquals(kept, model.state.value.loaded)
+        }
+    } }
+
+    @Test fun revalidationOfTheSameEpochKeepsTheListAndReadsItAgain() = runTest { fixture { api, auth, _, model ->
+        api.reply = { bookingPage() }
+        model.show(BookingScope.HISTORY, null, true); runCurrent()
+        val release = CompletableDeferred<Unit>()
+        api.reply = { release.await(); bookingPage(false) }
+        auth.revalidate(); runCurrent()
+        assertEquals(1, model.state.value.items.size); assertTrue(model.state.value.refreshing)
+        // A second revalidation supersedes the read of the older authorization instead of waiting for it.
+        auth.revalidate(); runCurrent(); assertEquals(3, api.calls.size)
+        release.complete(Unit); runCurrent()
+        assertTrue(model.state.value.items.isEmpty()); assertTrue(model.state.value.fresh)
+    } }
+
     @Test fun logoutClearsBothOverviewSections() = runTest { fixture { api, auth, _, model ->
         api.reply = { request -> bookingPage((request as BookingRequest.List).scope == BookingScope.ACTIVE) }
         model.show(BookingScope.ACTIVE, null, true, overview = true); runCurrent()

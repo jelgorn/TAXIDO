@@ -1,30 +1,28 @@
 package eu.taxido.customer.feature.booking
 
+import eu.taxido.customer.feature.rideoptions.formatEuro
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.taxido.customer.R
 import eu.taxido.customer.core.network.BookingScope
 import eu.taxido.customer.core.ui.design.*
 import eu.taxido.customer.core.ui.message
+import eu.taxido.customer.core.ui.LoadFailure
 import eu.taxido.customer.feature.route.displayName
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -32,12 +30,6 @@ import java.util.Locale
 import java.util.UUID
 
 private val slovak = Locale.forLanguageTag("sk-SK")
-@Composable
-private fun rideColors(): TaxidoColors {
-    val c = LocalTaxidoColors.current
-    return if (c.background.luminance() < .5f) c else c.copy(background = Color(0xFFF6F5F8),
-        foreground = Color(0xFF302535), mutedForeground = Color(0xFF796683), border = Color(0xFFEBE6EE), selected = Color(0xFFEEE7F3))
-}
 internal fun BookingStatus.badgeLabel() = when (this) {
     BookingStatus.SEARCHING -> "Hľadanie vodiča"
     BookingStatus.ASSIGNED -> "Vodič priradený"
@@ -62,54 +54,29 @@ internal fun RideBadge(status: BookingStatus) {
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Icon(androidx.compose.ui.res.painterResource(when (status) {
-            BookingStatus.COMPLETED -> R.drawable.ui_check
-            BookingStatus.ARRIVED -> R.drawable.ui_pin
-            else -> R.drawable.ui_car
+            BookingStatus.COMPLETED -> TaxidoIcons.Success
+            BookingStatus.ARRIVED -> TaxidoIcons.Place
+            else -> TaxidoIcons.Car
         }), null,
-            Modifier.size(13.dp), tint = color)
+            Modifier.size(20.dp), tint = color)
         Text(status.badgeLabel(), color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
 }
 
-/** The two marker shapes are the native equivalent of MagicPath Stops.tsx. */
-@Composable
-internal fun RideStopSymbol(destination: Boolean) {
-    val color = LocalTaxidoColors.current.primary
-    Canvas(Modifier.size(23.dp)) {
-        val s = size.width / 32f
-        if (!destination) {
-            drawCircle(color.copy(alpha = .12f), radius = 10.7f * s)
-            drawCircle(color, radius = 7.25f * s, style = Stroke(1.85f * s))
-            drawCircle(color, radius = 3.35f * s)
-        } else {
-            val pin = Path().apply {
-                moveTo(16*s,3.6f*s); cubicTo(3*s,3.6f*s,4*s,17*s,16*s,27*s)
-                cubicTo(28*s,17*s,29*s,3.6f*s,16*s,3.6f*s); close()
-            }
-            drawPath(pin, color)
-            val flag = Path().apply { moveTo(12.4f*s,18.2f*s); lineTo(12.4f*s,8.7f*s); moveTo(12.8f*s,9.4f*s); lineTo(19.6f*s,9.4f*s); lineTo(18.15f*s,11.6f*s); lineTo(19.6f*s,13.8f*s); lineTo(12.8f*s,13.8f*s) }
-            drawPath(flag, Color.White, style = Stroke(1.6f*s))
-        }
-    }
-}
-
-@Composable
-internal fun RideRouteRow(title: String, destination: Boolean, subtitle: String? = null) {
-    val c = LocalTaxidoColors.current
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        RideStopSymbol(destination)
-        Column(Modifier.weight(1f)) {
-            Text(title, color = if (destination) c.foreground else c.mutedForeground,
-                fontSize = if (destination) 17.sp else 14.sp, fontWeight = if (destination) FontWeight.Black else FontWeight.Normal,
-                lineHeight = if (destination) 23.sp else 20.sp)
-            subtitle?.takeIf { it != title }?.let { Text(it, color = c.mutedForeground, fontSize = 13.sp, lineHeight = 19.sp) }
-        }
-    }
-}
+internal fun BookingListItem.pickupText(): String =
+    stops.firstOrNull { it.kind == "PICKUP" }?.let { it.name ?: it.formattedAddress } ?: "Miesto nástupu"
+internal fun BookingListItem.destinationText(): String =
+    stops.lastOrNull { it.kind == "DROPOFF" }?.let { it.name ?: it.formattedAddress } ?: "Cieľ jazdy"
+/** The list only carries the authoritative gross total; it is shown for completed rides only. */
+internal fun BookingListItem.priceText(): String? =
+    if (status == BookingStatus.COMPLETED) formatEuro(gross) else null
+/** Category plus chosen payment method. The method is a choice, never a statement that the fare was paid. */
+internal fun BookingListItem.metaText(): String =
+    "${category.displayName()} │ ${if (paymentMethod == "CARD") "Karta" else "Hotovosť"}"
 
 @Composable
 fun BookingHistoryRow(item: BookingListItem, open: () -> Unit) {
-    val c = rideColors()
+    val c = LocalTaxidoColors.current
     val active = item.status.active() || item.status == BookingStatus.WAITING_PAYMENT
     Surface(onClick = open, modifier = Modifier.fillMaxWidth().testTag("booking-${item.id}")
         .semantics { contentDescription = "Detail jazdy" },
@@ -119,72 +86,107 @@ fun BookingHistoryRow(item: BookingListItem, open: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (active) "Práve teraz" else DateTimeFormatter.ofPattern("d. MMMM · HH:mm", slovak).withZone(ZoneId.systemDefault()).format(item.createdAt),
                     Modifier.weight(1f), color = c.mutedForeground, fontSize = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
-                if (!active && item.status == BookingStatus.COMPLETED) Text("${item.gross.toPlainString().replace('.', ',')} €", fontSize = 18.sp, fontWeight = FontWeight.Black, color = c.foreground)
+                item.priceText()?.takeIf { !active }?.let { price -> Text(price, fontSize = 18.sp, fontWeight = FontWeight.Black, color = c.foreground) }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val pickup = item.stops.firstOrNull { it.kind == "PICKUP" }
-                val destination = item.stops.lastOrNull { it.kind == "DROPOFF" }
-                RideRouteRow(pickup?.name ?: pickup?.formattedAddress ?: "Miesto nástupu", false)
-                RideRouteRow(destination?.name ?: destination?.formattedAddress ?: "Cieľ jazdy", true)
-            }
+            TaxidoRouteStops(listOf(RouteStopLine(RouteStop.PICKUP, item.pickupText()), RouteStopLine(RouteStop.DESTINATION, item.destinationText())))
             Spacer(Modifier.height(16.dp))
             HorizontalDivider(color = c.border.copy(alpha = .4f))
             Row(Modifier.fillMaxWidth().heightIn(min = 47.dp).padding(vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     RideBadge(item.status)
-                    if (!active) Text("│  ${item.category.displayName()}", color = c.mutedForeground, fontSize = 12.sp)
+                    if (!active) Text("│  ${item.metaText()}", color = c.mutedForeground, fontSize = 12.sp)
                 }
                 if (active) Text("Otvoriť jazdu", color = c.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Icon(androidx.compose.ui.res.painterResource(R.drawable.ui_chevron), null, Modifier.size(18.dp), tint = c.mutedForeground)
+                Icon(androidx.compose.ui.res.painterResource(TaxidoIcons.Forward), null, Modifier.size(20.dp), tint = c.mutedForeground)
             }
         }
     }
 }
+
+internal const val RIDE_LIST_TAG = "ride-history"
+
+/** Shown under "Aktuálna jazda" when the server did not split the list itself. */
+private fun BookingListItem.current() = status.active() || status == BookingStatus.WAITING_PAYMENT
+private fun List<BookingListItem>.newestFirst() = distinctBy { it.id }.sortedByDescending { it.createdAt }
 
 @Composable
 fun RideListScreen(state: RideState, scope: BookingScope, select: (UUID) -> Unit,
     list: (BookingScope) -> Unit, more: () -> Unit, refresh: () -> Unit, home: () -> Unit,
     openItem: ((BookingListItem) -> Unit)? = null) {
-    val c = rideColors()
-    val active = if (state.overview) state.activeItems else state.items.filter { it.status.active() || it.status == BookingStatus.WAITING_PAYMENT }
-    val history = if (state.overview) state.items else state.items.filterNot { it.status.active() || it.status == BookingStatus.WAITING_PAYMENT }
+    val c = LocalTaxidoColors.current
+    val active = remember(state.overview, state.activeItems, state.items) {
+        (if (state.overview) state.activeItems else state.items.filter { it.current() }).newestFirst()
+    }
+    val months = remember(state.overview, state.items) {
+        (if (state.overview) state.items else state.items.filterNot { it.current() }).newestFirst()
+            .groupBy { it.createdAt.atZone(ZoneId.systemDefault()).toLocalDate().withDayOfMonth(1) }.toList()
+    }
+    val open: (BookingListItem) -> Unit = { item -> openItem?.invoke(item) ?: select(item.id) }
+    val firstLoad = state.loading && !state.loaded
     Surface(Modifier.fillMaxSize(), color = c.background) {
         Column {
             Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Moje jazdy", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.foreground, modifier = Modifier.semantics { heading() })
+                Text("Moje jazdy", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.foreground, modifier = Modifier.weight(1f).semantics { heading() })
+                // The same refresh for users who cannot make the pull gesture.
+                if (state.loaded) TaxidoIconButton(TaxidoIcons.Refresh, "Obnoviť zoznam", enabled = !state.loading, action = refresh)
             }
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 13.dp, bottom = 30.dp),
-                verticalArrangement = Arrangement.spacedBy(28.dp)) {
-                if (active.isNotEmpty()) RideHistorySection("Aktuálna jazda") {
-                    active.sortedByDescending { it.createdAt }.forEach { item -> androidx.compose.runtime.key(item.id) { BookingHistoryRow(item) { openItem?.invoke(item) ?: select(item.id) } } }
-                }
-                state.failure?.let { TaxidoFormFeedback(it.message(), TaxidoFeedbackTone.ERROR) }
-                if (state.loading) { Text("Načítavame jazdy…", color = c.mutedForeground); TaxidoLoadingSkeleton() }
-                if (state.loaded && history.isEmpty()) {
-                    Column(Modifier.fillMaxWidth().heightIn(min = if (active.isEmpty()) 400.dp else 290.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
-                        TaxidoIllustratedEmpty(R.drawable.empty_rides, if (active.isEmpty()) "Zatiaľ žiadne jazdy" else "Zatiaľ bez histórie",
-                            "Dokončené jazdy nájdete tu.") {
-                            if (active.isEmpty()) TaxidoButton("Objednať jazdu", home, Modifier.widthIn(max = 320.dp).fillMaxWidth())
+            // Above the list, so a failed refresh is visible without scrolling and the previous rides stay in place.
+            Box(Modifier.padding(horizontal = 20.dp)) { TaxidoFormFeedback(state.failure?.message()?.takeIf { state.loaded || active.isNotEmpty() }, TaxidoFeedbackTone.ERROR) }
+            TaxidoPullToRefresh(state.refreshing, refresh, Modifier.weight(1f)) {
+                LazyColumn(Modifier.fillMaxSize().testTag(RIDE_LIST_TAG),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 13.dp, bottom = 30.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (active.isNotEmpty()) rideSection("active", "Aktuálna jazda", true, active, open)
+                    if (firstLoad) item("skeleton") {
+                        // A month heading and its rides, with the same gaps as the list.
+                        TaxidoLoadingSkeleton(Modifier.padding(top = if (active.isEmpty()) 0.dp else 16.dp), "Načítavame jazdy…") {
+                            TaxidoSkeletonLine(.4f, LocalTextStyle.current.copy(fontSize = 13.sp))
+                            repeat(3) { BookingRowSkeleton() }
                         }
                     }
+                    // A failed first read is never shown as an empty history.
+                    if (!state.loaded && !state.loading && state.failure != null) item("failure") {
+                        LoadFailure(if (active.isEmpty()) "Jazdy sa nepodarilo načítať" else "Históriu sa nepodarilo načítať", state.failure, refresh)
+                    }
+                    if (state.loaded && months.isEmpty()) item("empty") {
+                        // A current ride leaves no reason to offer another order here.
+                        TaxidoEmptyState(if (active.isEmpty()) "Zatiaľ žiadne jazdy" else "Zatiaľ bez histórie", "Dokončené jazdy nájdete tu.",
+                            illustration = R.drawable.illustration_ride_history,
+                            action = if (active.isEmpty()) { { TaxidoButton("Objednať jazdu", home, Modifier.fillMaxWidth()) } } else null)
+                    }
+                    months.forEachIndexed { index, (month, rides) ->
+                        val title = month.format(DateTimeFormatter.ofPattern("LLLL yyyy", slovak)).replaceFirstChar { it.titlecase(slovak) }
+                        rideSection(month.toString(), title, index == 0 && active.isEmpty(), rides, open)
+                    }
+                    if (state.cursor != null || state.activeCursor != null) item("more") {
+                        TaxidoButton("Načítať ďalšie", more, Modifier.fillMaxWidth().padding(top = 16.dp),
+                            TaxidoButtonVariant.SECONDARY, enabled = !state.loading, loading = state.loadingMore, loadingLabel = "Načítavame ďalšie…")
+                    }
                 }
-                history.sortedByDescending { it.createdAt }.groupBy { it.createdAt.atZone(ZoneId.systemDefault()).toLocalDate().withDayOfMonth(1) }.forEach { (month, items) ->
-                    val title = month.format(DateTimeFormatter.ofPattern("LLLL yyyy", slovak)).replaceFirstChar { it.titlecase(slovak) }
-                    RideHistorySection(title) { items.forEach { item -> androidx.compose.runtime.key(item.id) { BookingHistoryRow(item) { openItem?.invoke(item) ?: select(item.id) } } } }
-                }
-                if (state.cursor != null || state.activeCursor != null) TaxidoButton("Načítať ďalšie", more, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY, enabled = !state.loading)
-                if (state.failure != null || active.isNotEmpty() || history.isNotEmpty()) TaxidoButton("Obnoviť zoznam", refresh, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT, enabled = !state.loading)
             }
         }
     }
 }
 
+/** The key prefix keeps items unique even if a ride is briefly reported in both sections. */
+private fun LazyListScope.rideSection(key: String, title: String, first: Boolean, rides: List<BookingListItem>, open: (BookingListItem) -> Unit) {
+    item("$key-title") {
+        Text(title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = LocalTaxidoColors.current.mutedForeground,
+            modifier = Modifier.padding(top = if (first) 0.dp else 16.dp).semantics { heading() })
+    }
+    items(rides, { "$key-${it.id}" }) { item -> BookingHistoryRow(item) { open(item) } }
+}
+
+/** Same outline, paddings and line heights as [BookingHistoryRow] with one-line addresses. */
 @Composable
-private fun RideHistorySection(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = LocalTaxidoColors.current.mutedForeground, modifier = Modifier.semantics { heading() })
-        content()
+internal fun BookingRowSkeleton() {
+    val c = LocalTaxidoColors.current
+    Column(Modifier.fillMaxWidth().border(1.dp, c.surfaceRaised, RoundedCornerShape(20.dp)).padding(start = 17.dp, end = 17.dp, top = 17.dp)) {
+        TaxidoSkeletonLine(.4f, LocalTextStyle.current.copy(fontSize = 13.sp), Modifier.padding(bottom = 16.dp))
+        for (address in listOf(.7f, .85f)) TaxidoSkeletonLine(address, TaxidoType.body, Modifier.heightIn(min = 40.dp).padding(vertical = TaxidoSpacing.sm))
+        Spacer(Modifier.height(16.dp))
+        HorizontalDivider(color = c.border.copy(alpha = .4f))
+        Box(Modifier.heightIn(min = 47.dp).padding(vertical = 11.dp), contentAlignment = Alignment.Center) { TaxidoSkeletonLine(.5f, LocalTextStyle.current.copy(fontSize = 12.sp)) }
     }
 }

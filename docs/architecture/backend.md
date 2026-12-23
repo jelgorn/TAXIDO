@@ -704,7 +704,7 @@ Benchmark a aktuálne výsledky vlastní [STATUS](../STATUS.md#postgis-only).
 Owner: Backend/DB maintainer. Scope: aditívny kontrakt zákazníckeho detailu v dirty WIP z 2026-11-19;
 aktiváciu a výsledky testov vlastní [STATUS](../STATUS.md#ride-detail-01).
 
-- `POST /api/v1/quotes` prijíma voliteľné `labels` v poradí pickup, via, dropoff: `name` (200),
+- `POST /api/v1/quotes` prijíma voliteľné `labels` v poradí pickup, dropoff (bez medzizastávok; neprázdne `stops` v požiadavke je 400): `name` (200),
   `formattedAddress` (500), `placeId` (300), `source` (`PLACES|MAP|GPS|MANUAL|UNKNOWN`). Počet
   musí zodpovedať bodom. Text je neoverený klientsky opis, nikdy cenová/geografická autorita.
   Vo V63 Pricing ukladá prípustné opisy a súradnice pod ID ponuky mimo výsledku routingu.
@@ -816,7 +816,7 @@ existujúcu autoritu Payments a prechody nevyvoláva.
 
 | Owner GET, no-store | Odpoveď |
 |---|---|
-| `/api/v1/drivers/me/earnings/sandbox/summary[?date=YYYY-MM-DD]` | `currency,timeZone,date,allTime,day`. Default je serverový deň Europe/Bratislava. Interval od lokálnej polnoci vrátane do ďalšej bez nej. Totals obsahujú počet základných jázd, gross/commission/earning po korekciách, potvrdenú a čakajúcu sumu, počet REVIEW/UNKNOWN a refundovaných jázd. |
+| `/api/v1/drivers/me/earnings/sandbox/summary[?date=YYYY-MM-DD]` | `currency,timeZone,date,allTime,day`. Default je serverový deň Europe/Bratislava. Interval od lokálnej polnoci vrátane do ďalšej bez nej. Totals obsahujú počet základných jázd, gross/commission/earning po korekciách, potvrdenú a čakajúcu sumu, počet REVIEW/UNKNOWN a refundovaných jázd. Voliteľné `from=YYYY-MM-DD` (najviac 31 dní po `date`) doplní `days[{date,totals}]` z tej istej transakcie; appka tak číta celé obdobie jedným dopytom. |
 | `/api/v1/drivers/me/earnings/sandbox?page=0&size=20` | `items,page,size,hasMore`. Page 0–10000, size 1–100, poradie `completed_at DESC, booking_id DESC`. |
 | `/api/v1/drivers/me/earnings/sandbox/{bookingId}` | Pôvodné sumy, stav platby a evidencie, snapshot policy, korekcia a čistý zárobok. Neznámy aj cudzí záznam majú rovnakú 404. |
 

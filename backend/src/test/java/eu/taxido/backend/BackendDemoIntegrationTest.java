@@ -79,10 +79,10 @@ class BackendDemoIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         var flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)
                 .defaultSchema("taxido").schemas("taxido").createSchemas(false).cleanDisabled(true).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(69);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(70);
         flyway.validate();
         new JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)).update("UPDATE taxido.google_billing_policy SET approved_scope='taxido-test' WHERE approved_scope IS NULL");
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("69");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("70");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"demo-").resolve("coverage.json");
         Files.writeString(coverage,"""
@@ -285,8 +285,8 @@ class BackendDemoIntegrationTest {
 
     private UUID createBooking() throws Exception {
         var quote=post("/api/v1/quotes",Map.of("pickup",Map.of("latitude",48.1,"longitude",17.1),"dropoff",Map.of("latitude",48.3,"longitude",17.3),
-                "stops",List.of(Map.of("latitude",48.2,"longitude",17.2)),"serviceType","TAXI","vehicleCategory","ECONOMY"),customer,null,201);
-        assertThat(quote.get("route").get("distanceMeters").asInt()).isEqualTo(2000);
+                "serviceType","TAXI","vehicleCategory","ECONOMY"),customer,null,201);
+        assertThat(quote.get("route").get("distanceMeters").asInt()).isEqualTo(1000);
         var body=Map.of("quoteId",quote.get("quoteId").asString(),"paymentMethod","CARD");String key=key();
         post("/api/v1/payment-intents",Map.of("intentId",key,"quoteId",quote.get("quoteId").asString()),customer,key,200);
         var worker=app.getBean(eu.taxido.backend.payments.application.GoPayLifecycle.class);worker.runBatch();worker.runBatch();
@@ -294,10 +294,10 @@ class BackendDemoIntegrationTest {
         assertThat(post("/api/v1/bookings",body,customer,key,201)).isEqualTo(booking);
         assertThat(booking.get("status").asString()).isEqualTo("SEARCHING");
         assertThat(booking.get("quoteId").asString()).isEqualTo(quote.get("quoteId").asString());
-        assertThat(booking.get("price").get("grossTotal").decimalValue()).isEqualByComparingTo("2.46");
+        assertThat(booking.get("price").get("grossTotal").decimalValue()).isEqualByComparingTo("1.23");
         UUID id=UUID.fromString(booking.get("bookingId").asString());
         assertThat(runtime.queryForObject("SELECT owner_account_id FROM taxido.booking WHERE id=?",UUID.class,id)).isEqualTo(customer.id());
-        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.booking_stop WHERE booking_id=?",Integer.class,id)).isEqualTo(3);
+        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.booking_stop WHERE booking_id=?",Integer.class,id)).isEqualTo(2);
         return id;
     }
 
@@ -333,7 +333,7 @@ class BackendDemoIntegrationTest {
     private void assertSnapshots(UUID id,String snapshot,String quote) throws Exception {
         assertThat(bookingSnapshot(id)).isEqualTo(snapshot);assertThat(quoteSnapshot(id)).isEqualTo(quote);
         var result=get("/api/v1/bookings/"+id,customer,200);
-        assertThat(result.get("price").get("grossTotal").decimalValue()).isEqualByComparingTo("2.46");
+        assertThat(result.get("price").get("grossTotal").decimalValue()).isEqualByComparingTo("1.23");
         assertThat(result.get("paymentMethod").asString()).isEqualTo("CARD");
         assertThat(result.toString()).doesNotContain("PAID","paymentStatus");
         assertThat(result.get("payment").get("status").asString()).isEqualTo("AUTHORIZED");assertThat(result.get("payment").get("settledAt").isNull()).isTrue();

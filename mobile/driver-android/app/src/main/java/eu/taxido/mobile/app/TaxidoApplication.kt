@@ -35,9 +35,9 @@ class TaxidoApplication : Application() {
         return eu.taxido.mobile.core.location.DriverShift(repository, eu.taxido.mobile.core.location.AndroidLocationSource(this),
             eu.taxido.mobile.core.location.AndroidLocationClock(), driverCommands, locationScope,
             { eu.taxido.mobile.core.location.DriverLocationService.problem(this) },
-            rideTrackingEnabled = BuildConfig.DEBUG && BuildConfig.RIDE_TRACKING_ENABLED,
-            trackingGrantEnabled = BuildConfig.DEBUG && BuildConfig.TRACKING_GRANT_ENABLED, pipeline = locationPipeline,
-            adaptiveGpsEnabled = BuildConfig.DEBUG && BuildConfig.ADAPTIVE_GPS_ENABLED,
+            rideTrackingEnabled = BuildConfig.LOCAL_MEASUREMENT && BuildConfig.RIDE_TRACKING_ENABLED,
+            trackingGrantEnabled = BuildConfig.LOCAL_MEASUREMENT && BuildConfig.TRACKING_GRANT_ENABLED, pipeline = locationPipeline,
+            adaptiveGpsEnabled = BuildConfig.LOCAL_MEASUREMENT && BuildConfig.ADAPTIVE_GPS_ENABLED,
             mapPreviewEnabled = BuildConfig.DEBUG && resources.getBoolean(R.bool.driver_demo_map),
             trace = if (BuildConfig.DEBUG) ({ message -> android.util.Log.d("TaxidoLocation", message); Unit }) else null).also { currentShift = it }
     }
@@ -63,7 +63,7 @@ class TaxidoApplication : Application() {
         super.onCreate()
         // Empty/invalid local configuration shows a setup screen, never a production fallback.
         if (BuildConfig.API_BASE_URL.isEmpty()) return
-        val api = try { MobileHttpApi(BuildConfig.API_BASE_URL, BuildConfig.DEBUG) } catch (_: IllegalArgumentException) { return }
+        val api = try { MobileHttpApi(BuildConfig.API_BASE_URL, BuildConfig.LOCAL_MEASUREMENT) } catch (_: IllegalArgumentException) { return }
         auth = AuthRepository(api, androidSessionStore(this)).also { repository ->
             push = eu.taxido.mobile.core.push.AndroidPush(this, repository, api)
             scope.launch { repository.bootstrap() }

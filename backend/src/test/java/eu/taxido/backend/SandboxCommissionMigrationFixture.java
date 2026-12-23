@@ -47,7 +47,7 @@ final class SandboxCommissionMigrationFixture {
                 "--exclude-table=taxido.pricing_tariff_version","--exclude-table=taxido.pricing_quote",
                 "--exclude-table=taxido.pricing_quote_route","--exclude-table=taxido.gopay_operation",
                 "--exclude-table=taxido.gopay_review_request","--exclude-table=taxido.sandbox_financial_budget",
-                "--exclude-table=taxido.booking_transition_audit",
+                "--exclude-table=taxido.booking_transition_audit","--exclude-table=taxido.booking_stop",
                 "--disable-triggers","--file=/tmp/pricing-v59-data.sql");
         command(postgres,"psql","-X","-q","-U",postgres.getUsername(),"-d",DATABASE,"-v","ON_ERROR_STOP=1",
                 "--single-transaction","-f","/tmp/pricing-v59-data.sql");
@@ -56,6 +56,7 @@ final class SandboxCommissionMigrationFixture {
         copyV59Columns(postgres,sourceName,target,"gopay_operation");
         copyV59Columns(postgres,sourceName,target,"sandbox_financial_budget");
         copyV59Columns(postgres,sourceName,target,"booking_transition_audit");
+        copyV59Columns(postgres,sourceName,target,"booking_stop");
         // This finance-only restore excludes the matching route and models V62's unavailable stops.
         target.update("UPDATE taxido.booking_stop SET latitude=NULL,longitude=NULL,name=NULL,formatted_address=NULL,place_id=NULL,source='UNKNOWN'");
 
@@ -64,7 +65,7 @@ final class SandboxCommissionMigrationFixture {
         String oldArrival=arrivalReceipt(env.sql,booking);
         assertThat(oldArrival).isNotNull().isEqualTo(arrivalReceipt(target,booking));
         var latest=flyway.target("latest").load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(10);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(11);
         latest.validate();
         assertThat(fingerprint(target,booking)).isEqualTo(before);
         assertThat(arrivalReceipt(target,booking)).isEqualTo(oldArrival);

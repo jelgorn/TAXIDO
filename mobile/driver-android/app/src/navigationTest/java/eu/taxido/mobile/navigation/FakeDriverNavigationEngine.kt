@@ -17,7 +17,6 @@ class FakeDriverNavigationEngine(override val configured: Boolean = true) : Driv
     var requests = 0
     var starts = 0
     var stops = 0
-    var advances = 0
     var cleanups = 0
     var muted = false
     override fun initialize(onStatus: (NavigationStatus) -> Unit) {
@@ -33,7 +32,6 @@ class FakeDriverNavigationEngine(override val configured: Boolean = true) : Driv
     }
     override fun startGuidance() { starts++ }
     override fun stopGuidance() { stops++ }
-    override fun advanceWaypoint() { advances++ }
     override fun mute(value: Boolean) { muted = value }
     override fun cleanup() { cleanups++; stops++; plan = null }
 }

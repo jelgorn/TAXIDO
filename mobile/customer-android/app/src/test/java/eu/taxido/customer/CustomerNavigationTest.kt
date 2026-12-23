@@ -20,7 +20,7 @@ class CustomerNavigationTest {
         for (destination in CustomerDestination.entries.filter { it != CustomerDestination.HOME }) {
             model.open(destination); assertEquals(destination, model.navigation.value.destination)
             assertTrue(model.back())
-            val parent = if (destination in setOf(CustomerDestination.PROFILE, CustomerDestination.SETTINGS, CustomerDestination.SUPPORT)) CustomerDestination.ACCOUNT else CustomerDestination.HOME
+            val parent = if (destination in setOf(CustomerDestination.PROFILE, CustomerDestination.SETTINGS, CustomerDestination.NOTIFICATIONS, CustomerDestination.SUPPORT)) CustomerDestination.ACCOUNT else CustomerDestination.HOME
             assertEquals(parent, model.navigation.value.destination)
             if (parent == CustomerDestination.ACCOUNT) { assertTrue(model.back()); assertEquals(CustomerDestination.HOME, model.navigation.value.destination) }
         }
@@ -77,11 +77,15 @@ class CustomerNavigationTest {
         for (page in listOf(CustomerDestination.ROUTE, CustomerDestination.PROFILE, CustomerDestination.BOOKING_DETAIL,
             CustomerDestination.BOOKING_CONFIRMATION, CustomerDestination.SETTINGS, CustomerDestination.NOTIFICATIONS, CustomerDestination.SUPPORT)) assertFalse(page.isMainSection())
     }
-    @Test fun notificationsReturnToTheirActualMainSection() {
+    @Test fun onlyTheThreeMainSectionsShowThePill() {
+        val shown = CustomerDestination.entries.filter { CustomerNavigation(it).section() != null }
+        assertEquals(CustomerDestination.entries.filter { it.isMainSection() }, shown)
+    }
+    @Test fun profileOpenedFromCheckoutReturnsToTheOrderOnce() {
         val model = CustomerShellViewModel(); model.session(session())
-        model.open(CustomerDestination.NOTIFICATIONS); assertTrue(model.back())
-        assertEquals(CustomerDestination.HOME, model.navigation.value.destination)
-        model.open(CustomerDestination.ACCOUNT); model.open(CustomerDestination.NOTIFICATIONS); assertTrue(model.back())
+        model.open(CustomerDestination.BOOKING_CONFIRMATION); model.open(CustomerDestination.PROFILE); assertTrue(model.back())
+        assertEquals(CustomerDestination.BOOKING_CONFIRMATION, model.navigation.value.destination)
+        model.open(CustomerDestination.ACCOUNT); model.open(CustomerDestination.PROFILE); assertTrue(model.back())
         assertEquals(CustomerDestination.ACCOUNT, model.navigation.value.destination)
         model.session(session(6)); assertEquals(CustomerNavigation(), model.navigation.value)
     }

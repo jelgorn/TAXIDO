@@ -39,9 +39,27 @@ class SandboxEarningsTest {
         when(drivers.currentApprovedDriver()).thenReturn(Optional.of(driver));
         var service=new EarningsService(repository,null,null,drivers,mock(IdentityAccountAccess.class),
                 Clock.fixed(Instant.parse(start),ZoneOffset.UTC),null,null);
-        assertThat(service.sandboxSummary(null).date()).isEqualTo(LocalDate.parse(date));
+        assertThat(service.sandboxSummary(null,null).date()).isEqualTo(LocalDate.parse(date));
         verify(repository).sandboxTotals(driver,Instant.parse(start),Instant.parse(end));
         assertThat(Duration.between(Instant.parse(start),Instant.parse(end)).toHours()).isEqualTo(hours);
+    }
+
+    @Test void rangeReadsEveryLocalDayOnceAndRefusesMoreThanAMonth() {
+        var repository=mock(EarningsRepository.class);
+        var drivers=mock(DriverService.class);
+        UUID driver=UUID.randomUUID();
+        when(drivers.currentApprovedDriver()).thenReturn(Optional.of(driver));
+        var service=new EarningsService(repository,null,null,drivers,mock(IdentityAccountAccess.class),
+                Clock.fixed(Instant.parse("2026-10-26T12:00:00Z"),ZoneOffset.UTC),null,null);
+        var summary=service.sandboxSummary("2026-10-26","2026-10-24");
+        assertThat(summary.days()).extracting(SandboxEarningsSummary.Day::date).containsExactly(
+                LocalDate.parse("2026-10-24"),LocalDate.parse("2026-10-25"),LocalDate.parse("2026-10-26"));
+        // The clock change in between: every day still runs from one local midnight to the next.
+        verify(repository).sandboxTotals(driver,Instant.parse("2026-10-24T22:00:00Z"),Instant.parse("2026-10-25T23:00:00Z"));
+        assertThat(service.sandboxSummary("2026-10-31","2026-10-01").days()).hasSize(31);
+        assertThat(service.sandboxSummary(null,null).days()).isNull();
+        for(String[] bad:new String[][]{{"2026-10-31","2026-09-30"},{"2026-10-01","2026-10-02"},{"2026-10-01","yesterday"}})
+            assertThatThrownBy(()->service.sandboxSummary(bad[0],bad[1])).isInstanceOf(EarningsException.class);
     }
 
     @Test void defaultOffAndActivationBoundary() {

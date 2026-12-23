@@ -31,23 +31,64 @@ class DriverHistoryDeviceTest {
 
     @Test fun loadingEmptyRetryAndPagingUseTheSameHistoryScreen() {
         val state = mutableStateOf(DriverHistoryState(loading = true))
+        val online = mutableStateOf(false)
+        var driven = 0
         var refreshed = 0
         var more = 0
         compose.setContent {
-            TaxidoTheme { DriverHistoryScreen(state.value, {}, { refreshed++ }, { more++ }, {}, {}) }
+            TaxidoTheme { DriverHistoryScreen(state.value, { driven++ }, { refreshed++ }, { more++ }, {}, {}, online = online.value) }
         }
-        compose.onNodeWithText("Načítavame históriu…").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Načítavame históriu…").assertIsDisplayed()
         compose.runOnIdle { state.value = DriverHistoryState(failure = Failure.NETWORK) }
+        compose.onNodeWithText("Zatiaľ žiadne jazdy").assertDoesNotExist()
+        compose.onNodeWithText("Začať jazdiť").assertDoesNotExist()
         compose.onNodeWithText("Skúsiť znova").reveal().performClick()
         compose.runOnIdle {
             assertEquals(1, refreshed)
             state.value = DriverHistoryState(page = DriverHistoryPage(emptyList(), 0, 10, false))
         }
-        compose.onNodeWithText("Zatiaľ bez jázd").reveal().assertIsDisplayed()
+        compose.onNodeWithText("Zatiaľ žiadne jazdy").reveal().assertIsDisplayed()
+        compose.onNodeWithText("Začať jazdiť").reveal().performClick()
+        compose.runOnIdle { assertEquals(1, driven); online.value = true }
+        compose.onNodeWithText("Začať jazdiť").assertDoesNotExist()
+        compose.onNodeWithText("Späť na mapu").reveal().performClick()
+        compose.onNodeWithContentDescription("Obnoviť históriu").reveal().performClick()
+        compose.runOnIdle { assertEquals(2, driven); assertEquals(2, refreshed) }
         compose.runOnIdle { state.value = DriverHistoryState(page = page) }
         compose.onNodeWithTag("driver-history").performScrollToNode(hasText("Načítať ďalšie jazdy"))
         compose.onNodeWithText("Načítať ďalšie jazdy").performClick()
         compose.runOnIdle { assertEquals(1, more) }
+    }
+
+    @Test fun pullRefreshesTheListOnceKeepsRidesOnFailureAndIsOffInTheDetail() {
+        val state = mutableStateOf(DriverHistoryState(page = page))
+        var refreshed = 0
+        compose.setContent {
+            TaxidoTheme { DriverHistoryScreen(state.value, {}, { refreshed++ }, {}, {}, {}) }
+        }
+        fun pull() = compose.onNodeWithTag("driver-history").performTouchInput { swipeDown() }
+        pull()
+        compose.runOnIdle {
+            assertEquals(1, refreshed)
+            state.value = DriverHistoryState(page = page, refreshing = true)
+        }
+        compose.onNodeWithTag("history-ride-$id").assertIsDisplayed()
+        pull()
+        compose.runOnIdle {
+            assertEquals(1, refreshed)
+            state.value = DriverHistoryState(page = page, refreshFailure = Failure.NETWORK)
+        }
+        compose.onNodeWithTag("history-ride-$id").assertIsDisplayed()
+        compose.onNodeWithText("Bez pripojenia. Zobrazené sú predchádzajúce údaje.").assertIsDisplayed()
+        compose.onNodeWithText("Skúsiť znova").performClick()
+        compose.runOnIdle {
+            assertEquals(2, refreshed)
+            state.value = DriverHistoryState(page = page, selected = id,
+                detail = DriverHistoryDetail(ride, null, DriverHistoryPayment("CAPTURED", "GOPAY", "SANDBOX", null)))
+        }
+        pull()
+        compose.runOnIdle { assertEquals(2, refreshed) }
+        compose.onNodeWithTag("history-detail-$id").assertExists()
     }
 
     @Test fun tripMetricsAtTwoHundredPercentAndPaymentRemainIndependentOfRideState() {

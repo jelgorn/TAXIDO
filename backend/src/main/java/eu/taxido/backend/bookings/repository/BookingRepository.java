@@ -38,6 +38,13 @@ public class BookingRepository {
                 WHERE b.id=? AND b.status='SEARCHING'
                 """,(rs,row)->readQuoteMetrics(rs),bookingId).stream().findFirst();
     }
+    /** The price the customer agreed to and how it is paid, read from the booking itself. */
+    public Optional<eu.taxido.backend.bookings.application.BookingService.OfferPayment> offerPayment(UUID bookingId) {
+        return jdbc.query("SELECT gross_total,currency,payment_method FROM taxido.booking WHERE id=? AND status='SEARCHING'",
+                (rs,row)->new eu.taxido.backend.bookings.application.BookingService.OfferPayment(
+                        rs.getBigDecimal("gross_total"),rs.getString("currency"),rs.getString("payment_method")),
+                bookingId).stream().findFirst();
+    }
     private QuoteMetrics readQuoteMetrics(ResultSet rs) throws SQLException {
         var route=mapper.readTree(rs.getString(1));
         return new QuoteMetrics(positiveMetric(route.path("distanceMeters"),"10000000"),
@@ -155,27 +162,43 @@ public class BookingRepository {
     public void expireTemporaryPlaces() {
         jdbc.queryForObject("SELECT taxido.expire_booking_places()",Integer.class);
     }
+    /** Pickup and drop-off street in one read; either may be absent. */
+    private String[] streets(UUID booking) {
+        var streets=new String[2];
+        jdbc.query("SELECT kind,approximate_place FROM taxido.booking_route_stop WHERE booking_id=?",
+                rs->{streets["PICKUP".equals(rs.getString("kind"))?0:1]=rs.getString("approximate_place");},booking);
+        return streets;
+    }
+    public record Times(Instant arrivedAt,Instant startedAt,Instant completedAt,Instant abortedAt) { }
+    public Times times(UUID id) {
+        return jdbc.queryForObject("SELECT arrived_at,started_at,completed_at,aborted_at FROM taxido.booking WHERE id=?",
+                (rs,row)->new Times(optionalTime(rs,"arrived_at"),optionalTime(rs,"started_at"),
+                        optionalTime(rs,"completed_at"),optionalTime(rs,"aborted_at")),id);
+    }
     public List<BookingView.Stop> stopViews(UUID booking) {
         return jdbc.query("SELECT * FROM taxido.booking_route_stop WHERE booking_id=? ORDER BY position",(rs,row)->new BookingView.Stop(rs.getInt("position"),rs.getString("kind"),rs.getBigDecimal("latitude"),rs.getBigDecimal("longitude"),rs.getString("name"),rs.getString("formatted_address"),rs.getString("place_id"),rs.getString("source"),rs.getString("verification")),booking);
     }
     public void insertStop(UUID booking,BookingStop stop) {
         jdbc.update("""
-                INSERT INTO taxido.booking_stop(id,booking_id,position,kind,latitude,longitude,name,formatted_address,source)
-                VALUES (?,?,?,?,?,?,?,?,?)
+                INSERT INTO taxido.booking_stop(id,booking_id,position,kind,latitude,longitude,name,formatted_address,source,approximate_place)
+                VALUES (?,?,?,?,?,?,?,?,?,?)
                 """,stop.id(),booking,stop.position(),stop.kind(),stop.latitude(),stop.longitude(),
-                stop.name(),stop.formattedAddress(),stop.source());
+                stop.name(),stop.formattedAddress(),stop.source(),
+                eu.taxido.backend.bookings.application.BookingService.HistoricalRide.approximatePlace(stop.source(),
+                        stop.formattedAddress()!=null?stop.formattedAddress():stop.name()));
     }
     public Optional<eu.taxido.backend.bookings.application.BookingService.HistoricalRide> historicalRide(
             UUID booking,String status,Instant endedAt) {
         return jdbc.query("""
                 SELECT id,status,created_at,arrived_at,started_at,vehicle_category,gross_total,currency,payment_method,quote_id
                 FROM taxido.booking WHERE id=? AND status=? AND coalesce(completed_at,aborted_at)=?
-                """,(rs,row)->new eu.taxido.backend.bookings.application.BookingService.HistoricalRide(
+                """,(rs,row)->{var streets=streets(booking);return new eu.taxido.backend.bookings.application.BookingService.HistoricalRide(
                 rs.getObject("id",UUID.class),rs.getString("status"),rs.getTimestamp("created_at").toInstant(),
                 Optional.ofNullable(rs.getTimestamp("arrived_at")).map(Timestamp::toInstant).orElse(null),
                 Optional.ofNullable(rs.getTimestamp("started_at")).map(Timestamp::toInstant).orElse(null),
                 endedAt,rs.getString("vehicle_category"),rs.getBigDecimal("gross_total"),rs.getString("currency"),
-                rs.getString("payment_method"),quoteMetrics(rs.getObject("quote_id",UUID.class))),
+                rs.getString("payment_method"),quoteMetrics(rs.getObject("quote_id",UUID.class)),
+                        streets[0],streets[1]);},
                 booking,status,Timestamp.from(endedAt)).stream().findFirst();
     }
     public void audit(UUID booking,UUID actor,Instant now) {

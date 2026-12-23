@@ -30,8 +30,8 @@ fun DriverVehicleScreen(ui: DriverUiState) {
             VehicleIllustration(ui.vehicle.category,72,42)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (assigned) Box(Modifier.size(16.dp).background(TaxidoYellow, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-                    DriverIcon("check", 12, TaxidoBlack)
-                } else DriverIcon("info", 16, DriverStyle.muted)
+                    DriverIcon(DriverIcons.selected, 12, TaxidoBlack)
+                } else DriverIcon(DriverIcons.info, 16, DriverStyle.muted)
                 DriverText(if (assigned) "Vybrané" else "Nepriradené", 13, color = DriverStyle.muted)
             }
         }
@@ -43,7 +43,7 @@ fun DriverVehicleScreen(ui: DriverUiState) {
         if (assigned) DriverText(ui.vehicle.approvalLabel, 13,
             modifier = Modifier.padding(top = 6.dp), color = if (ui.vehicle.approved) palette.success else palette.warning)
     }
-    Spacer(Modifier.height(24.dp)); DriverText("Dostupné vozidlá",14,color = DriverStyle.muted,height=1.25f); Spacer(Modifier.height(12.dp))
+    if (ui.alternatives.isNotEmpty()) { Spacer(Modifier.height(24.dp)); DriverText("Dostupné vozidlá",14,color = DriverStyle.muted,height=1.25f); Spacer(Modifier.height(12.dp)) }
     ui.alternatives.forEach { car ->
         Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).heightIn(min = 76.dp).border(1.dp,DriverStyle.border,shape)
             .clickable(enabled = false, role = Role.Button) {}.padding(12.dp,14.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(10.dp)) {

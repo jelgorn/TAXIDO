@@ -73,7 +73,7 @@ for (const width of [390, 1440]) test(`synthetic booking experience at ${width}p
   await expect(page.getByRole("button", { name: "Zobraziť celú trasu" })).toBeVisible();
   console.log("SYNTHETIC LAYOUT", JSON.stringify({ width, phase, emptyHeight, selectedHeight, emptyFrame, selectedFrame, swapDelta: swapAfter - swapBefore, releasedToVisibleMs: Date.now() - started }));
   await capture("route");
-  await page.getByRole("button", { name: "Vybrať Comfort", exact: true }).click();
+  await page.getByRole("button", { name: "Vybrať Economy", exact: true }).click();
   await capture("vehicles");
   await page.getByRole("button", { name: "Pokračovať", exact: true }).click();
   await expect(page.locator(".checkout-summary")).toBeVisible();

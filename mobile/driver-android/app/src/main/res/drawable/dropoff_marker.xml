@@ -1,1 +1,5 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="56dp" android:viewportWidth="48" android:viewportHeight="56"><path android:pathData="M24,52C24,52 4,32 4,21A20,20 0,0 1,44 21C44,32 24,52 24,52Z" android:fillColor="#664B68" android:strokeColor="#E2CFE9" android:strokeWidth="2"/><path android:pathData="M18,9L18,28M18,11L32,11L29,16L32,21L18,21" android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="2"/></vector>
+<!-- The drop-off is a square and the pickup a ring; the needle pin is only for choosing a point. The centre is the place itself. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M5,2h14a3,3 0,0 1,3 3v14a3,3 0,0 1,-3 3h-14a3,3 0,0 1,-3 -3v-14a3,3 0,0 1,3 -3z" android:fillColor="@color/marker_fill" android:strokeColor="@color/marker_ring" android:strokeWidth="2" />
+    <path android:pathData="M8.5,8.5h7v7h-7z" android:fillColor="@color/marker_ink" />
+</vector>

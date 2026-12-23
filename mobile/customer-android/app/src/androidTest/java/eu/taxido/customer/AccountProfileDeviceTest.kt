@@ -107,7 +107,7 @@ class AccountProfileDeviceTest {
                         }
                         else if (profileState.value != null) ProfileScreen(profileState.value!!, profiles, { wentHome = true })
                         else if (session.value.status == SessionStatus.LOGOUT_UNCONFIRMED) CustomerSessionPanel("Odhlásenie nebolo potvrdené", "Zákaznícke údaje sú skryté.") {
-                            TaxidoButton("Zopakovať odhlásenie", {}); TaxidoButton("Vymazať iba lokálnu reláciu", {}, variant = TaxidoButtonVariant.TEXT)
+                            TaxidoButton("Zopakovať odhlásenie", {}); TaxidoButton("Odhlásiť sa iba v tomto zariadení", {}, variant = TaxidoButtonVariant.TEXT)
                         }
                         else {
                             val form by model.form.collectAsState()
@@ -153,8 +153,9 @@ class AccountProfileDeviceTest {
                 compose.onNodeWithText(if (state.editing) "Uložiť profil" else "Upraviť profil").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
                 if (scale == 2f) capture("$name-$suffix-actions")
                 if (state.editing) {
-                    compose.onNode(hasText("English") and isSelectable()).performScrollTo().assertExists()
-                    compose.onNode(hasText("Slovenčina") and isSelectable()).assertIsSelected()
+                    // The app follows the system language; a stored preference is kept but no longer edited here.
+                    compose.onNode(isSelectable()).assertDoesNotExist()
+                    compose.onNodeWithText("Preferovaný jazyk").assertDoesNotExist()
                 }
                 capture("$name-$suffix", if (name == "onboarding") "Doplňte svoj profil" else if (name == "edit") "Úprava profilu" else "Môj profil")
             }
@@ -176,16 +177,44 @@ class AccountProfileDeviceTest {
         compose.onNode(hasSetTextAction() and hasText("E-mail")).assert(SemanticsMatcher.expectValue(SemanticsProperties.Error, "Zadajte platný e-mail."))
         capture("field-validation", text(AccountPage.REGISTER.title()))
         compose.runOnIdle { accountState.value = AccountForm(busy = true) }
-        compose.onNodeWithText("Prihlásiť sa · Načítava sa").performScrollTo().assertIsNotEnabled(); capture("login-loading", text(AccountPage.LOGIN.title()))
+        compose.onNodeWithText("Prihlasujeme vás…").performScrollTo().assertIsNotEnabled(); capture("login-loading", text(AccountPage.LOGIN.title()))
         compose.runOnIdle { accountState.value = AccountForm(email = "synthetic-long-email-address-".repeat(3) + "@example.test", failure = Failure.NETWORK,
             message = R.string.auth_invalid_code); font.floatValue = 2f }
         compose.onNodeWithText("Prihlásiť sa").performScrollTo().assertIsDisplayed(); capture("long-email-server-error-font200", text(AccountPage.LOGIN.title()))
         val profile = exampleProfile().copy(firstName = "Ž".repeat(100), lastName = "Š".repeat(100))
         compose.runOnIdle { profileState.value = ProfileState(profile, profile.form(), loaded = true, saveConfirmed = false, message = "Uloženie nebolo potvrdené. Skontrolujte aktuálne údaje.") }
         compose.onNodeWithText("Upraviť profil").performScrollTo().assertIsDisplayed(); capture("long-name-save-unconfirmed-font200", "Môj profil")
-        compose.runOnIdle { profileState.value = ProfileState(busy = true) }; capture("profile-loading", "Môj profil")
+        compose.runOnIdle { profileState.value = ProfileState(busy = true) }; compose.onNodeWithContentDescription("Načítavame profil…").performScrollTo().assertIsDisplayed(); capture("profile-loading", "Môj profil")
         compose.runOnIdle { profileState.value = null; session.value = SessionState(SessionStatus.LOGOUT_UNCONFIRMED) }
-        compose.onNodeWithText("Vymazať iba lokálnu reláciu").performScrollTo().assertIsDisplayed(); capture("logout-unconfirmed-font200", "Odhlásenie nebolo potvrdené")
+        compose.onNodeWithText("Odhlásiť sa iba v tomto zariadení").performScrollTo().assertIsDisplayed(); capture("logout-unconfirmed-font200", "Odhlásenie nebolo potvrdené")
+    }
+    private val noError = SemanticsMatcher.keyNotDefined(SemanticsProperties.Error)
+    @Test fun errorAppearsAfterLeavingAFilledFieldAndClearsWhileTyping() {
+        open(true); compose.runOnIdle { model.open(AccountPage.REGISTER) }
+        val email = compose.onNode(hasSetTextAction() and hasText("E-mail"))
+        val password = compose.onNode(hasSetTextAction() and hasText("Heslo"))
+        email.performScrollTo().performClick().performTextInput("synthetic")
+        email.assert(noError); email.performImeAction()
+        email.assert(SemanticsMatcher.expectValue(SemanticsProperties.Error, "Zadajte platný e-mail."))
+        password.assert(noError) // An untouched empty field is not an error yet.
+        email.performScrollTo().performTextInput("@example.test"); email.assert(noError)
+        assertEquals(0, api.requests)
+        model.viewModelScope.cancel(); profiles.viewModelScope.cancel()
+    }
+    @Test fun accountRefreshKeepsTheNameAndOffersRetry() {
+        val profile = exampleProfile()
+        val state = mutableStateOf(ProfileState(busy = true))
+        var refreshes = 0
+        compose.setContent { TaxidoDesignTheme { Surface(Modifier.fillMaxSize()) { AccountOverview(state.value, {}, {}, refresh = { refreshes++ }) } } }
+        compose.onNodeWithContentDescription("Načítavame údaje účtu").assertIsDisplayed()
+        compose.onNodeWithText("Osobné údaje").assertHasClickAction()
+        compose.runOnIdle { state.value = ProfileState(profile, profile.form(), loaded = true) }
+        compose.onNodeWithContentDescription("Načítavame údaje účtu").assertDoesNotExist()
+        compose.onNode(hasScrollAction()).performTouchInput { swipeDown() }
+        compose.runOnIdle { assertEquals(1, refreshes); state.value = state.value.copy(failure = Failure.NETWORK) }
+        compose.onNodeWithText("Žofia Šťastná").assertIsDisplayed()
+        compose.onNodeWithText("Skúsiť znova").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(2, refreshes) }
     }
     @Test fun visibilityPasteBusyResendAndRateLimitUseRealViewModel() {
         open(true)
@@ -343,7 +372,7 @@ class AccountProfileDeviceTest {
         phone.performImeAction()
         compose.waitUntil(5000) { api.profileWrites == 1 }
         compose.onNodeWithText("Telefón").assertIsNotEnabled()
-        compose.onNodeWithText("Uložiť profil", substring = true).assertIsNotEnabled()
+        compose.onNodeWithText("Ukladáme profil…").assertIsNotEnabled()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Načítava sa"))
         compose.runOnIdle { profiles.save(); assertEquals(1, api.profileWrites) }
         api.hold!!.complete(Unit)

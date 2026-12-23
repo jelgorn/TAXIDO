@@ -82,7 +82,7 @@ class DispatchOffersIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("11").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(58);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(59);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
         Files.writeString(coverage,"""
                 {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
@@ -206,18 +206,27 @@ class DispatchOffersIntegrationTest {
         assertThat(detail.body()).doesNotContain("PRIVATE_GEOMETRY","PRIVATE_CODE","distanceMeters","durationSeconds","grossTotal");
         assertThat(tree(getPath(OFFERS,driver)).get("items").get(0).get("tripEstimate"))
                 .isEqualTo(tree(detail).get("tripEstimate"));
-        assertThat(tree(decline(offer.offerId(),driver)).has("tripEstimate")).isFalse();
+        // The offer states the booked price and payment method; both disappear with the live offer.
+        var stored=migration.queryForMap("SELECT gross_total,currency,payment_method FROM taxido.booking WHERE id=?",booking);
+        assertThat(tree(detail).get("payment").size()).isEqualTo(3);
+        assertThat(tree(detail).get("payment").get("amount").decimalValue())
+                .isEqualByComparingTo((java.math.BigDecimal)stored.get("gross_total"));
+        assertThat(tree(detail).get("payment").get("currency").asText()).isEqualTo(stored.get("currency"));
+        assertThat(tree(detail).get("payment").get("method").asText()).isEqualTo(stored.get("payment_method"));
+        var declined=tree(decline(offer.offerId(),driver));
+        assertThat(declined.has("payment")).isFalse();
+        assertThat(declined.has("tripEstimate")).isFalse();
         assertThat(tree(getOffer(offer.offerId(),driver)).has("tripEstimate")).isFalse();
     }
-    @Test void routePreviewRoundsCoordinatesAndKeepsViaOrder() throws Exception {
-        var input=Map.of("pickup",Map.of("latitude",48.1234567,"longitude",17.1234567),"dropoff",Map.of("latitude",48.4567891,"longitude",17.4567891),"stops",List.of(Map.of("latitude",48.2345678,"longitude",17.2345678)),"serviceType","TAXI","vehicleCategory","ECONOMY");
+    @Test void routePreviewRoundsCoordinatesOfPickupAndDropoff() throws Exception {
+        var input=Map.of("pickup",Map.of("latitude",48.1234567,"longitude",17.1234567),"dropoff",Map.of("latitude",48.4567891,"longitude",17.4567891),"serviceType","TAXI","vehicleCategory","ECONOMY");
         var q=post("/api/v1/quotes",input,customer,null);String id=tree(create(tree(q).get("quoteId").asString(),key(),customer)).get("bookingId").asString();var o=eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(app,UUID.fromString(id),driverId);
         var response=getOffer(o.offerId(),driver);assertThat(response.statusCode()).isEqualTo(200);
         var preview=tree(response).get("routePreview");
-        assertThat(preview.size()).isEqualTo(3);
+        assertThat(preview.size()).isEqualTo(2);
         assertThat(preview.get(0).get("latitude").asDecimal()).isEqualByComparingTo("48.12");
-        assertThat(preview.get(1).get("kind").asString()).isEqualTo("VIA");
-        assertThat(preview.get(2).get("longitude").asDecimal()).isEqualByComparingTo("17.46");
+        assertThat(preview.get(1).get("kind").asString()).isEqualTo("DROPOFF");
+        assertThat(preview.get(1).get("longitude").asDecimal()).isEqualByComparingTo("17.46");
     }
     @Test void foreignOfferAndMissingOfferHaveIdentical404AndForeignListIsEmpty() throws Exception {
         var o=offer();Actor second=seed("second@example.test","DRIVER",passwords.encode(PASSWORD));readyDriver(second,"BA456CD");
@@ -314,7 +323,7 @@ class DispatchOffersIntegrationTest {
     @Test void declineAuditFailureRollsBackStateAndHttpRetrySucceeds() throws Exception {var o=offer();var failed=new AtomicBoolean();doAnswer(i->{i.callRealMethod();if(failed.compareAndSet(false,true))throw failure();return null;}).when(offers).audit(any(),org.mockito.ArgumentMatchers.eq("DECLINED"),any(),any());assertThat(decline(o.offerId(),driver).statusCode()).isEqualTo(503);assertThat(offerState()).isEqualTo("OFFERED");assertOffers(1,1);assertThat(decline(o.offerId(),driver).statusCode()).isEqualTo(200);assertOffers(1,2);}
     @Test void workerAuditFailureRollsBackAlreadyChangedBatchRows() throws Exception {var o=offer();eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(app,UUID.fromString(anotherBooking()),readyDriver(seed("second@example.test","DRIVER",passwords.encode(PASSWORD)),"BA456CD"));clock.now=o.expiresAt();var events=new java.util.concurrent.atomic.AtomicInteger();doAnswer(i->{i.callRealMethod();if(events.incrementAndGet()==2)throw failure();return null;}).when(offers).audit(any(),any(),any(),any());assertThatThrownBy(dispatch::reconcileBatch).isInstanceOf(DataAccessException.class);assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.dispatch_offer WHERE status='OFFERED'",Integer.class)).isEqualTo(2);assertOffers(2,2);assertThat(dispatch.reconcileBatch()).isEqualTo(2);assertOffers(2,4);}
     @Test void v12ConstraintsAndRuntimePrivilegesProtectPermanentContextAndHistory() throws Exception {
-        var o=offer();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("69");
+        var o=offer();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("70");
         for(String sql:List.of("UPDATE taxido.dispatch_offer SET booking_id=booking_id","UPDATE taxido.dispatch_offer SET driver_id=driver_id","UPDATE taxido.dispatch_offer SET vehicle_id=vehicle_id","UPDATE taxido.dispatch_offer SET assignment_id=assignment_id","UPDATE taxido.dispatch_offer SET expires_at=expires_at","UPDATE taxido.dispatch_offer SET route_preview='[]'::jsonb","UPDATE taxido.dispatch_offer_audit SET reason_code=reason_code","DELETE FROM taxido.dispatch_offer","DELETE FROM taxido.dispatch_offer_audit","ALTER TABLE taxido.dispatch_offer ADD bad integer"))assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         for(String sql:List.of("UPDATE taxido.dispatch_offer SET status='ACCEPTED'","UPDATE taxido.dispatch_offer SET status='DECLINED'","UPDATE taxido.dispatch_offer SET status='DECLINED',responded_at=created_at,closed_at=NULL,reason_code='DRIVER_DECLINED'","UPDATE taxido.dispatch_offer SET status='EXPIRED',closed_at='infinity',reason_code='OFFER_TTL_ELAPSED'","UPDATE taxido.dispatch_offer SET status='EXPIRED',closed_at=created_at,reason_code='OFFER_TTL_ELAPSED'"))assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         assertThatThrownBy(()->runtime.update("INSERT INTO taxido.dispatch_offer SELECT ?,booking_id,driver_id,vehicle_id,assignment_id,status,created_at,expires_at,responded_at,closed_at,reason_code,route_preview,vehicle_category,last_checked_at,automatic FROM taxido.dispatch_offer WHERE id=?",UUID.randomUUID(),o.offerId())).isInstanceOf(DataAccessException.class);assertOffers(1,1);
@@ -354,7 +363,6 @@ class DispatchOffersIntegrationTest {
     private Map<String,Object> body(String q) {return Map.of("quoteId",q,"paymentMethod","CASH");}
     private String createQuote(Actor actor,boolean stops) throws Exception {
         var input=new HashMap<String,Object>();input.put("pickup",Map.of("latitude",48.1,"longitude",17.1));input.put("dropoff",Map.of("latitude",48.4,"longitude",17.4));input.put("serviceType","TAXI");input.put("vehicleCategory","ECONOMY");
-        if(stops) input.put("stops",List.of(Map.of("latitude",48.2,"longitude",17.2),Map.of("latitude",48.3,"longitude",17.3)));
         var response=post("/api/v1/quotes",input,actor,null);assertThat(response.statusCode()).isEqualTo(201);return tree(response).get("quoteId").asString();
     }
     private Actor seed(String email,String role,String hash) {

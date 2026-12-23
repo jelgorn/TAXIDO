@@ -22,6 +22,8 @@ fun endpoint(name: String, defaultValue: String = ""): String {
     require(value.none { it == '"' || it == '\\' || it.isISOControl() }) { "Invalid base URL" }
     return "\"$value\""
 }
+// Automated test tasks must never carry a live Navigation key; they run through test.ps1 with -Ptaxido.synthetic=true.
+val automatedTestRequested = gradle.startParameter.taskNames.any { Regex("(?i)unittest|androidtest|^connected").containsMatchIn(it) }
 val driverMapResources = providers.gradleProperty("taxido.uat.driverMapResources").orNull?.takeUnless { synthetic }?.let { path ->
     file(path).also {
         require(it.resolve("raw/driver_demo_certificate.pem").isFile &&
@@ -36,6 +38,8 @@ android {
     buildToolsVersion = "36.0.0"
     defaultConfig {
         buildConfigField("boolean", "DRIVER_SSE_ENABLED", "false")
+        // Synthetic test builds never call a geocoder.
+        buildConfigField("boolean", "PLACE_NAMES", (!synthetic).toString())
         buildConfigField("boolean", "ADAPTIVE_GPS_ENABLED", "false")
         applicationId = "eu.taxido.mobile"
         minSdk = 26
@@ -49,6 +53,7 @@ android {
             buildConfigField("boolean", "DRIVER_SSE_ENABLED", (providers.gradleProperty("taxido.uat.driverSse").orNull == "true").toString())
             buildConfigField("boolean", "ADAPTIVE_GPS_ENABLED", (providers.gradleProperty("taxido.uat.adaptiveGps").orNull == "true").toString())
             applicationIdSuffix = ".debug"
+            buildConfigField("boolean", "LOCAL_MEASUREMENT", "true")
             manifestPlaceholders["driverNetworkConfig"] = when {
                 synthetic -> "@xml/synthetic_network_security_config"
                 driverMapResources != null -> "@xml/driver_demo_network_security_config"
@@ -56,6 +61,9 @@ android {
             }
             buildConfigField("boolean", "TRACKING_GRANT_ENABLED", (providers.gradleProperty("taxido.uat.trackingGrant").orNull == "true").toString())
             buildConfigField("boolean", "RIDE_TRACKING_ENABLED", (providers.gradleProperty("taxido.uat.rideTracking").orNull == "true").toString())
+            require(synthetic || driverMapResources != null || !automatedTestRequested || local.getProperty("taxido.debug.navigation.apiKey", "").isBlank()) {
+                "Automated tests must not use a live Navigation key. Run ./test.ps1 -Suite Android (-Ptaxido.synthetic=true)."
+            }
             buildConfigField("String", "NAVIGATION_API_KEY", if (driverMapResources != null) "\"\"" else endpoint("taxido.debug.navigation.apiKey"))
             manifestPlaceholders["navigationApiKey"] = if (synthetic || driverMapResources != null) "" else local.getProperty("taxido.debug.navigation.apiKey", "")
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.debug.baseUrl"))
@@ -63,6 +71,7 @@ android {
                 buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.debug.firebase.$key", if (key == "environment") "test" else ""))
         }
         release {
+            buildConfigField("boolean", "LOCAL_MEASUREMENT", "false")
             manifestPlaceholders["driverNetworkConfig"] = "@xml/network_security_config"
             buildConfigField("boolean", "TRACKING_GRANT_ENABLED", "false")
             buildConfigField("boolean", "RIDE_TRACKING_ENABLED", "false")
@@ -72,10 +81,37 @@ android {
             for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))
                 buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.release.firebase.$key"))
             // Unsigned output; signing material is supplied outside this repository.
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
     }
+    buildTypes.create("benchmark") {
+        // Measurements only: release code, not debuggable, installed over the debug test app.
+        initWith(buildTypes.getByName("release"))
+        applicationIdSuffix = ".debug"
+        signingConfig = signingConfigs.getByName("debug")
+        matchingFallbacks += "release"
+        buildConfigField("String", "API_BASE_URL", endpoint("taxido.debug.baseUrl"))
+        // Profiles are collected with readable names; R8 rewrites them when the minified builds are made.
+        if (synthetic && providers.gradleProperty("taxido.profileGeneration").orNull == "true") {
+            isMinifyEnabled = false
+            isShrinkResources = false
+        }
+        if (synthetic) {
+            // Only a synthetic build may measure signed-in screens against the local loopback backend.
+            buildConfigField("boolean", "LOCAL_MEASUREMENT", "true")
+            for ((field, property) in listOf("DRIVER_SSE_ENABLED" to "driverSse", "TRACKING_GRANT_ENABLED" to "trackingGrant",
+                    "RIDE_TRACKING_ENABLED" to "rideTracking", "ADAPTIVE_GPS_ENABLED" to "adaptiveGps"))
+                buildConfigField("boolean", field, (providers.gradleProperty("taxido.uat.$property").orNull == "true").toString())
+            manifestPlaceholders["driverNetworkConfig"] = "@xml/synthetic_network_security_config"
+        }
+    }
+    sourceSets.getByName("benchmark").res.directories += "src/debug/res"
+    sourceSets.getByName("benchmark").kotlin.directories += "src/release/java"
     buildFeatures { compose = true; buildConfig = true }
+    // src/main/baselineProfiles/startup-prof.txt decides which classes R8 puts into the first dex file.
+    experimentalProperties["android.experimental.r8.dex-startup-optimization"] = true
     driverMapResources?.let { sourceSets.getByName("debug").res.srcDir(it) }
     compileOptions {
         isCoreLibraryDesugaringEnabled = true

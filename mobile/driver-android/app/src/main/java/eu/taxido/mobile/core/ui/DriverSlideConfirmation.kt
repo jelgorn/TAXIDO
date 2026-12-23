@@ -1,5 +1,6 @@
 package eu.taxido.mobile.core.ui
 
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -15,9 +16,12 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /** Touch requires a completed drag. Accessibility and keyboard use an explicit activate action. */
@@ -33,6 +37,18 @@ fun DriverSlideConfirmation(label: String, onConfirm: () -> Unit, modifier: Modi
     val occupied = with(LocalDensity.current) { (thumb + padding * 2).toPx() }
     val confirm by rememberUpdatedState(onConfirm)
     var displacement by remember(canConfirm, hint) { mutableFloatStateOf(0f) }
+    // Visual return only. The drag itself restarts at zero, so a thumb still sliding back cannot complete a new gesture.
+    var returning by remember { mutableFloatStateOf(0f) }
+    var returnJob by remember { mutableStateOf<Job?>(null) }
+    val scope = rememberCoroutineScope()
+    val view = LocalView.current
+    fun release() {
+        val from = maxOf(displacement, returning)
+        displacement = 0f
+        returning = from
+        returnJob?.cancel()
+        returnJob = scope.launch { animate(from, 0f, animationSpec = DriverMotion.spatial(.5f)) { value, _ -> returning = value } }
+    }
     var focused by remember { mutableStateOf(false) }
     Row(modifier.fillMaxWidth().heightIn(min = 56.dp)
         .clip(shape).background(colors.surface)
@@ -54,11 +70,14 @@ fun DriverSlideConfirmation(label: String, onConfirm: () -> Unit, modifier: Modi
         .pointerInput(canConfirm, hint, occupied) {
             if (!canConfirm) return@pointerInput
             detectHorizontalDragGestures(
-                onDragCancel = { displacement = 0f },
+                onDragCancel = { release() },
                 onDragEnd = {
                     val complete = displacement > 0f && displacement >= size.width - occupied
-                    displacement = 0f
-                    if (complete) confirm()
+                    release()
+                    if (complete) {
+                        DriverHaptics.slideEnd(view)
+                        confirm()
+                    }
                 },
                 onHorizontalDrag = { change, distance ->
                     change.consume()
@@ -66,11 +85,11 @@ fun DriverSlideConfirmation(label: String, onConfirm: () -> Unit, modifier: Modi
                 }
             )
         }.padding(padding), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.offset { IntOffset(displacement.roundToInt(), 0) }.size(thumb)
+        Box(Modifier.offset { IntOffset(maxOf(displacement, returning).roundToInt(), 0) }.size(thumb)
             .background(if (canConfirm) TaxidoYellow else palette.disabled, RoundedCornerShape(8.dp)),
             contentAlignment = Alignment.Center) {
             if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = colors.onSurface, strokeWidth = 2.dp)
-            else DriverIcon("chevron", color = if (canConfirm) TaxidoBlack else palette.onDisabled)
+            else DriverIcon(DriverIcons.slide, color = if (canConfirm) TaxidoBlack else palette.onDisabled)
         }
         DriverText(label, 16, true, colors.onSurface, Modifier.weight(1f).padding(horizontal = 12.dp))
     }

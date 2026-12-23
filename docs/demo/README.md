@@ -132,7 +132,7 @@ Použite PowerShell 7, JDK 21, lokálny Docker Desktop a Node 24. Spúšťajte z
 ./test.ps1 -Suite Load
 ```
 
-- `dev.ps1` spustí PostgreSQL/PostGIS, Mailpit, Flyway s migračnou rolou, Spring v profile `local` a Next na `http://127.0.0.1:3001`. Ukončenie cez Ctrl+C zastaví Spring a Next.
+- `dev.ps1` spustí PostgreSQL/PostGIS, Mailpit, Flyway s migračnou rolou, Spring v profile `local` a Next na `http://127.0.0.1:3001`. Ukončenie cez Ctrl+C zastaví Spring a Next. Pre živú polohu vodiča zapne oba vypínače realtime doručovania: `TAXIDO_REALTIME_DELIVERY_ENABLED` aj `taxido.realtime_policy.enabled` v lokálnej databáze; inde zostávajú predvolene vypnuté.
 - `test.ps1` spustí backend, web a obe Android JVM sady, lint a zostavenie testovacích APK.
   `-Suite Load` spustí 200 zákazníkov a 200 vodičov cez skutočný Spring a PostGIS s izolovanými
   Routes, Matrix a GoPay fixtures. Eviduje súbeh bookingov, GPS, SSE, vyhľadávanie, Matrix elementy
@@ -159,7 +159,7 @@ s regionálnou sadou. `dev.ps1` spustí výpočet bez súboru tarifných buniek.
 [Bootstrap ADMIN a lokálna DB](../../backend/README.md) ·
 [Návrh a aktivácia celoštátnej sady](../architecture/pilot-pricing.md#celoštátna-sada-pre-lokálny-vývoj).
 
-Pre fyzický Android nastavte v ignorovanom `local.properties` debug origin `http://127.0.0.1:8081` alebo zodpovedajúci port z .env. Spustite `./dev.ps1 -DeviceSerial <serial>`. Pre druhé zariadenie vykonajte `adb -s <serial> reverse tcp:8081 tcp:8081`. Zostavte debug APK so samostatnými Maps/Places a Navigation SDK kľúčmi. Customer používa `./gradlew.bat :app:assembleDebug -Ptaxido.uat.liveGoogle=true -Ptaxido.uat.customerSse=true -Ptaxido.uat.rideTracking=true`. Driver používa `./gradlew.bat :app:assembleDebug -Ptaxido.uat.driverSse=true -Ptaxido.uat.trackingGrant=true -Ptaxido.uat.rideTracking=true`. Foreground SSE na lokálnej DB používa existujúci `TAXIDO_REALTIME_DELIVERY_ENABLED`, `TAXIDO_REALTIME_CURSOR_KEY` a `taxido.realtime_policy.enabled`. [Customer Android](../../mobile/customer-android/README.md) · [Driver Android](../../mobile/driver-android/README.md)
+Pre fyzický Android nastavte v ignorovanom `local.properties` debug origin `http://127.0.0.1:8081` alebo zodpovedajúci port z .env. Spustite `./dev.ps1 -DeviceSerial <serial>`. Pre druhé zariadenie vykonajte `adb -s <serial> reverse tcp:8081 tcp:8081`. `./dev.ps1 -DeviceSerial <serial>` zostaví a nainštaluje obe debug aplikácie so živým Google rovnako ako web: Customer potrebuje v ignorovanom `mobile/customer-android/local.properties` `taxido.debug.google.enabled=true` a `taxido.debug.google.key` (Maps/Places), Driver `taxido.debug.navigation.apiKey` v `mobile/driver-android/local.properties`; každý kľúč je samostatný Android kľúč s package a SHA-1. Skript na začiatku vypíše, ktoré služby sú ON/OFF. Automatické testy bežia výhradne cez `./test.ps1` (`-Ptaxido.synthetic=true`, bez kľúčov); build testových taskov so živým kľúčom Gradle odmietne. Foreground SSE na lokálnej DB používa existujúci `TAXIDO_REALTIME_DELIVERY_ENABLED`, `TAXIDO_REALTIME_CURSOR_KEY` a `taxido.realtime_policy.enabled`. [Customer Android](../../mobile/customer-android/README.md) · [Driver Android](../../mobile/driver-android/README.md)
 
 Priamy živý Places výber vyžaduje potvrdenie dátového rozsahu účtu, `TAXIDO_LOCAL_PLACES_BOOKING_APPROVED=true`,
 konfiguráciu trvalých denných a mesačných Routes aj Matrix limitov podľa Google billing policy
@@ -572,7 +572,7 @@ a neposielajte do logov. Prvý Driver začína OFFLINE so schváleným vozidlom.
 syntetický profil. Druhý Driver ostane OFFLINE.
 
 1. Na webe zadajte súradnice vyzdvihnutia `48.1, 17.1` a cieľa `48.2, 17.2`.
-   Vyberte Comfort, overte a odsúhlaste serverovú cenu. Vyberte CASH a vytvorte objednávku; CARD sa neponúka.
+   Vyberte Economy, overte a odsúhlaste serverovú cenu. Vyberte CASH a vytvorte objednávku; CARD sa neponúka.
 2. V APK sa prihláste ako Driver. Prejdite online, povoľte polohu a potvrďte spustenie zdieľania.
    Runner dodáva syntetickú GPS polohu pri vyzdvihnutí. Počkajte na SYSTEM ponuku z AD03, otvorte ju a prijmite.
 3. V APK potvrďte príchod, začatie a dokončenie. Web zobrazí stav jazdy a históriu.

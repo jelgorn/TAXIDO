@@ -1,16 +1,21 @@
 package eu.taxido.customer.feature.home
 
+import eu.taxido.customer.core.ui.LocalContentShown
+import eu.taxido.customer.feature.rideoptions.formatEuro
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import eu.taxido.customer.R
+import androidx.compose.ui.platform.testTag
 import eu.taxido.customer.app.HomeSheet
 import eu.taxido.customer.core.maps.CustomerMapAdapter
+import eu.taxido.customer.core.maps.CustomerMapSheet
 import eu.taxido.customer.core.location.LocationFailure
 import eu.taxido.customer.feature.booking.BookingListItem
 import eu.taxido.customer.core.ui.design.*
@@ -19,68 +24,76 @@ import eu.taxido.customer.feature.route.displayName
 import eu.taxido.customer.feature.route.HomeLocation
 import java.util.UUID
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(map: CustomerMapAdapter, sheet: HomeSheet, changeSheet: (HomeSheet) -> Unit, route: () -> Unit, profile: () -> Unit,
-    recovery: (() -> Unit)? = null, rides: (() -> Unit)? = null,
-    notifications: () -> Unit = profile, locate: (() -> Unit)? = null,
+fun HomeScreen(map: CustomerMapAdapter, sheet: HomeSheet, changeSheet: (HomeSheet) -> Unit, route: () -> Unit,
+    recovery: (() -> Unit)? = null, locate: (() -> Unit)? = null,
     active: BookingListItem? = null, openActive: ((UUID) -> Unit)? = null, location: HomeLocation = HomeLocation()) {
-    Column(Modifier.fillMaxSize()) {
-        TaxidoTopBar("TAXIDO", end = { TaxidoIconButton(R.drawable.ui_bell, "Upozornenia", notifications) })
-        val panel: @Composable () -> Unit = {
-            Column(Modifier.fillMaxWidth().padding(TaxidoSpacing.lg), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
-                Text("Kam to bude?", style = TaxidoType.price)
-                Text("Vyberte cieľ. Miesto nástupu potvrdíte potom.", color = LocalTaxidoColors.current.mutedForeground)
-                TaxidoMenuRow(R.drawable.ui_search, "Vyhľadať cieľ", "Adresa alebo miesto", route)
+    val chrome: @Composable BoxScope.() -> Unit = {
+        locate?.let { center ->
+            // A failed or refused location must say so; success needs no text.
+            location.failure?.let { failure ->
+                Surface(Modifier.align(Alignment.TopCenter).padding(TaxidoSpacing.base),
+                    shape = MaterialTheme.shapes.medium, shadowElevation = TaxidoDimensions.sheetElevation) {
+                    Text(when (failure) {
+                        LocationFailure.DENIED -> "Prístup k polohe je odmietnutý. Cieľ môžete vyhľadať ručne."
+                        LocationFailure.DISABLED -> "Poloha zariadenia je vypnutá."
+                        else -> "Aktuálnu polohu sa nepodarilo načítať."
+                    }, Modifier.padding(TaxidoSpacing.md), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            Surface(Modifier.align(Alignment.BottomEnd).padding(TaxidoSpacing.base),
+                shape = MaterialTheme.shapes.medium, shadowElevation = TaxidoDimensions.sheetElevation) {
+                if (location.loading) androidx.compose.material3.CircularProgressIndicator(Modifier.padding(TaxidoSpacing.md).size(24.dp), strokeWidth = 2.dp)
+                else TaxidoIconButton(TaxidoIcons.MyLocation, "Vycentrovať na moju polohu", action = center)
+            }
+        }
+    }
+    // Center the map on the user: one automatic request when Home opens (the explicit button stays for a retry).
+    var autoLocated by rememberSaveable { mutableStateOf(false) }
+    val shown = LocalContentShown.current
+    LaunchedEffect(locate != null, shown) {
+        // A request interrupted while Home was covered is made again when Home returns.
+        if (!shown) autoLocated = false
+        else if (!autoLocated && map.configured && locate != null && location.fix == null && !location.loading && location.failure == null) { autoLocated = true; locate() }
+    }
+    val panel: @Composable () -> Unit = {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.md)) {
+                TaxidoDestinationSearch("Kam cestujete?", Modifier.fillMaxWidth().testTag("customer-home-search"), route)
                 active?.let { trip ->
                     TaxidoSurface(Modifier.fillMaxWidth()) {
                         Text(trip.status.label(), style = TaxidoType.sectionHeading)
-                        Text("${trip.category.displayName()} · ${trip.gross.toPlainString()} €", color = LocalTaxidoColors.current.mutedForeground)
+                        Text("${trip.category.displayName()} · ${formatEuro(trip.gross)}", color = LocalTaxidoColors.current.mutedForeground)
                         TaxidoButton("Otvoriť aktívnu jazdu", { openActive?.invoke(trip.id) }, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY)
                     }
                 }
                 recovery?.let { TaxidoButton("Overiť objednávku", it, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY) }
-                locate?.let {
-                    TaxidoButton("Vycentrovať na moju polohu", it, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY,
-                        enabled = !location.loading, loading = location.loading)
-                    val status = when {
-                        location.loading -> "Získavame aktuálnu polohu…"
-                        location.failure == LocationFailure.DENIED -> "Prístup k polohe je odmietnutý. Cieľ môžete vyhľadať ručne."
-                        location.failure == LocationFailure.DISABLED -> "Poloha zariadenia je vypnutá."
-                        location.failure == LocationFailure.STALE -> "Posledná poloha už nie je aktuálna."
-                        location.failure != null -> "Aktuálnu polohu sa nepodarilo načítať."
-                        location.fix?.approximate == true -> "Približná vlastná poloha."
-                        location.fix != null -> "Aktuálna vlastná poloha."
-                        else -> null
-                    }
-                    status?.let { message -> eu.taxido.customer.feature.route.RouteStatusPanel(message, warning = location.failure != null) }
-                }
             }
-        }
-        if (!map.configured) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                map.HomeViewport(location, Modifier.fillMaxWidth().heightIn(min = 96.dp, max = 160.dp))
-                panel()
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val viewportHeight = maxHeight
+        val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f || maxHeight < 500.dp
+        if (large) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Box(Modifier.fillMaxWidth().height(240.dp)) {
+                map.HomeViewport(location, Modifier.fillMaxSize())
+                chrome()
             }
-        } else BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val viewportHeight = maxHeight
-            val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f || maxHeight < 500.dp
-            if (large) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                map.HomeViewport(location, Modifier.fillMaxWidth().height(180.dp))
-                panel()
-            } else {
-                val bottom = rememberStandardBottomSheetState()
-                val scaffold = rememberBottomSheetScaffoldState(bottomSheetState = bottom)
-                val peek = (maxHeight * .48f).coerceAtLeast(220.dp)
-                LaunchedEffect(sheet) { if (sheet == HomeSheet.EXPANDED) bottom.expand() else bottom.partialExpand() }
-                BottomSheetScaffold(scaffoldState = scaffold, sheetPeekHeight = peek, sheetMaxWidth = maxWidth,
-                    sheetContainerColor = LocalTaxidoColors.current.surface, sheetSwipeEnabled = false,
-                    sheetDragHandle = { TaxidoButton(if (sheet == HomeSheet.EXPANDED) "Zbaliť panel" else "Rozbaliť panel",
-                        { changeSheet(if (sheet == HomeSheet.EXPANDED) HomeSheet.COLLAPSED else HomeSheet.EXPANDED) }, variant = TaxidoButtonVariant.TEXT) },
-                    sheetContent = { Column(Modifier.heightIn(max = viewportHeight - 48.dp).verticalScroll(rememberScrollState())) { panel() } }) {
-                    // Attribution remains inside the unobscured native SDK viewport.
-                    map.HomeViewport(location, Modifier.fillMaxWidth().height((maxHeight - peek).coerceAtLeast(0.dp)))
-                }
+            TaxidoSheet { panel() }
+        } else if (!map.configured) Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                map.HomeViewport(location, Modifier.fillMaxSize())
+                chrome()
+            }
+            TaxidoSheet {
+                Column(Modifier.heightIn(max = viewportHeight * .6f).verticalScroll(rememberScrollState())) { panel() }
+            }
+        } else {
+            // The collapsed sheet is as tall as its content, so the map gets the rest.
+            CustomerMapSheet("panel", sheet == HomeSheet.EXPANDED, { changeSheet(if (it) HomeSheet.EXPANDED else HomeSheet.COLLAPSED) },
+                collapsedContent = Dp.Infinity, collapsedMap = viewportHeight * .4f, expandedMap = 0.dp,
+                background = LocalTaxidoColors.current.surface,
+                // Attribution remains inside the unobscured native SDK viewport.
+                map = { map.HomeViewport(location, it) }, overlay = chrome) {
+                Box(Modifier.padding(TaxidoSpacing.base)) { panel() }
             }
         }
     }

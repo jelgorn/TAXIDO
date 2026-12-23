@@ -53,7 +53,7 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
         customerA = customer("a", "I22A", "+421900000021"); customerB = customer("b", "I22B", "+421900000022");
         driver = driver("A"); other = driver("B");
         try (var connection = env.app.getBean(javax.sql.DataSource.class).getConnection()) { require(connection.getMetaData().getUserName().equals("taxido_app")); }
-        require(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success", Integer.class) == 69);
+        require(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success", Integer.class) == 70);
         gateway = HttpServer.create(new InetSocketAddress("127.0.0.1", apiPort), 0); gateway.setExecutor(workers); gateway.createContext("/api/v1/", this::forward); gateway.start();
         control = HttpServer.create(new InetSocketAddress("127.0.0.1", controlPort), 0); control.setExecutor(workers); control.createContext("/", this::control); control.start();
     }
@@ -90,7 +90,7 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
             if (blockReads && method.equals("GET") && path.startsWith("/api/v1/drivers/")) { respond(exchange, 503, Map.of()); return; }
             byte[] body = exchange.getRequestBody().readNBytes(65537); require(body.length <= 65536);
             var request = HttpRequest.newBuilder(URI.create(env.origin + exchange.getRequestURI())).timeout(Duration.ofSeconds(20));
-            for (String header : List.of("Authorization", "Content-Type", "Accept", "Cache-Control", "Cookie", "X-XSRF-TOKEN", "Idempotency-Key")) {
+            for (String header : List.of("Authorization", "Content-Type", "Accept", "Cache-Control", "Cookie", "X-XSRF-TOKEN", "Idempotency-Key", "X-Realtime-Cursor")) {
                 String value = exchange.getRequestHeaders().getFirst(header); if (value != null) request.header(header, value);
             }
             var response = env.http.send(request.method(method, body.length == 0 ? HttpRequest.BodyPublishers.noBody()
@@ -117,7 +117,7 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
     }
     UUID book(FullRideTestEnvironment.Client customer) throws Exception {
         var quote = customer.call("POST", "/quotes", Map.of("serviceType", "TAXI", "vehicleCategory", "ECONOMY",
-            "pickup", Map.of("latitude", 48.123456, "longitude", 17.123456), "stops", List.of(Map.of("latitude", 48.234567, "longitude", 17.234567)),
+            "pickup", Map.of("latitude", 48.123456, "longitude", 17.123456),
             "dropoff", Map.of("latitude", 48.4, "longitude", 17.4)), 201);
         return UUID.fromString(customer.cardBooking(quote.get("quoteId").asString(),UUID.randomUUID().toString()).get("bookingId").asString());
     }

@@ -81,6 +81,16 @@ try {
                 }
             }
         }
+        # Report which live Google services the Android debug builds will have (values are never printed).
+        $customerProps = Join-Path $PSScriptRoot 'mobile/customer-android/local.properties'
+        $driverProps = Join-Path $PSScriptRoot 'mobile/driver-android/local.properties'
+        $customerReady = (Test-Path -LiteralPath $customerProps) -and
+            (Get-Content -LiteralPath $customerProps) -match '^\s*taxido\.debug\.google\.enabled\s*[:=]\s*true\s*$' -and
+            (Get-Content -LiteralPath $customerProps) -match '^\s*taxido\.debug\.google\.key\s*[:=]\s*\S+'
+        $driverReady = (Test-Path -LiteralPath $driverProps) -and
+            (Get-Content -LiteralPath $driverProps) -match '^\s*taxido\.debug\.navigation\.apiKey\s*[:=]\s*\S+'
+        Write-Output ('Google: backend Routes/Matrix ON, web Maps ON, Customer Maps/Places ' + $(if ($customerReady) { 'ON' } else { 'OFF (set taxido.debug.google.enabled=true and taxido.debug.google.key in mobile/customer-android/local.properties)' }) +
+            ', Driver Navigation ' + $(if ($driverReady) { 'ON' } else { 'OFF (set taxido.debug.navigation.apiKey in mobile/driver-android/local.properties)' }) + '.')
         if (!(Test-Path -LiteralPath (Join-Path $web 'node_modules/next/dist/bin/next') -PathType Leaf)) {
             throw 'Install the locked web dependencies with npm ci in web/.'
         }
@@ -93,6 +103,9 @@ try {
         }
         Invoke-Checked docker @('--context',$context,'compose','--env-file','.env','up','-d','--wait')
         Invoke-Checked .\mvnw.cmd @('-B','-ntp','-Pmigration','flyway:migrate','flyway:validate')
+        # Live ride tracking needs the database switch as well as TAXIDO_REALTIME_DELIVERY_ENABLED; local database only.
+        Invoke-Checked docker @('--context',$context,'compose','--env-file','.env','exec','-T','postgres','sh','-c',
+            'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -qc "UPDATE taxido.realtime_policy SET enabled=true"')
         Set-DevEnvironment TAXIDO_DB_ADMIN_PASSWORD $null
         Set-DevEnvironment TAXIDO_DB_MIGRATION_PASSWORD $null
         Invoke-Checked .\mvnw.cmd @('-B','-ntp','-DskipTests','package')
@@ -119,6 +132,12 @@ try {
             }
         }
         Set-DevEnvironment TAXIDO_GOPAY_ENABLED ($sandbox.ToString().ToLowerInvariant())
+        # The Android builds below use SSE, and ride tracking travels over it.
+        if (!$env:TAXIDO_REALTIME_CURSOR_KEY) {
+            $bytes = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+            Set-DevEnvironment TAXIDO_REALTIME_CURSOR_KEY ([Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+','-').Replace('/','_'))
+        }
+        Set-DevEnvironment TAXIDO_REALTIME_DELIVERY_ENABLED 'true'
         $spring = Start-Process java -ArgumentList @('-Djdk.httpclient.disableRetryConnect=true',
             '-Djdk.httpclient.enableAllMethodRetry=false','-jar','target/taxido-backend-0.1.0-SNAPSHOT.jar',
             '--spring.profiles.active=local','--server.address=127.0.0.1',"--server.port=$port",
@@ -127,7 +146,7 @@ try {
             '--taxido.dispatch.automatic.worker-enabled=true','--taxido.dispatch.offers.enabled=true',
             '--taxido.dispatch.offers.worker-enabled=true','--taxido.bookings.search.enabled=true',
             '--taxido.bookings.search.worker-enabled=true','--taxido.bookings.search.timeout=PT10M',
-            '--taxido.tracking.grant.enabled=true','--taxido.pricing.public.enabled=true',
+            '--taxido.tracking.grant.enabled=true','--spring.datasource.hikari.maximum-pool-size=16','--taxido.pricing.public.enabled=true',
             '--taxido.pricing.public.verified-instance-count=1',
             '--taxido.payments.gopay.environment=SANDBOX',"--taxido.payments.gopay.checkout-enabled=$sandbox",
             "--taxido.payments.gopay.worker-enabled=$sandbox") -NoNewWindow -PassThru
@@ -153,6 +172,26 @@ try {
     Set-DevEnvironment TAXIDO_BACKEND_ORIGIN "http://127.0.0.1:$port"
     Set-DevEnvironment TAXIDO_LOCAL_GOOGLE_MAPS 'true'
     if ($DeviceSerial) { Invoke-Checked adb @('-s',$DeviceSerial,'reverse',"tcp:${port}","tcp:${port}") }
+    if ($DeviceSerial) {
+        # Same live Google setup for both apps as for web: keys come from each app's ignored local.properties.
+        $androidRoot = $PSScriptRoot
+        $alias = 'C:/Android/Temp/taxido-ime-repo'
+        if ($androidRoot -match '[^\x00-\x7F]' -and (Test-Path -LiteralPath $alias -PathType Container)) { $androidRoot = $alias }
+        $env:ANDROID_SERIAL = $DeviceSerial
+        if (!$env:GRADLE_USER_HOME -and (Test-Path -LiteralPath 'C:/Android/Gradle/user-home' -PathType Container)) {
+            Set-DevEnvironment GRADLE_USER_HOME 'C:/Android/Gradle/user-home'
+        }
+        $gradleFlags = @{
+            'customer-android' = @('-Ptaxido.uat.customerSse=true','-Ptaxido.uat.rideTracking=true')
+            'driver-android' = @('-Ptaxido.uat.driverSse=true','-Ptaxido.uat.trackingGrant=true','-Ptaxido.uat.rideTracking=true')
+        }
+        foreach ($app in 'customer-android','driver-android') {
+            Push-Location (Join-Path $androidRoot "mobile/$app")
+            try { Invoke-Checked .\gradlew.bat (@('--console=plain') + $gradleFlags[$app] + @(':app:installDebug')) }
+            finally { Pop-Location }
+        }
+        Set-DevEnvironment ANDROID_SERIAL $null
+    }
     $next = Start-Process node -WorkingDirectory $web -ArgumentList @('node_modules/next/dist/bin/next','dev',
         '--hostname','127.0.0.1','--port','3001') -NoNewWindow -PassThru
     Write-Output 'TAXIDO web http://127.0.0.1:3001'

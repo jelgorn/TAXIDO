@@ -26,7 +26,7 @@ async function acceptedQuote(page: Page) {
   for (const [label,lat,lon] of [["cieľa","48.2","17.2"],["vyzdvihnutia","48.1","17.1"]]) {
     await selectFixtureLocation(page, label, lat, lon);
   }
-  await page.getByRole("button",{name:"Vybrať Comfort",exact:true}).click(); await page.getByRole("button",{name:"Pokračovať",exact:false}).click(); await expect(page).toHaveURL(/jazda\/potvrdenie$/);
+  await page.getByRole("button",{name:"Vybrať Economy",exact:true}).click(); await page.getByRole("button",{name:"Pokračovať",exact:false}).click(); await expect(page).toHaveURL(/jazda\/potvrdenie$/);
   const response = page.waitForResponse(r=>new URL(r.url()).pathname==="/api/v1/quotes" && r.request().method()==="POST"); await page.getByRole("button",{name:"Overiť aktuálnu cenu",exact:true}).click(); const reply = await response; expect(reply.status()).toBe(201); const quote = await reply.json();
   await page.getByRole("button",{name:/Odsúhlasiť aktuálnu cenu/}).click(); await expect(page.getByText("Cenu ste odsúhlasili. Jazda zatiaľ nie je objednaná.")).toBeVisible(); return quote;
 }
@@ -278,7 +278,7 @@ test("REAL map-selected coordinates through SDK fixture reach Spring quote and e
  await pick(48.1,17.1);await page.getByRole("button",{name:"Potvrdiť miesto nástupu",exact:true}).click();
  await openRouteMap(page,"dest");await pick(48.2,17.2);
  await page.getByRole("button",{name:"Potvrdiť cieľ",exact:true}).click();
- await page.getByRole("button",{name:"Vybrať Comfort",exact:true}).click();
+ await page.getByRole("button",{name:"Vybrať Economy",exact:true}).click();
  await page.getByRole("button",{name:"Pokračovať",exact:false}).click();
  await page.getByRole("button",{name:"Overiť aktuálnu cenu",exact:true}).click();
  await page.getByRole("button",{name:/Odsúhlasiť aktuálnu cenu/}).click();

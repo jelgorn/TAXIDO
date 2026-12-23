@@ -52,3 +52,14 @@ class AndroidCustomerLocationProvider(private val context: Context) : CustomerLo
         }
     }
 }
+
+/** The platform's cached position, only to aim the camera while the fresh sample is on its way. Never stored or sent. */
+fun lastKnownPosition(context: Context): Pair<Coordinates, Boolean>? {
+    val precise = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    val coarse = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    if (!precise && !coarse) return null
+    val manager = context.getSystemService(LocationManager::class.java) ?: return null
+    val newest = try { manager.getProviders(true).mapNotNull(manager::getLastKnownLocation).maxByOrNull { it.elapsedRealtimeNanos } }
+        catch (_: SecurityException) { null } ?: return null
+    return Coordinates.from(newest.latitude, newest.longitude)?.let { it to !precise }
+}

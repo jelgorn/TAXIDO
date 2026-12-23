@@ -15,7 +15,8 @@ public class DemoRouteGeometry {
 
     public Optional<Preview> route(List<Point> stops) {
         var points=stops.stream().map(p->new RouteRequest.Point(p.latitude(),p.longitude())).toList();
-        var request=new RouteRequest(points.getFirst(),points.getLast(),points.subList(1,points.size()-1));
+        if(points.size()!=2) return Optional.empty(); // Only a single transfer from A to B has a route preview.
+        var request=new RouteRequest(points.getFirst(),points.getLast());
         var result=routing.route(request);
         if(result==null || !result.validFor(request) || !(result.provider().startsWith("google_") || result.provider().startsWith("fixture_google_"))) return Optional.empty();
         String line=result.encodedPolyline();

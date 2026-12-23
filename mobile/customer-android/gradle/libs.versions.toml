@@ -18,6 +18,8 @@ places = "6.0.2"
 core = "1.19.1"
 
 [libraries]
+benchmark-macro = { module = "androidx.benchmark:benchmark-macro-junit4", version = "1.4.1" }
+uiautomator = { module = "androidx.test.uiautomator:uiautomator", version = "2.3.0" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging", version.ref = "firebaseMessaging" }
 core-splashscreen = { module = "androidx.core:core-splashscreen", version = "1.2.0" }
 android-browser = { module = "androidx.browser:browser", version = "1.10.0" }
@@ -44,5 +46,6 @@ espresso-core = { module = "androidx.test.espresso:espresso-core", version.ref =
 kotlin-gradle = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
 
 [plugins]
+android-test = { id = "com.android.test", version.ref = "agp" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

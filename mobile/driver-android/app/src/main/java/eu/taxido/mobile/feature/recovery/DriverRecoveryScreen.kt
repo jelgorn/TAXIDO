@@ -33,10 +33,10 @@ fun DriverRecoveryScreen(state: DriverState, accountId: UUID, onReconcile: () ->
     val canRetry = state.canRetryRecovery(accountId)
     var confirmation by remember(state.pending, accountId, canRetry) { mutableStateOf<PendingCommand?>(null) }
     Column(Modifier.fillMaxSize().background(DriverStyle.background).verticalScroll(rememberScrollState()).padding(20.dp)
-        .semantics { paneTitle = "Obnova pôvodného príkazu" }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        .semantics { paneTitle = "Overenie poslednej zmeny" }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         DriverText(if (state.pending != null)
-            "Výsledok posledného príkazu zatiaľ nevieme potvrdiť." else if (presentation == RecoveryPresentation.CONFIRMED_RESULT)
-            "Potvrdený výsledok" else "Obnova príkazu", modifier = Modifier.semantics { heading() }, size = 22, bold = true)
+            "Poslednú zmenu zatiaľ nevieme potvrdiť." else if (presentation == RecoveryPresentation.CONFIRMED_RESULT)
+            "Potvrdený výsledok" else "Overenie poslednej zmeny", modifier = Modifier.semantics { heading() }, size = 22, bold = true)
         DriverPanel(Modifier.fillMaxWidth().testTag("recovery-status").semantics {
             liveRegion = LiveRegionMode.Polite
         }) {
@@ -57,25 +57,25 @@ fun DriverRecoveryScreen(state: DriverState, accountId: UUID, onReconcile: () ->
         if (showIntent) state.pending?.let { intent ->
             DriverPanel(Modifier.fillMaxWidth()) {
                 DriverText(recoveryOperation(intent), modifier = Modifier.semantics { heading() }, size = 18, bold = true)
-                DriverText("Príkaz vytvorený · ${rideTime(intent.createdAt)}", color = DriverStyle.muted)
+                DriverText("Odoslané · ${rideTime(intent.createdAt)}", color = DriverStyle.muted)
                 DriverText(when (intent.operation) {
                     DriverOperation.PRESENCE -> "Počkajte na potvrdenie dostupnosti pred ďalšou zmenou."
                     DriverOperation.ACCEPT -> "Ďalšiu ponuku môžete prijať po overení tejto ponuky."
                     DriverOperation.DECLINE -> "Po vypršaní ponuky môže byť pôvodné odmietnutie stále nepotvrdené."
                     DriverOperation.ARRIVE -> "Pred začatím jazdy počkajte na potvrdenie príchodu."
                     DriverOperation.START -> "Počkajte na potvrdenie začatia jazdy."
-                    DriverOperation.COMPLETE -> "Dokončenie a stav úhrady vyžadujú potvrdenie servera."
+                    DriverOperation.COMPLETE -> "Dokončenie a stav úhrady čakajú na potvrdenie."
                     DriverOperation.ABORT -> "Počkajte na potvrdenie zrušenia pôvodnej jazdy."
                 })
                 intent.abortReason?.let { DriverText(it.label) }
             }
         }
         if (state.pending != null || presentation !in setOf(RecoveryPresentation.EMPTY, RecoveryPresentation.CONFIRMED_RESULT)) {
-            DriverText("Overenie iba číta stav. Neodosiela druhý príkaz.", color = DriverStyle.muted)
-            DriverButton("Overiť výsledok", onReconcile, enabled = !state.busy && presentation !in setOf(
+            DriverText("Overenie iba zistí výsledok. Nič neodošle druhýkrát.", color = DriverStyle.muted)
+            DriverButton(if (state.busy) "Overujeme výsledok…" else "Overiť výsledok", onReconcile, enabled = !state.busy && presentation !in setOf(
                 RecoveryPresentation.AUTH_INVALID, RecoveryPresentation.ACCOUNT_MISMATCH), loading = state.busy,
                 modifier = Modifier.fillMaxWidth())
-            if (showIntent && state.pending?.operation?.isOfferDecision == false) DriverButton("Zopakovať pôvodný príkaz", { confirmation = state.pending },
+            if (showIntent && state.pending?.operation?.isOfferDecision == false) DriverButton("Zopakovať zmenu", { confirmation = state.pending },
                 enabled = state.canRetryRecovery(accountId), secondary = true,
                 modifier = Modifier.fillMaxWidth())
         }
@@ -90,25 +90,25 @@ fun DriverRecoveryScreen(state: DriverState, accountId: UUID, onReconcile: () ->
             state.completion?.let {
                 DriverPanel(Modifier.fillMaxWidth()) {
                     DriverText("Jazda dokončená", size = 18, bold = true)
-                    DriverText("Dokončenie potvrdil server: ${rideTime(it.completedAt)}")
+                    DriverText("Dokončenie potvrdené: ${rideTime(it.completedAt)}")
                 }
             }
-            state.accepted?.let { DriverText("Server potvrdil prijatie ponuky. ${rideTime(it.confirmedAt)}") }
-            state.declined?.let { DriverText("Server potvrdil odmietnutie ponuky.") }
+            state.accepted?.let { DriverText("Prijatie ponuky je potvrdené. ${rideTime(it.confirmedAt)}") }
+            state.declined?.let { DriverText("Odmietnutie ponuky je potvrdené.") }
             if (state.decisionOutcome == DecisionOutcome.CONFIRMED_COMMITTED && state.accepted == null && state.declined == null)
                 DriverText("Pôvodné rozhodnutie je potvrdené historickým stavom ponuky. Aktuálna jazda sa overuje samostatne.")
             state.lifecycleReceipt?.let { receipt ->
                 DriverText(when (receipt.status) {
-                    "ASSIGNED" -> "Server potvrdil pridelenie jazdy."
-                    "ARRIVED" -> "Server potvrdil príchod na miesto nástupu."
-                    "IN_PROGRESS" -> "Server potvrdil začatie jazdy."
-                    else -> "Server potvrdil stav jazdy."
+                    "ASSIGNED" -> "Pridelenie jazdy je potvrdené."
+                    "ARRIVED" -> "Príchod na miesto nástupu je potvrdený."
+                    "IN_PROGRESS" -> "Začatie jazdy je potvrdené."
+                    else -> "Stav jazdy je potvrdený."
                 })
             }
         }
         if (state.pending == null && state.fresh && state.profile != null)
             DriverText("Overená dostupnosť: ${if (state.profile.online) "ONLINE" else "OFFLINE"}.", color = DriverStyle.muted)
-        DriverText("Späť iba opustí obrazovku. Pôvodný zámer sa tým nevymaže.", color = DriverStyle.muted)
+        DriverText("Návrat iba zatvorí obrazovku. Neoverená zmena zostane uložená.", color = DriverStyle.muted)
         DriverButton("Zobraziť aktívnu jazdu", onActiveRide, enabled = !state.busy,
             secondary = true, modifier = Modifier.fillMaxWidth())
     }
@@ -116,14 +116,14 @@ fun DriverRecoveryScreen(state: DriverState, accountId: UUID, onReconcile: () ->
     confirmation?.takeIf { it == state.pending && state.canRetryRecovery(accountId) }?.let { original ->
         Dialog(onDismissRequest = { confirmation = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Box(Modifier.fillMaxSize().safeDrawingPadding().testTag("recovery-retry-confirmation")) {
-                DriverDialog("Zopakovať pôvodný príkaz?",
-                    "Aplikácia zopakuje uvedený pôvodný príkaz po overení jeho stavu na serveri.",
-                    "Áno, zopakovať pôvodný príkaz", {
+                DriverDialog("Zopakovať zmenu?",
+                    "Aplikácia najprv overí výsledok a až potom zmenu zopakuje.",
+                    "Áno, zopakovať zmenu", {
                         if (state.pending == original && state.canRetryRecovery(accountId)) { confirmation = null; onRetry(original) }
                     }, { confirmation = null }, details = {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             DriverHeading(recoveryOperation(original),18)
-                            DriverText("Príkaz vytvorený · ${rideTime(original.createdAt)}",14,color=DriverStyle.muted)
+                            DriverText("Odoslané · ${rideTime(original.createdAt)}",14,color=DriverStyle.muted)
                             original.abortReason?.let { DriverText(it.label, 14) }
                         }
                     })

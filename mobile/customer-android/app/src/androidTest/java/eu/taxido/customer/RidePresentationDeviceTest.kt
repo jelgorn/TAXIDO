@@ -22,7 +22,7 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 
-/** Synthetic presentation capture; production FLAG_SECURE remains enabled. */
+/** Synthetic presentation capture. */
 class RidePresentationDeviceTest {
     @get:Rule val compose = createComposeRule()
     private val dark = mutableStateOf(false)
@@ -71,7 +71,7 @@ class RidePresentationDeviceTest {
             compose.onNodeWithContentDescription("5 z 5 hviezdičiek").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
             compose.onNodeWithText("Potvrdiť hodnotenie").performScrollTo().performClick()
             compose.runOnIdle { assertEquals(5, submitted); state.value = state.value.copy(ratingBusy = true) }
-            compose.onNodeWithText("Potvrdiť hodnotenie").performScrollTo().assertIsNotEnabled()
+            compose.onNodeWithText("Ukladáme hodnotenie…").performScrollTo().assertIsNotEnabled()
             compose.runOnIdle { state.value = state.value.copy(detail = ready.copy(rating = 5), ratingBusy = false) }
             compose.onNodeWithText("Uložené hodnotenie · 5 z 5").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("Potvrdiť hodnotenie").assertDoesNotExist()
@@ -101,10 +101,10 @@ class RidePresentationDeviceTest {
                     state.value = RideState(id = id, detail = detail(status), fresh = true, assignment = if (status == BookingStatus.ASSIGNED)
                         BookingAssignment(id, status, UUID.randomUUID(), UUID.randomUUID(), "TEST123", "Test", "Sedan", VehicleCategory.ECONOMY) else null)
                 }
-                compose.onNodeWithText((if (status.active()) status.label() else status.receiptTitle())).performScrollTo().assertIsDisplayed()
+                compose.onNodeWithText((if (status == BookingStatus.EXPIRED) "Momentálne nie sú dostupní vodiči" else if (status.active()) status.label() else status.receiptTitle())).performScrollTo().assertIsDisplayed()
                 if (status == BookingStatus.SEARCHING) compose.onNodeWithText("Zrušiť jazdu").performScrollTo().assertHeightIsAtLeast(48.dp)
-                else compose.onNodeWithText("EČV TEST123").performScrollTo().assertIsDisplayed()
-                compose.onNodeWithText((if (status.active()) status.label() else status.receiptTitle())).performScrollTo()
+                else compose.onNodeWithContentDescription("EČV TEST123").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithText((if (status == BookingStatus.EXPIRED) "Momentálne nie sú dostupní vodiči" else if (status.active()) status.label() else status.receiptTitle())).performScrollTo()
                 capture("${status.name.lowercase()}-${if (isDark) "dark" else "light"}-font${(scale * 100).toInt()}")
             }
         }
@@ -114,7 +114,7 @@ class RidePresentationDeviceTest {
         Espresso.pressBack(); compose.waitForIdle(); assertEquals(0, cancelled)
         for (status in BookingStatus.entries.filter { it != BookingStatus.SEARCHING && it != BookingStatus.ASSIGNED }) {
             compose.runOnIdle { state.value = RideState(id = id, detail = detail(status), fresh = true) }
-            compose.onNodeWithText((if (status.active()) status.label() else status.receiptTitle())).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText((if (status == BookingStatus.EXPIRED) "Momentálne nie sú dostupní vodiči" else if (status.active()) status.label() else status.receiptTitle())).performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("Zrušiť jazdu").assertDoesNotExist()
         }
         capture("unknown")
@@ -123,6 +123,21 @@ class RidePresentationDeviceTest {
         compose.runOnIdle { list.value = true }
         compose.onAllNodesWithContentDescription("Detail jazdy").assertCountEquals(2)
         compose.onAllNodesWithContentDescription("Detail jazdy")[1].performScrollTo().assertIsDisplayed(); capture("history-multiple")
+    }
+    @Test fun historyReceiptLoadsAsSkeletonAndHasOneWayBack() {
+        compose.setContent { TaxidoDesignTheme(false) {
+            ActiveBookingScreen(state.value, GoogleCustomerMapAdapter(false), {}, {}, {}, {}, receipt = true)
+        } }
+        compose.onNodeWithContentDescription("Načítavame detail jazdy").assertIsDisplayed()
+        for (next in listOf(RideState(id = id, failure = eu.taxido.customer.core.network.Failure.NETWORK),
+            RideState(id = id, detail = detail(BookingStatus.COMPLETED), fresh = true))) {
+            compose.runOnIdle { state.value = next }
+            compose.onNodeWithContentDescription("Načítavame detail jazdy").assertDoesNotExist()
+            compose.onNodeWithText(if (next.detail == null) "Skúsiť znova" else "Načítať aktuálny stav").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Hotovo").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Úvod").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Späť").assertIsDisplayed().assertHasClickAction()
+        }
     }
     @Test fun abortedRideAndPaymentReleaseAreSeparateAtTwoHundredPercent() {
         val cancelled = detail(BookingStatus.ABORTED).copy(abortedAt = now, abortedByDriver = true,
@@ -142,8 +157,10 @@ class RidePresentationDeviceTest {
         compose.onNodeWithText("Uvoľnenie rezervovanej sumy ešte čaká", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Rezervácia sumy bola uvoľnená.").assertDoesNotExist()
         compose.runOnIdle { state.value = state.value.copy(detail = cancelled.copy(payment = cancelled.payment?.copy(status = "VOIDED"))) }
-        compose.onNodeWithText("Rezervácia sumy bola uvoľnená.").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Späť na úvod").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        // VOIDED is shown as a released reservation that was not settled; never as a confirmed payment or a provider failure.
+        compose.onNodeWithText("Rezervácia sumy bola uvoľnená. Úhrada nebola zúčtovaná.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Zaplatené kartou", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Hotovo").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         compose.runOnIdle { assertTrue(home) }
     }
 }

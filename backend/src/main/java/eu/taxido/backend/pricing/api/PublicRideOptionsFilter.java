@@ -44,7 +44,8 @@ public class PublicRideOptionsFilter extends OncePerRequestFilter {
             if(bytes.length>MAX_BYTES) {error(response,413,"REQUEST_TOO_LARGE");return;}
             try {
                 var input=mapper.readValue(bytes,Input.class);
-                request.setAttribute("publicRoute",new RouteRequest(input.pickup(),input.dropoff(),input.stops()));
+                if(input.stops()!=null && !input.stops().isEmpty()) {error(response,400,"INVALID_REQUEST");return;}
+                request.setAttribute("publicRoute",new RouteRequest(input.pickup(),input.dropoff()));
                 request.setAttribute("publicRouteLabels",input.labels()==null?List.of():input.labels());
             }
             catch(RuntimeException malformed) {error(response,400,"INVALID_REQUEST");return;}
@@ -52,7 +53,7 @@ public class PublicRideOptionsFilter extends OncePerRequestFilter {
         } catch(PricingException failure) {error(response,failure.status().value(),failure.code());}
         finally {if(acquired) admission.release(response.getStatus()>=500);}
     }
-    private record Input(RouteRequest.Point pickup,RouteRequest.Point dropoff,List<RouteRequest.Point> stops,List<PlaceLabel> labels) { }
+    private record Input(RouteRequest.Point pickup,RouteRequest.Point dropoff,List<Object> stops,List<PlaceLabel> labels) { }
     private void error(HttpServletResponse response,int status,String code) throws IOException {
         response.setStatus(status);response.setContentType("application/json");
         mapper.writeValue(response.getOutputStream(),new PricingExceptionHandler.Error(status,code,"Public estimate request could not be completed."));

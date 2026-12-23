@@ -37,7 +37,7 @@ final class AndroidCustomerDeviceFixture {
         try (var env = new FullRideTestEnvironment("d1")) {
             if (!"taxido_app".equals(env.app.getEnvironment().getProperty("spring.datasource.username")))
                 throw new AssertionError("Runtime principal invariant failed");
-            if (env.sql.queryForObject("SELECT count(*) FROM taxido.flyway_schema_history WHERE success AND type='SQL'", Integer.class) != 69)
+            if (env.sql.queryForObject("SELECT count(*) FROM taxido.flyway_schema_history WHERE success AND type='SQL'", Integer.class) != 70)
                 throw new AssertionError("Migration invariant failed");
             String email = "i23-customer-" + env.suffix + "@example.test";
             String other = "i23-other-" + env.suffix + "@example.test";
@@ -165,10 +165,10 @@ final class AndroidCustomerDeviceFixture {
         while (System.nanoTime() < deadline) {
             var response = env.http.send(HttpRequest.newBuilder(URI.create(origin + "/api/v1/messages")).GET().build(), HttpResponse.BodyHandlers.ofString());
             for (var message : env.mapper.readTree(response.body()).get("messages")) {
-                if (!"TAXIDO - password reset".equals(message.get("Subject").asString())) continue;
+                if (!"TAXIDO \u2013 Obnovenie hesla".equals(message.get("Subject").asString())) continue;
                 for (var recipient : message.get("To")) if (email.equals(recipient.get("Address").asString())) {
                     var detail = env.http.send(HttpRequest.newBuilder(URI.create(origin + "/api/v1/message/" + message.get("ID").asString())).GET().build(), HttpResponse.BodyHandlers.ofString());
-                    var match = java.util.regex.Pattern.compile("(?m)^([A-Za-z0-9_-]{43})\\r?$").matcher(env.mapper.readTree(detail.body()).get("Text").asString());
+                    var match = java.util.regex.Pattern.compile("(?m)(?:^|nove-heslo#token=)([A-Za-z0-9_-]{43})\\r?$").matcher(env.mapper.readTree(detail.body()).get("Text").asString());
                     if (match.find()) return match.group(1);
                 }
             }

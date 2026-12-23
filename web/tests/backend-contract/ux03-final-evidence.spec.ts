@@ -41,7 +41,7 @@ for (const width of [320, 390, 768, 1440]) for (const dark of [false, true]) {
     await input(1).fill("destination");
     await input(1).press("Enter");
     if (phase === "before") await page.getByRole("button", { name: "Zobraziť jazdy", exact: true }).click();
-    await page.getByRole("button", { name: "Vybrať Comfort", exact: true }).click();
+    await page.getByRole("button", { name: "Vybrať Economy", exact: true }).click();
     await shot("vehicles");
     if (width === 390) {
       await authFixture(page);

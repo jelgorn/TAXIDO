@@ -42,7 +42,7 @@ export function bookingFrom(value: unknown): Booking {
     const coordinates = stops.flatMap(s=>s.latitude === null || s.longitude === null ? [] : [{latitude: s.latitude, longitude: s.longitude}]);
     if (coordinates.length) {
       if (coordinates.length === stops.length) {
-        rideOptionsRequest({ pickup: coordinates[0], dropoff: coordinates.at(-1)!, stops: coordinates.slice(1,-1) });
+        rideOptionsRequest({ pickup: coordinates[0], dropoff: coordinates.at(-1)! });
       } else {
         if (stops.some(s => s.latitude === null && s.source !== "PLACES")) throw invalid();
         coordinates.forEach(routePoint);

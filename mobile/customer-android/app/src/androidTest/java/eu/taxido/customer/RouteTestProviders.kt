@@ -2,6 +2,8 @@ package eu.taxido.customer
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -73,7 +75,7 @@ internal class RouteDeviceApi : AuthApi {
         if (loss) throw AuthException(Failure.NETWORK)
         failure?.let { throw AuthException(it) }
         val input = Json.parseToJsonElement(requireNotNull(body)).jsonObject
-        val route = buildJsonObject { for (name in listOf("pickup", "dropoff", "stops")) put(name, input.getValue(name)) }
+        val route = buildJsonObject { for (name in listOf("pickup", "dropoff")) put(name, input.getValue(name)); put("stops", kotlinx.serialization.json.JsonArray(emptyList())) }
         val now = Instant.now()
         return """{"quoteId":"43e4567e-e89b-12d3-a456-426614174000","ownerAccountId":"${identity.accountId}",
         "route":{"request":$route,"distanceMeters":2000,"durationSeconds":120,"pickupRegionCode":"TEST","pickupMunicipalityCode":"TEST_CITY","dropoffMunicipalityCode":"TEST_CITY","provider":"test_only","encodedPolyline":${road?.let(::JsonPrimitive) ?: JsonNull}},
@@ -87,4 +89,45 @@ internal class RouteDeviceApi : AuthApi {
 internal fun SemanticsNodeInteraction.scrollToVisible(): SemanticsNodeInteraction {
     if (!isDisplayed()) performScrollTo()
     return this
+}
+
+/** Opening a search shows the keyboard, which resizes the form: a tap sent before that lands on the old position. */
+internal fun androidx.compose.ui.test.junit4.ComposeTestRule.awaitKeyboard(view: android.view.View) {
+    waitUntil(10_000) {
+        val insets = androidx.core.view.ViewCompat.getRootWindowInsets(view)
+        insets != null && insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime()).bottom >
+            insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom
+    }
+    waitForIdle()
+}
+
+/** The arrow in the top bar is the only way out of an address search; the draft stays. */
+internal fun androidx.compose.ui.test.junit4.ComposeTestRule.closeSearch(view: android.view.View) {
+    awaitKeyboard(view)
+    onNode(hasContentDescription("Späť") and hasClickAction()).assertIsDisplayed().performClick()
+    waitForIdle()
+}
+
+/** The ride list is lazy: walks the whole loaded list, so presence, count and absence never depend on the viewport. */
+internal fun SemanticsNodeInteractionsProvider.listedRides(): Set<String> {
+    val list = onNodeWithTag(eu.taxido.customer.feature.booking.RIDE_LIST_TAG)
+    val found = mutableSetOf<String>()
+    // The refresh action exists only for a loaded list; an unloaded one must not pass as empty.
+    onNodeWithContentDescription("Obnoviť zoznam").assertExists()
+    var index = 0
+    while (true) {
+        try { list.performScrollToIndex(index) } catch (end: Throwable) {
+            // Only the list's own "out of bounds" ends the walk; anything else is a real failure.
+            if (index == 0 || generateSequence(end) { it.cause }.none { it.message?.contains("out of bounds") == true }) throw end
+            break
+        }
+        index++
+        onAllNodes(hasContentDescription("Detail jazdy") and hasClickAction()).fetchSemanticsNodes()
+            .mapNotNullTo(found) { it.config.getOrNull(SemanticsProperties.TestTag)?.removePrefix("booking-") }
+    }
+    return found
+}
+internal fun SemanticsNodeInteractionsProvider.listedRide(matcher: SemanticsMatcher): SemanticsNodeInteraction {
+    onNodeWithTag(eu.taxido.customer.feature.booking.RIDE_LIST_TAG).performScrollToNode(matcher)
+    return onNode(matcher)
 }

@@ -96,6 +96,8 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
     private var grantFailures = 0
     private var grantRetryAt = 0L
     private var grant: Grant = Grant.Stopped
+    // Server time of the confirmed grant; the server refuses any fix observed before it.
+    private var grantedAt = Instant.MIN
     // A replacement may wait for GPS once. Further replacement needs evidence that the source works.
     private var canReplaceWithoutFix = true
 
@@ -249,11 +251,18 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
                     val confirmed = repository.confirmTracking(bookingId, issued.ticket, ::admit)
                     ensureActive(); current(expected)
                     applyLease(receivedLease(confirmed, sentAt, issued.ticket))
+                    grantedAt = confirmed.serverNow
                     ensureActive()
                 }
             } catch (error: AuthException) {
                 currentCoroutineContext().ensureActive()
                 grantFailed(error)
+                return@coroutineScope
+            } catch (withdrawn: CancellationException) {
+                currentCoroutineContext().ensureActive()
+                // A newer readiness read can withdraw admission between two grant calls, before anything is sent.
+                // Recover like the check above does, or the grant stays unconfirmed for the whole ride.
+                if (generation == expected) { if (allowed()) recoverGrant() else stop() }
                 return@coroutineScope
             }
             freshAfter = clock.elapsedNanos() + 1
@@ -327,6 +336,8 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
                             if (sample.elapsedRealtimeNanos >= live.until) return@collect
                         }
                         mapFix(sample)
+                        // A phone clock behind the server stamps early fixes before the grant. Sending one is a final denial that ends sharing.
+                        if (live != null && sample.observedAt < grantedAt) { counters.invalid++; return@collect }
                         if (upload?.isActive == true || clock.elapsedNanos() < retryAfter) { counters.throttled++; return@collect }
                         val skip = policy.select(sample, clock)
                         if (skip == null || skip == LocationStatus.CONFIRMED || skip == LocationStatus.UPLOADING) {

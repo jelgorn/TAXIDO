@@ -12,7 +12,7 @@ function Car() {
   return (
     <Image
       src={vehicles[0].image}
-      alt="3D model Comfort"
+      alt="3D model Economy"
       width={80}
       height={48}
       style={{ objectFit: "contain" }}

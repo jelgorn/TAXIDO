@@ -39,7 +39,7 @@ class RideSharingUiDeviceTest {
             DriverSettingsScreen(DriverState(fresh = false, busy = true), LocationState(), service,
                 true, false, true, { fail("No automatic restart") }, { stops++ }, {}, {}, tracking = tracking)
         } }
-        compose.onNodeWithText("Server prijal polohu:", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Poloha prijatá:", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Serverový stav nie je overený.").assertExists()
         compose.onNodeWithText("Zastaviť zdieľanie").performScrollTo().assertIsEnabled().performClick()
         assertEquals(1, stops)
@@ -47,9 +47,9 @@ class RideSharingUiDeviceTest {
             service = ShiftState(ShiftStatus.RUNNING)
             tracking = RideTrackingState(true, LocationStatus.CONFIRMED, RideLocationReceipt(time, time, time.plusSeconds(45)))
         }
-        compose.onNodeWithText("Server prijal polohu:", substring = true).assertExists()
+        compose.onNodeWithText("Poloha prijatá:", substring = true).assertExists()
         compose.runOnIdle { service = ShiftState(); tracking = RideTrackingState() }
-        compose.onNodeWithText("Server prijal polohu:", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Poloha prijatá:", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Začať ONLINE službu").performScrollTo().assertIsNotEnabled()
     }
 }

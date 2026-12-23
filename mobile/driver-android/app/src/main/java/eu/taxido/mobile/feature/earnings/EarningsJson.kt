@@ -60,14 +60,30 @@ object EarningsJson {
         }
     }
 
-    fun sandboxSummary(body: String): EarningsSummary = parse(body) { value ->
+    fun sandboxSummary(body: String, requested: LocalDate? = null): EarningsSummary = parse(body) { value ->
         require(value.text("timeZone") == "Europe/Bratislava")
         val date = LocalDate.parse(value.text("date"))
+        require(requested == null || date == requested)
         val currency = value.currency()
         val all = value.getValue("allTime").jsonObject
         val day = value.getValue("day").jsonObject
         sandboxTotals(all, currency).copy(sandbox = SandboxEarningsScope(date, sandboxTotals(day, currency),
             all.count("reconciliationRequired")))
+    }
+
+    /** Each day carries the all-time totals of the same transaction, so a changed ledger is detected. */
+    fun sandboxDays(body: String, from: LocalDate, to: LocalDate): Map<LocalDate, EarningsSummary> {
+        val total = sandboxSummary(body, to)
+        return parse(body) { value ->
+            val days = value.jsonObject.getValue("days").jsonArray.associate { item ->
+                val entry = item.jsonObject
+                val date = LocalDate.parse(entry.text("date"))
+                val day = sandboxTotals(entry.getValue("totals").jsonObject, total.currency)
+                date to total.copy(sandbox = requireNotNull(total.sandbox).copy(date = date, day = day))
+            }
+            require(days.keys.sorted() == generateSequence(from) { it.plusDays(1) }.takeWhile { it <= to }.toList())
+            days
+        }
     }
 
     private fun sandboxTotals(value: JsonObject, currency: String): EarningsSummary {

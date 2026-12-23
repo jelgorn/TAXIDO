@@ -94,7 +94,7 @@ class DriverLocationService : Service() {
             val open = PendingIntent.getActivity(this, NOTIFICATION, Intent(this, MainActivity::class.java)
                 .setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val ride = current.purpose == TrackingPurpose.ACTIVE_RIDE
-            val notification = Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_offer_notification)
+            val notification = Notification.Builder(this, CHANNEL).setSmallIcon(eu.taxido.mobile.core.ui.DriverIcons.notification)
                 .setContentTitle(if (ride) getString(R.string.ride_tracking_notification_title) else "TAXIDO — služba vodiča je aktívna")
                 .setContentText(if (current.automaticTracking) "Poloha pre ponuky a prideleného zákazníka počas potvrdenej jazdy."
                     else "Poloha počas vašej služby. Zdieľanie môžete kedykoľvek zastaviť.")

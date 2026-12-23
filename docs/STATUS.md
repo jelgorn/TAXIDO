@@ -76,6 +76,245 @@
 
 **2026-12-06 · SANDBOX-AUDIT-01 (#81), DEMO NO-GO.** Na `main` / `02f819e65492de297784c26938cb681c66b3e9a2` prešlo 168 cielených backendových testov. Izolovaná sonda zároveň reprodukovala externý refund s neaktuálnou účtenkou a zárobkom (#28). Historický V40 runner odmietol V58 JAR, aktuálny staging preflight odmietol OSRM. Prvá chyba posledného reálneho incidentu zostáva neidentifikovaná. GoPay Sandbox a staging E2E sú BLOCKED do schváleného okna a identifikácie kandidáta. [Audit, reprodukcie a plán pre #83](audits/SANDBOX-AUDIT-01.md).
 
+## TRIP-LOCATION-PRIVACY-02 · otvorené (2026-12-23)
+
+**Technický a funkčný nedostatok, odložený rozhodnutím vlastníka.** Treba vyriešiť získavanie a uchovávanie približných lokalít nástupu a vysadenia v súlade s GDPR a licenčnými podmienkami Google.
+
+- **Dnešný dopad:** história vodiča pri skutočných objednávkach neukazuje miesto nástupu ani cieľa. Customer Android ani web neposielajú text adresy a server ukladá ulicu len z textu napísaného človekom (`source=MANUAL`).
+- **Platné rozhodnutia:** pred prijatím ponuky iba oblasti; počas aktívnej jazdy presné adresy a navigácia; po skončení najviac ulica bez čísla, mestská časť alebo obec z povoleného zdroja, inak sa riadok skryje; žiadne ďalšie platené volania Google API len kvôli histórii.
+- **Treba rozhodnúť a overiť:** povolený zdroj názvov (napríklad otvorené hranice obcí a mestských častí vyhodnotené na serveri); či smie byť vstupom bod vybraný na mape Google ([EEA analýza](architecture/google-places-eea-compliance.md)); právny základ, minimalizácia a lehota uchovávania podľa GDPR, vrátane už uložených presných adries a súradníc.
+- **Súvisiace:** neoverená licencia textu zo systémového geokodéra pri mape Google počas aktívnej jazdy.
+
+## MOBILE-EXPERIENCE-QUALITY-03 a MOBILE-PERFORMANCE-01 (2026-12-23)
+
+Vetva `codex/customer-ui-01`, lokálne commity bez pushu, posledný testovaný commit kódu `e55ed923`. Verdikt na merge: **NO-GO** (vizuál neschválený, občasné zlyhanie `i22`, plynulosť nepreukázaná, manuálny checklist neprebehol).
+
+| Kontrola | Výsledok a rozsah |
+|---|---|
+| Unit testy, lint, debug a release build (`9f12230a`) | PASS; Customer 448, Driver 617 |
+| Backend `mvnw test` | 2273, 1 FAIL v `SandboxEarningsTest` z neprijatej úpravy dopytu (vrátená); trieda potom 18/18; celá sada po vrátení nebežala |
+| Driver brána unit testy | 37/37 |
+| Brány `i21`, `i22` (`e55ed923`) | PASS; `i22` počas dňa raz zlyhal (`restored_identity`, Compose timeout) a pri opakovaní prešiel, príčina neznáma |
+| Customer device sada na emulátore | 171, 28 FAIL: 17 bez pripravenej fixture, 11 rovnako aj bez zmien výkonu |
+| Prvá poloha vodiča u zákazníka | 1,88 / 0,16 / 2,03 / 0,19 / 0,73 s (predtým 0/5 do 75 s) |
+| Galaxy S9, Android 10, bez profilu → s profilom, medián z 10 | Customer studený TTID 363→292 ms, TTFD 670→505 ms; Driver 343→297 ms, 566→411 ms |
+| Galaxy S9, prepínanie sekcií, CPU snímky p95 | Customer 139→84 ms; Driver 60→41 ms (5 opakovaní) |
+| Podiel sekaných snímok, batéria, 8 h soak, séria 20 jázd, AAB | NOT_MEASURED |
+
+Otvorené: plynulosť prepínania sekcií nad 17 ms na snímku (P1); živé overenie navigácie, straty GPS a internetu vodiča a tém (P1); proces prebudený na pozadí rotuje refresh token a pri zabití počas rotácie sa používateľ musí prihlásiť znova (P1, rozhodnutie vlastníka); N+1 v histórii vodiča, denné súčty zárobkov po jednom dopyte a čítanie polohy bez spomaľovania (P2); TalkBack, haptika, GPS vonku, veľké písmo na telefóne (P2, manuálne); licenčná otázka systémového geokodéra (P2). Živá platba je odložená.
+
+**Po audite (commity `54868573`–`99c12fe7`):** úprava adresných polí, značiek A/B a splash obrazovky; vodičova navigácia sa spúšťa sama, nepadá a má farby TAXIDO; nový dizajn hľadania vodiča, detailu a dokončenej jazdy u zákazníka. Po poslednej úprave prešli unit testy, lint a zostavenie oboch appiek; inštrumentačné testy sa iba skompilovali. Ukážkový prejazd na dvoch emulátoroch (živé Google, **simulovaná platba**, dočasné necommitnuté úpravy) prešiel od prihlásenia po históriu; nie je to živý platobný E2E. Dokončená jazda nemá trasu ani názvy miest, lebo ich server pri Google bodoch neukladá. Sledovanie polohy sa po reštarte appky vodiča počas jazdy samo neobnoví. Vizuálne schválenie **PENDING**, verdikt na merge ostáva **NO-GO**.
+
+## BOOKING-LOCATION-EXPERIENCE-02 (2026-12-22)
+
+Lokálne na `codex/customer-ui-01`, bez push a PR. Spoločný mapový výber nástupu a cieľa
+([architektúra](architecture/customer-android.md#výber-miesta-na-mape-booking-location-experience-02-2026-12-22)),
+automatické načítanie a centrovanie mapy na Home, zjednotené piny, animovaná trasa, odstránený `FLAG_SECURE`
+v oboch aplikáciách (externé GoPay rozhranie nedotknuté). Stav: `CUSTOMER_LOCATION_PICKER_INTEGRATED`,
+`CUSTOMER_LOCATION_EXPERIENCE_READY_FOR_VISUAL_APPROVAL`; vizuálne schválenie **PENDING**.
+
+**Syntetické overenie** (bez živých Google/GoPay volaní): Customer a Driver JVM, lint, debug/release/androidTest
+build; Customer Compose sada (test viewportu vyžaduje širšiu obrazovku, landscape test 200 % písmo — oba prešli
+na zodpovedajúcom nastavení); Route E2E 2/2, Checkout E2E 7/7, párový `--detail` Customer+Driver PASS.
+Driver Compose 184 testov: zlyhania viazané na stav zariadenia prešli po vyčistení; neuzavreté ostávajú
+`DriverBindingDeviceTest.uncertaintyAndApprovalHaveDifferentGuardedActions`,
+`RideTrackingDeviceTest.httpErrorsAccountBookingPhasesAndPermissionAreFailClosedOnAndroid` (testovaný kód sa v tomto
+tasku nemenil, na baseline neoverené) a fixture testy `DriverOffersRecoveryDeviceTest` a `PushDeviceTest`
+(spustené bez fixture); `DriverLandscapeDeviceTest` a `Live*` nespustené.
+
+**Živé overenie** (emulátor Google Play, lokálny dev stack): mapa, centrovanie na GPS, Places návrhy a výber v
+pickeri, posun mapy so zmenou adresy, návrat bez potvrdenia, body z mapy/GPS, reálna trasa, štyri odhady,
+serverový quote pre Business. V tokoch so snímkami 3× `ride-options` a 3× `quotes`.
+
+**Neoverené / blokované:** cena pre body z Places — brána `TAXIDO_LOCAL_PLACES_BOOKING_APPROVED` je vypnutá a jej
+zapnutie vyžaduje rozhodnutie vlastníka účtu; checkout a živá jazda (GoPay Sandbox vypnutý); Driver Navigation a
+ARRIVE na živom zariadení. `BOOKING_OPERATIONAL_POINT_CONSISTENCY_VERIFIED` sa preto neudeľuje.
+
+## PLACES-EEA-COMPLIANCE & FINAL-UI-POLISH-01 (2026-12-22)
+
+Lokálne na `codex/customer-ui-01`, bez push a PR. Kód: `0aea4b6a`, `0899b4d9`, `b275062f` a nasledujúci commit
+(pevné tlačidlo výberu). Stav: `CUSTOMER_FINAL_UI_READY_FOR_VISUAL_APPROVAL`; vizuálne schválenie **PENDING**.
+
+- Markery (guľatý nástup, štvorcový cieľ), špendlík s ihlou a nadvihnutím (variant A), zaoblená trasa, systémové lišty
+  v oboch témach, Home panel podľa obsahu, úchyty panelov, kompaktné karty vozidiel s jedným „Vybrať …“ v pätičke,
+  krátke adresy, priamy prechod do checkoutu. Fallback „Zhrnutie jazdy“ ostáva pre nedostupné odhady.
+- Places: text vyhľadaného miesta sa pri mape nezobrazuje ([analýza](architecture/google-places-eea-compliance.md)).
+
+**Syntetické overenie:** Customer a Driver JVM, lint, debug/release/androidTest build; Route E2E 2/2, Checkout E2E 7/7
+(na `ea3675d1`, teda po presune tlačidla); Customer device sada mimo fixture/live testov: 115 testov, všetky prešli (113 na šírke 768 px, obe maticové na API 35); `BookingReviewTest` matice a test
+komponentov vyžadujú šírku ≥393 dp / presne 360 alebo 384 dp (overené na API 35, s hustotou 450).
+Driver device sada 184 testov: zostávajúce zlyhania boli viazané na nastavenie (200 % písmo, čisté oprávnenia –
+oba potom prešli) alebo na opt-in fixture (`DriverOffersRecoveryDeviceTest`, `PushDeviceTest`, nespustené s fixture).
+Opravené: `DriverBindingDeviceTest` a `RideTrackingDeviceTest` (chyby z `4aeafe58`).
+Nespustené: `CrossAppE2eDeviceTest`, `BookingCreateE2eDeviceTest`, `RideE2eDeviceTest` (posledné dva očakávajú hotovosť,
+ktorú appka nemá), landscape a `Live*`; párový `--detail` po zmene toku.
+
+**Živé overenie** (Play emulátor, lokálny stack): dve miesta cez Places → reálna trasa → štyri odhady
+(5 / 7 / 10 / 9 €) → quote Business → checkout s vypnutou kartou. Snímky Light/Dark, tri varianty špendlíka, videá
+v ignorovanom `.cache/`. Driver: iba mapa offline bez jazdy, stop markery na živej jazde neoverené.
+Brána bola zapnutá len env premennými procesu: schvaľovací flag, rozpočty z `backend/.env.routes-dev.local`
+(`dev.ps1` ich sám nenačíta) a Matrix limit 0.
+
+**Blokované:** hostovaná/produkčná aktivácia Places (odpoveď Google Support, rozhodnutie vlastníka), GoPay Sandbox,
+živá jazda a ARRIVE.
+
+## MOBILE-EXPERIENCE-QUALITY-02 (2026-12-22)
+
+Lokálne na `codex/customer-ui-01`, bez push a PR. Phosphor ikony, spodný panel, stavy a ilustrácie, objednávka,
+zárobky, dostupnosť, formuláre, marker vodiča, splash a launcher
+([pravidlá](architecture/mobile-experience-quality.md)). Testovaný produkčný kód `90dd2e15`; neskoršie commity menia
+iba testy a dokumentáciu. Vizuálne schválenie **PENDING**.
+
+**Syntetické overenie** (emulátory, bez živých Google/GoPay/Firebase volaní):
+
+- Customer (`8fe4507a`): JVM 433/0 zlyhaní, lint, debug build. Device sada API 37: 132 testov, 122 prešlo, 7
+  preskočených, 3 zlyhali pre šírku alebo orientáciu a prešli v požadovanej konfigurácii. Route E2E 2/2, Checkout E2E
+  7/7, BookingCreate a Ride 4/4 (vlastný wrapper, nie oficiálna brána). Jedno nevysvetlené zlyhanie
+  `processDeathStageOne…`, potom 5/5.
+- Driver (`d86cb0f7`): JVM 604/0, lint 0 chýb, device sada vrátane 200 % písma a landscape prešla; po zmene cieľového
+  markera (`90dd2e15`) JVM, lint a build znova prešli.
+- Párové E2E (`run_cust03_cross_app.py`, `90dd2e15` a s upravenými testami `9f6cd49a`): základ, detail, história,
+  zárobky, routes, tracking, termination, decline, expiry, push, recovery, series, gps-outage a obe poradia race,
+  každý 2 úspešné behy. Skoršie zlyhania: zastaraný test, nastavenie behu a inštalácia na emulátore; produkčná chyba
+  sa nenašla. `run_integration_gate.py` má upravený text (`725907b6`), ale **nebol spustený** (chýba jeho AVD).
+- Release build oboch aplikácií prešiel (nepodpísané APK).
+
+**Výkon** (emulátor API 35 so softvérovým renderovaním, debug buildy, rovnaký skript ako v QUALITY-01; „pred“ je
+uložené meranie po QUALITY-01, „po“ nové meranie, preto malé rozdiely môžu byť šum):
+
+| Appka | Janky snímky | p50 | p90 | p95 | p99 |
+|---|---|---|---|---|---|
+| Customer pred → po | 16,7 % → 14,1 % | 17 → 10 ms | 31 → 25 ms | 48 → 34 ms | 150 → 113 ms |
+| Driver pred → po | 14,3 % → 12,5 % | 17 → 12 ms | 18 → 21 ms | 18 → 26 ms | 29 → 32 ms |
+
+Studený štart (`am start -W`, nedebugovateľné buildy, medián 10 štartov, neprihlásená obrazovka): Customer
+394 → 412 ms, Driver 362 → 356 ms. Macrobenchmark infraštruktúra v repozitári nie je.
+
+**Neoverené:** fyzický telefón, haptika, manuálny TalkBack, splash na Androide 11 a starších, živá tmavá mapa a šípka so
+skutočným GPS, plynulosť mimo emulátora.
+
+## MOBILE-EXPERIENCE-QUALITY-01 (2026-12-22)
+
+Lokálne na `codex/customer-ui-01`, bez push a PR. Motion, spodný panel, pull-to-refresh, skeletony a stavy vstupov
+v oboch aplikáciách ([pravidlá a matica viditeľnosti](architecture/mobile-experience-quality.md)). Commity `5d4f1add`
+až `b0a3511a`. Vizuálne schválenie **PENDING**.
+
+**Syntetické overenie** (emulátory API 35/37, bez živých Google/GoPay volaní):
+
+- Customer: JVM 429/429, lint, debug/androidTest build; device sada 127 testov – zlyhania len pri nevyhovujúcej šírke
+  alebo orientácii, každý z nich prešiel vo svojej požadovanej konfigurácii. Route E2E 5 × 2/2, Checkout E2E 7/7,
+  BookingCreate a Ride 4/4 (už iba karta). Po poslednej úprave čakania na klávesnicu sa nezopakovala celá sada.
+- Driver: device sada 109 prešlo, 0 zlyhalo, 13 preskočených; cielene oprávnenia, 200 % písmo, landscape, obnova
+  ponuky a push; JVM 594/594.
+- Párové E2E (`run_cust03_cross_app.py`, na `00f97953` s opravami neskôr commitnutými ako `dedca9d3` a `b0a3511a`):
+  `--detail`, cancel/accept race, `--routes`, `--tracking`, `--offer-exit decline` aj `expiry` po 1 behu,
+  `--termination` 3/3.
+- Opravená produkčná chyba Drivera: pri hodinách telefónu pozadu za serverom prvá GPS poloha predchádzala tracking
+  grantu, server odpovedal `RIDE_TRACKING_INACTIVE` a zdieľanie skončilo do konca jazdy. Takéto polohy sa teraz preskočia.
+
+**Mapy (po párových E2E):** otvorenie na polohe používateľa overené na emulátore v oboch aplikáciách; Driver pád po
+štarte bez GPS polohy (NPE zo SDK a následne volanie mapy mimo hlavného vlákna) reprodukovaný a po oprave 2/2 bez pádu;
+vlastná šípka vodiča overená v Light/Dark. Otáčanie podľa kurzu overuje len unit test a ručne natočený marker –
+emulátor kurz neposiela.
+
+**Výkon** (`dumpsys gfxinfo`, rovnaký emulátor API 35, debug buildy, medián 3 behov po 5 cykloch prepnutia sekcií
+a posunu; snímky mapy sa nezapočítavajú; „pred“ je Customer build z rána 22. 12. a Driver build z 21. 12.):
+
+| Appka | Janky snímky | p50 | p90 | p95 | p99 |
+|---|---|---|---|---|---|
+| Customer pred → po | 32,4 % → 16,7 % | 19 → 17 ms | 69 → 31 ms | 133 → 48 ms | 150 → 150 ms |
+| Driver pred → po | 12,2 % → 14,3 % | 16 → 17 ms | 18 → 18 ms | 22 → 18 ms | 48 → 29 ms |
+
+Počty snímok sa medzi stavmi líšia (pribudli animácie, Driver zmenil menu na panel), preto ide len o orientačné
+porovnanie, nie o release benchmark.
+
+**Videá a snímky:** Customer a Driver, Light aj Dark, na živom lokálnom dev stacku; stavy načítania a chýb vyvolala
+nahrávacia proxy mimo produkčného kódu. Uložené v ignorovanom `.cache/`.
+
+**Otvorené z prezretia snímok:** tlačidlo počas načítania ukazuje text aj „· Načítava sa“ (staršie správanie, testy ho
+vyžadujú); mapa vodiča ostáva v tmavej téme svetlá; prázdna história a zárobky vodiča majú popri potiahnutí aj
+textové tlačidlá na obnovenie.
+
+**Nespustené / neoverené:** párové `--push`, `--recovery`, `--series`, `--gps-outage`, samostatné `--history` a
+`--earnings`; opt-in Driver fixture testy (arrival evidence, realtime, navigácia, recovery série, shift); živé Google
+dlaždice (logo nad panelom, blikanie mapy pri prepínaní sekcií); fyzické zariadenie a TalkBack na zariadení.
+
+## CUSTOMER-INTEGRATION-CLOSURE-01
+
+2026-12-21 · vetva `codex/customer-ui-01`; testovaný kód `74132c52` (tree `34a02107`), lokálne bez push. Dokumentačný commit nasleduje a kód nemení.
+
+- **Tracking (Customer):** `CUSTOMER_TRACKING_SYNTHETICALLY_VERIFIED` v rozsahu automatického režimu. Príčina pôvodného zlyhania `--detail`: (1) backend fixture mal vypnutý tracking grant (`TAXIDO_TRACKING_GRANT_ENABLED` je nový prepínač fixture), (2) Driver po odstránení druhého dialógu už nemá voliteľné zdieľanie, tracking ide iba cez automatický režim (`taxido.uat.rideTracking` + `taxido.uat.trackingGrant`), (3) testové selektory boli zastarané voči schválenému UI. Produkčný kód trackingu sa nemenil. Overené reťazcom Driver GPS → grant → backend → Customer `driverLocation` → panel: potvrdená poloha pri ASSIGNED, ARRIVED a IN_PROGRESS. Nie je to dôkaz pohybu: GPS v `--detail` je statický bod. Legacy scenár `--tracking` (DEMO03, súhlas cez dialóg) nebol aktualizovaný a padá pri prijatí jazdy; otvorený.
+- **Driver COMPLETE (zariadenie):** príčina potvrdená na emulátore: expirácia access tokenu počas potvrdenia retry → `REFRESHING` zahodil `DriverWorkspace` a ticho zrušil retry; druhá vrstva: STALE čítanie po rotácii v `revalidate()`; tretia: test čítal command súbor mimo zámku. Opravy `MainActivity` (workspace ostáva skomponovaný pod overlayom), `DriverSessionCoordinator.revalidate()` (jedno ohraničené dočítanie), test. Finálny beh: 7 jázd + process death, všetky retry na 1. pokus, DB invarianty (jeden COMPLETE, jedno zúčtovanie, jeden sandbox zárobok na jazdu). Neopravené: pri STORAGE chybe projekcia prepíše chybu (nízka závažnosť). `DRIVER_COMPLETE_DEVICE_RECOVERY_VERIFIED` platí pre Driver-only scenáre so syntetickým fixture.
+- **Paired `--detail`:** PASS: Customer login → quote → checkout → SEARCHING → ponuka → ASSIGNED → ARRIVED → IN_PROGRESS → COMPLETED, potvrdený capture, hodnotenie 4/5, história a detail, druhá jazda po zmene vozidla bez resetu aplikácií/DB, dva sandbox zárobky, Driver znova ONLINE. Fixture overil jeden booking na jazdu, jednu platbu, audit prechodov a lifecycle. Syntetické Google/GoPay, nie živé. `PAIRED_SYNTHETIC_RIDE_E2E_VERIFIED` platí pre dve po sebe idúce jazdy; samostatné recovery scenáre cez paired runner (`--recovery`, `--series` s Customer) neboli v tomto kroku spustené.
+- **Web:** päť zlyhaní `session.test.ts` spôsobil lokálny Node 22.11 (chýba Web Locks); na Node 24 typecheck a testy prechádzajú (322/322). Zdrojové súbory sú zhodné s `main`, CI Node 24 bolo zelené. Gate vyžaduje Node ≥ 24.15 (`engines`); lokálne overené na 24.14.
+- **Regresia na `74132c52`:** Customer JVM 408/0, Driver JVM 583/0, lint a debug/release/androidTest buildy oboch aplikácií OK, Customer Compose 49 testov, Checkout E2E 6/6, Route E2E 2/2, Driver Compose (Workspace 20, Shell 6, AutomaticRideTracking 1), Driver COMPLETE fault-injection, paired `--detail`, web typecheck + testy.
+- **Stabilita:** ActivityScenario „never becomes DESTROYED“, password recovery teardown a štart Testcontainers neboli v tomto kroku izolované; evidované ako otvorené. Žiadne retry ani sleep nenahrádza synchronizáciu.
+- **Backend `mvnw verify` na `74132c52`:** 2253 testov, 0 zlyhaní, 5 preskočených, BUILD SUCCESS.
+- **Živý Google (lokálny dev, ručne, nie z testov):** Customer debug s vlastným Maps/Places kľúčom na emulátore Android 35 s Google Play: Google Map sa načíta (`MapsInitializer` LATEST, bez chyby autorizácie), Places API (New) vracia reálne návrhy (Hlavná stanica, Eurovea). Bez Google Play services (AOSP obraz Android 37 `default`) Maps SDK nenabehne; na Android 37 zároveň aplikácia nedosiahne `10.0.2.2` (ochrana lokálnej siete), preto dev build používa `127.0.0.1` cez `adb reverse`. Snímky obrazovky sú pri `FLAG_SECURE` čierne. Kvôli izolovanému fixture backendu bez reálnych trás vyšlo „Nenašla sa overená cestná trasa“; živé Routes/quote a Driver Navigation SDK neboli overené.
+- **Otvorené:** Google Play prominent disclosure pre polohu (release gate), release SSE/tracking, hosted Google quotes, živé Android kľúče a Google overenie, vizuálny súhlas PENDING, legacy DEMO03 `--tracking`, paired recovery scenáre.
+
+## CUSTOMER-INTEGRATION-06B + 07B
+
+2026-12-21 · vetva `codex/customer-ui-01` nad `7325cbe8` (lokálne checkpointy, bez push).
+
+- INT-06B: `ActiveRidePanel` zapojený do `ActiveBookingScreen`; existujúce Compose testy aktualizované na nový text EXPIRED („Nenašli sme vodiča.“) a EČV cez content description (36 Compose testov PASS). Čítanie dokončenej jazdy pokračuje do serverového výsledku platby.
+- INT-07B: použité existujúce `PaymentResult`/`CompletedRideDetail`/`RideRatingSection`; nové komponenty nevznikli. Hodnotenie, História a Home pokrývajú existujúce testy INT-07A.
+- Driver: dialóg „Poloha počas vašej služby“ pri prvom ONLINE odstránený na pokyn používateľa (zostáva systémové povolenie Androidu). Pozor: Google Play môže pre trvalú polohu vyžadovať prominentné zverejnenie; rozhodnutie vlastní produkt.
+- Driver COMPLETE po strate odpovede: v JVM nereprodukovateľné (582 testov PASS, 4 nové regresné); defekt na zariadení ostáva OTVORENÝ, `DRIVER_COMPLETE_RECOVERY_VERIFIED` neplatí.
+- Paired E2E (Customer + Driver na dvoch emulátoroch, lokálny Spring Boot + PostgreSQL, syntetický GoPay a Google; nie živé): základný scenár a `--earnings` PASS (checkout → autorizácia → SEARCHING → ponuka → ASSIGNED → ARRIVED → IN_PROGRESS → COMPLETED → capture „Platba bola potvrdená“, jeden booking/offer/audit, jeden sandbox zárobok, pád procesu vodiča). Režim `--detail` (sledovanie polohy, hodnotenie v paired behu) nie je overený.
+- Fixture: jazda A→B má jednu 2 km etapu, aby ostali sumy 2,46/0,25/2,21; zastaralé selektory Driver cross-app testu neboli potrebné meniť.
+
+## CUSTOMER-INTEGRATION-05 + 06A
+
+2026-12-21 · vetva `codex/customer-ui-01` nad `71ea9cd7` (dva lokálne checkpointy, bez push) · Produkčný checkout a GoPay platobný tok Customer; samostatná prezentačná vrstva aktívnej jazdy (nezapojená).
+
+- INT-04 na zariadení: fixture so zapnutými verejnými odhadmi; panel ukázal štyri ceny z jedného requestu, `estimates ≥ 1` a `estimatesAuthenticated = 0` (žiadny Authorization ani Cookie), quote len pre vybranú kategóriu. Zmena kategórie zo zhrnutia ponuku uvoľní (opravený mŕtvy koniec výberu).
+- INT-05: kompaktný checkout (vozidlo, A → B, upraviť trasu, cena s DPH, „Pokračovať k platbe“, loading v CTA), GoPay sa otvorí raz po vytvorení zámeru, po serverom potvrdenej autorizácii automaticky aktívna jazda. Backend a payment kontrakt nezmenené.
+- Syntetický GoPay na lokálnom Spring Boot + PostgreSQL (nie živý ani sandbox): `CheckoutPaymentE2eDeviceTest` 6/6 PASS (autorizácia → aktívna jazda, zrušenie poskytovateľom, stratená odpoveď + replay s pôvodným kľúčom, recreate, proces smrť v dvoch inštrumentáciách). `RouteE2eDeviceTest` oba scenáre PASS.
+- INT-06A: `ActiveRidePresentation`/`ActiveRidePanel` + 13 JVM a 5 Compose testov; zapojenie do `RideScreen` je INT-06B.
+- Otvorené: vizuálny súhlas PENDING; občasná chyba `ActivityScenario` („Activity never becomes DESTROYED“, PAUSED) v rôznych UI testoch pri spoločnom behu, v izolácii/opakovaní PASS; ostatné ako pri INT-03.
+
+## CUSTOMER-INTEGRATION-03 FIX + 04 + 07A
+
+2026-12-21 · vetva `codex/customer-ui-01` nad `c74b0b1a` (tri lokálne checkpointy, bez push) · Oprava E2E po `recreate()`, výber vozidla s cenovými odhadmi a prezentácia platby/histórie.
+
+- E2E: `BookingState.paymentInProgress(epoch)` s príznakom `committing` zabráni presmerovaniu na checkout pri obnove na pozadí. `RouteE2eDeviceTest` oba scenáre (dve inštrumentácie, `force-stop` medzi nimi) PASS proti lokálnemu Spring fixture. Schválená zmena asercie: zmena nástupu zneplatní pôvodný quote a server vydá nový (bez hosted coverage vo fixture); odmietnutie pokrytia ostáva v backend a Customer testoch.
+- INT-04: `POST /api/v1/public/ride-options` (bez Authorization a cookies, test transportu) pre štyri odhady, `POST /api/v1/quotes` len pre vybranú kategóriu; zmena ceny vyžaduje potvrdenie zákazníka. JVM + `VehicleSelectionDeviceTest` 4/4. Živý Google nebol volaný.
+- INT-07A: `PaymentResultSection` a spol. zapojené do `RideScreen`; VOIDED = „Úhrada nebola zúčtovaná“, nie potvrdená platba ani definitívne zlyhanie. `RideHistoryDeviceTest` + `RidePresentationDeviceTest` PASS; životný cyklus aktívnej jazdy nezmenený.
+- Backend `mvnw verify` na strome `c74b0b1a` + neuložené zmeny: 2253 testov, 0 zlyhaní, 5 preskočených, BUILD SUCCESS. Driver JVM 578/578. Web `tsc` čistý; `npm test` 317/322, 5 zlyhaní v `session.test.ts` (nesúvisia s A → B, na baseline neoverené).
+- Otvorené: vizuálny súhlas PENDING; živé Google/Android kľúče po INT-07; možný flake fázy jedna E2E (raz zlyhala, opakovanie PASS); `ActivityScenario.close` pri teste obnovy hesla; Driver COMPLETE retry; SSE/tracking.
+
+## CUSTOMER-INTEGRATION-03 + NO-STOPS-01
+
+2026-12-21 · vetva `codex/customer-ui-01` nad `121bce4a` (neuložené zmeny, lokálny checkpoint) · Produkčný editor trasy Customer Android a produktové rozhodnutie „jazda je jedna preprava z bodu A do bodu B“.
+
+- Customer: kompaktné prepojené polia Nástup/Cieľ, zvýraznenie aktívneho poľa, X, výmena miest, moja poloha, návrhy Google Places, ručné spresnenie na mape len pri nakonfigurovanej mape (inak pravdivý text), kontextové CTA; nad pôvodným `RouteViewModel`, bez druhého GPS/Places/route stavu. Známe zlyhanie `denied…` bola systémová permission dialóg v testovacom prostredí (nie produkčné UI); test teraz odoberá povolenie deterministicky (`pm revoke` + user-fixed) a zachováva asercie recovery.
+- NO-STOPS-01: medzizastávky odstránené z Customer (draft, UI, parser), Driver (parsery presne 2 body, UI, navigačný owner bez posunu na ďalšiu zastávku), webu (draft, kontrakty) aj backendu (`RouteRequest(pickup, dropoff)`, Routes bez `intermediates`, `POST /quotes` a `/public/ride-options` odmietnu neprázdne `stops` kódom 400; prázdny starý `stops` sa toleruje a odpoveď ho vracia ako konštantné `[]`). Bez novej migrácie: uložené snapshoty držia `stops: []`, čo spĺňa existujúce DB kontroly; staré migrácie nezmenené. Historické bookingy s VIA ostávajú čitateľné (Customer detail, web).
+- Testy so zastávkami boli podľa rozhodnutia zmazané alebo prepísané na A → B; ostatné asercie nezoslabené.
+- Documentation impact: `docs/architecture/{customer-android,backend,adr-006-google-routing,web,anonymous-pricing-and-availability,data-model}.md`; historické správy a dôkazy nezmenené (zmienky o VIA v nich sú história).
+- Otvorené: vizuálny súhlas PENDING; živé Google/Android kľúče a Navigation SDK odložené po INT-07; `ActivityScenario.close` pri teste obnovy hesla a pred touto zmenou existujúci presmerovanie na checkout po `recreate()` v I24 E2E ostávajú nevyriešené; web `session.test.ts` 5 testov (cross-tab/rotation) zlyháva mimo rozsahu zmeny.
+
+## CUSTOMER-INTEGRATION-02
+
+2026-12-20 · vetva `codex/customer-ui-01` nad `66078c6e` · Customer Android: schválený UI návrh zapojený do
+produkčného prihlásenia, overenia e-mailu, domova, navigácie, účtu a profilu; bez zmien ViewModelov a API.
+
+- Customer JVM 303/303, lint 0 chýb / 23 varovaní, debug + release (nepodpísaný) + test APK; release bez debug fixtures.
+- API 37 emulátor, 117 testov: 91 PASS, 1 známe zlyhanie `deniedLocationAndEightStableStops…` (INT-03), 15 preskočených, 10 bez backend fixture nespustených.
+- Lokálny Spring + PostgreSQL + Mailpit: `CustomerE2eDeviceTest` registrácia → overenie → profil → smrť procesu → odhlásenie → druhý účet PASS. Google a GoPay vypnuté.
+- Otvorené: vizuálny súhlas PENDING; `accountProfileRecovery…` v tom istom súbore očakáva staré UI obnovy hesla (nespustený); DS-01 `generate_ds01.py --check` hlási drift už od INT-01; fyzické zariadenie a TalkBack neoverené.
+## DEV-GOOGLE-01
+
+2026-12-21 · vetva `codex/customer-ui-01` nad `0e190dfb` · Lokálny vývoj so živým Google a izolácia automatických testov.
+
+- Customer debug dostane Maps/Places kľúč z ignorovaného `local.properties` (`taxido.debug.google.enabled=true`) bez príznaku `-Ptaxido.uat.liveGoogle`; `./dev.ps1 -DeviceSerial <serial>` zostaví a nainštaluje Customer aj Driver debug a vypíše ON/OFF pre každú Google službu. Backend Routes/Matrix a web Maps boli živé už predtým.
+- Izolácia: `./test.ps1` ide cez `-Ptaxido.synthetic=true` (ignoruje `local.properties`); Gradle odmietne `*UnitTest`/`*AndroidTest`/`connected*` s živým Customer alebo Driver kľúčom (overené na zástupných kľúčoch, bez Google volania).
+- DS-01: aktívna neutrálna paleta, `brandAccent`, typografia a medzery sú v `design-tokens.implementation.json`; `generate_ds01.py` generuje bajt po bajte aktuálny Kotlin, `--check`, `audit_ds01.py` a 8 `test_ds01.py` PASS. Plum `design-tokens.reference.json` je historická, hash-pinnutá.
+- JVM: Customer 303/303, Driver 578/578; lint, debug, release (nepodpísaný) a test APK oboch aplikácií zostavené.
+- Živé volania: 1× Routes `computeRoutes` a 1× `computeRouteMatrix` priamo s backend kľúčom (HTTP 200, Matrix 13 018 m / 858 s); nie cez Spring provider. Android kľúče a Navigation SDK neoverené.
+- `CustomerE2eDeviceTest` registrácia/profil/odhlásenie PASS; test obnovy hesla aktualizovaný na odkaz (`/nove-heslo#token=`) a fixture na slovenský predmet e-mailu; jeho telo prejde, no `ActivityScenario.close` po teste vyprší (aktivita ostane PAUSED) – príčina neizolovaná.
+- Otvorené: samostatné Android kľúče (Customer Maps/Places, Driver Navigation) chýbajú v `local.properties`, preto živá Customer/Driver mapa, Places a Navigation SDK, snímky a MP4 nie sú vytvorené; vizuálny súhlas INT-02 PENDING.
+
 ## ARCHITECTURE-SIMPLIFICATION-02
 
 Zdroj je lokálna vetva `codex/local-dev-simplification-01`, HEAD
