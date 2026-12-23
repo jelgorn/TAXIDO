@@ -3,30 +3,10 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
-| checked_ref_web_route_ux_01 | 2026-12-16 · `af09f2a` + rozpracovaná vetva `codex/local-dev-simplification-01`. [Overenie](../STATUS.md#web-route-ux-01). |
-| checked_ref_data_fix_01 | 2026-11-30 · `main` / `d3ec612bcc00305b51e62d684402b230009d3567` + DATA-FIX-01 WIP; ABORTED snapshot a payment časové validácie. [Overenie](../STATUS.md#data-fix-01). |
 | status | CURRENT |
 | owner | Web maintainer; Backend maintainer pre integračné hranice |
 | scope | Súčasný Next.js runtime, klientský stav, auth, customer booking a provider hranice |
 | sources | [Web zdroje](../../web/src), [Next konfigurácia](../../web/next.config.ts), [package](../../web/package.json), [backend](backend.md), [matica](../FEATURE_MATRIX.md) |
-| checked_at | 2026-11-21 |
-| checked_ref | 8a6a3cd8bcb59d34c8daef37125be57b137a530a + P6 documentation WIP; statická kontrola bez nových aplikačných/live behov. |
-| checked_scope | CLEANUP-15: commitnutý web/Full-App kontrakt a TLS limit; staršie RIDE-DETAIL commit-blocked výsledky sú historické. Predchádzajúce rozsahy: RIDE-DETAIL-01 (2026-11-19): nová sekcia; ostatné sekcie zachovávajú pôvodnú provenance. Evidencia a source identity v STATUS#ride-detail-01. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. RIDE-DETAIL-03 (2026-11-19): web-only MagicPath UI parita, vlastná evidencia v STATUS#ride-detail-03. RIDE-DETAIL FINALIZATION: výslovný vizuálny súhlas pre Moje jazdy/detail v dev; pás odstránený z capture harnessu; commit BLOCKED, evidencia v STATUS#ride-detail-finalization. |
-
-## 1. Účel a overený baseline
-
-Toto je referencia Next.js projektu na `8a6a3cd8bcb59d34c8daef37125be57b137a530a` + P6 dokumentačný WIP.
-Pôvodný DOC-03D1 baseline `898cfb36de6afd6f011eaf0b1f2ff00c4a875c70` a jeho vtedajšie dirty/ref poznámky
-sú historické. Webový CARD-only Full-App test a skutočná V41 provenance sú commitnuté v
-`5e3b3d521a310dbbb548528ebae1f7e63f3583bb`; predchádzajúce build/TS, checkout 24/24, browser 1/1
-a Android fázy 2/2 patria CLEANUP-10 identite v [STATUS](../STATUS.md#cleanup-15).
-Full-App Playwright používa `ignoreHTTPSErrors: true`: browser beh neoveruje produkčnú TLS dôveru.
-GoPay je mock, AUTHORIZED nie je CAPTURED a CAPTURE zostáva iba queued. CLEANUP-15 nespustil nový build/E2E.
-
-[Overview](overview.md) vlastní systémový kontext, [backend](backend.md) business/security orchestráciu,
-[data-model](data-model.md) konceptuálnu DB architektúru a Flyway fyzickú schému.
-[FEATURE_MATRIX](../FEATURE_MATRIX.md) zostáva autoritou rozsahu/aktivácie,
-[STATUS](../STATUS.md#overenie) vykonaných testov a gates. Testové odkazy nižšie sú definície, nie nový PASS.
 
 ## Customer UX/UI refaktor — 2026-11-19
 
@@ -48,7 +28,7 @@ List API neobsahuje overené adresy a detail ich nenahrádza vymysleným textom.
 platobný prehľad ponecháva viditeľné rozlíšenie DEMO/SANDBOX a stav úhrady.
 [Štýly](../../web/src/styles/CustomerExperience.css) dopĺňajú existujúci TAXIDO CSS systém;
 nevzniká nová aplikácia, backendová vrstva ani UI dependency. Overenie vlastní
-[STATUS](../STATUS.md#web-ux01), vizuálny súhlas zostáva samostatný gate.
+[STATUS](../STATUS.md), vizuálny súhlas zostáva samostatný gate.
 
 ### WEB UX-02 — prezentácia a hranice
 
@@ -63,7 +43,7 @@ QuoteCheckout číta pôvodnú private capability; loading/error/unavailable sú
 opakuje iba GET capability. Predchádzajúci odhad je viditeľný iba pri zmene ceny; aj nezmenenú
 platnú ponuku treba explicitne odsúhlasiť. PaymentSummary rozlišuje rezerváciu, inkaso,
 vrátenie a neznámy výsledok; demo a sandbox označenie nemení finančné dáta.
-[Overenie a otvorené gates](../STATUS.md#web-ux02); [payment referencia](web-payment-intent-lifecycle.md#web-ux02).
+[Overenie a otvorené gates](../STATUS.md); [payment referencia](web-payment-intent-lifecycle.md#web-ux02).
 
 ## 2. Runtime a štruktúra projektu
 
@@ -78,7 +58,7 @@ Next.js. Vstavaná `agentUpgrade: security` kontrola zostáva aktívna. Registry
 a [GHSA-vc7v-qv4w-wrv8](https://github.com/vercel/next.js/security/advisories/GHSA-vc7v-qv4w-wrv8),
 opravené od 16.4.5; použitá stabilná verzia je 16.4.6. Nejde o dôkaz zneužitia TAXIDO.
 Cookie/CSRF, RouteDraft, cenový výpočet a Booking API sa týmto upgrade nemenia.
-Aktuálne kontroly a ich dirty source identitu vlastní [STATUS](../STATUS.md#web-sec-01).
+Aktuálne kontroly a ich dirty source identitu vlastní [STATUS](../STATUS.md).
 
 | Koreň | Zodpovednosť |
 |---|---|
@@ -155,7 +135,7 @@ Nie je to všeobecný /api/* passthrough; Driver/Admin API ani Google link/unlin
 Next nemá vlastný business JSON mapper, login endpoint, token issuer ani cookie rewriter.
 Browser posiela cookies pre same-origin request; rewrite ich dopraví k Springu a jeho Set-Cookie odpoveď späť.
 Konfigurácia nemení Spring doménové chyby na lokálne úspechy. HTTPS ingress/runbook má vlastné podmienky:
-[web HTTPS deployment gate](../development/web-next-https-deployment-gate.md).
+[web HTTPS deployment gate](../operations/web-https.md).
 Same-origin proxy sama nepreukazuje bezpečný nasadený TLS endpoint.
 
 [SpringClient](../../web/src/lib/api/client.ts) používa credentials=same-origin, cache=no-store, redirect=error a 15 s deadline.
@@ -428,7 +408,7 @@ a [provider fixture](../../web/tests/fixtures/google-provider.js).
 
 Rám a focus indikátor vlastní vonkajší adresný riadok. Dokumentované časti `input` a `focus-ring` odovzdajú rám aplikácii. `prediction-list` využíva šírku celého riadka vrátane slotu X a rešpektuje priestor vizuálneho viewportu. Výber, atribúciu a načítavanie Places spravuje UI Kit. Čakajúci detail možno zrušiť cez X. Potvrdená adresa používa vertikálny atribučný detail s hlavným názvom a adresou podľa dostupnosti. Mapový bod sa kontroluje v existujúcom mapovom dialógu. [Verejné rozhranie widgetu](https://developers.google.com/maps/documentation/javascript/reference/places-widget#BasicPlaceAutocompleteElement).
 
-Odmietnutie GPS ponúkne pomoc, pričom ďalší klik na ikonu nevytvára nový dialóg prehliadača. Stav adresy sa tým nemení. Výmena oznamuje výsledok iba v živej oblasti pre čítačky. Spoločný toast má pevnú polohu, neblokuje kliknutia a zaniká po troch sekundách. Formulárové hlásenie je pri prihlasovacom tlačidle. Pri spoločnom výpadku mapa a Places používajú jedinú obnovu, chyba Routes má retry vo svojom bannere. Mobilný súhrn vozidiel necháva viac priestoru poslednej karte a zachováva cenu, dostupnosť aj čas platnosti. [Overenie](../STATUS.md#web-route-ux-03-final).
+Odmietnutie GPS ponúkne pomoc, pričom ďalší klik na ikonu nevytvára nový dialóg prehliadača. Stav adresy sa tým nemení. Výmena oznamuje výsledok iba v živej oblasti pre čítačky. Spoločný toast má pevnú polohu, neblokuje kliknutia a zaniká po troch sekundách. Formulárové hlásenie je pri prihlasovacom tlačidle. Pri spoločnom výpadku mapa a Places používajú jedinú obnovu, chyba Routes má retry vo svojom bannere. Mobilný súhrn vozidiel necháva viac priestoru poslednej karte a zachováva cenu, dostupnosť aj čas platnosti. [Overenie](../STATUS.md).
 
 ## 11. Chyby, výkon a prístupnosť
 
@@ -494,7 +474,7 @@ skutočný payment endpoint a rozlišuje autorizáciu, úhradu, DEMO a SANDBOX.
 Hodnotenie sa odošle raz, bez automatického mutation retry; výsledok sa zosúladí novým GET.
 Profilový obrázok používa originový autorizovaný `driver-image` s `unoptimized` Next Image;
 payload validator odmieta cudzie URL. Rewrite allowlist pridáva iba rating a driver-image.
-Browser/axe a vizuálny súhlas: [STATUS](../STATUS.md#ride-detail-01).
+Browser/axe a vizuálny súhlas: [STATUS](../STATUS.md).
 
 
 ## RIDE-DETAIL-02 — adresný audit a malé layout opravy (2026-11-19)
@@ -522,7 +502,7 @@ Mobilný label journey kroku sa môže zalomiť: pri 320 px a pozdržanom fonte 
 (predtým 37 px). Nezmenili sa texty, brand tokeny, stavové rozhodnutia ani navigační owners.
 Regresia meria 320/375/390/768/1280/1440 px, layout počas načítania fontov, dotykové plochy a axe.
 Pôvodný jednorazový výsledok 394/390 nie je automaticky vysvetlený reprodukciou 322/320; výsledok
-je samostatne evidovaný v [STATUS](../STATUS.md#ride-detail-02).
+je samostatne evidovaný v [STATUS](../STATUS.md).
 
 Hierarchia oproti aktuálnemu Customer Android `BookingStatusPanel`: oba klienty začínajú stavom a
 rozlišujú cenu od skutočného payment výsledku. Android dnes ukazuje cenu/kategóriu/čas pred surovými
@@ -585,33 +565,5 @@ Opakované vysvetlenia, timeline/súradnice a časy obnovy sú sekundárne. Moje
 zoznam/taby/pagináciu: trasa a cena sú dominantné, stav krátky, dátum/kategória sekundárne, desktop dve
 kompaktné karty v riadku. Nadpisy kariet majú správnu h2 hierarchiu bez duplicitného názvu tabu.
 
-Implementácia a overenie patria [STATUS](../STATUS.md#ride-detail-03); následný výslovný vizuálny súhlas pre aktuálny dev eviduje [FINALIZATION](../STATUS.md#ride-detail-finalization).
+Implementácia a overenie patria [STATUS](../STATUS.md); následný výslovný vizuálny súhlas pre aktuálny dev eviduje [FINALIZATION](../STATUS.md).
 Nevzniká serverový reverse geocoding, retenčné schválenie, live provider ani release aktivácia.
-
-## RIDE-DETAIL FINALIZATION — pôvod testových snímok
-
-Žlté označenie izolovaného fixture vkladali do DOM iba screenshotové vetvy testov
-`ride-detail-parity.spec.ts`, `ride-detail-hardening.spec.ts` a `handoff.spec.ts`.
-Finalizácia odstránila tieto injekcie pri zdroji; produkčný UI kód a layout zostali nezmenené.
-Capture opt-in sa zachoval, nepribudlo automatické snímanie. Fixture anotácia je súčasťou
-Playwright výsledku a každá capture má JSON prílohu `synthetic: true`, `provider: mock`,
-scenár/šírku alebo font stage. Report označuje syntetické snímky mimo zákazníckeho UI.
-Staršie reporty a snímky ostávajú historickým dôkazom. Podmienené demo platobné upozornenia
-v root layout/TaxidoFrame a všetky bezpečnostné/environmentálne gates zostali nezmenené.
-
-Používateľ výslovne schválil Moje jazdy a Detail jazdy pre aktuálny dev vzhľad; bez ďalšieho redizajnu.
-Tento súhlas nie je produkčný release gate ani schválenie ostatných obrazoviek. Finálne overenie
-a blokovanie kompletného commitu pre neoddelené staršie WIP závislosti vlastní
-[STATUS](../STATUS.md#ride-detail-finalization).
-
-### BOOKING-EXPERIENCE-01
-
-Trasa a vozidlá používajú jeden objednávkový priestor. Prihlásenému zákazníkovi sa po potvrdení dvoch použiteľných bodov načíta jeden odhad. Rovnaká odpoveď nesie cestnú geometriu, dĺžku, čas jazdy a štyri kategórie. URL `/jazda/vyber` zostáva funkčná aj pri návrate z prihlásenia. Checkout používa záväzný session/CSRF quote s novým serverovým výpočtom a explicitné odsúhlasenie aktuálnej ceny pred existujúcim GoPay postupom. [ExperienceProvider](../../web/src/features/experience/ExperienceProvider.tsx) · [Checkout](../../web/src/components/design/Checkout.tsx)
-
-Identitu odhadu tvorí relácia a účet, potvrdené body v poradí, ich pôvod, prípadné Place ID. Tarifná oblasť vzniká pri klasifikácii potvrdených bodov na serveri. Platnosť určuje existujúci čas odhadu. Nová identita zruší čakajúcu odpoveď. Rovnakú identitu používa výber vozidla, zmena témy, viewport aj návrat z checkoutu. Prázdny a rozpracovaný anonymný formulár nevytvára odhad. Klient používa existujúci limitovaný transport pre verejný odhad iba v oprávnenom objednávkovom režime. Trasa nezačína Matrix. [Odhad](../../web/src/features/route/ride-options.ts) · [Kontrakt](../../web/src/lib/api/ride-options.ts)
-
-Adresný editor používa natívne predikcie Basic Places UI Kit, skrátený horizontálny detail s názvom a adresou a verejné `gmp-select`/`gmp-load`. Mapu aktualizujú potvrdené body a overená cestná polyline. Vymazanie odstráni bod a odhad, pričom druhý bod zostáva. Editor mapy používa stredovú značku s jedným potvrdením. Stav mapy sa počas výberu vozidla nemení. Výber z Places ostáva náhľadom. Skutočné počty `GetPlace` a `GetPhotoMedia` závisia aj od správania natívneho SDK. [Mapový komponent](../../web/src/features/route/GoogleRouteMap.tsx) · [Google UI Kit](https://developers.google.com/maps/documentation/javascript/adopt-places-ui-kit)
-
-Basic UI Kit sa účtuje za autocomplete session. Detail UI Kit má samostatné SKU. Basic vystavuje iba ID a detail verejne vystavuje ID, polohu a viewport. `PlaceAutocompleteElement` a vlastný editor nad Autocomplete Data API alebo Places (New) vedia získať názov cez pole predikcie alebo field mask detailu. Pri EEA pravidlách má vizuálne spojenie Places API názvu/adresy s mapou obmedzenie, ktoré výnimka pre UI Kit nerieši pre Places API. Geocoding podľa Place ID má podobné obmedzenie pre formátovaný názov. Kvôli existujúcej kombinácii mapy a adresy zostáva natívne zobrazenie aj s atribúciou a odkazmi. [SKU a relácie](https://developers.google.com/maps/billing-and-pricing/sku-details/places) · [EEA §6, §15–16](https://cloud.google.com/terms/maps-platform/eea/maps-service-terms)
-
-Pre priamu jazdu je kandidát `Waypoint.placeId` plus serverový resolver obsluhovanosti a tarifnej obce s nezávislým dátovým pôvodom. Región z požiadavky sám nevypovedá o obci cieľa ani o letiskovom nástupe. Pilotné Place ID väzby môžu preukázať tento kontrakt na malej vzorke. Dlhodobý resolver má overiť pôvod a dostupnosť cestného bodu bez univerzálneho ručného zoznamu adries. Dispatch potrebuje spoľahlivý bod pre PostGIS predvýber, Matrix, navigáciu a ARRIVE. V65/V67 obsahujú časové hranice pre dočasné body, takže budúci kontrakt musí preukázať jazdu dlhšiu než retencia aj recovery a idempotentný replay s nezávislým finančným záznamom. [Otvorený kontrakt #69](https://github.com/jelgorn/TAXIDO/issues/69#issuecomment-7805148814) · [EEA §3.3.2](https://cloud.google.com/terms/maps-platform/eea) · [Routes waypoints](https://developers.google.com/maps/documentation/routes/specify_location)

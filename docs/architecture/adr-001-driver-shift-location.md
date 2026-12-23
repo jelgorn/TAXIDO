@@ -6,9 +6,7 @@
 | status | DRAFT |
 | owner | Driver Android maintainer; produktový/privacy vlastník |
 | scope | DRV-LOCATION-UX-01: disclosure, permission a dispatch/ride lifecycle |
-| sources | Zadanie DRV-LOCATION-UX-01; [DriverShift](../../mobile/driver-android/app/src/main/java/eu/taxido/mobile/core/location/DriverShift.kt), [MD02](../product/android-driver-shift-service.md), [governance](../GOVERNANCE.md) |
-| checked_at | 2026-11-07 |
-| checked_ref | 1e1e64ed5bcf5fdd4039770bedb703801e4fb52a + WIP DRV-LOCATION-UX-01 |
+| sources | Zadanie DRV-LOCATION-UX-01; [DriverShift](../../mobile/driver-android/app/src/main/java/eu/taxido/mobile/core/location/DriverShift.kt), [MD02](../../mobile/driver-android/README.md), [governance](../GOVERNANCE.md) |
 | decision | PROPOSED; implementácia autorizovaná zadaním, samostatné doménové/privacy schválenie nebolo doložené |
 
 Pôvodný flow oddeľoval ONLINE, dispatch consent, OS grant a ride consent. ACCEPT ukončil službu.
@@ -33,4 +31,4 @@ Stop/OFFLINE/logout/revokácia zastavia zber; manuálne ride príkazy sú nezáv
 
 Povinný spoločný customer consent bol odmietnutý: voliteľné zdieľanie sa nesmie ticho zmeniť
 na povinné. Release ride gate zostáva OFF. ADR nie je právne ani release schválenie.
-Implementáciu a testy eviduje [STATUS](../STATUS.md#drv-location-ux01).
+Implementáciu a testy eviduje [STATUS](../STATUS.md).

@@ -7,8 +7,6 @@
 | owner | Design System maintainer; Customer Android maintainer |
 | scope | Aktuálny rozsah DS-01 nástrojov; pôvodný trojplatformový pilot nižšie je historický |
 | sources | [Generátor](generate_ds01.py), [audit](audit_ds01.py), [regresie](test_ds01.py), [referencia](design-tokens.reference.json), [mapovanie](design-tokens.implementation.json) |
-| checked_at | 2026-11-25 |
-| checked_ref | 22cc02157703266eda28432f5e1bdf12f8443cc2 + ANDROID-INPUT-IME-20261125 WIP; source identity a overenia v STATUS#android-input-ime-20261125. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + lokálny CUST-UI-02 WIP; source identity a vykonané kontroly v STATUS#cust-ui-02. Staršie sekcie zachovávajú pôvodnú provenance. |
 
 ## CUST-UI-02 — Customer overrides (2026-11-24)
 
@@ -16,7 +14,7 @@ Implementation mapovanie dopĺňa `customerPaletteOverrides` a `customerShapeOve
 schváleného CUST-UI-02 zadania / MagicPath revízie `470407397555445760`. Generátor ich aplikuje
 iba na Customer; nemení hash ani obsah importovanej reference a nevytvára Web/Driver výstupy.
 Audit naďalej meria reálne generované Kotlin hodnoty, nie iba referenčnú paletu.
-Validácia a testovaná source identity: [STATUS](../STATUS.md#cust-ui-02).
+Validácia a testovaná source identity: [STATUS](../STATUS.md).
 
 ## Aktuálny rozsah — CLEANUP-02
 
@@ -127,12 +125,12 @@ React a Compose komponenty sú samostatne implementované, nie generované.
   Android vstupné polia podľa zadania z 2026-11-25 používajú jediný stavový rámik
   (default neutrálny, focused primary, error danger, disabled utlmený); vonkajší
   focus kruh sa ku vstupnému rámiku nepridáva. Ostatné komponenty zachovávajú pôvodný focus kontrakt.
-  Implementácia a overenie: [STATUS](../STATUS.md#android-input-ime-20261125).
+  Implementácia a overenie: [STATUS](../STATUS.md).
 - **Disabled:** nepriehľadný alt/muted, žiadna univerzálna opacity. Aj disabled
   text plní interný cieľ 4,5:1; nejde o tvrdenie, že WCAG túto hodnotu vyžaduje
   pre neaktívne komponenty.
 - **Motion:** pôvodný blueprint 160 ms (rozsah 120–220 ms); Android stlačenie 90 ms, stav 200 ms, obrazovka 240 ms
-  ([mobilné pravidlá](../architecture/mobile-experience-quality.md#motion)); web reduced-motion = 0 ms.
+  ([mobilné pravidlá](mobile-experience.md#motion)); web reduced-motion = 0 ms.
   Loading používa text bez nekonečnej vlastnej animácie.
 - **Font weights:** iba skutočné Regular 400 a Bold 700, bez syntetických váh.
 - **Button radius:** option 14; Surface/Card 20; future Input 12 a Sheet 28

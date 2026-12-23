@@ -6,23 +6,19 @@
 | status | CURRENT |
 | owner | Backend/payments maintainer; authorized Sandbox operator |
 | scope | Explicit isolated Sandbox E2E, callback ingress, uncertain-operation handling and rollback |
-| sources | [Lifecycle](../architecture/web-payment-intent-lifecycle.md), [runner](../../ops/staging/Run-GoPaySandboxGate.ps1), [configuration](../../backend/src/main/resources/application.yaml), [verification](../STATUS.md#gopay04a) |
-| checked_at | 2026-11-28 |
-| checked_ref | `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + WIP. [Presný V42 rozsah a identity](../STATUS.md#demo-02-prep). |
-| checked_ref_demo_pay_guard_01 | `dev` / `6488d1fdd2046097b51141ec60cf0936de0d418c` + V46 working-tree changes. [Evidence](../STATUS.md#demo-pay-guard-01). |
-| checked_scope | DEMO-PAY-GUARD-01 V46 durable native budget. Historical DEMO-13-I controlled native checkout a DEMO-02-PREP V42 admission/A/B/ingress regresie. CLEANUP-15 a staršie V40/V41 checkpointy zachovávajú pôvodné identity. |
+| sources | [Lifecycle](../architecture/web-payment-intent-lifecycle.md), [runner](../../ops/staging/Run-GoPaySandboxGate.ps1), [configuration](../../backend/src/main/resources/application.yaml), [verification](../STATUS.md) |
 
 ## Routing decision on 2026-12-16 (#127)
 
 Scenario A/B routing instructions and graph preparation below are historical.
 The legacy runners cannot start new financial sessions. Keep recovery and ingress
-shutdown available for existing journals. Use [offline CARD](../product/full-ride-integration.md#offline-ride-83a)
+shutdown available for existing journals. Use offline CARD
 for synthetic verification. Live owned quotes remain blocked by #69.
 
 ## Historical CLEANUP-15 tooling checkpoint — P5 committed, providers OFF
 
 The guarded tooling is committed in `8a6a3cd8bcb59d34c8daef37125be57b137a530a`.
-Prior CLEANUP-14 checks and exact source identity are recorded in [STATUS](../STATUS.md#cleanup-15);
+Prior CLEANUP-14 checks and exact source identity are recorded in [STATUS](../STATUS.md);
 CLEANUP-15 only reviews documentation and source. No provider, DB, tunnel or financial operation was run.
 
 | Class | Existing entry points and boundary |
@@ -167,8 +163,8 @@ customer account, 10 intents total and 10,000 EUR cents cumulative across the tw
 slots. DEC-02 still requires the actual account UUIDs, merchant, credentials, budget UUID/reference,
 time window and activation authorization. DEC-08 requires individual manual quote and financial
 operation approval, separate callback provenance and
-authenticated S2S evidence. [Controlled verification and historical V42 evidence](../STATUS.md#demo-pay-guard-01).
-[Previous DEMO-02-PREP scope](../STATUS.md#demo-02-prep).
+authenticated S2S evidence. [Controlled verification and historical V42 evidence](../STATUS.md).
+[Previous DEMO-02-PREP scope](../STATUS.md).
 
 ### Isolated staging activation and quote approval (V47)
 
@@ -227,7 +223,7 @@ GOPAY-04C is closed as **AUTH_CANCEL_VOID_VERIFIED** for the owner-approved fina
 Full E2E evidence is **PARTIAL / NOT_FULLY_VERIFIED**. The original runner returned exit 1
 before two asynchronous callbacks arrived; its corrected wait has controlled regression coverage.
 Independent callback sender provenance remains **NOT_VERIFIED**. Historical runtime/provider
-audits and their SHA checks are in [closure STATUS](../STATUS.md#gopay04c-close).
+audits and their SHA checks are in [closure STATUS](../STATUS.md).
 
 The last live audit on 2026-11-15 verified the final payment 3311229350 and the prior payment
 3311227842 as CANCELED, with no held authorization, unresolved operation, capture or refund.
@@ -742,7 +738,7 @@ Request approval for the closed public rehearsal on that origin. DNS writes are 
    settlement, and a plan to continue reconciliation if the connector is interrupted.
 
 The 2026-11-15 approved rehearsal loaded the sealed configuration, verified the assigned
-public origin, then loaded the closed allowlist. The [status and sanitized evidence](../STATUS.md#gopay04b-quick)
+public origin, then loaded the closed allowlist. The [status and sanitized evidence](../STATUS.md)
 record the temporary origin, the verified Customer flow and shutdown after zero unresolved operations.
 The tested hostname was retired. Confirm the next approved origin stays reachable through reconciliation
 and request a fresh server quote before any separate Scenario A financial authorization.
@@ -848,7 +844,7 @@ For one separately approved final Scenario A:
 
 The final financial attempt remains unactivated. Approval must explicitly cover only this new
 Scenario A. B–E remain outside its scope. The detailed test and audit results are in
-[STATUS](../STATUS.md#gopay04c-final).
+[STATUS](../STATUS.md).
 
 ### Executed owner-approved final attempt on 2026-11-15
 
@@ -862,7 +858,7 @@ new Booking. The runner returned exit 1 because it checked notification count im
 after confirmed void. Actual callbacks reached the controller five seconds later. Its bounded
 wait now requires both confirmed void and a received notification, without any new provider
 mutation. The controlled delayed-notification regression passed. Provider delivery identity
-remains NOT_VERIFIED. The [final audit](../STATUS.md#gopay04c-final-session) records both
+remains NOT_VERIFIED. The [final audit](../STATUS.md) records both
 provider identities, preserved journals and the independent terminal status checks.
 
 After quiescence the public connector and temporary proxy were stopped, with external
@@ -872,7 +868,7 @@ remain available for private diagnostics. This completed attempt must not be lau
 <a id="gopay-04a-isolated-local-osrm-proposal-and-scenario-a-approval-gates"></a>
 ## GOPAY-04A: isolated local OSRM and Scenario A approval gates
 
-The 2026-11-15 [final local preparation](../STATUS.md#gopay04a-final-preparation) supersedes the
+The 2026-11-15 [final local preparation](../STATUS.md) supersedes the
 pending local coverage, tariff, identity and DB TLS items in the OSRM notes below.
 
 ### Closed local environment, ready for the public ingress approval step

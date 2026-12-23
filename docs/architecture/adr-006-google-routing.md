@@ -7,8 +7,6 @@
 | decision | ACCEPTED |
 | owner | Vlastník TAXIDO |
 | scope | Cestné metriky, ETA, geografická kontrola príchodu, hranice testovania |
-| checked_at | 2026-12-18 |
-| checked_ref | af09f2a32307f73c1e2e90862c04d7bc57453f68 + lokálny WIP |
 | sources | [Rozhodnutie vlastníka z 16. 12. 2026](https://github.com/jelgorn/TAXIDO/issues/127), [poradie brán](https://github.com/jelgorn/TAXIDO/issues/126) |
 
 ## Problém
@@ -24,7 +22,7 @@ Pri výpadku sa nenahrádzajú metriky ani ETA. Nedostupnosť môže zabrániť 
 Predvolená aktivácia zostáva vypnutá. Živý OWNED quote je obmedzený na profil `local` s loopback väzbou.
 Historické snapshoty a migrácie ostávajú zachované.
 
-[Offline CARD](../product/full-ride-integration.md#offline-ride-83a) používa lokálne odpovede
+Offline CARD používa lokálne odpovede
 Routes, Matrix a GoPay iba z testovacích zdrojov. Výsledok nepreukazuje kvalitu
 živých dát, oprávnenia, kapacitu ani pripravenosť na nasadenie.
 

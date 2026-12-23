@@ -3,18 +3,10 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
-| checked_ref_data_fix_02 | 2026-11-30 · V51 a lokálny kandidát nad `d747184ce01dbf35b4a7db4b5823a66fe4b48a62`. [Overenie](../STATUS.md#data-fix-02). |
-| checked_ref_api_02 | 2026-12-02 · Kontrola nad `efcf4eb45016f31f7bd5796c3ce76383256c3787`. [Rozsah a dôkazy](../STATUS.md#api-02). |
-| checked_ref_data_fix_01 | 2026-11-30 · `main` / `d3ec612bcc00305b51e62d684402b230009d3567` + DATA-FIX-01 WIP; assignment audit a profilové timestamps. [Overenie](../STATUS.md#data-fix-01). |
-| checked_ref_finops_02 | 2026-11-29. V50 v lokálnom WIP nad `592a959f6cac416d76dc12ad5856d209da7f3485`. [Rozsah a overenie](../STATUS.md#finops-02). |
-| checked_ref_finops_01b | 2026-11-28. Pracovný strom nad `beb4fbef1a6d87f859ef8afe7308de9948cab963`. [Overenie](../STATUS.md#finops-01b). |
 | status | CURRENT |
 | owner | Backend maintainer; vlastníci domén |
 | scope | Backend moduly, application hranice, bezpečnosť, transakcie a orchestrácia |
-| sources | [Java](../../backend/src/main/java/eu/taxido/backend/), [Maven](../../backend/pom.xml), [konfigurácia](../../backend/src/main/resources/application.yaml), [boundary test](../../backend/src/test/java/eu/taxido/backend/ModuleBoundaryTest.java), [dátový model](data-model.md) |
-| checked_at | 2026-11-25 |
-| checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01 WIP; aktuálna source identity a overenia v STATUS#auth-ux-01. Predchádzajúca referencia: 8a6a3cd8bcb59d34c8daef37125be57b137a530a + P6 documentation WIP; statická kontrola bez nových aplikačných/live behov. |
-| checked_scope | AUTH-UX-01: Identity V42, Customer verification/recovery a web fallback; konfigurácia a overenie v STATUS#auth-ux-01. Predchádzajúci scope: CLEANUP-15: aktuálny V41, GoPay a vyradený ADMIN dispatch/recovery; staršie technické checkpointy ostávajú historické. Predchádzajúce rozsahy: RIDE-DETAIL-01 (2026-11-19): nová sekcia; ostatné sekcie zachovávajú pôvodnú provenance. Evidencia a source identity v STATUS#ride-detail-01. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. CLEANUP-01 (2026-11-20): iba oprava recovery test odkazu a rozlíšenie historického kontraktu od dnešného regression testu; staticky na dev a2ae5bedab202ef796ad073d95ada4e3cacdb981 + zachovaný WIP, bez nového aplikačného PASS. |
+| sources | [Java](../../backend/src/main/java/eu/taxido/backend), [Maven](../../backend/pom.xml), [konfigurácia](../../backend/src/main/resources/application.yaml), [boundary test](../../backend/src/test/java/eu/taxido/backend/ModuleBoundaryTest.java), [dátový model](data-model.md) |
 
 ## API-02 — Kompatibilita REST a realtime
 
@@ -28,7 +20,7 @@ RT-02A pridáva explicitný bootstrap a reconciliation pod `active-v2`. Pôvodn�
   Pre technický DEMO gate vlastník schválil spoločný historický baseline H
   `efcf4eb45016f31f7bd5796c3ce76383256c3787`. Over pre každý klientsky typ H → H,
   H → N, N → N a rollback N → H. Distribúcia, podpora release verzií a povolenie aditívneho
-  rollout-u majú samostatné dôkazy v [STATUS](../STATUS.md#api-02-r01).
+  rollout-u majú samostatné dôkazy v [STATUS](../STATUS.md).
 - REST reader validuje povinné hodnoty, explicitnú nullability, typy, jednotky, menu, korelácie,
   timestampy a bezpečnostné predpoklady. Odpoveď premietne do známych polí. Nové nepovinné polia,
   vnorené metadáta a iné poradie členov sú kompatibilné v otvorenej projekcii iba po overení
@@ -92,7 +84,7 @@ RT-04 [#55](https://github.com/jelgorn/TAXIDO/issues/55) integruje Customer/Web 
 payment a location recovery. REST vlastní commands, GPS, snapshots a autoritatívne čítania.
 FCM zostáva best-effort signálom na prebudenie. SSE aktivácia vyžaduje samostatný rollout gate.
 
-## 1. Účel a baseline
+## 1. Účel a hranice
 
 FINOPS-01B vlastní spoločnú Google usage rezerváciu v aplikačnej vrstve Pricingu. Routes používa
 samostatnú krátku transakciu pred každým pokusom. Dispatch používa rovnaký aplikačný port v
@@ -102,21 +94,15 @@ Dispatch overí lease v transakcii a po commite načíta aktuálny lease podľa 
 Pricing potom porovná čerstvý DB čas s koncom lease a pacifickým billing mesiacom rezervácie.
 Adaptér opäť uplatní existujúce search a round deadlines pred odoslaním.
 Routes používa rovnaké overenie mesiaca po vlastnom commite. Zlyhanie rezervácie rollbackne aj V25.
-V25 aj Google emitujú úspešnú rezerváciu po potvrdenom commite. [Overenie](../STATUS.md#finops-02)
-
-Pôvodný staticky preskúmaný baseline DOC-03C je `9844bf60cba50f9a59312c6e0270975f593ae263` na dev.
-Backend zdroje sa v DOC-03C nemenili. Novšia geospatial zmena má samostatný rozsah v sekcii 18.
-Podľa lokálne známej origin/dev zostávajú nepushnuté dokumentačné commity 6c60174, c80a660 a 9844bf6;
-remote sa v DOC-03C neobnovoval. Nejde o novú hosted CI ani runtime verifikáciu.
+V25 aj Google emitujú úspešnú rezerváciu po potvrdenom commite. [Overenie](../STATUS.md)
 
 Tento dokument vlastní vnútornú architektúru. [Overview](overview.md) vlastní systémový kontext,
 [data-model](data-model.md) konceptuálny DB model a [Flyway](../../backend/src/main/resources/db/migration) fyzické DDL.
-[FEATURE_MATRIX](../FEATURE_MATRIX.md) vlastní implementáciu/aktiváciu a [STATUS](../STATUS.md#overenie) vykonané overenia.
-Nižšie uvedené testy sú odkazy na definície; v DOC-03C sa nové aplikačné testy ani live integrácie nespúšťali.
+[FEATURE_MATRIX](../FEATURE_MATRIX.md) vlastní implementáciu/aktiváciu a [STATUS](../STATUS.md) vykonané overenia.
 
-### Hranica pri uzavretí P1–P5
+### Platby a dispatch
 
-Pri uzavretí P1–P5 bol Flyway na V41. PostgreSQL 17/PostGIS je povinný priestorový engine od V34.
+PostgreSQL 17/PostGIS je povinný priestorový engine od V34.
 V35 ponecháva automatické SYSTEM offers a ruší manuálny ADMIN dispatch/read/takeover/abort.
 Historické ABORTED a pôvodné audity zostávajú čitateľné. Nové Bookings sú iba CARD po serverom
 overenej GoPay autorizácii; legacy CASH a DEMO zostávajú historické reads/exaktné receipts.
@@ -124,7 +110,7 @@ Durable GoPay worker, callback/status observations a finančné operácie sú im
 AUTHORIZED nie je CAPTURED; COMPLETE iba frontuje CAPTURE, nie vykonaný settlement alebo earnings.
 V41 je `V41__customer_ride_details.sql`; skutočnú Flyway identitu kontroluje Full-App fixture/provenance test.
 Podrobnosti vlastní [payment lifecycle](web-payment-intent-lifecycle.md), [dispatch ADR](adr-003-postgis-automatic-dispatch.md)
-a [STATUS](../STATUS.md#cleanup-15). Staršie DOC-03C toky/DEMO a recovery opisy nižšie opisujú pôvodné etapy;
+a [STATUS](../STATUS.md). Staršie DOC-03C toky/DEMO a recovery opisy nižšie opisujú pôvodné etapy;
 pri odlišnosti má prednosť táto aktuálna hranica a sekcia 19. Nejde o nový runtime/testový PASS.
 
 <a id="persistent-snapshots"></a>
@@ -147,7 +133,7 @@ DPH aplikuje na nezaokrúhlený základ, net a gross zaokrúhľuje na centy `HAL
 `gross − net`. Čítačka obnovuje uložené hodnoty bez výpočtu podľa dnešnej tarify.
 Dohodnutá suma a mena sú relačne viazané medzi quote, bookingom, intentom a payment recordom.
 Budúce pravidlá môžu dostať vlastnú verziu tarify/algoritmu a snapshot formát iba pri zmene štruktúry.
-[Vlastníctvo a inventár](data-model.md#persistent-json) · [Overenie](../STATUS.md#data-fix-02)
+[Vlastníctvo a inventár](data-model.md#persistent-json) · [Overenie](../STATUS.md)
 
 ## 2. Runtime a vstupné body
 
@@ -203,7 +189,7 @@ JDBC výraz `GREATEST(updated_at, ?)` porovnáva čas s aktuálnou hodnotou v ri
 Aj stavové zmeny entity zachovajú už uložený čas pri spätnom posune hodín. Onboarding s menom
 vracia `updatedAt` priamo z JDBC `UPDATE … RETURNING`, takže výsledok nezávisí od objektu Driver
 v JPA persistence context. Profilový zápis a nový obrázok ostávajú v jednej transakcii.
-Ride snapshoty a pôvodné fotografie sú historické. [Nezávislé finálne review](../STATUS.md#data-fix-01-final-review).
+Ride snapshoty a pôvodné fotografie sú historické. [Nezávislé finálne review](../STATUS.md).
 
 ## 5. Skutočné medzimodulové závislosti
 
@@ -264,7 +250,7 @@ priradenia alebo rezervácie commitnuté počas čítania sú viditeľné až v 
 Profil a aktuálne priradenie číta Driver application rozhranie. Dispatch a Booking overujú a
 projektujú vlastnú rezerváciu v existujúcich hraniciach. Čítanie neberie writer lock.
 Autorita príkazov a GPS zápisov zostáva na ich pôvodných endpointoch.
-[HTTP a Android kontrakt](../product/android-driver-operations.md#driver-readiness-rt-00).
+[HTTP a Android kontrakt](../../mobile/driver-android/README.md).
 
 ## 7. Security architektúra
 
@@ -437,7 +423,7 @@ zhodnú sadu Driver APK (variant, podpis, hash a compile-time HTTPS origin), bac
 s týmto GET pravidlom. Fyzické overenie patrí tejto zostave.
 [API-02 #31](https://github.com/jelgorn/TAXIDO/issues/31) · [Release manifest #94](https://github.com/jelgorn/TAXIDO/issues/94).
 
-[Klientsky kontrakt](../product/android-driver-operations.md#obnova-pôvodného-príkazu-50).
+[Klientsky kontrakt](../../mobile/driver-android/README.md).
 
 H. [DriverLocationService](../../backend/src/main/java/eu/taxido/backend/drivers/application/DriverLocationService.java) vlastní dispatch GPS, nie Customer GPS.
 [RideLocationService](../../backend/src/main/java/eu/taxido/backend/dispatch/application/RideLocationService.java) prijíma bod od priradeného DRIVER,
@@ -497,7 +483,7 @@ Zvyšok je rezerva na uvoľnenie ostatných zdrojov. [Staging nástroj](../../op
 ukončenia overuje hostový smoke.
 
 Spoločný JDBC pool, DB zámky a dlhý DB cleanup môžu naďalej zvyšovať lag core jobov. Lokálne
-meranie izolácie a stav hostového overenia eviduje [STATUS](../STATUS.md#txd-002).
+meranie izolácie a stav hostového overenia eviduje [STATUS](../STATUS.md).
 
 I. [PaymentIntentService](../../backend/src/main/java/eu/taxido/backend/payments/application/PaymentIntentService.java)
 a [GoPayLifecycle](../../backend/src/main/java/eu/taxido/backend/payments/application/GoPayLifecycle.java)
@@ -506,7 +492,7 @@ je default false a povoľuje sa iba explicitne overenému Sandbox lifecycle. Cal
 id hint; finančnú autoritu má autentifikovaný v3 status. AUTHORIZED a platný pôvodný quote založia
 jediný Booking; COMPLETED frontuje capture, cancellation/expiry/abort void, ADMIN approval full refund.
 Sieť beží mimo DB transakcií; UNKNOWN finančné POST sa neopakujú naslepo. Aktuálny [payment lifecycle](web-payment-intent-lifecycle.md)
-vlastní kontrakty/operatívu; [STATUS](../STATUS.md#gopay02) výsledky. Demo adaptéry sú iba testové typy;
+vlastní kontrakty/operatívu; [STATUS](../STATUS.md) výsledky. Demo adaptéry sú iba testové typy;
 nové syntetické earnings/payouts sú vypnuté, historické čítanie zachované.
 
 ## 12. Adaptéry a tok J — push/FCM
@@ -598,7 +584,7 @@ Nový testový výsledok patrí do STATUS; historický PASS sa nepreberá ako ov
 
 
 Rozšírenie z 6. 11. 2026 nad `70472235a79f697e645e1405962f8e64b75b093f` + necommitnuté EARN-01 zmeny;
-predchádzajúce sekcie uchovávajú svoj pôvodný rozsah kontroly. Aktuálne overenie vlastní [STATUS](../STATUS.md#earn01).
+predchádzajúce sekcie uchovávajú svoj pôvodný rozsah kontroly. Aktuálne overenie vlastní [STATUS](../STATUS.md).
 [Earnings](../../backend/src/main/java/eu/taxido/backend/earnings) vlastní ledger a read API,
 [V31](../../backend/src/main/resources/db/migration/V31__driver_demo_earnings_ledger.sql) jeho fyzické invarianty.
 Dispatch a Payments volajú iba application hranicu EarningsService; Earnings neimportuje Dispatch ani cudzie repositories.
@@ -657,11 +643,6 @@ Syntetický príklad kontraktu (nie skutočné zúčtovanie ani obchodná sadzba
 Android integrácia EARN-02 zostáva mimo tejto zmeny. Schválenie komerčnej provízie, právne/daňové účtovanie,
 retencia, viac mien, fleet split a reálne payouts sú samostatné business rozhodnutia.
 
-## 18. TAXIDO-DB-GEO-01 — nahradený experimentálny checkpoint
-
-Trojica geografických stratégií bola nahradená rozhodnutím [ADR-003](adr-003-postgis-automatic-dispatch.md).
-Pôvodné namerané výsledky ostávajú historickým dôkazom v [STATUS](../STATUS.md#db-geo-01).
-
 ## 19. PostGIS a automatický dispatch
 
 PostgreSQL 17 a PostGIS v schéme taxido_geo sú povinné. Nie je dostupný prepínač geografickej
@@ -696,13 +677,13 @@ samostatný default-OFF flag; vyžaduje schválené riadky s approval_reference.
 je neaktívny DRAFT. Existujúce zákaznícke pokrytie trasy a ceny sa nemenia.
 
 Provisioning, backup/restore a rollback vlastní [runbook](../../backend/README.md#postgis-only).
-Benchmark a aktuálne výsledky vlastní [STATUS](../STATUS.md#postgis-only).
+Benchmark a aktuálne výsledky vlastní [STATUS](../STATUS.md).
 
 <a id="ride-detail-01"></a>
 ## RIDE-DETAIL-01 — zákaznícky detail, snapshot a hodnotenie
 
 Owner: Backend/DB maintainer. Scope: aditívny kontrakt zákazníckeho detailu v dirty WIP z 2026-11-19;
-aktiváciu a výsledky testov vlastní [STATUS](../STATUS.md#ride-detail-01).
+aktiváciu a výsledky testov vlastní [STATUS](../STATUS.md).
 
 - `POST /api/v1/quotes` prijíma voliteľné `labels` v poradí pickup, dropoff (bez medzizastávok; neprázdne `stops` v požiadavke je 400): `name` (200),
   `formattedAddress` (500), `placeId` (300), `source` (`PLACES|MAP|GPS|MANUAL|UNKNOWN`). Počet
@@ -748,42 +729,9 @@ aktiváciu a výsledky testov vlastní [STATUS](../STATUS.md#ride-detail-01).
 
 
 <a id="ride-detail-02"></a>
-## RIDE-DETAIL-02 — overenie a návrh adresného doplnenia (2026-11-19)
-
-Existujúci driver exception advice pokrýva aj `DriverCustomerProfileController`: neplatné meno/obrázok
-vracia sanitizované 400 a neznámy vodič 404, vždy `no-store`. HTTP regresia je v
-`BookingFulfillmentIntegrationTest`. Ownership, CSRF/bearer, snapshot a lifecycle owners sa nemenia.
-Dôkazy finálneho stromu vlastní [STATUS](../STATUS.md#ride-detail-02).
-
-**Návrh serverového reverse geocodingu — DRAFT / NEEDS_REVIEW, neimplementované, neaktivované.**
-Súčasný `RoutingProvider` overuje cestné metriky a geografiu; jeho výsledok neobsahuje poštovú adresu.
-`GoogleRoutesRoutingProvider.FIELD_MASK` nemá adresné údaje.
-Úplné adresné pokrytie map/GPS/manual potrebuje samostatnú adresnú capability v existujúcej
-provider architektúre, bez nového backendu alebo zmeny cenovej autority:
-
-- Pricing application by vlastnila port pre adresný opis bodu; konkrétny názov/kontrakt ešte nie je API.
-  Infrastructure adapter a explicitná konfigurácia by sa vyberali rovnakým spôsobom ako
-  `PricingConfiguration` / `RoutingSettings`; predvolený stav DISABLED. Fixture adapter je čisto offline.
-- Vstupom sú výlučne validované body vlastnej cenovej ponuky. Provider nesmie prijať URL od klienta,
-  meniť súradnice, trasu, municipality, cenu ani poradie. Volanie prebehne mimo otvorenej DB transakcie;
-  uloženie musí znova overiť ownera, identitu ponuky a poradie bodov. Staré booking snapshoty sa spätne
-  neprepisujú. Pri Places treba odlíšiť providerom overené Place ID od nedôveryhodného klientského textu.
-- Serverový kľúč, pevný HTTPS endpoint bez redirectov, ohraničený čas/veľkosť odpovede/concurrency,
-  schema/content-type validácia, sanitizácia a žiadne súradnice, adresy ani kľúče v diagnostických logoch.
-  Zdieľaný `GoogleCallBudget` treba zahrnúť do schváleného rozpočtu spolu s routing/matrix a doplniť
-  purpose limit; súčasná kapacita nie je automatickým schválením ďalších platených volaní.
-- Dedup iba v rámci schváleného účelu a doby; persistentný cache vyžaduje samostatné potvrdenie
-  provider podmienok a privacy pravidiel. Timeout/429/prázdny alebo nejednoznačný výsledok ponechá
-  adresu null; nevyrába sa adresa zo súradníc ani z názvu mesta. Cenová autorita zostáva nedotknutá.
-- Nová provenance, čas overenia a verification hodnota vyžadujú novú migráciu a kompatibilný kontrakt:
-  V41 povoľuje iba UNVERIFIED a zostáva nemenná. Žiadne nové verified enum hodnoty dnes neexistujú.
-- Oddelené gates: offline implementácia + unit/HTTP fixture a DB testy; následne výslovné schválenie
-  účtu, produktu, účelu, kľúča, kvóty, regiónu, uloženia a maximálneho počtu živých volaní; až potom
-  samostatne zaznamenaný live provider proof. V RIDE-DETAIL-02 sa nové platené volania nevykonali.
-
 ## AUTH-UX-01 — verification a password recovery (2026-11-25)
 
-Baseline `922305777777205a7f04eee7b667a8019c778ad7` + WIP, samostatné [overenie a gates](../STATUS.md#auth-ux-01). IdentityService, PasswordResetService, RefreshSessionService a durable SMTP dispatcher zostávajú jedinými ownermi. Voliteľný mobile login parameter po password proof obnoví verification UI bez session. Credential-bound oprava pending adresy používa obmedzenú V42 funkciu a generické 202; neznižuje OTP budget. Reset odkazy vznikajú výhradne z explicitného HTTPS originu, majú token vo fragmente a sú spotrebované iba confirm POST. V42 dopĺňa last_requested_at pre resend cooldown; atómová zmena hesla, revokácia všetkých sessions a outbox notice zostávajú v jednej transakcii. SMTP mimo DB lockov, hashed/one-use credentials a web cookie/CSRF hranice sú zachované. [Klientský kontrakt a prevádzková konfigurácia](../product/android-customer-authentication.md).
+Baseline `922305777777205a7f04eee7b667a8019c778ad7` + WIP, samostatné [overenie a gates](../STATUS.md). IdentityService, PasswordResetService, RefreshSessionService a durable SMTP dispatcher zostávajú jedinými ownermi. Voliteľný mobile login parameter po password proof obnoví verification UI bez session. Credential-bound oprava pending adresy používa obmedzenú V42 funkciu a generické 202; neznižuje OTP budget. Reset odkazy vznikajú výhradne z explicitného HTTPS originu, majú token vo fragmente a sú spotrebované iba confirm POST. V42 dopĺňa last_requested_at pre resend cooldown; atómová zmena hesla, revokácia všetkých sessions a outbox notice zostávajú v jednej transakcii. SMTP mimo DB lockov, hashed/one-use credentials a web cookie/CSRF hranice sú zachované. [Klientský kontrakt a prevádzková konfigurácia](customer-auth.md).
 
 
 <a id="sandbox-driver-earnings"></a>
@@ -827,4 +775,4 @@ zapnutie odmietajú. Pri vypnutí prijímania nových snapshotov izolovaný prof
 už prijaté záväzky. Prenos prijatého bookingu mimo izolovaného profilu zlyhá pri COMPLETE
 a zachová retry. Aktivácia, reálna platba a nasadenie majú samostatné schválenia.
 Očakávaná schéma pre tento JAR je V43 aj pri vypnutom writere.
-[Overenie](../STATUS.md#demo-04-e).
+[Overenie](../STATUS.md).

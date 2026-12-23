@@ -7,8 +7,6 @@
 | owner | Product owner; Backend/payments and DB maintainers |
 | scope | New payment methods, provider trust, durable financial operations and Booking consent |
 | sources | Explicit TAXIDO-GOPAY-02 user request of 2026-11-12; [lifecycle](web-payment-intent-lifecycle.md); [V36–V39](../../backend/src/main/resources/db/migration) |
-| checked_at | 2026-11-14 |
-| checked_ref | c2c4ccda76cf21177135a0f0d7379deb33a449d5 + GOPAY-03 dirty implementation; not a release approval |
 | decision | ACCEPTED product/task scope; owner confirmed Sandbox capabilities, provider verification pending, activation OFF |
 
 ## Decision

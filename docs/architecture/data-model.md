@@ -3,19 +3,10 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
-| checked_ref_pay_08 | 2026-12-12 · V64, lokálny kandidát nad `d3440cc2be9b9c98894f7e6201918e34321e55bf`. [Overenie](../STATUS.md#pay-08). |
-| checked_ref_data_fix_03i | 2026-12-11 · V63 v lokálnom kandidátovi nad `c5221e0072bc66e6969f72df5e50bb3c8eb0c81b`. [Overenie](../STATUS.md#data-fix-03i). |
-| checked_ref_data_fix_03a | 2026-12-01 · baseline `97423d246ea5cee2f4799a531e73af09588477a8` + WP01 WIP. [Overenie](../STATUS.md#data-fix-03a). |
-| checked_ref_data_fix_02 | 2026-11-30 · V51 a lokálny kandidát nad `d747184ce01dbf35b4a7db4b5823a66fe4b48a62`. [Overenie](../STATUS.md#data-fix-02). |
-| checked_ref_finops_02 | 2026-11-29. V50 v lokálnom WIP nad `592a959f6cac416d76dc12ad5856d209da7f3485`. [Rozsah a overenie](../STATUS.md#finops-02). |
-| checked_ref_finops_01b | 2026-11-28. Pracovný strom nad `beb4fbef1a6d87f859ef8afe7308de9948cab963`. [Overenie](../STATUS.md#finops-01b). |
 | status | CURRENT |
 | owner | Backend/DB maintainer; vlastníci domén |
 | scope | Konceptuálny dátový model, vlastníctvo, významné väzby a integračné invarianty |
-| sources | [Flyway](../../backend/src/main/resources/db/migration), [bootstrap](../../backend/docker/postgres/bootstrap.sql), [Java](../../backend/src/main/java/eu/taxido/backend), [systémový prehľad](overview.md), [overenia](../STATUS.md#overenie) |
-| checked_at | 2026-11-25 |
-| checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01 WIP; aktuálna source identity a overenia v STATUS#auth-ux-01. Predchádzajúca referencia: 8a6a3cd8bcb59d34c8daef37125be57b137a530a + P6 documentation WIP; statická kontrola bez nových aplikačných/live behov. |
-| checked_scope | AUTH-UX-01: Identity V42, Customer verification/recovery a web fallback; konfigurácia a overenie v STATUS#auth-ux-01. Predchádzajúci scope: CLEANUP-15: aktuálne migračné poradie V1–V41; pôvodný V31 inventár/ERD je historický podklad s aditívnymi rozšíreniami nižšie. Predchádzajúce rozsahy: RIDE-DETAIL-01 (2026-11-19): nová sekcia; ostatné sekcie zachovávajú pôvodnú provenance. Evidencia a source identity v STATUS#ride-detail-01. RIDE-DETAIL-02 (2026-11-19): hardening a nové dôkazy/návrhy, vlastné source identity v STATUS#ride-detail-02. |
+| sources | [Flyway](../../backend/src/main/resources/db/migration), [bootstrap](../../backend/docker/postgres/bootstrap.sql), [Java](../../backend/src/main/java/eu/taxido/backend), [systémový prehľad](overview.md), [overenia](../STATUS.md) |
 
 ## 1. Účel a overený baseline
 
@@ -32,9 +23,9 @@ nepripnutý alebo odlišný scope. Runtime číta `google_usage_period` a nemá 
 bindingu ani counterov. Legacy agregáty ostávajú uložené. Pri nejednoznačnom cutoveri
 rezervácie čakajú na uzavretie blokovaných období. Schválená retencia je
 90 uzavretých dní a 13 uzavretých mesiacov. V48 neposkytuje runtime mazanie ani cleanup worker.
-[Zdrojový stav a overenie](../STATUS.md#finops-01b)
+[Zdrojový stav a overenie](../STATUS.md)
 
-Pred AUTH-UX-01 bol zdrojový rozsah Flyway V1–V41 na revízii uvedenej v metadátach; AUTH-UX-01 pridáva V42 v samostatnom scope nižšie. V34 vyžaduje PostGIS, V35 ruší manuálny dispatch/recovery, V36–V40 zavádzajú durable CARD-only GoPay a V41 zákaznícky detail jazdy. Aktuálne rozšírenia sú uvedené nižšie; živá DB sa v CLEANUP-15 nekontrolovala. [Výsledky](../STATUS.md#cleanup-15).
+Pred AUTH-UX-01 bol zdrojový rozsah Flyway V1–V41 na revízii uvedenej v metadátach; AUTH-UX-01 pridáva V42 v samostatnom scope nižšie. V34 vyžaduje PostGIS, V35 ruší manuálny dispatch/recovery, V36–V40 zavádzajú durable CARD-only GoPay a V41 zákaznícky detail jazdy. Aktuálne rozšírenia sú uvedené nižšie; živá DB sa v CLEANUP-15 nekontrolovala. [Výsledky](../STATUS.md).
 
 **Historický DOC-03B baseline:**
 
@@ -73,7 +64,7 @@ Typy, presné názvy constraints/indexov, delete actions a oprávnenia určuje S
 | V51 | Explicitná verzia JSONB cenových snapshotov a booking creation receipt |
 | V52 | Dôkaz bezpečného legacy DEMO výberu, izolácia cleanupu a konečná kontrola termínu sandbox admission. [Platobný kontrakt](web-payment-intent-lifecycle.md#legacy-intent-retention-v52). |
 
-Kandidát V52 nahrádza telá `taxido.cleanup_payment_intents` a `taxido.reserve_staging_sandbox_quote` pri zachovaní vlastníkov, ACL, podpisov funkcií a auditu. Fyzické väzby k intentu zahŕňajú jeho eventy, booking, payment record, GoPay payment a reconcile request. GoPay operácie, observations, audity, notification buckets a sandbox rezervácie sú odvodené cez provider parent alebo jeho identitu. Booking sa kontroluje aj cez spoločný quote. Sandbox approval môže rezervovať quote bez priameho FK na quote alebo intent. Cleanup pri `READ COMMITTED` kontroluje oba identifikátory pod zdieľaným zámkom. Admission získa write lock pred riadkom approval a budgetom a po zápise overí všetky tri termíny. Všetky existujúce constraints a triggery ostávajú v platnosti. [Finálne overenie](../STATUS.md#data-fix-03a-final).
+Kandidát V52 nahrádza telá `taxido.cleanup_payment_intents` a `taxido.reserve_staging_sandbox_quote` pri zachovaní vlastníkov, ACL, podpisov funkcií a auditu. Fyzické väzby k intentu zahŕňajú jeho eventy, booking, payment record, GoPay payment a reconcile request. GoPay operácie, observations, audity, notification buckets a sandbox rezervácie sú odvodené cez provider parent alebo jeho identitu. Booking sa kontroluje aj cez spoločný quote. Sandbox approval môže rezervovať quote bez priameho FK na quote alebo intent. Cleanup pri `READ COMMITTED` kontroluje oba identifikátory pod zdieľaným zámkom. Admission získa write lock pred riadkom approval a budgetom a po zápise overí všetky tri termíny. Všetky existujúce constraints a triggery ostávajú v platnosti. [Finálne overenie](../STATUS.md).
 
 <a id="persistent-json"></a>
 ### Perzistentné JSONB kontrakty
@@ -122,7 +113,7 @@ Deferred triggery vyžadujú accrual receipt a správny owner/vozidlo/ponuku, pr
 PK/UNIQUE vynucujú jednu akruálnu položku na Booking a eventy 1/2 bez duplikátov; PostgreSQL overí aj HALF_UP províziu a rozklad gross.
 Projekcie sú SELECT nad ledgerom; história ani policy sa neprepisujú. Neexistuje všeobecný runtime UPDATE/DELETE/TRUNCATE/DDL grant
 ani nový SECURITY DEFINER vstup. Podrobné významy/konfiguráciu vlastní [backend](backend.md#17-taxido-earn-01-interný-demo-ledger-vodiča),
-čerstvé migračné/ACL overenie [STATUS](../STATUS.md#earn01). Pôvodný DOC-03B baseline vyššie zostáva historicky rozlíšený.
+čerstvé migračné/ACL overenie [STATUS](../STATUS.md). Pôvodný DOC-03B baseline vyššie zostáva historicky rozlíšený.
 
 ## 4. Konceptuálny ERD
 
@@ -409,7 +400,7 @@ Nie je to schválený všeobecný GDPR/finančný retenčný plán ani prísľub
 
 Fyzickú schému vlastní [Flyway](../../backend/src/main/resources/db/migration), konceptuálne vysvetlenie tento dokument,
 systémové kontajnery [overview](overview.md). [Index](../README.md) registruje autoritu;
-[FEATURE_MATRIX](../FEATURE_MATRIX.md) vlastní implementáciu/aktiváciu a [STATUS](../STATUS.md#overenie) vykonané overenia.
+[FEATURE_MATRIX](../FEATURE_MATRIX.md) vlastní implementáciu/aktiváciu a [STATUS](../STATUS.md) vykonané overenia.
 Testové odkazy v sekcii 6 sú definície, nie nový PASS tohto HEAD.
 
 Osobitne relevantné sú [BookingReceiptIntegrityIntegrationTest](../../backend/src/test/java/eu/taxido/backend/BookingReceiptIntegrityIntegrationTest.java)
@@ -512,7 +503,7 @@ súbežný nový assignment bez odmazania fotografie a zachovať booking/payment
 
 ## AUTH-UX-01 — Identity V42 (2026-11-25)
 
-Na baseline `922305777777205a7f04eee7b667a8019c778ad7` + AUTH-UX-01 WIP pribúda V42; predchádzajúci V41 inventár vyššie je historický scope. `correct_pending_email(uuid,text)` je SECURITY DEFINER s fixným search_path a iba EXECUTE grantom pre runtime. Mení výhradne pending účet bez verified timestampu, rešpektuje unikátnosť adresy; aplikačná služba pred volaním vyžaduje heslo a zachováva OTP rozpočty. Nový `identity_password_reset.last_requested_at` zachováva existujúce challenge, credential hashe, TTL, účely a permissions; resend rotuje verifier až po 60 s. Nevzniká paralelný session/token model ani nová tabuľka. Živá DB nebola migrovaná. [Kontrakt](../product/android-customer-authentication.md), [overenie](../STATUS.md#auth-ux-01).
+Na baseline `922305777777205a7f04eee7b667a8019c778ad7` + AUTH-UX-01 WIP pribúda V42; predchádzajúci V41 inventár vyššie je historický scope. `correct_pending_email(uuid,text)` je SECURITY DEFINER s fixným search_path a iba EXECUTE grantom pre runtime. Mení výhradne pending účet bez verified timestampu, rešpektuje unikátnosť adresy; aplikačná služba pred volaním vyžaduje heslo a zachováva OTP rozpočty. Nový `identity_password_reset.last_requested_at` zachováva existujúce challenge, credential hashe, TTL, účely a permissions; resend rotuje verifier až po 60 s. Nevzniká paralelný session/token model ani nová tabuľka. Živá DB nebola migrovaná. [Kontrakt](customer-auth.md), [overenie](../STATUS.md).
 
 ## DATA-FIX-03I — miesta, výsledok routingu a finančný dôkaz
 
@@ -547,7 +538,7 @@ súradnice zostávajú v príslušných prevádzkových úložiskách. Staršie 
 V62 formát. Ich životnosť a povolené použitie riešia D04 a pravidlá záloh.
 
 [Migrácia V63](../../backend/src/main/resources/db/migration/V63__separate_confirmed_places.sql) ·
-[API a kompatibilita](../product/google-routes-pricing.md#aktuálny-kontrakt-v2) · [Overenie](../STATUS.md#data-fix-03i).
+[API a kompatibilita](../product/google-routes-pricing.md#aktuálny-kontrakt-v2) · [Overenie](../STATUS.md).
 
 **Retenčný kontrakt V65–V67.** V65 a V67 definujú retenciu dočasných bodov so zdrojom `PLACES` a čítanie existujúcich snapshotov. Nový priamy zápis z výberu Places je blokovaný, kým tarifný resolver vyžaduje klasifikáciu súradníc voči coverage bunkám. Ponuka používa existujúcu expiráciu, predvolene päť minút. Minútový cleanup odstráni jej `confirmed_inputs` bez zásahu do ceny. Pri terminálnom stave jazdy databáza v rovnakej transakcii odstráni súradnice Places zastávok. Minútový cleanup má pre nedokončené jazdy strop 24 hodín. Poradie, pôvod bodu a finančné snapshoty zostávajú. [Lokálny postup](../demo/README.md#lokálne-taxido-demo-s-google-api-a-gopay-sandbox)
 

@@ -6,9 +6,7 @@
 | status | CURRENT |
 | owner | Design System a Web maintainers |
 | scope | Schválený farebný smer WEB-COLOR-01 a zavedené pravidlá zákazníckeho Next.js webu |
-| sources | Zadanie WEB-COLOR-01, [globálne CSS](../../web/src/app/globals.css), [poradie importov](../../web/src/app/layout.tsx), [overenie](../STATUS.md#web-color-01) |
-| checked_at | 2026-12-15 |
-| checked_ref | `60762a0241516de28c579eb96ce648c832ee3963` + pracovný diff WEB-COLOR-01 |
+| sources | Zadanie WEB-COLOR-01, [globálne CSS](../../web/src/app/globals.css), [poradie importov](../../web/src/app/layout.tsx), [overenie](../STATUS.md) |
 
 ## Identita a palety
 
@@ -90,25 +88,25 @@ Tmavý sekundárny hover `#303030` dáva hranici `#808080` kontrast 3.34:1. Voľ
 
 Oba schválené varianty majú priehľadné pozadie a pomer strán 923 : 232. Zachovaj celý obraz vrátane značiek na okrajoch, priehľadnosť aj pôvodné farby. Nepoužívaj orez, deformáciu ani farebné filtre. Vyber variant podľa skutočného povrchu. Aktuálna hlavička a pätička úvodu preberajú svetlú paletu alebo existujúcu triedu `.dark` spolu so svojimi povrchmi. [Spoločný komponent](../../web/src/components/layout/BrandWordmark.tsx).
 
-Wordmark patrí do pôvodných pozícií na webe. Favicon a samostatná aplikačná ikona majú vlastné podklady. Rozlíšenie, pôvod a overenie konverzie eviduje [WEB-FINAL-POLISH-01](../STATUS.md#web-final-polish-01).
+Wordmark patrí do pôvodných pozícií na webe. Favicon a samostatná aplikačná ikona majú vlastné podklady. Rozlíšenie, pôvod a overenie konverzie eviduje [WEB-FINAL-POLISH-01](../STATUS.md).
 
 ### Variant B — Yellow Accent
 
 Variant B nahrádza povoľovanie veľkej žlto tónovanej plochy pri výbere vozidla. Každá karta má `--card` a názov, cena aj opis používajú bežnú primárnu alebo sekundárnu farbu textu. Nevybratá karta má hranicu `--input` a prázdny kruh. Výber používa `--selected-indicator`, vnútorné zosilnenie hranice a malý žltý kruh s tmavou hranicou a fajkou. Rovnaká šírka CSS hranice zachováva rozmery a zarovnanie. Hover zachováva čitateľnosť výberu, zakázané možnosti používajú disabled farby a klávesnicový focus má samostatný odsadený obrys.
 
-Produkčné kontroly Variant B overujú farby a geometriu v svetlej palete a pri vynútenej triede `.dark`. Galéria kandidáta a schválené pixelové referencie majú samostatný postup. [Webové testy a vizuálny súhlas](../../web/README.md#production-visual-regression-and-review-gallery).
+Produkčné kontroly Variant B overujú farby a geometriu v svetlej palete a pri vynútenej triede `.dark`. Galéria kandidáta a schválené pixelové referencie majú samostatný postup. [Webové testy a vizuálny súhlas](../../web/README.md).
 
 #### Karta spôsobu platby
 
 Vlastník schválil Variant B aj pre výber platobnej metódy. Celá karta tvorí popis natívneho radio ovládania v skupine „Spôsob platby“. Ikona a názov sú vľavo, stručný opis pod názvom, oficiálne logo GoPay a kruhový indikátor vpravo. V tmavej téme má originálne logo svetlý neutrálny podklad. Výber zvýrazňuje hranica podľa palety a kruh `#FFD200` s tmavou fajkou. Hover mení neutrálnu plochu a focus pridáva samostatný obrys bez zmeny rozmerov. Pri nedostupnej metóde je indikátor prázdny a ovládanie zakázané.
 
-Jediná podporovaná karta „Platba kartou“ sa predvolí po potvrdení dostupnosti serverom. Karta iba zobrazuje výber. Pokračovanie k autorizácii má samostatné tlačidlo s overenou sumou a na mobile vyplní šírku panela. [Checkout](../../web/src/components/design/Checkout.tsx) · [Overenie](../STATUS.md#web-ux-payment-01).
+Jediná podporovaná karta „Platba kartou“ sa predvolí po potvrdení dostupnosti serverom. Karta iba zobrazuje výber. Pokračovanie k autorizácii má samostatné tlačidlo s overenou sumou a na mobile vyplní šírku panela. [Checkout](../../web/src/components/design/Checkout.tsx) · [Overenie](../STATUS.md).
 
 ### Objednávanie jazdy
 
 Formulár zobrazuje stav nástupu a cieľa pri príslušnom poli. Mapa je doplnok k formuláru. Dialóg má názov a potvrdzovaciu akciu podľa bodu, ktorý zákazník upravuje. Pri nedostupnej mape zobrazuje kompaktné hlásenie. Potvrdený bod z mapy alebo polohy zariadenia má odlišný stav od náhľadu adresy Places.
 
-Produkčné karty zobrazujú originálne WebP vozidla vľavo, názov a opis uprostred a cenu s indikátorom výberu vpravo. Mobilný akčný panel zobrazuje výber a platnosť odhadu aj počas posúvania. Výber naďalej používa Variant B a spoločné pravidlá klávesnicového focusu. Odhad má relatívnu platnosť a vyžaduje samostatné overenie ceny. Pri zmene zobrazuje checkout predchádzajúci odhad, novú cenu s DPH a rozdiel. [WEB-UX-BOOKING-01](../STATUS.md#web-ux-booking-01).
+Produkčné karty zobrazujú originálne WebP vozidla vľavo, názov a opis uprostred a cenu s indikátorom výberu vpravo. Mobilný akčný panel zobrazuje výber a platnosť odhadu aj počas posúvania. Výber naďalej používa Variant B a spoločné pravidlá klávesnicového focusu. Odhad má relatívnu platnosť a vyžaduje samostatné overenie ceny. Pri zmene zobrazuje checkout predchádzajúci odhad, novú cenu s DPH a rozdiel. [WEB-UX-BOOKING-01](../STATUS.md).
 
 ### Priebeh rezervácie a jazdy
 
@@ -132,7 +130,7 @@ Spoločné pravidlá využívajú `--card`, `--primary`, `--primary-foreground`,
 | Tlačidlá a vstupy | Základné plné tlačidlo má min. 48 px a polomer 9 px. Pracovné tlačidlá v `.customer-experience` majú min. 44 px. Domovské prihlasovacie tlačidlá majú min. 44 px a polomer 10 px. Prepínač domovského menu zachováva zásahovú plochu 44 × 44 px aj pri šírke 320 px. Predvolená textová plocha poľa má polomer 9 px. |
 | Zarovnanie a adaptácia | Na desktope má formulár trasy ľavý a mapu pravý stĺpec. Na menších obrazovkách majú živé kroky rezervácie najskôr formulár, zlom stĺpcov trasy je do 1023 px. V stiesnenom desktopovom paneli schematickej mapy sa do existujúcej plochy zmestia oba body aj popisy. Horizontálne posuvné menu účtu a právnych informácií ostáva samostatným ovládaním. |
 
-Rozmery patria konkrétnej variante a šírke. Náhľadové karty a kompaktné produkčné riadky majú rôzne rozmery podľa svojho obsahu. [Handoff webu](../design/05-developer-handoff.md) · [Register zistení z prehliadača](web-ui-consistency.md).
+Rozmery patria konkrétnej variante a šírke. Náhľadové karty a kompaktné produkčné riadky majú rôzne rozmery podľa svojho obsahu. [Handoff webu](../design/05-developer-handoff.md) · Register zistení z prehliadača.
 
 Hlavný nadpis a skutočná navigácia určujú polohu používateľa. Kroky rezervácie majú vlastné indikátory. Pri zmene kroku dostane programatický focus nadpis bez rámika. Ovládacie prvky si zachovávajú viditeľný focus pri navigácii klávesnicou.
 
@@ -158,7 +156,7 @@ Aktivácia podkladu je samostatná externá úloha. Pri existujúcom Map ID sa f
 
 ### Nastavenie Neutral Minimal v Google Cloud
 
-Najprv skontroluj priradenie publikovaného štýlu k vyhradenému JavaScript Map ID v testovacom projekte. Živý lokálny beh s ukážkovým Google Map ID zobrazil modrosivé hlavné cesty, sýtejšiu modrú vodu a zelenú vegetáciu. Tento vykreslený podklad sa farebne odlišuje od nižšie uvedeného cieľa. Priradenie štýlu k schválenému testovaciemu Map ID zostáva NOT_VERIFIED. Rozsah, farby a limity behu sú v [STATUS](../STATUS.md#živý-beh-po-výnimke-vlastníka).
+Najprv skontroluj priradenie publikovaného štýlu k vyhradenému JavaScript Map ID v testovacom projekte. Živý lokálny beh s ukážkovým Google Map ID zobrazil modrosivé hlavné cesty, sýtejšiu modrú vodu a zelenú vegetáciu. Tento vykreslený podklad sa farebne odlišuje od nižšie uvedeného cieľa. Priradenie štýlu k schválenému testovaciemu Map ID zostáva NOT_VERIFIED. Rozsah, farby a limity behu sú v [STATUS](../STATUS.md).
 
 | Google Cloud Map Styles | Svetlý návrh | Tmavý návrh |
 |---|---|---|
@@ -174,13 +172,13 @@ Hodnoty najprv skontroluj v náhľade editora pri viacerých úrovniach priblí�
 
 Pre bežný text vrátane placeholderov platí aspoň 4.5:1 a pre veľký text aspoň 3:1. Použiteľné grafické indikátory, focus, hranice nutné pre ovládanie a podstatné značky vyžadujú aspoň 3:1. Interný cieľ pre text disabled je 4.5:1. Výsledky porovnávaj po kompozícii s vykresleným pozadím. Simulácie protanopie, deuteranopie, tritanopie a odtieňov sivej kontrolujú rozlíšiteľnosť, formálne hodnotenie WCAG má vlastné kritériá. [WCAG 2.2](https://www.w3.org/TR/WCAG22/) · [Machado, Oliveira a Fernandes](https://pubmed.ncbi.nlm.nih.gov/19834201/) · [Playwright kontroly](../../web/tests/browser/colors.spec.ts).
 
-Anonymné prihlasovacie tlačidlo v účte mení farbu textu a pozadia naraz. Produkčný fixture drží odpoveď relácie a kontroluje dvojicu farieb po snímkach pri prechode z načítavania. Výsledky sú v [registri zistení](web-ui-consistency.md).
+Anonymné prihlasovacie tlačidlo v účte mení farbu textu a pozadia naraz. Produkčný fixture drží odpoveď relácie a kontroluje dvojicu farieb po snímkach pri prechode z načítavania. Výsledky sú v registri zistení.
 
-Táto referencia vlastní aktuálne farby webu. Importovaný [Brand Kit v3](BRAND_RULES.md) a jeho [integrácia](INTEGRATION.md) dokumentujú historický zdroj a existujúcu geometriu. [DS-01](../design/ds01-token-architecture.md) naďalej vlastní generované Customer tokeny.
+Táto referencia vlastní aktuálne farby webu. Importovaný [Brand Kit v3](BRAND_RULES.md) a jeho integrácia dokumentujú historický zdroj a existujúcu geometriu. [DS-01](../design/ds01-token-architecture.md) naďalej vlastní generované Customer tokeny.
 
 - **Customer Android** má samostatnú budúcu migráciu. Premietnuť sémantické roly do jeho DS-01 mapovania, potom overiť Compose light/dark, systémové nastavenia, stavové prvky rezervácie a checkoutu aj mapu na zariadení.
 - **Driver Android** používa schválené roly WEB-COLOR-01 v existujúcej Compose téme a sleduje
   svetlé alebo tmavé nastavenie systému. Primárna akcia, stav načítavania a stlačenie používajú
   kontrastné páry príslušnej palety. Wordmarky v aplikácii sú priamo prevzaté z dvoch schválených
   WebP súborov a zobrazujú sa s pomerom 923 : 232. Launcher, splash a mapový SDK podklad majú
-  vlastné zdroje. [Overenie Driver Android](../STATUS.md#driver-experience-01).
+  vlastné zdroje. [Overenie Driver Android](../STATUS.md).
