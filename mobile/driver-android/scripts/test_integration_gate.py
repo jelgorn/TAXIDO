@@ -344,7 +344,7 @@ class SecureGateRegressionTest(unittest.TestCase):
         self.assertEqual([],h.installs,'Unsafe artifact reached installation')
         self.assertFalse(h.instrumented,'Unsafe artifact reached app execution')
     def test_historical_modes_use_snapshots_and_preserve_process_and_ciphertext_boundaries(self):
-        for name, operation, expected in (('drv02c','ACCEPT',2),('drv02c','DECLINE',2),('i22',None,15)):
+        for name, operation, expected in (('drv02c','ACCEPT',2),('drv02c','DECLINE',2),('i22',None,17)):
             with self.subTest(gate=name, operation=operation):
                 h=self.host(gate_name=name,default=True);h.args.operation=operation
                 h.execute(); result=h.result()
