@@ -145,7 +145,7 @@ class MainActivity : ComponentActivity() {
                                                 awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
                                             }) {
                                                 BackHandler { }
-                                                SessionStatusScreen("Overujeme prihlásenie…", "Chránený obsah čaká na bezpečné overenie.", loading = true)
+                                                SessionStatusScreen("Overujeme prihlásenie…", "Chránený obsah čaká na bezpečné overenie.", loading = true, brand = false)
                                             }
                                         }
                                     } else when (presentation) {

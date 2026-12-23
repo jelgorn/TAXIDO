@@ -156,12 +156,13 @@ fun CustomerAppShell(
                 }
             }
             when (session.status) {
-                SessionStatus.BOOTSTRAPPING, SessionStatus.REFRESHING -> CustomerSessionPanel("Overujeme prihlásenie", "Chvíľu strpenia, overujeme vaše prihlásenie.", busy = true)
+                SessionStatus.BOOTSTRAPPING, SessionStatus.REFRESHING -> CustomerSessionPanel("Overujeme prihlásenie", "Chvíľu strpenia, overujeme vaše prihlásenie.", busy = true,
+                    brand = !owned)
                 SessionStatus.REVALIDATING -> CustomerSessionPanel("Obnovujeme pripojenie", when (navigation.destination) {
                     CustomerDestination.BOOKING_DETAIL -> "Overujeme aktuálny stav jazdy."
                     CustomerDestination.BOOKING_CONFIRMATION -> "Overujeme výsledok platby."
                     else -> "Chvíľu strpenia, overujeme vaše prihlásenie."
-                }, busy = true)
+                }, busy = true, brand = !owned)
                 SessionStatus.UNAVAILABLE -> CustomerSessionPanel(
                     when (session.failure) {
                         eu.taxido.customer.core.network.Failure.NETWORK -> "Bez internetového pripojenia"
@@ -217,13 +218,17 @@ private fun CustomerPrivacyCover() {
 }
 
 @Composable
-fun CustomerSessionPanel(title: String, message: String, busy: Boolean = false, actions: @Composable ColumnScope.() -> Unit = {}) {
+fun CustomerSessionPanel(title: String, message: String, busy: Boolean = false, brand: Boolean = true,
+    actions: @Composable ColumnScope.() -> Unit = {}) {
     Surface(Modifier.fillMaxSize(), color = LocalTaxidoColors.current.background, contentColor = LocalTaxidoColors.current.foreground) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()
             .verticalScroll(rememberScrollState()).padding(TaxidoSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.lg)) {
-            TaxidoWordmark(Modifier.width(128.dp))
-            Spacer(Modifier.height(TaxidoSpacing.xl))
+            // The brand belongs to a fresh start; a check of a session already open must not look like one.
+            if (brand) {
+                TaxidoWordmark(Modifier.width(128.dp))
+                Spacer(Modifier.height(TaxidoSpacing.xl))
+            }
             TaxidoSurface(Modifier.fillMaxWidth()) {
                 Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite })
                 Spacer(Modifier.height(TaxidoSpacing.base))
