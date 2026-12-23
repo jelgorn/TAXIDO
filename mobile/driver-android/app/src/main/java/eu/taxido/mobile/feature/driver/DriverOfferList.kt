@@ -50,6 +50,8 @@ internal fun DriverOfferList(state: DriverState, now: Instant, elapsedNanos: Lon
                     failure != null && result == null -> DriverErrorState(failure, "Ponuky sa nenačítali", readinessFailure(failure), refresh)
                     failure != null -> DriverFeedback(if (failure == Failure.NETWORK) "connection" else "server",
                         readinessFailure(failure))
+                    result == null && state.fresh && state.profile?.online == false ->
+                        DriverEmptyState("Ste offline", "Ponuky sa zobrazia po prechode online.", DriverIcons.noOffers)
                     result == null -> OffersSkeleton()
                     !state.fresh -> DriverText("Overujeme ponuky…", 15)
                     result.items.isEmpty() -> DriverEmptyState("Žiadne ponuky", "Nové ponuky sa zobrazia tu.", DriverIcons.noOffers)

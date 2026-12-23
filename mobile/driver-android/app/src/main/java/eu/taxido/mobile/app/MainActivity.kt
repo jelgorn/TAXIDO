@@ -50,12 +50,14 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         pushIntent = intent
     }
+    private var applyBars: () -> Unit = {}
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
         splash.setOnExitAnimationListener { provider ->
             provider.view.animate().alpha(0f).setDuration(200L)
-                .withEndAction { provider.remove() }.start()
+                .withEndAction { provider.remove(); applyBars() }.start()
         }
         pushIntent = intent
         // Compose owns system-bar and IME insets, including on Android versions before enforced edge-to-edge.
@@ -74,6 +76,7 @@ class MainActivity : ComponentActivity() {
                     val backdrop = DriverStyle.background
                     val light = !isSystemInDarkTheme()
                     SideEffect {
+                        applyBars = {
                         val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
                         controller.isAppearanceLightStatusBars = light
                         controller.isAppearanceLightNavigationBars = light
@@ -81,6 +84,8 @@ class MainActivity : ComponentActivity() {
                         window.statusBarColor = backdrop.toArgb()
                         @Suppress("DEPRECATION")
                         window.navigationBarColor = backdrop.toArgb()
+                        }
+                        applyBars()
                     }
                     Surface(Modifier.fillMaxSize(), color = backdrop, contentColor = DriverStyle.text) {
                         Column(Modifier.fillMaxSize()) {

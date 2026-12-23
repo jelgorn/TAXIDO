@@ -152,7 +152,7 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
                     else Modifier.fillMaxWidth().heightIn(max = if (home) (maxHeight - 76.dp).coerceAtLeast(0.dp)
                         else (maxHeight - 124.dp).coerceAtLeast(200.dp)))
                 .onSizeChanged { measuredSheet = it.height }) {
-                if (!landscape && (notice.isNotEmpty() || ui.page != DriverPage.OFFER && actions.recenter != null)) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                if (notice.isNotEmpty() || !landscape && ui.page != DriverPage.OFFER && actions.recenter != null) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.Bottom) {
                     if (notice.isNotEmpty()) { Box(Modifier.weight(1f)) { DriverSnackbar(notice) { backNotice="" } }; Spacer(Modifier.width(12.dp)) }
                     actions.recenter?.let { DriverIconButton(DriverIcons.recenter, "Vycentrovať mapu na vozidlo", it,
@@ -298,7 +298,7 @@ private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boo
                             ui.tripEstimate?.let { DriverText("Odhad jazdy · $it", 14, color = DriverStyle.muted) }
                             RouteStopRow(if (ui.page == DriverPage.ACTIVE) "Vyzdvihnutie" else "Cieľ", if (ui.page == DriverPage.ACTIVE) placeName(ui.pickupPoint, ui.pickup) else placeName(ui.destinationPoint, ui.destination), ui.page != DriverPage.ACTIVE,compact=true)
                             if(ui.page==DriverPage.ACTIVE) Row(verticalAlignment=Alignment.CenterVertically) {
-                                DriverText(ui.contactStatus ?: "Zákazníčka: ${ui.customer ?: "—"}",14,modifier=Modifier.weight(1f))
+                                DriverText(ui.contactStatus ?: "Zákazník: ${ui.customer ?: "—"}",14,modifier=Modifier.weight(1f))
                                 if(ui.customer!=null) DriverIconButton(DriverIcons.call,"Zavolať zákazníkovi",call,filled=true,size=20)
                             }
                             DriverText("Kategória: ${ui.category}",14)
@@ -455,6 +455,12 @@ private fun ColumnScope.IncomingOfferContent(ui: DriverUiState, a: DriverActions
             VehicleIllustration(ui.category, 52, 28)
             DriverText(ui.category, 15, color = colors.onSurfaceVariant)
         }
+        if (ui.feedback !in setOf("connection", "server", "pending", "expired") &&
+            (!ui.offerLocationReady || ui.offerLocationMessage != null)) {
+            DriverText(ui.offerLocationMessage ?: "Na prijatie jazdy potrebujete aktuálnu presnú polohu.", 13,
+                color = DriverStyle.muted, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            ui.offerLocationAction?.let { DriverTextButton(it, a.gps, Modifier.fillMaxWidth(), enabled = ui.busy.isEmpty()) }
+        }
     }
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 12.dp)) {
         DriverText("Zostávajúci čas · ${ui.seconds} s", 15, bold = true)
@@ -462,12 +468,6 @@ private fun ColumnScope.IncomingOfferContent(ui: DriverUiState, a: DriverActions
         LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
             color = colors.primary, trackColor = colors.outlineVariant)
         RetryAction(ui.feedback, a.retry, a.gps, enabled = ui.busy.isEmpty())
-        if (ui.feedback !in setOf("connection", "server", "pending", "expired") &&
-            (!ui.offerLocationReady || ui.offerLocationMessage != null)) {
-            DriverText(ui.offerLocationMessage ?: "Na prijatie jazdy potrebujete aktuálnu presnú polohu.", 13,
-                color = DriverStyle.muted, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-            ui.offerLocationAction?.let { DriverTextButton(it, a.gps, Modifier.fillMaxWidth(), enabled = ui.busy.isEmpty()) }
-        }
         DriverButton(ui.busy.ifEmpty { "Prijať jazdu" }, { DriverHaptics.confirm(view); a.accept() }, enabled = canDecide && ui.offerLocationReady,
             loading = ui.busy.isNotEmpty() && ui.feedback != "pending")
         DriverTextButton("Odmietnuť", a.decline, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = canDecide)

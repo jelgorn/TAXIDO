@@ -274,7 +274,8 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             contactLoading = prior.contactLoading && contactAllowed,
             rideDecision = prior.rideDecision?.takeIf { readiness && it.ride.sameRideDetails(ride) })
         if (!readiness) {
-            navigation?.stop()
+            // Readiness lapses without a failure while the token rotates; guidance then waits out its own lease.
+            if (failure != null || display == null) navigation?.stop()
             if (failure?.deniedRead == true || failure == Failure.NOT_FOUND) location.stopConsent()
             configureLocation()
             return

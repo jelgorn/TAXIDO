@@ -43,7 +43,7 @@ fun DriverVehicleScreen(ui: DriverUiState) {
         if (assigned) DriverText(ui.vehicle.approvalLabel, 13,
             modifier = Modifier.padding(top = 6.dp), color = if (ui.vehicle.approved) palette.success else palette.warning)
     }
-    Spacer(Modifier.height(24.dp)); DriverText("Dostupné vozidlá",14,color = DriverStyle.muted,height=1.25f); Spacer(Modifier.height(12.dp))
+    if (ui.alternatives.isNotEmpty()) { Spacer(Modifier.height(24.dp)); DriverText("Dostupné vozidlá",14,color = DriverStyle.muted,height=1.25f); Spacer(Modifier.height(12.dp)) }
     ui.alternatives.forEach { car ->
         Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).heightIn(min = 76.dp).border(1.dp,DriverStyle.border,shape)
             .clickable(enabled = false, role = Role.Button) {}.padding(12.dp,14.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(10.dp)) {

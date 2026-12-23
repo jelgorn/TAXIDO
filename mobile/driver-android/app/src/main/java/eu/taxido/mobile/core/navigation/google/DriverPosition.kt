@@ -78,7 +78,7 @@ internal class DriverPosition(private val activity: ComponentActivity) : Locatio
             draw(it)
         }
         try {
-            manager?.getProviders(true)?.filter { it == LocationManager.GPS_PROVIDER || it == LocationManager.NETWORK_PROVIDER }
+            manager?.getProviders(false)?.filter { it == LocationManager.GPS_PROVIDER || it == LocationManager.NETWORK_PROVIDER }
                 ?.forEach { manager.requestLocationUpdates(it, 1_000L, 0f, this, Looper.getMainLooper()) }
             listening = true
         } catch (_: SecurityException) { }

@@ -144,10 +144,19 @@ internal fun DriverHistoryScreen(state: DriverHistoryState, drive: () -> Unit, r
 @Composable private fun RideHeader(ride: DriverHistoryRide) {
     DriverHeading(if (ride.status == "COMPLETED") "Jazda dokončená" else "Jazda ukončená", 18, bold = true)
     DriverText(historyDate.format(ride.endedAt), 14, color = DriverStyle.muted)
-    Spacer(Modifier.height(8.dp))
-    RouteStopRow("Nástup", ride.pickupStreet ?: "Ulica nie je dostupná", compact = true, connected = true)
-    Spacer(Modifier.height(stopSpacing))
-    RouteStopRow("Cieľ", ride.destinationStreet ?: "Ulica nie je dostupná", destination = true, compact = true)
+    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(stopSpacing)) {
+        RouteStopRow("Nástup", ride.pickupStreet ?: "Ulica nie je dostupná", compact = true, connected = true)
+        RouteStopRow("Cieľ", ride.destinationStreet ?: "Ulica nie je dostupná", destination = true, compact = true)
+    }
+}
+
+/** Same lines as the two stops in [RideHeader]. */
+@Composable private fun StopsSkeleton() {
+    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(stopSpacing)) {
+        repeat(2) {
+            Column { DriverSkeletonLine(13, .2f); DriverSkeletonLine(16, .55f) }
+        }
+    }
 }
 
 @Composable private fun HistoryDetails(detail: DriverHistoryDetail) {
@@ -208,6 +217,7 @@ internal fun paymentLabel(payment: DriverHistoryPayment): String = when (payment
             DriverPanel {
                 DriverSkeletonLine(18, .5f)
                 DriverSkeletonLine(14, .6f)
+                StopsSkeleton()
                 Spacer(Modifier.height(8.dp))
                 DriverSkeletonLine(16, .45f)
             }
@@ -220,6 +230,7 @@ internal fun paymentLabel(payment: DriverHistoryPayment): String = when (payment
         DriverPanel {
             DriverSkeletonLine(18, .5f)
             DriverSkeletonLine(14, .6f)
+            StopsSkeleton()
             DriverSkeletonLine(16, .55f)
             DriverSkeletonLine(14, .7f)
             DriverSkeletonLine(14, .6f)

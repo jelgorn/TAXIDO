@@ -71,7 +71,9 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
     val navigation = remember(activity, epoch, demoMap) { activity?.takeUnless { demoMap }?.let { host ->
         DriverNavigationOwner(navigationEngine ?: GoogleDriverNavigationEngine(host, BuildConfig.NAVIGATION_API_KEY.isNotBlank()), navigationScope,
             { plan -> plan.accountId == identity.accountId && plan.epoch == epoch && auth.state.value.let {
-                it.epoch == epoch && it.identity == identity && it.status == eu.taxido.mobile.core.auth.SessionStatus.AUTHENTICATED } },
+                // While the token rotates there is no identity yet; a failed rotation or another account raises the epoch.
+                it.epoch == epoch && (it.status == eu.taxido.mobile.core.auth.SessionStatus.REFRESHING ||
+                    it.identity == identity && it.status == eu.taxido.mobile.core.auth.SessionStatus.AUTHENTICATED) } },
             { android.os.SystemClock.elapsedRealtime() }, {
                 when {
                     context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED -> NavigationStatus.LOCATION_UNAVAILABLE
@@ -507,7 +509,9 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 DriverSectionHeader("Posledná zmena", { navigate(DriverDestination.HOME) })
             }
             DriverRecoveryScreen(state, identity.accountId, model::reconcile,
-                { original -> if (model.state.value.pending == original) model.retryPending() }, { navigate(DriverDestination.ACTIVE_RIDE) })
+                { original -> if (model.state.value.pending == original) model.retryPending() }, {
+                    navigate(if (model.state.value.active != null || rideBookingId != null) DriverDestination.ACTIVE_RIDE else DriverDestination.HOME)
+                })
         }
     } else {
         val profileState = driverProfile?.takeIf { it.driverId == ownProfileId && it.accountId == identity.accountId }?.let { details ->

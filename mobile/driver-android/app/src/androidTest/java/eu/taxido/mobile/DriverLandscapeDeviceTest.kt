@@ -16,12 +16,17 @@ class DriverLandscapeDeviceTest {
     @get:Rule val compose=createComposeRule()
     @Test fun actualLandscapeAtSystem200PercentKeepsOfferActionsReachable() {
         var calls=0
+        var ready by mutableStateOf(true)
         compose.setContent {
             assertEquals(Configuration.ORIENTATION_LANDSCAPE,LocalConfiguration.current.orientation)
             assertTrue(LocalDensity.current.fontScale>=2f)
-            TaxidoTheme {DriverScreen(DriverUiState(DriverPage.OFFER,enabled=true,pickup="48.123456°, 17.123456°",destination="48.423456°, 17.423456°"),DriverActions(accept={calls++}))}
+            TaxidoTheme {DriverScreen(DriverUiState(DriverPage.OFFER,enabled=true,pickup="48.123456°, 17.123456°",destination="48.423456°, 17.423456°",offerLocationReady=ready),DriverActions(accept={calls++}))}
         }
         compose.onNodeWithText("Prijať jazdu").assertIsDisplayed().assertIsEnabled().performClick()
         compose.onNodeWithText("Odmietnuť").assertIsDisplayed();assertEquals(1,calls)
+        // Without a location the advice scrolls away from the two decisions.
+        compose.runOnIdle {ready=false}
+        compose.onNodeWithText("Prijať jazdu").assertIsDisplayed().assertIsNotEnabled()
+        compose.onNodeWithText("Odmietnuť").assertIsDisplayed()
     }
 }
