@@ -148,7 +148,6 @@ public class BookingRepository {
         return jdbc.query(sql,(rs,row)->new BookingListItem(rs.getObject("id",UUID.class),rs.getObject("quote_id",UUID.class),rs.getString("status"),
                 rs.getTimestamp("created_at").toInstant(),rs.getString("payment_method"),rs.getString("vehicle_category"),rs.getString("currency"),rs.getBigDecimal("gross_total"),List.of(mapper.readValue(rs.getString("stops"),BookingListItem.Stop[].class))),args.toArray());
     }
-    public void insert(Booking b) {insert(b,null);}
     public void insert(Booking b,UUID intentId) {
         var price=b.price();
         jdbc.update("""
@@ -327,9 +326,6 @@ public class BookingRepository {
     public Optional<Instant> completionConfirmation(UUID id,UUID driver,UUID reservation) {
         return jdbc.query("SELECT occurred_at FROM taxido.booking_transition_audit WHERE booking_id=? AND operation='COMPLETE' AND actor_driver_id=? AND reservation_id=?",
                 (rs,row)->rs.getTimestamp(1).toInstant(),id,driver,reservation).stream().findFirst();
-    }
-    public Instant abortedAt(UUID id) {
-        return jdbc.queryForObject("SELECT aborted_at FROM taxido.booking WHERE id=?",(rs,row)->rs.getTimestamp(1)==null?null:rs.getTimestamp(1).toInstant(),id);
     }
     public boolean abortAssigned(UUID id,UUID driver,UUID reservation,Instant now) {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT taxido.abort_assigned_booking(?,?,?,?)",

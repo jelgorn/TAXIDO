@@ -134,7 +134,7 @@ class BookingFulfillmentIntegrationTest {
     @AfterAll static void stop() throws Exception {ROUTING.close();if(coverage!=null) {Files.deleteIfExists(coverage);Files.deleteIfExists(coverage.getParent());}}
 
 
-    private static final String COMMAND="/api/v1/admin/dispatch/offers",QUEUE="/api/v1/admin/dispatch/queue",CONTACT="/api/v1/drivers/me/active-booking/customer-contact";
+    private static final String QUEUE="/api/v1/admin/dispatch/queue",CONTACT="/api/v1/drivers/me/active-booking/customer-contact";
     private static final String HISTORY="/api/v1/drivers/me/bookings/history";
     private String assignment(){return API+"/"+bookingId+"/assignment";}
     private String createOffer()throws Exception {

@@ -19,7 +19,6 @@ import eu.taxido.backend.customers.application.CustomerException;
 import eu.taxido.backend.customers.application.CustomerService;
 import eu.taxido.backend.customers.repository.CustomerRepository;
 import eu.taxido.backend.identity.application.IdentityException;
-import eu.taxido.backend.identity.infrastructure.TokenSecrets;
 import eu.taxido.backend.identity.infrastructure.WebCookiePolicy;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
@@ -93,7 +92,6 @@ class CustomerIntegrationTest {
     }
 
     @Autowired private PasswordEncoder passwords;
-    @Autowired private TokenSecrets tokens;
     @Autowired private ObjectMapper mapper;
     @Autowired private JdbcTemplate runtime;
     @Autowired private CustomerService customers;

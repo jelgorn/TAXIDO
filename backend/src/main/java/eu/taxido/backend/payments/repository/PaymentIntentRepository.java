@@ -92,8 +92,6 @@ public class PaymentIntentRepository {
     public Optional<UUID> reconciliationRequest(UUID owner,byte[] key) {return jdbc.query("SELECT intent_id FROM taxido.gopay_reconcile_request WHERE owner_account_id=? AND key_hash=?",(r,n)->r.getObject(1,UUID.class),owner,key).stream().findFirst();}
     public int recentRequests(UUID owner) {return jdbc.queryForObject("SELECT count(*) FROM taxido.gopay_reconcile_request WHERE owner_account_id=? AND created_at>=clock_timestamp()-interval '1 minute'",Integer.class,owner);}
     public void reconciliationRequest(UUID owner,UUID intent,byte[] key) {jdbc.update("INSERT INTO taxido.gopay_reconcile_request(owner_account_id,intent_id,key_hash) VALUES (?,?,?)",owner,intent,key);}
-    public int recentReconciliations(UUID owner,Instant since) {return jdbc.queryForObject("SELECT count(*) FROM taxido.payment_intent_event WHERE actor_account_id=? AND operation='RECONCILE_STARTED' AND occurred_at>=?",Integer.class,owner,Timestamp.from(since));}
-    public boolean requested(UUID id,String operation,byte[] key) {return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM taxido.payment_intent_event WHERE intent_id=? AND operation=? AND key_hash=?)",Boolean.class,id,operation,key));}
     public int recent(UUID owner,Instant since) {return jdbc.queryForObject("SELECT count(*) FROM taxido.payment_intent WHERE owner_account_id=? AND created_at>=?",Integer.class,owner,Timestamp.from(since));}
     public Optional<SandboxBudget> eligibleSandboxBudget(UUID budget,String approval,long merchant,UUID owner) {
         return jdbc.query("""

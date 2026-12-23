@@ -21,7 +21,6 @@ import java.util.UUID;
 import eu.taxido.backend.identity.infrastructure.TokenSecrets;
 import eu.taxido.backend.identity.infrastructure.WebCookiePolicy;
 import eu.taxido.backend.pricing.application.QuoteService;
-import eu.taxido.backend.pricing.domain.PriceQuote;
 import eu.taxido.backend.pricing.domain.RouteRequest;
 import eu.taxido.backend.pricing.infrastructure.PilotCoverage;
 import eu.taxido.backend.pricing.infrastructure.PilotTariffDraftPlan;
