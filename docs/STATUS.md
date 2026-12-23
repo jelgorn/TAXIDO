@@ -85,23 +85,23 @@
 - **Treba rozhodnúť a overiť:** povolený zdroj názvov (napríklad otvorené hranice obcí a mestských častí vyhodnotené na serveri); či smie byť vstupom bod vybraný na mape Google ([EEA analýza](architecture/google-places-eea-compliance.md)); právny základ, minimalizácia a lehota uchovávania podľa GDPR, vrátane už uložených presných adries a súradníc.
 - **Súvisiace:** neoverená licencia textu zo systémového geokodéra pri mape Google počas aktívnej jazdy.
 
-## MOBILE-EXPERIENCE-QUALITY-03 (2026-12-23)
+## MOBILE-EXPERIENCE-QUALITY-03 a MOBILE-PERFORMANCE-01 (2026-12-23)
 
-Vetva `codex/customer-ui-01`, lokálne commity bez pushu. Verdikt na merge: **NO-GO**, kým nie sú vyriešené otvorené P1 a vizuál neschváli vlastník.
+Vetva `codex/customer-ui-01`, lokálne commity bez pushu, posledný testovaný commit kódu `e55ed923`. Verdikt na merge: **NO-GO** (vizuál neschválený, občasné zlyhanie `i22`, plynulosť nepreukázaná, manuálny checklist neprebehol).
 
-| Kontrola | Výsledok |
+| Kontrola | Výsledok a rozsah |
 |---|---|
-| JVM, lint, debug a release build oboch appiek (synteticky) | PASS |
-| Backend `DispatchOffersIntegrationTest` 71, `SandboxEarningsTest` + `GoPayLifecycleIntegrationTest` 75 (Testcontainers) | PASS |
-| Driver brána unit testy `test_integration_gate` | 33/37, 4 FAIL: falošné UI v teste má starý text tlačidla obnovy |
-| Driver brána `i21` | FAIL v `scheduler-decisions-lifecycle` (ponuka sa na zariadení nezobrazila); kroky pred ním PASS |
-| Driver brána `i22` | FAIL `real_start_response_loss`; príčina neurčená |
-| Device testy na emulátoroch | izolované fixtures preskočené; `BrandingResourcesDeviceTest` FAIL na emulátore s okrúhlymi ikonami |
-| Platba po smrti procesu (`processDeathStageOne/Two`) | 3/3 PASS na čerstvej fixture; pôvodný pád sa nezopakoval, príčina neznáma |
-| Macrobenchmark studený štart, TTID medián | emulátor 429 ms / 447 ms; Galaxy S9 (Android 10, bez kompilačného profilu) 1253 ms / 1477 ms (Customer / Driver) |
-| Macrobenchmark prepínanie sekcií a scroll histórie | nezmerané (chýbala prihlásená relácia v benchmark builde) |
+| Unit testy, lint, debug a release build (`9f12230a`) | PASS; Customer 448, Driver 617 |
+| Backend `mvnw test` | 2273, 1 FAIL v `SandboxEarningsTest` z neprijatej úpravy dopytu (vrátená); trieda potom 18/18; celá sada po vrátení nebežala |
+| Driver brána unit testy | 37/37 |
+| Brány `i21`, `i22` (`e55ed923`) | PASS; `i22` počas dňa raz zlyhal (`restored_identity`, Compose timeout) a pri opakovaní prešiel, príčina neznáma |
+| Customer device sada na emulátore | 171, 28 FAIL: 17 bez pripravenej fixture, 11 rovnako aj bez zmien výkonu |
+| Prvá poloha vodiča u zákazníka | 1,88 / 0,16 / 2,03 / 0,19 / 0,73 s (predtým 0/5 do 75 s) |
+| Galaxy S9, Android 10, bez profilu → s profilom, medián z 10 | Customer studený TTID 363→292 ms, TTFD 670→505 ms; Driver 343→297 ms, 566→411 ms |
+| Galaxy S9, prepínanie sekcií, CPU snímky p95 | Customer 139→84 ms; Driver 60→41 ms (5 opakovaní) |
+| Podiel sekaných snímok, batéria, 8 h soak, séria 20 jázd, AAB | NOT_MEASURED |
 
-Otvorené: prvá poloha vodiča sa zákazníkovi zobrazí asi po 30-55 s (P1); Driver navigácia, strata GPS a internetu, obnova a svetlá/tmavá téma neoverené naživo (P1); jank pod 5 % nepreukázaný (P1); TalkBack, haptika, GPS vonku a veľké písmo na telefóne sú manuálne (P2); licenčná otázka systémového geokodéra pri mape Google (P2). Živá platba je odložená.
+Otvorené: plynulosť prepínania sekcií nad 17 ms na snímku (P1); živé overenie navigácie, straty GPS a internetu vodiča a tém (P1); proces prebudený na pozadí rotuje refresh token a pri zabití počas rotácie sa používateľ musí prihlásiť znova (P1, rozhodnutie vlastníka); N+1 v histórii vodiča, denné súčty zárobkov po jednom dopyte a čítanie polohy bez spomaľovania (P2); TalkBack, haptika, GPS vonku, veľké písmo na telefóne (P2, manuálne); licenčná otázka systémového geokodéra (P2). Živá platba je odložená.
 
 ## BOOKING-LOCATION-EXPERIENCE-02 (2026-12-22)
 
