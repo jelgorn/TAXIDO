@@ -27,7 +27,7 @@ TEST_RUNNER = 'androidx.test.runner.AndroidJUnitRunner'
 CONFIG_FIELDS = {'DEBUG', 'APPLICATION_ID', 'BUILD_TYPE', 'VERSION_CODE', 'VERSION_NAME', 'API_BASE_URL',
                  'NAVIGATION_API_KEY', 'PUSH_APIKEY', 'PUSH_APPID', 'PUSH_ENVIRONMENT', 'PUSH_PROJECTID',
                  'PUSH_SENDERID', 'RIDE_TRACKING_ENABLED', 'DRIVER_SSE_ENABLED', 'ADAPTIVE_GPS_ENABLED',
-                 'TRACKING_GRANT_ENABLED', 'PLACE_NAMES'}
+                 'TRACKING_GRANT_ENABLED', 'PLACE_NAMES', 'LOCAL_MEASUREMENT'}
 ANDROID_ATTR = '{http://schemas.android.com/apk/res/android}'
 
 
@@ -78,7 +78,7 @@ def isolated_config(values, navigation_key="", ride_tracking=False):
                     NAVIGATION_API_KEY=navigation_key, PUSH_APIKEY='', PUSH_APPID='', PUSH_ENVIRONMENT='test',
                     PUSH_PROJECTID='', PUSH_SENDERID='', RIDE_TRACKING_ENABLED=ride_tracking,
                     DRIVER_SSE_ENABLED=False, ADAPTIVE_GPS_ENABLED=False, TRACKING_GRANT_ENABLED=False,
-                    PLACE_NAMES=bool(navigation_key))
+                    PLACE_NAMES=bool(navigation_key), LOCAL_MEASUREMENT=True)
     for field, value in expected.items():
         if type(values[field]) is not type(value) or values[field] != value:
             raise RuntimeError('Unsafe APK configuration field: ' + field)

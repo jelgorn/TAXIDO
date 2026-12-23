@@ -22,6 +22,15 @@ fun DriverState.hasFinishedSelectedOffer(allowLocationRecovery: Boolean = false)
             !(allowLocationRecovery && it.unavailabilityReason == "CANDIDATE_NOT_ELIGIBLE"))
     } == true
 
+/**
+ * The offer list shows no countdown: it changes only when a listed offer can no longer be answered.
+ * Null when nothing listed can run out any more.
+ */
+internal fun offerListChangeMillis(offers: List<OfferView>, now: Instant, elapsedNanos: Long): Long? = offers
+    .flatMap { listOf(it.remaining(now, elapsedNanos).toNanos(),
+        if (it.actionDeadlineNanos == Long.MAX_VALUE) 0L else it.actionDeadlineNanos - elapsedNanos) }
+    .filter { it > 0 }.minOrNull()?.let { (it - 1) / 1_000_000 + 1 }
+
 fun DriverState.shouldOpenActiveRide(destination: DriverDestination): Boolean =
     active != null && !busy && pending == null && destination != DriverDestination.ACTIVE_RIDE
 

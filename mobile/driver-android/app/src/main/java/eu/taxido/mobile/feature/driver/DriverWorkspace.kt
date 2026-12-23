@@ -2,6 +2,7 @@ package eu.taxido.mobile.feature.driver
 
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.activity.compose.ReportDrawnAfter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
@@ -139,6 +141,14 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         onDispose { lifecycle.removeObserver(observer); update(false) }
     }
     val state by model.state.collectAsStateWithLifecycle()
+    // Fully drawn once the server has confirmed the driver's own state, not when a skeleton appears.
+    val root = LocalView.current
+    ReportDrawnAfter {
+        snapshotFlow { state.profile != null && state.fresh }.first { it }
+        // The report must be followed by a drawn frame, also when the confirmation changes no pixel.
+        withFrameNanos { }
+        root.invalidate()
+    }
     val shownProfileId = state.profile?.takeIf {
         destination == DriverDestination.PROFILE && lifecycleState.isAtLeast(Lifecycle.State.RESUMED) &&
             it.accountId == identity.accountId
@@ -372,10 +382,15 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
     val elapsedNanos = maxOf(tickNanos, offerClock.elapsedNanos())
     val now = offerClock.now()
     var recenterToken by remember { mutableIntStateOf(0) }
-    LaunchedEffect(destination, state.detail?.offerId) {
-        while (destination == DriverDestination.OFFERS || destination == DriverDestination.OFFER_LIST) {
+    LaunchedEffect(destination, state.detail?.offerId, state.offers.takeIf { destination == DriverDestination.OFFER_LIST }) {
+        while (destination == DriverDestination.OFFERS) {
             tickNanos = offerClock.elapsedNanos()
             delay(200)
+        }
+        // The list has no countdown, so it is redrawn only when an offer in it runs out.
+        while (destination == DriverDestination.OFFER_LIST) {
+            tickNanos = offerClock.elapsedNanos()
+            delay(offerListChangeMillis(state.offers?.items.orEmpty(), offerClock.now(), tickNanos) ?: break)
         }
     }
     val selectedOffer = state.detail?.takeIf { it.offerId == state.selectedId }

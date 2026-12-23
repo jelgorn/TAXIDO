@@ -93,6 +93,11 @@ android {
         signingConfig = signingConfigs.getByName("debug")
         matchingFallbacks += "release"
         buildConfigField("String", "API_BASE_URL", endpoint("taxido.debug.baseUrl"))
+        // Profiles are collected with readable names; R8 rewrites them when the minified builds are made.
+        if (synthetic && providers.gradleProperty("taxido.profileGeneration").orNull == "true") {
+            isMinifyEnabled = false
+            isShrinkResources = false
+        }
         if (synthetic) {
             // Only a synthetic build may measure signed-in screens against the local loopback backend.
             buildConfigField("boolean", "LOCAL_MEASUREMENT", "true")
@@ -105,6 +110,8 @@ android {
     sourceSets.getByName("benchmark").res.directories += "src/debug/res"
     sourceSets.getByName("benchmark").kotlin.directories += "src/release/java"
     buildFeatures { compose = true; buildConfig = true }
+    // src/main/baselineProfiles/startup-prof.txt decides which classes R8 puts into the first dex file.
+    experimentalProperties["android.experimental.r8.dex-startup-optimization"] = true
     driverMapResources?.let { sourceSets.getByName("debug").res.srcDir(it) }
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
