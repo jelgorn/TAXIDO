@@ -595,11 +595,9 @@ vodič/vozidlo/ponuka z prijatej rezervácie, nie z dnešného administratívneh
 Chyba ledgeru rollbackne COMPLETE, audit aj release. Rovnaký COMPLETE možno po oprave opakovať;
 úspešný replay existujúcu položku nemení. Jazdy dokončené pri vypnutom flagu ani pred V31 sa spätne neakruujú.
 
-`PaymentService` naďalej jediný vlastní settlement a jeho ADMIN/autorizáciu/idempotenciu.
-COMPLETE nevolá settlement. Iba jeho nový `DEMO_SUCCEEDED` event vytvorí druhý ledger event
-`PAYMENT_CONFIRMED_DEMO` v tej istej transakcii. UNKNOWN, DEMO_REJECTED, UNSETTLED a DEMO_AUTHORIZED
-zostávajú bez potvrdenia. Zlyhanie zápisu potvrdenia rollbackne payment update/event; retry používa pôvodný kľúč.
-Reálny PSP vyžaduje samostatný durable externý efekt/recovery návrh; tento ledger nič také neaktivuje.
+COMPLETE nevolá settlement. Demo ledger potvrdenie `PAYMENT_CONFIRMED_DEMO` už žiadna produkčná cesta
+nezapisuje (demo platby boli nahradené GoPay), takže nové demo zárobky ostávajú `EARNING_RECORDED`.
+GoPay jazdy používajú samostatný sandbox ledger; potvrdenie sa odvodzuje z `payment_record` v stave `CAPTURED`.
 
 Zárobok má stav `EARNING_RECORDED` alebo `PAYMENT_CONFIRMED_DEMO` odvodený z nemenných eventov.
 COMPLETED je stav jazdy, nie finančné potvrdenie. CASH neznamená príjem hotovosti platformou;
