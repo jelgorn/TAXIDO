@@ -9,11 +9,6 @@ fun RideStatus.nextRideOperation(): DriverOperation = when (this) {
     RideStatus.IN_PROGRESS -> DriverOperation.COMPLETE
 }
 
-fun ridePhase(status: RideStatus): String = when (status) {
-    RideStatus.ASSIGNED -> "Cesta k zákazníkovi"
-    RideStatus.ARRIVED -> "Na mieste vyzdvihnutia"
-    RideStatus.IN_PROGRESS -> "Jazda prebieha"
-}
 
 fun DriverState.hasVerifiedRide(): Boolean = section == DriverSection.ACTIVE && fresh && rideFresh && !refreshing &&
     failure == null && ride != null && profile?.driverId == ride.driverId
