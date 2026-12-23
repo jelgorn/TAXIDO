@@ -38,15 +38,14 @@ internal fun RouteStatusPanel(message: String?, warning: Boolean = false) =
 
 internal fun fieldLabel(entry: RouteEntry) = when (entry.id) { "pickup" -> "Nástup"; else -> "Cieľ" }
 
-/** One connected card. Tapping an end opens search for that exact point; the active one is outlined. */
+/** One connected card. Tapping an end opens search for that exact point; both are outlined, the active one thicker. */
 @Composable
 internal fun RouteFields(state: RouteState, search: PlaceSearchState, open: (String) -> Unit, clear: (String) -> Unit,
     query: (String) -> Unit, swap: () -> Unit, queryFocus: FocusRequester = remember { FocusRequester() }) {
     val c = LocalTaxidoColors.current
     val draft = state.editingDraft
     val entries = draft.entries()
-    Surface(Modifier.fillMaxWidth(), color = c.surface, contentColor = c.foreground, shape = RoundedCornerShape(TaxidoDimensions.optionRadius),
-        border = BorderStroke(1.dp, c.border)) {
+    Surface(Modifier.fillMaxWidth(), color = c.surface, contentColor = c.foreground, shape = RoundedCornerShape(TaxidoDimensions.optionRadius)) {
         Row(Modifier.padding(start = TaxidoSpacing.base, end = TaxidoSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 entries.forEachIndexed { index, entry ->
@@ -74,7 +73,7 @@ private fun RouteAddressField(entry: RouteEntry, active: Boolean, open: () -> Un
     val c = LocalTaxidoColors.current
     val label = fieldLabel(entry)
     Surface(Modifier.fillMaxWidth(), color = c.surface, contentColor = c.foreground, shape = RoundedCornerShape(TaxidoDimensions.inputRadius),
-        border = if (active) BorderStroke(2.dp, c.primary) else null) {
+        border = BorderStroke(if (active) 2.dp else 1.dp, if (active) c.primary else c.border)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).heightIn(min = 56.dp)
                 .testTag("route-field-${entry.id}").clickable(role = Role.Button, onClick = open)

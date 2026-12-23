@@ -54,15 +54,15 @@ class BrandingResourcesDeviceTest {
         }
     }
 
-    /** The pin stands on the place: its needle ends exactly at the anchor, and the pickup ring is centred. */
-    @Test fun destinationPinPointsAtTheChosenPlace() {
+    /** The drop-off is a square centred on the place, unlike the round pickup. */
+    @Test fun destinationMarkerIsASquareCentredOnThePlace() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val pin = eu.taxido.customer.core.maps.pinBitmap(context, R.drawable.destination_marker)
-        val anchor = eu.taxido.customer.core.maps.DestinationAnchor
-        val x = (pin.width * anchor.x).toInt(); val tip = (pin.height * anchor.y).toInt()
-        val lowest = (pin.height - 1 downTo 0).first { row -> (0 until pin.width).any { Color.alpha(pin.getPixel(it, row)) > 127 } }
-        assertTrue("needle ends at $lowest, anchor $tip", kotlin.math.abs(lowest - tip) <= context.resources.displayMetrics.density.toInt() + 1)
-        assertTrue(Color.alpha(pin.getPixel(x, lowest)) > 127)
-        assertEquals(context.getColor(R.color.marker_ink), pin.getPixel(x, pin.height * 13 / 52))
+        val square = eu.taxido.customer.core.maps.pinBitmap(context, R.drawable.destination_marker)
+        val ring = eu.taxido.customer.core.maps.pinBitmap(context, R.drawable.pickup_marker)
+        assertEquals(square.width, square.height)
+        assertEquals(context.getColor(R.color.marker_ink), square.getPixel(square.width / 2, square.height / 2))
+        val corner = square.width / 6
+        assertTrue(Color.alpha(square.getPixel(corner, corner)) > 127)
+        assertEquals(0, Color.alpha(ring.getPixel(corner, corner)))
     }
 }

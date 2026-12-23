@@ -96,7 +96,7 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
         // A map that failed is tried again each time the screen returns from a cover.
         val visible = eu.taxido.customer.core.ui.LocalContentShown.current
         LaunchedEffect(visible) { if (visible) failed = false }
-        // The same identity as in the address lists: a ring with a dot for the pickup, a pin for the destination.
+        // The same identity as in the address lists: a ring with a dot for the pickup, a square for the destination.
         val pickupPin by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.pickup_marker)) } }
         val destinationPin by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.destination_marker)) } }
         val driverCar by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.driver_car)) } }
@@ -169,7 +169,7 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
                         key(entry.id) {
                             Marker(state = rememberUpdatedMarkerState(LatLng(value.coordinates.latitude.toDouble(), value.coordinates.longitude.toDouble())),
                                 title = entry.title, icon = if (entry.id == "dropoff") destinationPin else pickupPin,
-                                anchor = if (entry.id == "dropoff") DestinationAnchor else Offset(0.5f, 0.5f), snippet = if (readOnly) "Potvrdený bod jazdy" else if (entry.id == target) "Aktuálne upravovaný bod" else "Vybrať tento bod",
+                                anchor = Offset(0.5f, 0.5f), snippet = if (readOnly) "Potvrdený bod jazdy" else if (entry.id == target) "Aktuálne upravovaný bod" else "Vybrať tento bod",
                                 onClick = { select(entry.id); false })
                         }
                     } }
@@ -215,9 +215,6 @@ private fun DriverMarker(track: DriverTrack, stale: Boolean, car: BitmapDescript
         alpha = if (stale) 0.55f else 1f, icon = if (track.heading == null) badge else car, anchor = Offset(0.5f, 0.5f),
         rotation = if (track.heading == null) 0f else rotation, flat = track.heading != null)
 }
-
-/** The tip of the needle in destination_marker, so the pin stands on the place. */
-internal val DestinationAnchor = Offset(0.5f, 51f / 52f)
 
 internal fun pinBitmap(context: android.content.Context, @androidx.annotation.DrawableRes id: Int): android.graphics.Bitmap {
     val drawable = requireNotNull(context.getDrawable(id))

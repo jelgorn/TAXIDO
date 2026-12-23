@@ -45,7 +45,7 @@ object TaxidoIcons {
     /** Ends of a route everywhere outside the map: ring with a dot, small ring, pin. */
     val Pickup = R.drawable.ph_radio_button_fill
     val Via = R.drawable.ph_circle_bold
-    val Destination = R.drawable.ph_map_pin_fill
+    val Destination = R.drawable.ph_square_fill
     val Info = R.drawable.ph_info_regular
     val Warning = R.drawable.ph_warning_regular
     val Error = R.drawable.ph_warning_circle_regular
