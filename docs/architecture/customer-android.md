@@ -368,6 +368,13 @@ s pridelením vodiča. [Produktový kontrakt #45](../product/android-customer-ri
   viditeľnosti, oprávnenia alebo freshness. Core neuchováva históriu ani nedokladuje
   spotrebu batérie na fyzickom zariadení. Upload polohy vlastní Driver APK.
   [I26 core](../product/i26-customer-tracking-core.md)
+- **Marker vodiča.** Mapa kreslí potvrdený bod ako autíčko zhora otočené podľa smeru medzi dvoma
+  potvrdenými bodmi; server smer neposiela a kompas sa nepoužíva. Kým smer nie je známy (aj po
+  medzere dlhšej než 45 s alebo skoku nad 1 km), ukáže neutrálny vzpriamený odznak s autom. Státie a
+  chvenie GPS smer nemenia
+  ([DriverDirection](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/maps/DriverDirection.kt)).
+  Pohyb medzi bodmi je iba prezentácia a starší bod je priehľadný; expiráciu, tracking ani server
+  to nemení.
 
 ### Výber miesta na mape (BOOKING-LOCATION-EXPERIENCE-02, 2026-12-22)
 

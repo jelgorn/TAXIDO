@@ -1,5 +1,8 @@
 package eu.taxido.customer.core.maps
 
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import com.google.android.gms.maps.model.BitmapDescriptor
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -96,27 +99,11 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
         // The same identity as in the address lists: a ring with a dot for the pickup, a pin for the destination.
         val pickupPin by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.pickup_marker)) } }
         val destinationPin by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.destination_marker)) } }
-        val driverPin by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.driver_marker)) } }
-        val driverDot by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.driver_dot)) } }
-        // The marker glides between confirmed points. Its direction comes only from two of them;
-        // the server sends no heading, so until the vehicle has really moved it stays a dot.
-        var driverAt by remember { mutableStateOf<LatLng?>(null) }
-        var driverHeading by remember { mutableStateOf<Float?>(null) }
-        LaunchedEffect(location?.latitude, location?.longitude) {
-            val target = location?.let { LatLng(it.latitude, it.longitude) }
-            val start = driverAt
-            if (target == null || start == null) {
-                driverAt = target; driverHeading = null
-                return@LaunchedEffect
-            }
-            val measured = FloatArray(2)
-            android.location.Location.distanceBetween(start.latitude, start.longitude, target.latitude, target.longitude, measured)
-            if (measured[0] >= maxOf(8.0, (location?.accuracyMeters ?: 0.0) / 2)) driverHeading = measured[1]
-            androidx.compose.animation.core.animate(0f, 1f, animationSpec = androidx.compose.animation.core.tween(1_500)) { fraction, _ ->
-                driverAt = LatLng(start.latitude + (target.latitude - start.latitude) * fraction,
-                    start.longitude + (target.longitude - start.longitude) * fraction)
-            }
-        }
+        val driverCar by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.driver_car)) } }
+        val driverBadge by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.driver_badge)) } }
+        // Outlives the marker, so a reading hidden for a moment does not forget which way the car drove.
+        val driven = remember { arrayOf<DriverTrack?>(null) }
+        val driver = remember(location) { location?.let { driverTrack(driven[0], it).also { track -> driven[0] = track } } }
         var viewport by remember { mutableStateOf(IntSize.Zero) }
         val padding = with(LocalDensity.current) { 56.dp.roundToPx() }
         val line = remember(road) { road.orEmpty().map { LatLng(it.latitude.toDouble(), it.longitude.toDouble()) } }
@@ -177,13 +164,7 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
                     onMapClick = { latLng -> if (!readOnly) Coordinates.from(latLng.latitude, latLng.longitude)?.let { point(RoutePoint(it, "Bod na mape", source = "MAP")) } }) {
                     if (drawn.size > 1) Polyline(points = drawn, color = lineColor, width = 12f, startCap = RoundCap(), endCap = RoundCap(),
                         jointType = JointType.ROUND)
-                    location?.let { driver ->
-                        Marker(state = rememberUpdatedMarkerState(driverAt ?: LatLng(driver.latitude, driver.longitude)),
-                            title = if (stale) "Staršia potvrdená poloha vodiča" else "Potvrdená poloha vodiča",
-                            alpha = if (stale) 0.55f else 1f,
-                            icon = if (driverHeading == null) driverDot else driverPin, anchor = Offset(0.5f, 0.5f),
-                            rotation = driverHeading ?: 0f, flat = driverHeading != null)
-                    }
+                    driver?.let { DriverMarker(it, stale, driverCar, driverBadge) }
                     draft.entries().forEach { entry -> entry.point?.let { value ->
                         key(entry.id) {
                             Marker(state = rememberUpdatedMarkerState(LatLng(value.coordinates.latitude.toDouble(), value.coordinates.longitude.toDouble())),
@@ -205,6 +186,34 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
         }
         }
     }
+}
+
+/**
+ * One marker for the assigned driver. It glides and turns between confirmed points only; each frame recomposes
+ * nothing but this marker. A known direction draws the car flat on the map, an unknown one the upright badge.
+ */
+@Composable
+@GoogleMapComposable
+private fun DriverMarker(track: DriverTrack, stale: Boolean, car: BitmapDescriptor, badge: BitmapDescriptor) {
+    val target = LatLng(track.point.latitude, track.point.longitude)
+    val marker = remember { MarkerState(target) }
+    var rotation by remember { mutableFloatStateOf(track.heading ?: 0f) }
+    var directed by remember { mutableStateOf(track.heading != null) }
+    LaunchedEffect(target, track.heading) {
+        val start = marker.position
+        val heading = track.heading
+        // A first direction is shown at once; there is no earlier one to turn from.
+        val from = if (directed) rotation else heading ?: 0f
+        directed = heading != null
+        animate(0f, 1f, animationSpec = tween(1_500)) { fraction, _ ->
+            marker.position = LatLng(start.latitude + (target.latitude - start.latitude) * fraction,
+                start.longitude + (target.longitude - start.longitude) * fraction)
+            rotation = turned(from, heading ?: 0f, fraction)
+        }
+    }
+    Marker(state = marker, title = if (stale) "Staršia potvrdená poloha vodiča" else "Potvrdená poloha vodiča",
+        alpha = if (stale) 0.55f else 1f, icon = if (track.heading == null) badge else car, anchor = Offset(0.5f, 0.5f),
+        rotation = if (track.heading == null) 0f else rotation, flat = track.heading != null)
 }
 
 /** The tip of the needle in destination_marker, so the pin stands on the place. */
