@@ -258,6 +258,12 @@ internal class RideTrackingCore(private val repository: DriverRepository, privat
                 currentCoroutineContext().ensureActive()
                 grantFailed(error)
                 return@coroutineScope
+            } catch (withdrawn: CancellationException) {
+                currentCoroutineContext().ensureActive()
+                // A newer readiness read can withdraw admission between two grant calls, before anything is sent.
+                // Recover like the check above does, or the grant stays unconfirmed for the whole ride.
+                if (generation == expected) { if (allowed()) recoverGrant() else stop() }
+                return@coroutineScope
             }
             freshAfter = clock.elapsedNanos() + 1
         }

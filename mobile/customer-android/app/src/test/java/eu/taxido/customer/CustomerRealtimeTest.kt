@@ -30,6 +30,9 @@ class CustomerRealtimeTest {
     @Test fun trackingDenialExpiresLocallyAndControlReturnsToTheAppliedAccountCursor() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val bookings = BookingApi()
+        var shared = true
+        // The read offers a position once, then nothing: the stream is refused right after it.
+        bookings.reply = { if (shared) driverPosition(clock.plusMillis(testScheduler.currentTime)).also { shared = false } else "" }
         val receipt = """{"bookingId":"$bookingId","method":"CASH","currency":"EUR","amount":2.46,"mode":"NONE","status":"UNRECORDED"}"""
         val row = """{"booking":${lifecycleBody("ASSIGNED")},"payment":$receipt,"assignment":${assignmentBody()}}"""
         val assigned = snapshot.replace("\"bookings\":[]", "\"bookings\":[$row]")
@@ -62,6 +65,7 @@ class CustomerRealtimeTest {
         assertEquals(3, attempts.size)
 
         deny = false
+        shared = true
         realtime.track(this, null)
         realtime.track(this, bookingId)
         advanceTimeBy(2000); runCurrent()
@@ -79,6 +83,95 @@ class CustomerRealtimeTest {
         runCurrent()
         assertEquals(listOf(null, bookingId, null, bookingId, null), attempts)
         assertTrue(realtime.state.value.healthy)
+    }
+
+    @Test fun noTrackingStreamIsAskedUntilTheServerHasAPositionForTheShownRide() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        var shared = false
+        var reads = 0
+        val bookings = BookingApi()
+        bookings.reply = { request ->
+            assertEquals(BookingRequest.DriverLocation(bookingId), request)
+            reads++
+            if (shared) driverPosition(clock.plusMillis(testScheduler.currentTime)) else ""
+        }
+        val receipt = """{"bookingId":"$bookingId","method":"CASH","currency":"EUR","amount":2.46,"mode":"NONE","status":"UNRECORDED"}"""
+        val row = """{"booking":${lifecycleBody("ASSIGNED")},"payment":$receipt,"assignment":${assignmentBody()}}"""
+        val assigned = snapshot.replace("\"bookings\":[]", "\"bookings\":[$row]")
+        val attempts = mutableListOf<UUID?>()
+        var open = 0
+        val api = object : AuthApi by bookings {
+            override suspend fun activeCustomerSnapshot(access: String, epoch: Long) = assigned
+            override suspend fun customerStream(cursor: String, access: String, epoch: Long, trackingBooking: UUID?, opened: () -> Unit,
+                acceptFrame: (CustomerFrame) -> Unit) {
+                attempts += trackingBooking
+                open++
+                try { opened(); awaitCancellation() } finally { open-- }
+            }
+        }
+        val auth = AuthRepository(api, MemorySession(), dispatcher)
+        auth.login(customer.email, "synthetic-password")
+        val realtime = CustomerRealtime(auth, ProfileRepository(auth), backgroundScope,
+            elapsed = { testScheduler.currentTime }, trackingEnabled = true, wall = { clock.plusMillis(testScheduler.currentTime) })
+        realtime.foreground(this, true)
+        realtime.track(this, bookingId)
+        advanceTimeBy(20_001); runCurrent()
+        // The account stream is never replaced while there is nothing to show; one read per two seconds.
+        assertEquals(listOf<UUID?>(null), attempts)
+        assertEquals(1, open)
+        assertEquals(11, reads)
+        shared = true
+        advanceTimeBy(2000); runCurrent()
+        assertEquals(listOf(null, bookingId), attempts)
+        assertEquals(1, open)
+        // The position is shown from the read itself; it does not wait for the stream to deliver one.
+        assertEquals(bookingId, realtime.location.value.bookingId)
+        assertNotNull(realtime.location.value.point)
+        val asked = reads
+        advanceTimeBy(20_000); runCurrent()
+        assertEquals(asked, reads)
+
+        shared = false
+        realtime.track(this, null)
+        advanceTimeBy(20_000); runCurrent()
+        assertEquals(asked, reads)
+        realtime.foreground(this, false)
+    }
+
+    @Test fun refusedTrackingStreamStillShowsAndRefreshesThePosition() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        fun now() = clock.plusMillis(testScheduler.currentTime)
+        val bookings = BookingApi().apply { reply = { driverPosition(now()) } }
+        val receipt = """{"bookingId":"$bookingId","method":"CASH","currency":"EUR","amount":2.46,"mode":"NONE","status":"UNRECORDED"}"""
+        val row = """{"booking":${lifecycleBody("ASSIGNED")},"payment":$receipt,"assignment":${assignmentBody()}}"""
+        val assigned = snapshot.replace("\"bookings\":[]", "\"bookings\":[$row]")
+        var refused = 0
+        val api = object : AuthApi by bookings {
+            override suspend fun activeCustomerSnapshot(access: String, epoch: Long) = assigned
+            override suspend fun customerStream(cursor: String, access: String, epoch: Long, trackingBooking: UUID?, opened: () -> Unit,
+                acceptFrame: (CustomerFrame) -> Unit) {
+                // What the server answers while it still counts the streams abandoned by a background return.
+                if (trackingBooking != null) { refused++; throw AuthException(Failure.RATE_LIMITED) }
+                opened(); awaitCancellation()
+            }
+        }
+        val auth = AuthRepository(api, MemorySession(), dispatcher)
+        auth.login(customer.email, "synthetic-password")
+        val realtime = CustomerRealtime(auth, ProfileRepository(auth), backgroundScope,
+            elapsed = { testScheduler.currentTime }, trackingEnabled = true, wall = { now() })
+        realtime.foreground(this, true)
+        realtime.track(this, bookingId)
+        advanceTimeBy(2_001); runCurrent()
+        assertTrue(refused > 0)
+        val first = requireNotNull(realtime.location.value.point).observedAt
+        advanceTimeBy(10_000); runCurrent()
+        assertTrue(requireNotNull(realtime.location.value.point).observedAt > first)
+
+        realtime.foreground(this, false); runCurrent()
+        assertNull(realtime.location.value.point)
+        val reads = bookings.calls.size
+        advanceTimeBy(20_000); runCurrent()
+        assertEquals(reads, bookings.calls.size)
     }
 
     @Test fun projectedRecoveryIsAtomicAndDuplicateGapAndOlderSnapshotCannotMoveTheCursor() = runTest {
@@ -101,7 +194,8 @@ class CustomerRealtimeTest {
     }
 
     @Test fun resyncRecoversThePendingIntentAndReadmitsARenewedGrantForTheVisibleRide() = grantRecovery("renewed")
-    @Test fun resyncDenialSurvivesIdenticalSnapshots() = grantRecovery("404", "409")
+    @Test fun resyncNotFoundSurvivesIdenticalSnapshots() = grantRecovery("404")
+    @Test fun resyncBeforeTheRenewedGrantIsConfirmedReadmitsTheVisibleRide() = grantRecovery("409")
     @Test fun protectedRecoveryRespectsServerRetryAfter() = grantRecovery("429", "503")
     @Test fun cursorRejectionRefreshesTheSnapshotWithoutSuppressingTracking() = grantRecovery("cursor")
     @Test fun onlyTheCurrentRideAndSessionCanFinishRecovery() =
@@ -124,6 +218,7 @@ class CustomerRealtimeTest {
             reply = { request ->
                 when (request) {
                     is BookingRequest.Assignment -> assignmentBody()
+                    is BookingRequest.DriverLocation -> driverPosition(Instant.now())
                     is BookingRequest.Detail -> {
                         if (status == "ASSIGNED") fallback.await()
                         lifecycleBody(status)
@@ -220,6 +315,7 @@ class CustomerRealtimeTest {
             }
         }
         val bookings = BookingApi(base)
+        bookings.reply = { driverPosition(clock.plusMillis(testScheduler.currentTime)) }
         val receipt = """{"bookingId":"$bookingId","method":"CASH","currency":"EUR","amount":2.46,"mode":"NONE","status":"UNRECORDED"}"""
         val row = """{"booking":${lifecycleBody("ASSIGNED")},"payment":$receipt,"assignment":${assignmentBody()}}"""
         val attempts = mutableListOf<Pair<UUID?, String>>()
@@ -275,6 +371,7 @@ class CustomerRealtimeTest {
         if (scenario in setOf("new booking", "terminal", "rotation", "logout", "foreground"))
             snapshotGate = CompletableDeferred()
         val oldFrames = protectedFrames
+        val resyncedAt = clock.plusMillis(testScheduler.currentTime)
         oldFrames.trySend(control).getOrThrow()
         runCurrent()
         oldFrames.trySend(position(50)).getOrThrow()
@@ -308,13 +405,21 @@ class CustomerRealtimeTest {
         snapshotGate?.complete(Unit)
         runCurrent()
         advanceTimeBy(2000); runCurrent()
-        assertNull(realtime.location.value.point)
+        // Nothing survives the recovery: a point shown now was read again from the authorized endpoint.
+        val shown = realtime.location.value.point
+        if (scenario in setOf("logout", "terminal", "404", "409")) assertNull(shown)
+        else shown?.let { assertTrue(it.observedAt > resyncedAt) }
         if (scenario == "logout" || scenario == "terminal") {
             assertEquals(if (scenario == "logout") 2 else 3, attempts.size)
         } else {
             assertEquals(listOf(null to cursor, bookingId to cursor, null to next, selected to next), attempts)
             when (scenario) {
-                "404", "409" -> {
+                "409" -> {
+                    advanceTimeBy(4000); runCurrent()
+                    assertEquals(2, bootstraps)
+                    assertEquals(listOf(null to next, selected to next), attempts.takeLast(2))
+                }
+                "404" -> {
                     advanceTimeBy(2000); runCurrent()
                     unauthorized = true
                     auth.request("GET", "/api/v1/customers/me")
@@ -352,7 +457,7 @@ class CustomerRealtimeTest {
                     advanceTimeBy(2000); runCurrent()
                 }
             }
-            if (scenario !in setOf("404", "409")) {
+            if (scenario != "404") {
                 protectedFrames.send(position(49)); runCurrent()
                 assertEquals(selected, realtime.location.value.bookingId)
                 assertEquals(49.0, requireNotNull(realtime.location.value.point).latitude, 0.00001)
@@ -388,6 +493,7 @@ class CustomerRealtimeTest {
         val assigned = active.replace("\"bookings\":[]", "\"bookings\":[$row]")
         val bookings = BookingApi().apply { reply = { request -> when (request) {
             cancel -> { post.await(); booking("CANCELLED") }
+            BookingRequest.DriverLocation(bookingId) -> driverPosition(clock.plusMillis(testScheduler.currentTime))
             detail -> if (post.isCompleted) booking("CANCELLED").dropLast(1) + ",\"payment\":${receipt(payment)}}" else booking("SEARCHING")
             else -> error("Unexpected booking request")
         } } }
@@ -801,4 +907,7 @@ class CustomerRealtimeTest {
             }
         } finally { Dispatchers.resetMain() }
     }
+
+    private fun driverPosition(observed: Instant) = """{"latitude":48,"longitude":17,"accuracyMeters":5,
+        "observedAt":"$observed","expiresAt":"${observed.plusSeconds(45)}"}"""
 }
