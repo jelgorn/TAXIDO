@@ -437,7 +437,8 @@ private fun ColumnScope.IncomingOfferContent(ui: DriverUiState, a: DriverActions
     val colors = DriverStyle.palette.scheme
     val canDecide = ui.enabled && ui.busy.isEmpty() && ui.seconds > 0
     val view = LocalView.current
-    Column(Modifier.weight(1f, false).fillMaxWidth().verticalScroll(rememberScrollState())
+    // The pane title makes TalkBack announce the offer the moment it appears.
+    Column(Modifier.weight(1f, false).fillMaxWidth().semantics { paneTitle = "Nová ponuka jazdy" }.verticalScroll(rememberScrollState())
         .padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         DriverHeading("Nová ponuka jazdy", 22, bold = true)
         // The booked ride price and how it is paid; the Driver's earnings are never estimated here.

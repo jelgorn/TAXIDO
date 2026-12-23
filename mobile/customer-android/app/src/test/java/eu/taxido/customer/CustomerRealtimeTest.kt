@@ -174,6 +174,49 @@ class CustomerRealtimeTest {
         assertEquals(reads, bookings.calls.size)
     }
 
+    @Test fun refusedTrackingCapabilityIsAskedOnceAndThePositionStaysRead() = readOnlyTracking(
+        AuthException(Failure.CONFLICT, "TRACKING_CAPABILITY_REQUIRED"), failingRead = false)
+
+    @Test fun failingPositionReadsAreAskedLessAndLessOften() = readOnlyTracking(
+        AuthException(Failure.RATE_LIMITED), failingRead = true)
+
+    private fun readOnlyTracking(refusal: AuthException, failingRead: Boolean) = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        fun now() = clock.plusMillis(testScheduler.currentTime)
+        var reads = 0
+        val bookings = BookingApi().apply { reply = {
+            reads++
+            if (failingRead) throw AuthException(Failure.UNAVAILABLE)
+            driverPosition(now())
+        } }
+        val receipt = """{"bookingId":"$bookingId","method":"CASH","currency":"EUR","amount":2.46,"mode":"NONE","status":"UNRECORDED"}"""
+        val row = """{"booking":${lifecycleBody("ASSIGNED")},"payment":$receipt,"assignment":${assignmentBody()}}"""
+        val assigned = snapshot.replace("\"bookings\":[]", "\"bookings\":[$row]")
+        var streams = 0
+        val api = object : AuthApi by bookings {
+            override suspend fun activeCustomerSnapshot(access: String, epoch: Long) = assigned
+            override suspend fun customerStream(cursor: String, access: String, epoch: Long, trackingBooking: UUID?, opened: () -> Unit,
+                acceptFrame: (CustomerFrame) -> Unit) {
+                if (trackingBooking != null) { streams++; throw refusal }
+                opened(); awaitCancellation()
+            }
+        }
+        val auth = AuthRepository(api, MemorySession(), dispatcher)
+        auth.login(customer.email, "synthetic-password")
+        val realtime = CustomerRealtime(auth, ProfileRepository(auth), backgroundScope,
+            elapsed = { testScheduler.currentTime }, trackingEnabled = true, wall = { now() })
+        realtime.foreground(this, true)
+        realtime.track(this, bookingId)
+        advanceTimeBy(60_001); runCurrent()
+        if (failingRead) {
+            assertTrue("$reads reads in a minute of failures", reads in 3..7)
+        } else {
+            assertEquals(1, streams)
+            assertNotNull(realtime.location.value.point)
+        }
+        realtime.foreground(this, false); runCurrent()
+    }
+
     @Test fun projectedRecoveryIsAtomicAndDuplicateGapAndOlderSnapshotCannotMoveTheCursor() = runTest {
         val projection = CustomerProjection(customerId) { clock }
         projection.bootstrap { snapshot }

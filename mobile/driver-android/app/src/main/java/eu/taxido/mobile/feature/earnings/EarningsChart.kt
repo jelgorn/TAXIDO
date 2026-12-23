@@ -50,7 +50,8 @@ internal fun EarningsChart(period: EarningsPeriod, days: List<Pair<LocalDate, Ea
         stateDescription = days.getOrNull(index)?.let { (date, value) -> dayDescription(date, value) } ?: "Celé obdobie"
         progressBarRangeInfo = ProgressBarRangeInfo(index.toFloat(), -1f..days.lastIndex.toFloat(), days.size - 1)
         setProgress { target ->
-            val slot = target.roundToInt().coerceIn(-1, days.lastIndex)
+            // A single day has no steps, so the service asks for a fraction: move towards it.
+            val slot = (if (target > index) kotlin.math.ceil(target) else kotlin.math.floor(target)).toInt().coerceIn(-1, days.lastIndex)
             if (slot != index) select(days.getOrNull(slot)?.first)
             true
         }

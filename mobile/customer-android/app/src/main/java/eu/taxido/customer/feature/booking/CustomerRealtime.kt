@@ -128,6 +128,7 @@ class CustomerRealtime internal constructor(private val auth: AuthRepository, pr
                         shown.vehicleId != binding.vehicle)) clearPoint()
                 if (paused || binding == null || binding == suppressed && !recheckSuppressed) return@collectLatest
                 var wait = if (binding == suppressed) TRACKING_RECHECK_MILLIS else 0
+                var failures = 0
                 while (true) {
                     delay(wait)
                     wait = try {
@@ -144,19 +145,22 @@ class CustomerRealtime internal constructor(private val auth: AuthRepository, pr
                                 if (foreground.value != visibility || assignedBinding() != binding ||
                                     !auth.state.value.authorizes(epoch, revision)) return@read
                                 positioned = binding
-                                if (suppressed == binding) suppressed = null
+                                // Only a refusal that can pass is lifted; a refused capability stays refused.
+                                if (suppressed == binding && recheckSuppressed) suppressed = null
                                 val current = point.value.point
                                 if (current == null || sample.observedAt > current.observedAt)
                                     this@readPositions.publish(sample, binding, epoch, revision, now)
                                 if (!accountFirst && streamBinding == null && desiredBinding() != null) streamJob?.cancel()
                             }
                             SHOWN_RECHECK_MILLIS
-                        }
+                        }.also { failures = 0 }
                     } catch (error: AuthException) {
                         if (error.failure !in setOf(Failure.NETWORK, Failure.RATE_LIMITED, Failure.UNAVAILABLE)) clearPoint()
                         // Refused for good: only a new assignment or screen asks again.
-                        if (error.failure == Failure.NOT_FOUND || error.failure == Failure.FORBIDDEN) break
-                        maxOf(TRACKING_RECHECK_MILLIS, error.retryAfterMillis)
+                        if (error.failure in setOf(Failure.NOT_FOUND, Failure.FORBIDDEN, Failure.BAD_REQUEST)) break
+                        // A failing backend is asked less and less often; a lost network is noticed again sooner.
+                        val cap = if (error.failure == Failure.NETWORK) 8_000L else 30_000L
+                        maxOf(minOf(TRACKING_RECHECK_MILLIS shl minOf(failures++, 4), cap), error.retryAfterMillis)
                     }
                 }
             }
