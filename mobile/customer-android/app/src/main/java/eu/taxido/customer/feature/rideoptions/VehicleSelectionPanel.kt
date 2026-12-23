@@ -49,7 +49,7 @@ import eu.taxido.customer.core.ui.design.TaxidoGlyph
 import eu.taxido.customer.core.ui.design.TaxidoIllustration
 import eu.taxido.customer.core.ui.design.TaxidoLoadingSkeleton
 import eu.taxido.customer.core.ui.design.TaxidoMotionTokens
-import eu.taxido.customer.core.ui.design.TaxidoSkeletonBlock
+import eu.taxido.customer.core.ui.design.TaxidoSkeletonLine
 import eu.taxido.customer.core.ui.design.TaxidoSpacing
 import eu.taxido.customer.core.ui.design.TaxidoType
 import eu.taxido.customer.core.ui.design.taxidoFocusRing
@@ -110,9 +110,11 @@ fun VehicleSelectionPanel(ui: VehicleSelectionUi, onSelect: (VehicleCategory) ->
 @Composable
 fun VehicleSelectionAction(ui: VehicleSelectionUi, onAction: (VehicleAction) -> Unit, checking: Boolean = false) {
     // While the binding quote is being fetched the button shows it and cannot be tapped again.
-    val label = if (checking) "Overujeme cenu…" else ui.cta.label
+    // During the first load the skeleton above says it; the button then only names the next step, without a second spinner.
+    val placeholders = ui.stage == VehicleSelectionStage.LOADING
+    val label = if (checking) "Overujeme cenu…" else if (placeholders) "Vyberte kategóriu vozidla" else ui.cta.label
     TaxidoButton(label, { onAction(ui.cta.action) }, Modifier.fillMaxWidth(),
-        enabled = !checking && ui.cta.enabled && ui.cta.action != VehicleAction.NONE, loading = checking || ui.cta.busy, loadingLabel = label)
+        enabled = !checking && ui.cta.enabled && ui.cta.action != VehicleAction.NONE, loading = checking || ui.cta.busy && !placeholders, loadingLabel = label)
 }
 
 /** Every image gets the same box, so the four cars line up. */
@@ -122,13 +124,20 @@ private val VehicleRowHeight = 60.dp
 @Composable
 private fun VehicleSkeleton(category: VehicleCategory) {
     val c = LocalTaxidoColors.current
-    Surface(Modifier.fillMaxWidth().heightIn(min = VehicleRowHeight), color = c.surface, shape = RoundedCornerShape(TaxidoDimensions.optionRadius),
+    val line = MaterialTheme.typography.titleMedium
+    val large = LocalDensity.current.fontScale > 1.3f
+    Surface(Modifier.fillMaxWidth(), color = c.surface, shape = RoundedCornerShape(TaxidoDimensions.optionRadius),
         border = BorderStroke(1.dp, c.divider)) {
-        Row(Modifier.padding(horizontal = TaxidoSpacing.md, vertical = TaxidoSpacing.sm), verticalAlignment = Alignment.CenterVertically,
+        Row(Modifier.heightIn(min = VehicleRowHeight).padding(horizontal = TaxidoSpacing.md, vertical = TaxidoSpacing.sm), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.md)) {
             Image(painterResource(category.rideOptionImage()), null, VehicleImage, contentScale = ContentScale.Fit, alpha = 0.35f)
-            Box(Modifier.weight(1f)) { TaxidoSkeletonBlock(Modifier.fillMaxWidth(.5f).height(20.dp)) }
-            TaxidoSkeletonBlock(Modifier.size(56.dp, 20.dp))
+            // As on the card: the price moves under the name with large text, and the check mark keeps its place.
+            Column(Modifier.weight(1f)) {
+                TaxidoSkeletonLine(.5f, line)
+                if (large) TaxidoSkeletonLine(.7f, line)
+            }
+            if (!large) TaxidoSkeletonLine(1f, line, Modifier.width(56.dp))
+            Spacer(Modifier.size(24.dp))
         }
     }
 }

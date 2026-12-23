@@ -60,6 +60,29 @@ class VehicleSelectionDeviceTest {
         assertEquals(listOf(VehicleAction.REQUEST_OFFER), actions)
     }
 
+    @Test fun loadingShowsOnlyPlaceholdersWithTheHeightOfTheFourCards() {
+        val all = RideOptionsEstimate(now, now.plusSeconds(90), estimate().route,
+            VehicleCategory.entries.map { RideOptionEstimate(it, BigDecimal(8 + it.ordinal * 2), "EUR", RideAvailability.AVAILABILITY_UNKNOWN) })
+        val loading = RideOfferModel().routeChanged(1).estimateRequested(1)
+        model.value = loading
+        compose.setContent { CompositionLocalProvider(LocalDensity provides Density(1f, font.floatValue)) { TaxidoDesignTheme(false) {
+            Column(Modifier.requiredWidth(600.dp).verticalScroll(rememberScrollState())) {
+                VehicleSelectionPanel(model.value.presentation(now.plusSeconds(1)), {}, {}, {}, scrollRows = false)
+            }
+        } } }
+        for (scale in listOf(1f, 2f)) {
+            compose.runOnIdle { font.floatValue = scale; model.value = loading }
+            val skeleton = compose.onNodeWithContentDescription("Načítavame ceny…").getUnclippedBoundsInRoot()
+            compose.onNodeWithText("Načítavame ceny…").assertDoesNotExist()
+            compose.onNodeWithText("Vyberte kategóriu vozidla").assertIsNotEnabled()
+            compose.runOnIdle { model.value = loading.estimateLoaded(1, RideEstimateSnapshot(all, now)) }
+            val first = compose.onNodeWithText("Economy").getUnclippedBoundsInRoot()
+            val last = compose.onNodeWithText("XXL").getUnclippedBoundsInRoot()
+            assertEquals("font $scale", first.top.value, skeleton.top.value, 1f)
+            assertEquals("font $scale", last.bottom.value, skeleton.bottom.value, 2f)
+        }
+    }
+
     @Test fun selectingAPricedCategoryReportsItAndAnUnpricedOneIsNotSelectable() {
         ready(); compose.setContent { Host() }
         compose.onNodeWithText("Business").performClick()

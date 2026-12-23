@@ -6,6 +6,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.Density
@@ -71,12 +72,12 @@ class RideHistoryDeviceTest {
         compose.setContent { Host { RideListScreen(state.value, BookingScope.HISTORY, {}, {}, {},
             { refreshes++; state.value = state.value.copy(loading = true, failure = null) }, {}) } }
         compose.runOnIdle { state.value = RideState(loading = true) }
-        compose.onNodeWithText("Načítavame jazdy…").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Načítavame jazdy…").assertIsDisplayed()
         compose.runOnIdle { state.value = RideState(loaded = true, items = listOf(item)) }
-        compose.onNodeWithText("Načítavame jazdy…").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Načítavame jazdy…").assertDoesNotExist()
         repeat(2) { compose.onNodeWithTag(RIDE_LIST_TAG).performTouchInput { swipeDown() } }
         compose.runOnIdle { assertEquals(1, refreshes); assertTrue(state.value.refreshing) }
-        compose.onNodeWithText("Načítavame jazdy…").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Načítavame jazdy…").assertDoesNotExist()
         compose.onNodeWithTag("booking-${item.id}").assertIsDisplayed()
         compose.runOnIdle { state.value = state.value.copy(loading = false, failure = eu.taxido.customer.core.network.Failure.NETWORK) }
         compose.onNodeWithText("Spojenie sa prerušilo. Skontrolujte pripojenie.").assertIsDisplayed()
@@ -84,6 +85,22 @@ class RideHistoryDeviceTest {
         compose.mainClock.advanceTimeBy(1_000) // The indicator leaves shortly after the read has ended.
         compose.onNodeWithTag(RIDE_LIST_TAG).performTouchInput { swipeDown() }
         compose.runOnIdle { assertEquals(2, refreshes) }
+    }
+
+    @Test fun rowSkeletonHasTheHeightOfARealRowAlsoWithLargeFont() {
+        val item = trip(BookingStatus.COMPLETED).copy(stops = listOf(BookingRouteLabel(0, "PICKUP", null, "Testovacia 1"), BookingRouteLabel(1, "DROPOFF", null, "Testovacia 2")))
+        compose.setContent { CompositionLocalProvider(LocalDensity provides Density(1f, font.floatValue)) { TaxidoDesignTheme(false) {
+            Column(Modifier.requiredWidth(600.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                Box(Modifier.testTag("skeleton-row")) { BookingRowSkeleton() }
+                Box(Modifier.testTag("real-row")) { BookingHistoryRow(item) {} }
+            }
+        } } }
+        for (scale in listOf(1f, 2f)) {
+            compose.runOnIdle { font.floatValue = scale }
+            val real = compose.onNodeWithTag("real-row").getUnclippedBoundsInRoot()
+            val skeleton = compose.onNodeWithTag("skeleton-row").getUnclippedBoundsInRoot()
+            assertEquals("font $scale", (real.bottom - real.top).value, (skeleton.bottom - skeleton.top).value, 2f)
+        }
     }
 
     @Test fun completedRideSectionsShowPaidByCardOnlyForConfirmedCapture() {

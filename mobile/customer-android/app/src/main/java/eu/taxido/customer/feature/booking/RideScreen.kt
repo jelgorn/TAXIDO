@@ -191,13 +191,21 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
 
 /** Heading, date, map and the first sections of a receipt; no invented values. */
 @Composable
-private fun ReceiptSkeleton(map: Boolean) = TaxidoLoadingSkeleton(Modifier.padding(horizontal = 20.dp), "Načítavame detail jazdy") {
-    TaxidoSkeletonBlock(Modifier.fillMaxWidth(.7f).height(32.dp))
-    TaxidoSkeletonBlock(Modifier.fillMaxWidth(.4f).height(16.dp))
-    if (map) TaxidoSkeletonBlock(Modifier.fillMaxWidth().height(220.dp))
-    repeat(2) {
-        TaxidoSkeletonBlock(Modifier.fillMaxWidth(.3f).height(16.dp))
-        repeat(3) { TaxidoSkeletonBlock(Modifier.fillMaxWidth().height(20.dp)) }
+private fun ReceiptSkeleton(map: Boolean) = TaxidoLoadingSkeleton(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), "Načítavame detail jazdy") {
+    val base = LocalTextStyle.current
+    val small = base.copy(fontSize = 14.sp)
+    Column {
+        TaxidoSkeletonLine(.7f, base.copy(fontSize = 28.sp, lineHeight = 32.sp))
+        TaxidoSkeletonLine(.4f, small, Modifier.padding(top = 7.dp, bottom = 20.dp))
+        if (map) TaxidoSkeletonBlock(Modifier.fillMaxWidth().height(220.dp))
+        // Two route ends, then the three payment rows.
+        for ((rows, gap, style) in listOf(Triple(2, TaxidoSpacing.sm, TaxidoType.body), Triple(3, 9.dp, small))) {
+            HorizontalDivider(color = LocalTaxidoColors.current.divider)
+            Column(Modifier.padding(vertical = 16.dp)) {
+                TaxidoSkeletonLine(.3f, base.copy(fontSize = 15.sp), Modifier.padding(bottom = 12.dp))
+                repeat(rows) { TaxidoSkeletonLine(1f, style, Modifier.heightIn(min = if (rows == 2) 40.dp else 0.dp).padding(vertical = gap)) }
+            }
+        }
     }
 }
 

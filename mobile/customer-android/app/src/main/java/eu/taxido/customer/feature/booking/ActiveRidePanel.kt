@@ -90,13 +90,13 @@ internal fun ActiveRidePanel(model: ActiveRidePanelModel, onCancel: () -> Unit, 
 /** The route block every phase ends with; the status above it is still unknown. */
 @Composable
 internal fun ActiveRideSkeleton() = TaxidoLoadingSkeleton(label = null) {
-    TaxidoSkeletonBlock(Modifier.width(64.dp).height(20.dp))
-    repeat(2) {
+    TaxidoSkeletonLine(.2f, TaxidoType.button)
+    Column { repeat(2) {
         Row(horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.md), verticalAlignment = Alignment.CenterVertically) {
             TaxidoSkeletonBlock(Modifier.size(24.dp))
-            TaxidoSkeletonBlock(Modifier.fillMaxWidth(.7f).height(20.dp))
+            TaxidoSkeletonLine(.7f, TaxidoType.body, Modifier.weight(1f).heightIn(min = 40.dp).padding(vertical = TaxidoSpacing.sm))
         }
-    }
+    } }
 }
 
 private fun ActiveRideTone.feedback() = when (this) {

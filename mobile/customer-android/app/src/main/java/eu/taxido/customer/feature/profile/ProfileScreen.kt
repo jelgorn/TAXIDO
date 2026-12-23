@@ -54,13 +54,16 @@ fun ProfileScreen(state: ProfileState, model: ProfileViewModel, home: () -> Unit
                 else -> TaxidoFeedbackTone.INFO
             })
         if (phase == ProfilePresentation.LOADING) TaxidoSurface(Modifier.fillMaxWidth()) {
-            Text("Načítavame profil…", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             // Name, phone and the edit button of the loaded card.
-            TaxidoLoadingSkeleton(label = null) {
-                TaxidoSkeletonBlock(Modifier.fillMaxWidth(.6f).height(32.dp))
-                TaxidoSkeletonBlock(Modifier.fillMaxWidth(.3f).height(14.dp))
-                TaxidoSkeletonBlock(Modifier.fillMaxWidth(.5f).height(22.dp))
-                TaxidoSkeletonBlock(Modifier.fillMaxWidth().height(56.dp))
+            TaxidoLoadingSkeleton(label = "Načítavame profil…") {
+                Column(verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.lg)) {
+                    TaxidoSkeletonLine(.6f, MaterialTheme.typography.headlineSmall)
+                    Column(verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.xs)) {
+                        TaxidoSkeletonLine(.3f, MaterialTheme.typography.bodySmall)
+                        TaxidoSkeletonLine(.5f, MaterialTheme.typography.titleMedium)
+                    }
+                    TaxidoSkeletonBlock(Modifier.padding(TaxidoDimensions.focusGap).fillMaxWidth().height(56.dp))
+                }
             }
         }
         if (state.loaded && state.editing) ProfileEditor(state, left, model::change, save)

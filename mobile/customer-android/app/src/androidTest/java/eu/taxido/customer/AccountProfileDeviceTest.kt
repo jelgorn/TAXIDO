@@ -184,7 +184,7 @@ class AccountProfileDeviceTest {
         val profile = exampleProfile().copy(firstName = "Ž".repeat(100), lastName = "Š".repeat(100))
         compose.runOnIdle { profileState.value = ProfileState(profile, profile.form(), loaded = true, saveConfirmed = false, message = "Uloženie nebolo potvrdené. Skontrolujte aktuálne údaje.") }
         compose.onNodeWithText("Upraviť profil").performScrollTo().assertIsDisplayed(); capture("long-name-save-unconfirmed-font200", "Môj profil")
-        compose.runOnIdle { profileState.value = ProfileState(busy = true) }; compose.onNodeWithText("Načítavame profil…").performScrollTo().assertIsDisplayed(); capture("profile-loading", "Môj profil")
+        compose.runOnIdle { profileState.value = ProfileState(busy = true) }; compose.onNodeWithContentDescription("Načítavame profil…").performScrollTo().assertIsDisplayed(); capture("profile-loading", "Môj profil")
         compose.runOnIdle { profileState.value = null; session.value = SessionState(SessionStatus.LOGOUT_UNCONFIRMED) }
         compose.onNodeWithText("Odhlásiť sa iba v tomto zariadení").performScrollTo().assertIsDisplayed(); capture("logout-unconfirmed-font200", "Odhlásenie nebolo potvrdené")
     }

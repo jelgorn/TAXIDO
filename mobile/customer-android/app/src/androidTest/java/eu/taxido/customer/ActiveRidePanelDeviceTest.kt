@@ -96,6 +96,10 @@ class ActiveRidePanelDeviceTest {
         }
         show(RideState(id = id, loading = true))
         compose.onNode(hasText("Overujeme stav jazdy…") and heading).assertIsDisplayed()
+        compose.onNodeWithText("Načítať aktuálny stav").performScrollTo().assertIsNotEnabled()
+        // The skeleton already says that the first read runs; a spinner in the button belongs to a refresh.
+        compose.onNodeWithText("Obnovujeme stav…").assertDoesNotExist()
+        show(ride(BookingStatus.SEARCHING, fresh = false).copy(loading = true))
         compose.onNodeWithText("Obnovujeme stav…").performScrollTo().assertIsNotEnabled()
     }
 

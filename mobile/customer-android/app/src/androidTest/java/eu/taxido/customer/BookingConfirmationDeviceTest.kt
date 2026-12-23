@@ -130,6 +130,31 @@ class BookingConfirmationDeviceTest {
         compose.runOnIdle { state.value = state.value.copy(cardAvailable = true) }
         compose.onNodeWithText("Pokračovať k platbe").performScrollTo().assertIsEnabled()
     }
+    @Test fun backgroundCheckKeepsThePendingOrderInPlaceAndOnlyACommandLocksIt() {
+        open()
+        val pending = PendingBooking(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID().toString(), Instant.now())
+        val idle = BookingState(ready = true, pending = pending, failure = Failure.NETWORK)
+        compose.runOnIdle { state.value = idle }
+        val action = compose.onNodeWithText("Načítať stav objednávky").performScrollTo()
+        val before = action.getUnclippedBoundsInRoot()
+        // The checkout polls every three seconds; that read must not replace what the customer is reading or tapping.
+        compose.runOnIdle { state.value = idle.copy(busy = true) }
+        action.assertIsDisplayed().assertIsEnabled()
+        assertEquals(before, action.getUnclippedBoundsInRoot())
+        compose.onNodeWithText("Výsledok pôvodnej objednávky nie je potvrdený.", substring = true).assertExists()
+        compose.onNodeWithText("Overiť pôvodnú objednávku opätovným odoslaním").performScrollTo().assertIsEnabled().performClick()
+        // A command is never dropped silently: it waits until the read has ended.
+        compose.onNodeWithText("Opätovne odoslať pôvodnú objednávku").assertIsNotEnabled()
+        compose.runOnIdle { state.value = idle }
+        compose.onNodeWithText("Opätovne odoslať pôvodnú objednávku").assertIsEnabled()
+        compose.onNodeWithText("Späť").performClick()
+        compose.runOnIdle { state.value = idle.copy(busy = true) }
+        compose.onNodeWithContentDescription("Späť").performClick(); assertEquals(1, backs)
+        compose.runOnIdle { state.value = idle.copy(busy = true, committing = true, failure = null) }
+        compose.onNodeWithText("Overujeme objednávku…").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Načítať stav objednávky").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Späť").performClick(); assertEquals(1, backs)
+    }
     @Test fun authorizedCardIsNeverPresentedAsPaidOrAsAConfirmedRide() {
         open()
         val now = Instant.now()

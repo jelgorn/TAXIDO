@@ -46,7 +46,10 @@ class BookingViewModel(private val auth: AuthRepository, private val commands: B
         val current = mutable.value
         if (current.busy || auth.state.value.status != SessionStatus.AUTHENTICATED || current.epoch != auth.state.value.epoch) return
         val ticket = ++generation; val epoch = current.epoch
-        mutable.value = current.copy(busy = true, committing = commits, failure = null, code = null)
+        // The checkout reads a pending payment every few seconds: its last error stays until that read has a result.
+        val background = !commits && current.pending != null
+        mutable.value = current.copy(busy = true, committing = commits,
+            failure = current.failure.takeIf { background }, code = current.code.takeIf { background })
         job = viewModelScope.launch {
             try {
                 val result = withContext(io) { withTimeout(60_000) { block(epoch) } }

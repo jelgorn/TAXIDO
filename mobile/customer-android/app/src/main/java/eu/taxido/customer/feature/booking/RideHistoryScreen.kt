@@ -139,8 +139,11 @@ fun RideListScreen(state: RideState, scope: BookingScope, select: (UUID) -> Unit
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (active.isNotEmpty()) rideSection("active", "Aktuálna jazda", true, active, open)
                     if (firstLoad) item("skeleton") {
-                        Text("Načítavame jazdy…", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = c.mutedForeground)
-                        TaxidoLoadingSkeleton(label = null) { repeat(3) { BookingRowSkeleton() } }
+                        // A month heading and its rides, with the same gaps as the list.
+                        TaxidoLoadingSkeleton(Modifier.padding(top = if (active.isEmpty()) 0.dp else 16.dp), "Načítavame jazdy…") {
+                            TaxidoSkeletonLine(.4f, LocalTextStyle.current.copy(fontSize = 13.sp))
+                            repeat(3) { BookingRowSkeleton() }
+                        }
                     }
                     // A failed first read is never shown as an empty history.
                     if (!state.loaded && !state.loading && state.failure != null) item("failure") {
@@ -175,14 +178,15 @@ private fun LazyListScope.rideSection(key: String, title: String, first: Boolean
     items(rides, { "$key-${it.id}" }) { item -> BookingHistoryRow(item) { open(item) } }
 }
 
-/** Same outline and line heights as [BookingHistoryRow]. */
+/** Same outline, paddings and line heights as [BookingHistoryRow] with one-line addresses. */
 @Composable
-private fun BookingRowSkeleton() {
-    Column(Modifier.fillMaxWidth().border(1.dp, LocalTaxidoColors.current.surfaceRaised, RoundedCornerShape(20.dp)).padding(17.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        TaxidoSkeletonBlock(Modifier.fillMaxWidth(.4f).height(16.dp))
-        TaxidoSkeletonBlock(Modifier.fillMaxWidth(.7f).height(20.dp))
-        TaxidoSkeletonBlock(Modifier.fillMaxWidth(.85f).height(23.dp))
-        TaxidoSkeletonBlock(Modifier.fillMaxWidth(.5f).height(16.dp))
+internal fun BookingRowSkeleton() {
+    val c = LocalTaxidoColors.current
+    Column(Modifier.fillMaxWidth().border(1.dp, c.surfaceRaised, RoundedCornerShape(20.dp)).padding(start = 17.dp, end = 17.dp, top = 17.dp)) {
+        TaxidoSkeletonLine(.4f, LocalTextStyle.current.copy(fontSize = 13.sp), Modifier.padding(bottom = 16.dp))
+        for (address in listOf(.7f, .85f)) TaxidoSkeletonLine(address, TaxidoType.body, Modifier.heightIn(min = 40.dp).padding(vertical = TaxidoSpacing.sm))
+        Spacer(Modifier.height(16.dp))
+        HorizontalDivider(color = c.border.copy(alpha = .4f))
+        Box(Modifier.heightIn(min = 47.dp).padding(vertical = 11.dp), contentAlignment = Alignment.Center) { TaxidoSkeletonLine(.5f, LocalTextStyle.current.copy(fontSize = 12.sp)) }
     }
 }

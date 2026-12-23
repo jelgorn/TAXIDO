@@ -187,7 +187,8 @@ fun activeRidePanelModel(state: RideState, tracking: TrackingReading = TrackingR
         cancelOffered = cancelOffered,
         cancelEnabled = cancelOffered && state.fresh && !state.cancelling && !state.loading,
         refreshEnabled = !state.cancelling && !state.loading,
-        refreshing = state.loading,
+        // The first read has a skeleton; a spinner in the button belongs only to a refresh of shown content.
+        refreshing = state.loading && detail != null,
         showLoadingSkeleton = detail == null && state.loading,
         mapDriverPoint = point,
         mapDriverPointOld = point != null && tracking.status == TrackingStatus.STALE,

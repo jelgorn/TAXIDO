@@ -78,14 +78,19 @@ fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState,
     // Only a server-created booking continues to the existing active ride; returning from GoPay alone proves nothing.
     val confirmed = state.booking?.id
     LaunchedEffect(confirmed) { if (confirmed != null) openBooking?.invoke(confirmed) }
-    BackHandler { if (!state.busy) back() }
+    // Only a command in flight holds the customer here; a background read continues without the screen.
+    val leave = { if (!state.committing) back() }
+    BackHandler { leave() }
     var replay by remember(state.pending?.key) { mutableStateOf(false) }
+    // A check the customer asked for shows its progress; the periodic one stays silent.
+    var asked by remember(state.pending?.key) { mutableStateOf(false) }
+    LaunchedEffect(state.busy) { if (!state.busy) asked = false }
     if (replay) AlertDialog(onDismissRequest = { replay = false }, title = { Text("Overiť pôvodnú objednávku?") },
         text = { Text("Odošleme znova tú istú objednávku. Druhá jazda ani druhá platba tým nevznikne.") },
-        confirmButton = { TaxidoButton("Opätovne odoslať pôvodnú objednávku", { replay = false; model.replay() }) },
+        confirmButton = { TaxidoButton("Opätovne odoslať pôvodnú objednávku", { replay = false; model.replay() }, enabled = !state.busy) },
         dismissButton = { TaxidoButton("Späť", { replay = false }, variant = TaxidoButtonVariant.TEXT) })
     Column(Modifier.fillMaxSize()) {
-    TaxidoTopBar(if (state.booking != null) "Objednávka je potvrdená" else if (!confirming) "Overenie objednávky" else "Potvrďte svoju jazdu", { if (!state.busy) back() })
+    TaxidoTopBar(if (state.booking != null) "Objednávka je potvrdená" else if (!confirming) "Overenie objednávky" else "Potvrďte svoju jazdu", leave)
     TaxidoFormLayout("", "", showBrand = false) {
         state.failure?.let {
             TaxidoFormFeedback(if (it == Failure.STORAGE) "Uložená objednávka sa nedá overiť, preto teraz nemôžete objednať ďalšiu. Skontrolujte Moje jazdy alebo kontaktujte podporu. Odinštalovanie aplikácie objednávku nezruší."
@@ -118,18 +123,20 @@ fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState,
             if (payment.status in setOf(PaymentIntentStatus.PENDING_AUTHORIZATION, PaymentIntentStatus.UNKNOWN) && payment.gwUrl != null)
                 TaxidoButton("Otvoriť GoPay", {
                     opened = true; launchFailed = !launchGateway(context, payment.gwUrl)
-                }, Modifier.fillMaxWidth(), enabled = !state.busy && java.time.Instant.now().isBefore(payment.expiresAt))
+                }, Modifier.fillMaxWidth(), enabled = !state.committing && java.time.Instant.now().isBefore(payment.expiresAt))
         }
         if (launchFailed) TaxidoFormFeedback("Platobnú bránu sa nepodarilo otvoriť. Skúste to znova; nová platba tým nevznikne.", TaxidoFeedbackTone.ERROR)
         if (pollingPaused) TaxidoFormFeedback(stringResource(R.string.payment_polling_paused), TaxidoFeedbackTone.WARNING)
         when {
             confirming -> RideConfirmation(route, profile, state, { model.create(route, profile) }, model::restore, openProfile, reloadProfile, renewPrice)
-            state.busy -> TaxidoFormFeedback("Overujeme objednávku…")
             state.pending != null -> {
                 TaxidoFormFeedback("Výsledok pôvodnej objednávky nie je potvrdený. Mohla už vzniknúť, preto zostáva uložená a novú platbu neponúkame.", TaxidoFeedbackTone.WARNING)
-                TaxidoButton("Načítať stav objednávky", model::restore, Modifier.fillMaxWidth())
-                if (state.pending.bookingId == null && state.failure != Failure.STORAGE) TaxidoButton("Overiť pôvodnú objednávku opätovným odoslaním", { replay = true }, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY)
+                TaxidoButton("Načítať stav objednávky", { asked = true; model.restore() }, Modifier.fillMaxWidth(), enabled = !state.committing,
+                    loading = asked && state.busy && !state.committing, loadingLabel = "Načítavame stav…")
+                if (state.pending.bookingId == null && state.failure != Failure.STORAGE) TaxidoButton("Overiť pôvodnú objednávku opätovným odoslaním", { replay = true }, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY,
+                    loading = state.committing, loadingLabel = "Overujeme objednávku…")
             }
+            state.busy -> TaxidoFormFeedback("Overujeme objednávku…")
             state.booking != null -> {
                 BookingReceipt(state.booking)
                 openBooking?.let { TaxidoButton("Sledovať jazdu", { it(state.booking.id) }, Modifier.fillMaxWidth()) }

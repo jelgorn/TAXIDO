@@ -154,7 +154,7 @@ class CustomerRedesignDeviceTest {
         compose.runOnIdle { scope.value = eu.taxido.customer.core.network.BookingScope.HISTORY; state.value = state.value.copy(items = listOf(trip.copy(status = BookingStatus.COMPLETED))) }
         capture("rides-history-light-font100")
         compose.runOnIdle { state.value = RideState(loading = true) }
-        compose.onNodeWithText("Načítavame jazdy…").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Načítavame jazdy…").assertIsDisplayed()
         capture("rides-loading-light-font100")
         compose.runOnIdle { state.value = RideState(failure = eu.taxido.customer.core.network.Failure.NETWORK) }
         compose.onNodeWithText("Jazdy sa nepodarilo načítať").assertIsDisplayed()

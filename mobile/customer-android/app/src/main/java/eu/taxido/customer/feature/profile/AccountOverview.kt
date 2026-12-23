@@ -24,7 +24,7 @@ fun AccountOverview(state: ProfileState, open: (CustomerDestination) -> Unit, lo
                 TaxidoGlyph(TaxidoIcons.Account)
             }
             if (state.presentation() == ProfilePresentation.LOADING) TaxidoLoadingSkeleton(Modifier.weight(1f), "Načítavame údaje účtu") {
-                TaxidoSkeletonBlock(Modifier.fillMaxWidth(.7f).height(24.dp))
+                TaxidoSkeletonLine(.7f, TaxidoType.sectionHeading)
             } else Text(state.profile?.let { "${it.firstName} ${it.lastName}" } ?: "Váš zákaznícky účet",
                 Modifier.weight(1f), style = TaxidoType.sectionHeading)
         }

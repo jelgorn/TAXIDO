@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.taxido.customer.R
@@ -76,7 +77,8 @@ fun TaxidoMenuRow(@DrawableRes icon: Int, title: String, supporting: String? = n
 /**
  * The only skeleton of the app: one pulse for the whole [content], which is built from [TaxidoSkeletonBlock]s sized like
  * the real content. Static when system animations are off, idle when scrolled away, and never carries data.
- * Pass a null [label] when a visible text next to it already announces the loading.
+ * It has no padding of its own, so the content takes its place without a jump. No spinner or loading text stands next to
+ * it: [label] is spoken only. Pass null when a heading of the screen already announces the state.
  */
 @Composable
 fun TaxidoLoadingSkeleton(modifier: Modifier = Modifier, label: String? = "Načítava sa",
@@ -90,8 +92,7 @@ fun TaxidoLoadingSkeleton(modifier: Modifier = Modifier, label: String? = "Nač�
     }), label = "skeletonAlpha") else null
     Column(modifier.fillMaxWidth().onVisibilityChanged(minFractionVisible = .01f) { onScreen = it }
         .graphicsLayer { alpha = pulse?.value ?: 1f }
-        .clearAndSetSemantics { label?.let { contentDescription = it } }
-        .padding(vertical = TaxidoSpacing.base),
+        .clearAndSetSemantics { label?.let { contentDescription = it } },
         verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.md), content = content)
 }
 
@@ -99,4 +100,15 @@ fun TaxidoLoadingSkeleton(modifier: Modifier = Modifier, label: String? = "Nač�
 @Composable
 fun TaxidoSkeletonBlock(modifier: Modifier) {
     Box(modifier.background(LocalTaxidoColors.current.surfaceRaised, MaterialTheme.shapes.small))
+}
+
+/** One line of text: a blank text in the real [style] gives the height, because large fonts do not scale linearly. */
+@Composable
+fun TaxidoSkeletonLine(fraction: Float, style: TextStyle, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth()) {
+        Text(" ", style = style)
+        Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterStart) {
+            TaxidoSkeletonBlock(Modifier.fillMaxWidth(fraction).fillMaxHeight(.7f))
+        }
+    }
 }

@@ -29,9 +29,10 @@ class RouteUiDeviceTest {
     private lateinit var auth: AuthRepository
     private lateinit var model: RouteViewModel
     private lateinit var view: android.view.View
-    private fun open(api: RouteDeviceApi = RouteDeviceApi(), map: CustomerMapAdapter = FakeMapProvider(), dark: Boolean = false, font: Float = 1f) {
+    private fun open(api: RouteDeviceApi = RouteDeviceApi(), map: CustomerMapAdapter = FakeMapProvider(), dark: Boolean = false, font: Float = 1f,
+        estimates: eu.taxido.customer.feature.rideoptions.RideOptionsClient? = null) {
         auth = AuthRepository(api, RouteTestStore()); runBlocking { auth.login("synthetic@example.test", "synthetic-password") }
-        model = RouteViewModel(auth, QuoteRepository(auth), DeviceFakePlacesProvider(), DeviceFakeLocationProvider())
+        model = RouteViewModel(auth, QuoteRepository(auth), DeviceFakePlacesProvider(), DeviceFakeLocationProvider(), estimates)
         compose.setContent {
             val density = LocalDensity.current
             view = androidx.compose.ui.platform.LocalView.current
@@ -106,6 +107,29 @@ class RouteUiDeviceTest {
         compose.onNode(hasSetTextAction() and hasText("Zemepisná šírka")).assertDoesNotExist()
         compose.onNode(hasSetTextAction() and hasText("Zemepisná dĺžka")).assertDoesNotExist()
         assertNull(model.state.value.draft.pickup); model.viewModelScope.cancel()
+    }
+    @Test fun failedEstimatesCanBeRetriedOnceAndKeepTheChosenCategory() {
+        var requests = 0; var held: CompletableDeferred<String>? = null
+        open(estimates = eu.taxido.customer.feature.rideoptions.RideOptionsClient(object : eu.taxido.customer.feature.rideoptions.RideOptionsTransport {
+            override suspend fun rideOptions(body: String): String { requests++; return held?.await() ?: throw eu.taxido.customer.core.network.AuthException(eu.taxido.customer.core.network.Failure.NETWORK) }
+        }))
+        compose.runOnIdle { model.point(syntheticPoint()); model.target("dropoff"); model.point(syntheticPoint("48.2", "17.2")); model.step(2) }
+        compose.waitUntil(10000) { model.offers.value.failure != null }
+        for (name in listOf("Economy", "Business", "First Class", "XXL")) compose.onNodeWithText(name).scrollToVisible().assertExists()
+        click("Business")
+        val answer = CompletableDeferred<String>(); held = answer
+        compose.onNodeWithText("Skúsiť znova").scrollToVisible().assertHeightIsAtLeast(48.dp).performClick()
+        compose.waitUntil(10000) { requests == 2 }
+        // While it runs only the placeholders are shown: no second retry, no spinner text next to them.
+        compose.onNodeWithText("Skúsiť znova").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Načítavame ceny…").assertExists()
+        compose.onNodeWithText("Načítavame ceny…").assertDoesNotExist()
+        compose.runOnIdle { model.refreshEstimates() }; assertEquals(2, requests)
+        answer.completeExceptionally(eu.taxido.customer.core.network.AuthException(eu.taxido.customer.core.network.Failure.NETWORK))
+        compose.waitUntil(10000) { model.offers.value.failure != null }
+        compose.onNodeWithText("Skúsiť znova").scrollToVisible().assertIsEnabled()
+        assertEquals(VehicleCategory.BUSINESS, model.state.value.draft.vehicleCategory)
+        model.viewModelScope.cancel()
     }
     @Test fun sessionTimeoutClearsQuoteAndSensitiveDraft() {
         val api = RouteDeviceApi(); open(api); ready(); click("Potvrdiť výpočet ceny")

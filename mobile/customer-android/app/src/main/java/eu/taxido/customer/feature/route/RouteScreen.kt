@@ -166,6 +166,9 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
                     // Estimates are unavailable (disabled, offline, rejected): the existing server-quote path stays fully usable.
                     RouteStatusPanel(offers.failure?.takeIf { it != eu.taxido.customer.feature.rideoptions.RideOptionsFailure.ESTIMATES_DISABLED }?.text(),
                         warning = true)
+                    // Only a failure that the same request can still overcome; the coordinator drops a repeated tap.
+                    if (offers.failure?.let { !it.needsRouteEdit && it != eu.taxido.customer.feature.rideoptions.RideOptionsFailure.ESTIMATES_DISABLED } == true)
+                        TaxidoButton("Skúsiť znova", model::refreshEstimates, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY)
                     VehicleCategorySelector(state.draft.vehicleCategory, model::selectVehicle)
                 }
             }
