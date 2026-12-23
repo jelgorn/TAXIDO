@@ -162,9 +162,18 @@ public class BookingRepository {
     public void expireTemporaryPlaces() {
         jdbc.queryForObject("SELECT taxido.expire_booking_places()",Integer.class);
     }
-    private String street(UUID booking,String kind) {
-        return jdbc.query("SELECT approximate_place FROM taxido.booking_route_stop WHERE booking_id=? AND kind=?",
-                (rs,row)->rs.getString(1),booking,kind).stream().filter(java.util.Objects::nonNull).findFirst().orElse(null);
+    /** Pickup and drop-off street in one read; either may be absent. */
+    private String[] streets(UUID booking) {
+        var streets=new String[2];
+        jdbc.query("SELECT kind,approximate_place FROM taxido.booking_route_stop WHERE booking_id=?",
+                rs->{streets["PICKUP".equals(rs.getString("kind"))?0:1]=rs.getString("approximate_place");},booking);
+        return streets;
+    }
+    public record Times(Instant arrivedAt,Instant startedAt,Instant completedAt,Instant abortedAt) { }
+    public Times times(UUID id) {
+        return jdbc.queryForObject("SELECT arrived_at,started_at,completed_at,aborted_at FROM taxido.booking WHERE id=?",
+                (rs,row)->new Times(optionalTime(rs,"arrived_at"),optionalTime(rs,"started_at"),
+                        optionalTime(rs,"completed_at"),optionalTime(rs,"aborted_at")),id);
     }
     public List<BookingView.Stop> stopViews(UUID booking) {
         return jdbc.query("SELECT * FROM taxido.booking_route_stop WHERE booking_id=? ORDER BY position",(rs,row)->new BookingView.Stop(rs.getInt("position"),rs.getString("kind"),rs.getBigDecimal("latitude"),rs.getBigDecimal("longitude"),rs.getString("name"),rs.getString("formatted_address"),rs.getString("place_id"),rs.getString("source"),rs.getString("verification")),booking);
@@ -183,13 +192,13 @@ public class BookingRepository {
         return jdbc.query("""
                 SELECT id,status,created_at,arrived_at,started_at,vehicle_category,gross_total,currency,payment_method,quote_id
                 FROM taxido.booking WHERE id=? AND status=? AND coalesce(completed_at,aborted_at)=?
-                """,(rs,row)->new eu.taxido.backend.bookings.application.BookingService.HistoricalRide(
+                """,(rs,row)->{var streets=streets(booking);return new eu.taxido.backend.bookings.application.BookingService.HistoricalRide(
                 rs.getObject("id",UUID.class),rs.getString("status"),rs.getTimestamp("created_at").toInstant(),
                 Optional.ofNullable(rs.getTimestamp("arrived_at")).map(Timestamp::toInstant).orElse(null),
                 Optional.ofNullable(rs.getTimestamp("started_at")).map(Timestamp::toInstant).orElse(null),
                 endedAt,rs.getString("vehicle_category"),rs.getBigDecimal("gross_total"),rs.getString("currency"),
                 rs.getString("payment_method"),quoteMetrics(rs.getObject("quote_id",UUID.class)),
-                        street(booking,"PICKUP"),street(booking,"DROPOFF")),
+                        streets[0],streets[1]);},
                 booking,status,Timestamp.from(endedAt)).stream().findFirst();
     }
     public void audit(UUID booking,UUID actor,Instant now) {

@@ -427,7 +427,8 @@ public class BookingService {
         return ride(b).map(BookingRideData.Snapshot::imageId).flatMap(rideData::image).orElseThrow(()->new BookingException(HttpStatus.NOT_FOUND,"IMAGE_NOT_FOUND","Driver image was not found."));
     }
     private BookingView view(Booking b) {
-        var p=b.price();return new BookingView(b.id(),b.customerId(),b.quoteId(),b.status().name(),b.paymentMethod(),b.createdAt(),repository.arrivedAt(b.id()),repository.startedAt(b.id()),repository.completedAt(b.id()),repository.abortedAt(b.id()),
+        var p=b.price();var t=repository.times(b.id());
+        return new BookingView(b.id(),b.customerId(),b.quoteId(),b.status().name(),b.paymentMethod(),b.createdAt(),t.arrivedAt(),t.startedAt(),t.completedAt(),t.abortedAt(),
                 new BookingView.Contact(b.contactName(),b.contactPhone()),new BookingView.Price(p.tariffVersionId(),p.vehicleCategory(),p.currency(),p.netTotal(),p.vatTotal(),p.grossTotal()),stopViews(b));
     }
     private List<BookingView.Stop> stopViews(Booking b) {return repository.stopViews(b.id());}
