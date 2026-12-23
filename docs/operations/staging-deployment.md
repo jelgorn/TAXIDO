@@ -255,41 +255,12 @@ samostatnými overovacími krokmi.
    `PUT /api/v1/drivers/me/location` na čerstvú polohu v rámci povolenej pilotnej trasy.
    Overí serverovú eligibility a ukončí test offline. Heslá, OTP, GPS a identifikátory ostávajú privátne.
 
-## Historický D2A / V26 checkpoint
+## Izolácia prostredia
 
-Nasledujúce odseky zachovávajú pôvodný V26 návrh, pôvodný Driver-only ingress a merania z októbra.
-Aktuálny kandidát má schému V70. Stav reálneho staging nasadenia eviduje STATUS.
-
-Audit 28. 10. 2026; základ `dev`/`origin/dev` `0133c3b9f3bb9c84273c1fb446f454effc8dafdf`.
-**D2A** pripravuje reprodukovateľný staging bez platených volaní. **D2B / D2-LIVE je BLOCKED**,
-kým neprejdú všetky živé brány. D1-TECH PASS, D1-LIVE a COMMERCIAL PILOT
-sú naďalej tri oddelené rozhodnutia. Aktuálna evidencia.
-
-## Najmenšie prostredie
-
-Jeden schválený Linux VPS: nginx, jeden Java21 Spring proces, PostgreSQL17, statický React build.
-Android Driver používa ten istý HTTPS origin. Žiadny Kubernetes, BFF ani nový modul/endpoint.
-Sizing 2 vCPU/4 GB RAM je počiatočný návrh pre malý syntetický cohort, nie zmeraná kapacitná garancia.
-VPS/doména/nákup sa v D2A nevytvárajú. Hostingový owner musí potvrdiť ponuku a dátovú lokalitu.
-
-```mermaid
-flowchart LR
-  W[React customer] --> P[nginx HTTPS / jeden staging origin]
-  A[Driver Android debug / staging config] --> P
-  P --> B[Spring / loopback 8081 / taxido_app]
-  B --> D[(PostgreSQL / lokálne TLS)]
-  M[Oddelený Flyway principal] --> D
-  B --> G[Google Routes a Matrix / server key]
-  B --> F[FCM / ADC identity]
-  B --> S[SMTP / povinné STARTTLS]
-  A --> N[Google Navigation / Android key]
-```
-
-Oddelený neprodukčný Google projekt s Firebase je minimum; má samostatné serverové, Android a webové
+Staging má samostatný neprodukčný Google/Firebase projekt s vlastnými serverovými, Android a webovými
 credentials. Produkčné účty, DB, Firebase apps, backups, doména, secret mounty a log storage sa nezdieľajú.
-Staging debug package zostáva `eu.taxido.mobile.debug`, release `eu.taxido.mobile`; nevzniká nový build type
-ani premenovanie aplikácie. Staging je samostatný deployment existujúceho debug variantu, bez distribúcie
-zákazníkom. Release signing/Play ostáva pilotná brána.
+Staging používa debug package `eu.taxido.mobile.debug` (release je `eu.taxido.mobile`); nevzniká nový build type
+ani premenovanie aplikácie. Release signing a Play ostávajú pilotná brána.
 
 ## Deployment od prázdneho hosta — zatiaľ nevykonaný
 
@@ -311,7 +282,7 @@ zákazníkom. Release signing/Play ostáva pilotná brána.
    heslo cez secret store/environment, žiadne `-D...password`. Napr. schválený Flyway CLI s
    `FLYWAY_URL`, `FLYWAY_USER=taxido_migration`, `FLYWAY_PASSWORD`, `FLYWAY_DEFAULT_SCHEMA=taxido`,
    `FLYWAY_SCHEMAS=taxido`, `FLYWAY_CREATE_SCHEMAS=false`, `FLYWAY_CLEAN_DISABLED=true`,
-   `FLYWAY_LOCATIONS=filesystem:/srv/taxido-staging/migrations`. Overiť aj 26 úspešných checksumov ako
+   `FLYWAY_LOCATIONS=filesystem:/srv/taxido-staging/migrations`. Overiť aj úspešné checksumy všetkých migrácií ako
    migration principal; runtime nesmie dostať SELECT na Flyway históriu. Verziu CLI pripnúť podľa
    backend dependency management pred provisioningom; CLI nebol v D2A nasadený.
 6. **ADMIN provisioning gate:** V20 `bootstrap_initial_admin` aj `LocalAdminBootstrap` explicitne
@@ -319,9 +290,9 @@ zákazníkom. Release signing/Play ostáva pilotná brána.
    nevkladať business/role seed SQL. DBA musí dodať schválenú sanitizovanú staging zálohu s existujúcou
    auditovanou syntetickou ADMIN identitou alebo samostatne schválený provisioning postup.
    Kým chýba, onboarding driver/Fleet/tarify a live E2E sú BLOCKED. Táto etapa ho neimplementuje.
-7. Z úspešného lokálneho buildu preniesť produkčný JAR, `web/dist`, nezmenené migrations a `ops/staging`
+7. Z úspešného lokálneho buildu preniesť produkčný JAR, webový build, nezmenené migrations a `ops/staging`
    na `/srv/taxido-staging` (ops obsah do `/srv/taxido-staging/ops`). Zapísať SHA256/build SHA.
-   Nenasadzovať `backend/demo/Run-D1.ps1`, test classpath, fixture server, Mailpit UI ani Vite dev server.
+   Nenasadzovať `backend/demo/Run-D1.ps1`, test classpath, fixture server, Mailpit UI ani Next dev server.
 8. Root/secret owner vytvorí `/etc/taxido-staging` a externý `backend.env` z
    [príkladu](../../ops/staging/backend.env.example); žiadne skutočné hodnoty do Git. Práva 0600 pre
    environment; čítanie runtime účtom zabezpečiť explicitným vlastníctvom/ACL, nie world-readable.
@@ -342,7 +313,7 @@ zákazníkom. Release signing/Play ostáva pilotná brána.
     Baseline pri reštarte vždy znovu vykonáva preflight; jeho výstup neobsahuje hodnoty secrets.
 11. Nasadiť [nginx include](../../ops/staging/nginx.conf.example). Owner musí nahradiť **všetky** výskyty
     `staging.invalid` vrátane origin mapy/forwarded hosta a pripojiť CA-valid cert/key. `nginx -t` pred reload.
-    React aj `/api` sú same-origin; ADMIN je na public proxy 404 a health ostáva interný.
+    Web aj `/api` sú same-origin; ADMIN je na public proxy 404 a health ostáva interný.
 12. Overiť z externého klienta: HTTP→HTTPS, hostname/chain/expiry bez `-k`, TLS1.2/1.3, cudzie Origin 403,
     oversized request 413, bezpečné login/session/refresh/CSRF cookies a request bez CSRF 403.
     Následne krátky HSTS `max-age=86400`; bez preload/includeSubDomains. Až po tomto live transport PASS.
@@ -395,6 +366,5 @@ ExecStartPre=+/usr/bin/python3 -B /srv/taxido-staging/ops/preflight.py --env-fil
 
 Po úprave aj rollbacku vykonať `systemctl daemon-reload` a riadený restart; samotný env edit nestačí.
 
-Poradie a vypnutie live runbook. Pri aplikačnom rollbacku použiť posledný
-overený V26-kompatibilný JAR a web artifact. Žiadny down migration, reset, mazanie histórie ani restore
+Pri aplikačnom rollbacku použiť posledný overený JAR kompatibilný so schémou databázy a jeho web artefakt. Žiadny down migration, reset, mazanie histórie ani restore
 nad novými committed jazdami bez incident rozhodnutia. Vypnutie workerov vyžaduje skutočný restart.
