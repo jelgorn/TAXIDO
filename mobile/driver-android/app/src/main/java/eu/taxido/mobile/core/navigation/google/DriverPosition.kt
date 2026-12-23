@@ -19,12 +19,20 @@ import com.google.android.gms.maps.model.Marker
 import com.google.android.gms.maps.model.MarkerOptions
 import eu.taxido.mobile.R
 
+/** The last direction the car was really driving in, and when that was. */
+internal data class Heading(val degrees: Float, val confirmedNanos: Long)
+
 /**
  * GPS bearing is noise while standing, so the marker keeps pointing where the car last drove.
- * Null until the car has really moved: an unknown heading is never drawn as north.
+ * It takes a clear movement to get a direction and only a crawl to keep it, so slow traffic does not
+ * flip between arrow and dot. Null (a dot) before the first movement and after a long stand:
+ * an unknown heading is never drawn as north. The phone's compass is deliberately not used.
  */
-internal fun heading(previous: Float?, hasBearing: Boolean, bearing: Float, speedMetersPerSecond: Float): Float? =
-    if (hasBearing && speedMetersPerSecond >= 1.5f) bearing else previous
+internal fun heading(previous: Heading?, hasBearing: Boolean, bearing: Float, speedMetersPerSecond: Float, nowNanos: Long): Heading? {
+    val known = previous?.takeIf { nowNanos - it.confirmedNanos < 180_000_000_000L }
+    val needed = if (known == null) 2f else 1f
+    return if (hasBearing && speedMetersPerSecond >= needed) Heading(bearing, nowNanos) else known
+}
 
 /** Turns the shorter way round, also across north. [fraction] 0..1, result 0 until 360. */
 internal fun turned(from: Float, to: Float, fraction: Float): Float {
@@ -56,7 +64,7 @@ internal class DriverPosition(private val activity: ComponentActivity) : Locatio
     private var directed = false
     private var moving: ValueAnimator? = null
     private var latest: Location? = null
-    private var bearing: Float? = null
+    private var bearing: Heading? = null
     private var follow = true
     private var cameraAt: Location? = null
     private var listening = false
@@ -111,7 +119,9 @@ internal class DriverPosition(private val activity: ComponentActivity) : Locatio
         if (location.provider == LocationManager.NETWORK_PROVIDER && previous?.provider == LocationManager.GPS_PROVIDER &&
             location.elapsedRealtimeNanos - previous.elapsedRealtimeNanos < 10_000_000_000L) return
         latest = location
-        bearing = heading(bearing, location.hasBearing(), location.bearing, location.speed)
+        // After a gap in the positions the car may have turned unseen.
+        if (previous != null && age(previous) != PositionAge.CURRENT) bearing = null
+        bearing = heading(bearing, location.hasBearing(), location.bearing, location.speed, location.elapsedRealtimeNanos)
         draw(location)
         if (follow && map != null) move(location, animate = true)
     }
@@ -151,7 +161,7 @@ internal class DriverPosition(private val activity: ComponentActivity) : Locatio
         }
         main.postDelayed(ageing, 5_000L)
         val position = LatLng(location.latitude, location.longitude)
-        val heading = bearing.takeIf { age == PositionAge.CURRENT }
+        val heading = bearing?.degrees?.takeIf { age == PositionAge.CURRENT }
         val shown = marker ?: map.addMarker(MarkerOptions().position(position).icon(if (heading == null) still else arrow)
             .anchor(0.5f, 0.5f).flat(true).rotation(heading ?: 0f).zIndex(2f))?.also { marker = it; directed = heading != null } ?: return
         moving?.cancel()
