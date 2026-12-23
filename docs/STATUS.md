@@ -76,6 +76,15 @@
 
 **2026-12-06 · SANDBOX-AUDIT-01 (#81), DEMO NO-GO.** Na `main` / `02f819e65492de297784c26938cb681c66b3e9a2` prešlo 168 cielených backendových testov. Izolovaná sonda zároveň reprodukovala externý refund s neaktuálnou účtenkou a zárobkom (#28). Historický V40 runner odmietol V58 JAR, aktuálny staging preflight odmietol OSRM. Prvá chyba posledného reálneho incidentu zostáva neidentifikovaná. GoPay Sandbox a staging E2E sú BLOCKED do schváleného okna a identifikácie kandidáta. [Audit, reprodukcie a plán pre #83](audits/SANDBOX-AUDIT-01.md).
 
+## TRIP-LOCATION-PRIVACY-02 · otvorené (2026-12-23)
+
+**Technický a funkčný nedostatok, odložený rozhodnutím vlastníka.** Treba vyriešiť získavanie a uchovávanie približných lokalít nástupu a vysadenia v súlade s GDPR a licenčnými podmienkami Google.
+
+- **Dnešný dopad:** história vodiča pri skutočných objednávkach neukazuje miesto nástupu ani cieľa. Customer Android ani web neposielajú text adresy a server ukladá ulicu len z textu napísaného človekom (`source=MANUAL`).
+- **Platné rozhodnutia:** pred prijatím ponuky iba oblasti; počas aktívnej jazdy presné adresy a navigácia; po skončení najviac ulica bez čísla, mestská časť alebo obec z povoleného zdroja, inak sa riadok skryje; žiadne ďalšie platené volania Google API len kvôli histórii.
+- **Treba rozhodnúť a overiť:** povolený zdroj názvov (napríklad otvorené hranice obcí a mestských častí vyhodnotené na serveri); či smie byť vstupom bod vybraný na mape Google ([EEA analýza](architecture/google-places-eea-compliance.md)); právny základ, minimalizácia a lehota uchovávania podľa GDPR, vrátane už uložených presných adries a súradníc.
+- **Súvisiace:** neoverená licencia textu zo systémového geokodéra pri mape Google počas aktívnej jazdy.
+
 ## MOBILE-EXPERIENCE-QUALITY-03 (2026-12-23)
 
 Vetva `codex/customer-ui-01`, lokálne commity bez pushu. Verdikt na merge: **NO-GO**, kým nie sú vyriešené otvorené P1 a vizuál neschváli vlastník.
