@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import eu.taxido.customer.R
 import androidx.compose.ui.semantics.*
 import eu.taxido.customer.core.network.Failure
+import eu.taxido.customer.core.ui.LocalContentShown
 import eu.taxido.customer.core.ui.design.*
 import eu.taxido.customer.core.ui.message
 import eu.taxido.customer.feature.profile.ProfileState
@@ -70,14 +71,16 @@ fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState,
     // The first check runs under the finished checkout with its action loading, so titles and content do not swap.
     val confirming = state.pending == null && state.booking == null && (state.ready || state.busy && state.failure == null)
     val gateway = state.payment?.takeIf { it.status in setOf(PaymentIntentStatus.PENDING_AUTHORIZATION, PaymentIntentStatus.UNKNOWN) && it.gwUrl != null }
-    LaunchedEffect(gateway?.id, gateway?.gwUrl, created) {
-        if (gateway != null && created && !opened && java.time.Instant.now().isBefore(gateway.expiresAt)) {
+    // A covered checkout opens nothing and goes nowhere: both wait until the session is confirmed again.
+    val shown = LocalContentShown.current
+    LaunchedEffect(gateway?.id, gateway?.gwUrl, created, shown) {
+        if (shown && gateway != null && created && !opened && java.time.Instant.now().isBefore(gateway.expiresAt)) {
             opened = true; launchFailed = !launchGateway(context, gateway.gwUrl!!)
         }
     }
     // Only a server-created booking continues to the existing active ride; returning from GoPay alone proves nothing.
     val confirmed = state.booking?.id
-    LaunchedEffect(confirmed) { if (confirmed != null) openBooking?.invoke(confirmed) }
+    LaunchedEffect(confirmed, shown) { if (shown && confirmed != null) openBooking?.invoke(confirmed) }
     // Only a command in flight holds the customer here; a background read continues without the screen.
     val leave = { if (!state.committing) back() }
     BackHandler { leave() }
@@ -85,7 +88,7 @@ fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState,
     // A check the customer asked for shows its progress; the periodic one stays silent.
     var asked by remember(state.pending?.key) { mutableStateOf(false) }
     LaunchedEffect(state.busy) { if (!state.busy) asked = false }
-    if (replay) AlertDialog(onDismissRequest = { replay = false }, title = { Text("Overiť pôvodnú objednávku?") },
+    if (replay && shown) AlertDialog(onDismissRequest = { replay = false }, title = { Text("Overiť pôvodnú objednávku?") },
         text = { Text("Odošleme znova tú istú objednávku. Druhá jazda ani druhá platba tým nevznikne.") },
         confirmButton = { TaxidoButton("Opätovne odoslať pôvodnú objednávku", { replay = false; model.replay() }, enabled = !state.busy) },
         dismissButton = { TaxidoButton("Späť", { replay = false }, variant = TaxidoButtonVariant.TEXT) })

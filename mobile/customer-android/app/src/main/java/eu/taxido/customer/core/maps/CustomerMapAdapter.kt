@@ -90,6 +90,9 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
             ?: CameraPosition.fromLatLngZoom(LatLng(48.7, 19.5), 6f)) }
         val scope = rememberCoroutineScope()
         val context = androidx.compose.ui.platform.LocalContext.current
+        // A map that failed is tried again each time the screen returns from a cover.
+        val visible = eu.taxido.customer.core.ui.LocalContentShown.current
+        LaunchedEffect(visible) { if (visible) failed = false }
         // The same identity as in the address lists: a ring with a dot for the pickup, a pin for the destination.
         val pickupPin by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.pickup_marker)) } }
         val destinationPin by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.destination_marker)) } }
@@ -155,7 +158,7 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
                 if (configured && !enabled) TaxidoButton("Zobraziť Google mapu", { enabled = true }, variant = TaxidoButtonVariant.SECONDARY)
             }
             else -> {
-                LaunchedEffect(enabled) { delay(15_000); if (!loaded) failed = true }
+                LaunchedEffect(enabled, visible) { if (visible) { delay(15_000); if (!loaded) failed = true } }
                 var controls by remember { mutableIntStateOf(0) }
                 // Google terms: the logo stays visible while any of the map is.
                 val covered = with(LocalDensity.current) { (LocalMapCovered.current - controls.toDp()).coerceAtLeast(0.dp) }

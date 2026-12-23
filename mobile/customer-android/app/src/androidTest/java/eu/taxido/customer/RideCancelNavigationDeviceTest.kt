@@ -9,6 +9,8 @@ import androidx.test.espresso.Espresso
 import eu.taxido.customer.app.CustomerAppShell
 import eu.taxido.customer.app.CustomerShellViewModel
 import eu.taxido.customer.core.auth.AuthRepository
+import eu.taxido.customer.core.model.Identity
+import eu.taxido.customer.core.auth.SessionStatus
 import eu.taxido.customer.core.network.AuthApi
 import eu.taxido.customer.core.network.BookingRequest
 import eu.taxido.customer.core.network.BookingScope
@@ -17,6 +19,7 @@ import eu.taxido.customer.feature.booking.*
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -46,8 +49,18 @@ class RideCancelNavigationDeviceTest {
         "price":{"tariffVersionId":"53e4567e-e89b-12d3-a456-426614174000","vehicleCategory":"ECONOMY","currency":"EUR","netTotal":2.00,"vatTotal":0.46,"grossTotal":2.46},
         "stops":[{"position":0,"kind":"PICKUP","latitude":48.1,"longitude":17.1},{"position":1,"kind":"DROPOFF","latitude":48.2,"longitude":17.2}]}"""
 
+    private var held: CompletableDeferred<Unit>? = null
+    private lateinit var auth: AuthRepository
+
     private fun openAndConfirmCancel() {
+        openCancelDialog()
+        compose.onNodeWithText("Potvrdiť zrušenie").performClick()
+        compose.waitUntil(5_000) { cancelA in calls }
+    }
+
+    private fun openCancelDialog() {
         val api = object : AuthApi by base {
+            override suspend fun me(access: String, epoch: Long): Identity { held?.await(); return base.me(access, epoch) }
             override suspend fun booking(request: BookingRequest, access: String, epoch: Long): String {
                 calls += request
                 return when (request) {
@@ -61,7 +74,7 @@ class RideCancelNavigationDeviceTest {
                 }
             }
         }
-        val auth = AuthRepository(api, RouteTestStore())
+        auth = AuthRepository(api, RouteTestStore())
         val store = object : PendingBookingStore {
             override fun load(account: UUID): PendingBooking? = null
             override fun save(value: PendingBooking) = error("Unexpected booking creation")
@@ -87,8 +100,23 @@ class RideCancelNavigationDeviceTest {
         }
         compose.waitUntil(5_000) { model.state.value.fresh }
         compose.onNodeWithText("Zrušiť jazdu").scrollToVisible().performClick()
-        compose.onNodeWithText("Potvrdiť zrušenie").performClick()
-        compose.waitUntil(5_000) { cancelA in calls }
+    }
+
+    /** The dialog is its own window above the shell's cover, so a check of the session has to take it away itself. */
+    @Test fun sessionCheckTakesTheCancelDialogAwayAndReturnsItToTheSameAccount() {
+        openCancelDialog()
+        compose.onNodeWithText("Potvrdiť zrušenie").assertIsDisplayed()
+        val release = CompletableDeferred<Unit>().also { held = it }
+        val check = kotlinx.coroutines.MainScope().launch { auth.revalidate() }
+        compose.waitUntil(5_000) { auth.state.value.status == SessionStatus.REVALIDATING }
+        compose.waitForIdle()
+        compose.onNodeWithText("Potvrdiť zrušenie").assertDoesNotExist()
+        compose.onNodeWithText("Zrušiť jazdu").assertDoesNotExist()
+        compose.onNodeWithText("Obnovujeme pripojenie").assertIsDisplayed()
+        release.complete(Unit)
+        compose.waitUntil(5_000) { check.isCompleted && auth.state.value.status == SessionStatus.AUTHENTICATED }
+        compose.onNodeWithText("Potvrdiť zrušenie").assertIsDisplayed()
+        assertFalse(cancelA in calls)
     }
 
     @After fun clearModels() { compose.runOnIdle { models.clear() } }

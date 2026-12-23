@@ -98,6 +98,16 @@ aktívne jazdy. Route vedie na Booking Confirmation, zoznamy ACTIVE/HISTORY a po
 Back z detailu vracia do príslušného zoznamu. Shell počas overovania skryje chránený obsah, pri zmene
 epochy/vlastníka resetuje navigáciu a pri rovnakom refreshi ju môže zachovať.
 
+Pri overovaní rovnakého vlastníka (`REVALIDATING`, `REFRESHING`, `UNAVAILABLE`) a mimo popredia zostávajú
+jeho obrazovky v composition, ale
+[ProtectedContent](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/app/ProtectedContent.kt)
+ich nevykreslí, umiestni mimo okno (aby ich nezasiahol ani hit test natívnej mapy), vyradí zo sémantiky a prístupnosti, zablokuje dotyk a focus a obmedzí ich lifecycle
+(`CREATED` počas overovania, `STARTED` pri pauze). Mapa sa preto pozastaví, nie zruší. Čo opúšťa vlastnú
+plochu obrazovky (dialóg, otvorenie platobnej brány, programová navigácia) čaká na `LocalContentShown`;
+nový takýto efekt ho musí rešpektovať. Iná epocha alebo strata prístupu obrazovky zruší. Od Android 13
+aplikácia vypína snímku v prehľade nedávnych aplikácií; na starších verziách ju nahrádza iba kryt
+vykreslený pri pauze, čo systém nezaručuje. `FLAG_SECURE` sa nepoužíva.
+
 | Vlastník | Stav a životnosť |
 |---|---|
 | Shell a Activity ViewModels | Navigácia, formuláre, profil, draft, quote, zoznam a detail sú v pamäti. Activity ViewModels môžu prežiť rekonfiguráciu, ale opätovná validácia relácie napríklad resetuje profilový formulár a načíta profil znova. Po smrti procesu vznikne nový shell na HOME a najprv rozhodne bootstrap relácie. |
@@ -107,8 +117,8 @@ epochy/vlastníka resetuje navigáciu a pri rovnakom refreshi ju môže zachova�
 
 Compose volá akcie modelov a renderuje loading, empty, error, stale alebo potvrdený stav podľa toku.
 `SideEffect` synchronizuje shell s reláciou. `LaunchedEffect` po overenej objednávke invaliduje
-zodpovedajúci quote v RouteViewModel. Lifecycle observer pri `ON_RESUME` volá overenie identity,
-route ruší vstupné operácie pri `ON_STOP` a ride screen riadi viditeľnosť read loopu cez lifecycle
+zodpovedajúci quote v RouteViewModel. Lifecycle observer pri `ON_RESUME` volá overenie identity
+(stav `REVALIDATING` je publikovaný ešte pred zložením krytu z pauzy), route ruší vstupné operácie pri `ON_STOP` a ride screen riadi viditeľnosť read loopu cez lifecycle
 observer a jeho odstránenie pri opustení obrazovky.
 
 ## 4. Mobilná autentifikácia a bezpečnosť

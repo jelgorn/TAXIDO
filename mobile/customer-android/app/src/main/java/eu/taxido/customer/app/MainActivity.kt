@@ -25,6 +25,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.taxido.customer.core.ui.design.TaxidoDesignTheme
 import eu.taxido.customer.feature.authentication.AccountScreen
@@ -42,7 +43,10 @@ import eu.taxido.customer.R
 import eu.taxido.customer.core.auth.SessionStatus
 import eu.taxido.customer.core.network.BookingScope
 import eu.taxido.customer.core.push.AndroidPush
+import eu.taxido.customer.core.ui.LocalContentShown
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 class MainActivity : ComponentActivity() {
@@ -80,6 +84,8 @@ class MainActivity : ComponentActivity() {
         }
         // Compose owns system-bar and IME insets, including on Android versions before enforced edge-to-edge.
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        // The recents card never holds a picture of the app. Before Android 13 only the cover drawn on pause stands in.
+        if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         val graph = application as CustomerApplication
         if (intent.action?.startsWith(AndroidPush.TAP) == true) pushIntent = intent
         val auth = graph.auth
@@ -116,7 +122,11 @@ class MainActivity : ComponentActivity() {
                 if (model == null || profiles == null || route == null || bookings == null || rides == null) {
                     CustomerSessionPanel("Pripojenie nie je nastavené", "Aplikácia zatiaľ nie je pripojená k službe TAXIDO.")
                 } else {
-                    val state by model.session.collectAsStateWithLifecycle()
+                    var state by remember(model) { mutableStateOf(model.session.value) }
+                    LaunchedEffect(model) { model.session.collect { state = it } }
+                    // Outside the foreground the owner's screens are covered, and stay so until a check has started.
+                    var away by remember { mutableStateOf(false) }
+                    fun uncover() { state = model.session.value; away = false }
                     val form by model.form.collectAsStateWithLifecycle()
                     val profile by profiles.state.collectAsStateWithLifecycle()
                     val navigation by shell.navigation.collectAsStateWithLifecycle()
@@ -135,6 +145,7 @@ class MainActivity : ComponentActivity() {
                         if (auth == null || push == null) return@LaunchedEffect
                         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                             if (pushIntent !== incoming) return@repeatOnLifecycle
+                            var checked = false
                             val signal = push.tapSignal(incoming)
                             val opened = if (signal == null) false else withTimeoutOrNull(
                                 java.time.Duration.between(java.time.Instant.now(), signal.expires).toMillis(),
@@ -142,7 +153,10 @@ class MainActivity : ComponentActivity() {
                                 fun eu.taxido.customer.core.auth.SessionState.checking() = status == SessionStatus.BOOTSTRAPPING || status.checking
                                 val before = auth.state.first { !it.checking() }
                                 if (!before.customerAccess() && before.status != SessionStatus.UNAVAILABLE) return@withTimeoutOrNull false
-                                auth.revalidate()
+                                val check = launch(start = CoroutineStart.UNDISPATCHED) { auth.revalidate() }
+                                checked = true
+                                uncover()
+                                check.join()
                                 val current = auth.state.first { it.epoch != before.epoch || (!it.checking() && it.status != SessionStatus.UNAVAILABLE) }
                                 val account = current.identity?.accountId ?: return@withTimeoutOrNull false
                                 if (current.epoch != before.epoch || !push.claimTap(signal, current.epoch, account)) return@withTimeoutOrNull false
@@ -160,14 +174,20 @@ class MainActivity : ComponentActivity() {
                                 }
                                 incoming.action = null
                                 pushIntent = null
+                                // A tap that never reached its own check still gets the one every return owes.
+                                if (!checked) model.revalidate()
+                                uncover()
                             }
                         }
                     }
                     DisposableEffect(model) {
-                        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) {
-                            push?.refresh()
-                            if (pushIntent == null) model.revalidate()
-                        } }
+                        val observer = LifecycleEventObserver { _, event ->
+                            if (event == Lifecycle.Event.ON_PAUSE) away = true
+                            if (event == Lifecycle.Event.ON_RESUME) {
+                                push?.refresh()
+                                if (pushIntent == null) { model.revalidate(); uncover() }
+                            }
+                        }
                         lifecycle.addObserver(observer)
                         onDispose { lifecycle.removeObserver(observer) }
                     }
@@ -185,16 +205,18 @@ class MainActivity : ComponentActivity() {
                         }
                     } else CustomerAppShell(state, navigation, shell, model::logout, model::recover, model::forgetLocal,
                         home = {
-                            DisposableEffect(rides, state.epoch) {
-                                fun show() = rides.show(eu.taxido.customer.core.network.BookingScope.ACTIVE, null, lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+                            // The screen's own lifecycle: it stops while Home is covered, not only when the activity does.
+                            val screen = LocalLifecycleOwner.current.lifecycle
+                            DisposableEffect(rides, state.epoch, screen) {
+                                fun show() = rides.show(eu.taxido.customer.core.network.BookingScope.ACTIVE, null, screen.currentState.isAtLeast(Lifecycle.State.RESUMED))
                                 fun cancelHomeLocation() { locationRequest = null; route.cancelHomeLocation() }
                                 val observer = LifecycleEventObserver { _, event ->
                                     show()
                                     if (event == Lifecycle.Event.ON_STOP) cancelHomeLocation()
                                 }
-                                lifecycle.addObserver(observer); show()
+                                screen.addObserver(observer); show()
                                 onDispose {
-                                    lifecycle.removeObserver(observer)
+                                    screen.removeObserver(observer)
                                     cancelHomeLocation()
                                     rides.show(eu.taxido.customer.core.network.BookingScope.ACTIVE, null, false)
                                 }
@@ -219,15 +241,18 @@ class MainActivity : ComponentActivity() {
                                 { eu.taxido.customer.feature.profile.RideNotificationControls(push) }
                             } else null) },
                         route = {
-                            if (paymentInProgress) LaunchedEffect(Unit) { shell.open(CustomerDestination.BOOKING_CONFIRMATION) }
+                            // A covered screen waits: the shell ignores navigation until the session is confirmed again.
+                            val shown = LocalContentShown.current
+                            if (paymentInProgress) LaunchedEffect(shown) { if (shown) shell.open(CustomerDestination.BOOKING_CONFIRMATION) }
                             else RouteScreen(route, graph.map, book = { bookings.prepare(); shell.open(CustomerDestination.BOOKING_CONFIRMATION) }) {
                                 shell.open(CustomerDestination.HOME)
                             }
                         },
                         profile = {
                             // Opened from the checkout to fill in what is missing: a saved profile leads straight back to the ride.
-                            if (navigation.profileFromCheckout) LaunchedEffect(profile.saveConfirmed, profile.profile != null) {
-                                if (profile.epoch == state.epoch && profile.profile != null && !profile.editing && !profile.busy && profile.saveConfirmed != false) shell.back()
+                            val shown = LocalContentShown.current
+                            if (navigation.profileFromCheckout) LaunchedEffect(profile.saveConfirmed, profile.profile != null, shown) {
+                                if (shown && profile.epoch == state.epoch && profile.profile != null && !profile.editing && !profile.busy && profile.saveConfirmed != false) shell.back()
                             }
                             ProfileScreen(if (profile.epoch == state.epoch) profile else ProfileState(), profiles,
                             { shell.back() }) },
@@ -242,7 +267,7 @@ class MainActivity : ComponentActivity() {
                             rides, graph.map, shell::detail, shell::rides, { shell.open(CustomerDestination.HOME) },
                             { shell.open(CustomerDestination.SUPPORT) },
                             // The confirmed places are still in memory; a new order only needs a fresh price.
-                            retry = { route.step(if (routeState.draft.error() == null) 2 else 1); shell.open(CustomerDestination.ROUTE) }) }, revalidate = model::revalidate)
+                            retry = { route.step(if (routeState.draft.error() == null) 2 else 1); shell.open(CustomerDestination.ROUTE) }) }, revalidate = model::revalidate, away = away)
                 }
             }
         }

@@ -46,9 +46,11 @@ internal fun CustomerHomeMapViewport(configured: Boolean, location: HomeLocation
     // The map is the Home surface: load it right away; the fallback/button remain for a failed or unconfigured map.
     LaunchedEffect(configured) { if (configured && !retained.failed) enabled = true }
     val context = androidx.compose.ui.platform.LocalContext.current
+    val shown = eu.taxido.customer.core.ui.LocalContentShown.current
     Surface(modifier, color = LocalTaxidoColors.current.surfaceAlt, contentColor = LocalTaxidoColors.current.foreground) {
         if (configured && enabled && !failed) {
-            LaunchedEffect(Unit) { delay(15_000); if (!loaded) failed = true }
+            // The load deadline counts only while the map can be seen; a covered map is paused.
+            LaunchedEffect(shown) { if (shown) { delay(15_000); if (!loaded) failed = true } }
             val marker = location.fix?.coordinates?.let { LatLng(it.latitude.toDouble(), it.longitude.toDouble()) }
             // Open where the user is, not on a country view that jumps a few seconds later.
             LaunchedEffect(loaded) {

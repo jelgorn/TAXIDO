@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import eu.taxido.customer.core.auth.*
+import eu.taxido.customer.core.ui.LocalContentShown
 import eu.taxido.customer.core.ui.message
 import eu.taxido.customer.core.ui.design.*
 
@@ -56,6 +57,7 @@ fun CustomerAppShell(
     profile: @Composable () -> Unit, account: @Composable () -> Unit, booking: @Composable () -> Unit = {}, rides: @Composable () -> Unit = {},
     accountRoot: @Composable () -> Unit = profile, extra: @Composable (CustomerDestination) -> Unit = {},
     revalidate: () -> Unit = recover,
+    away: Boolean = false,
 ) {
     val retained = shell.retains(session)
     val owned = session.customerAccess() || retained
@@ -70,8 +72,11 @@ fun CustomerAppShell(
             // Scroll and camera outlive a same-epoch re-check in memory only; a new epoch or lost access drops them.
             val holder = key(session.epoch, owned) { rememberSaveableStateHolder() }
             val homeMap = remember(session.epoch, owned) { CustomerHomeMapState() }
-            // Home starts fresh after a re-check, so an interrupted first location or a failed map is tried again.
-            if (retained) SideEffect { holder.removeState(CustomerDestination.HOME); homeMap.failed = false }
+            // Home starts fresh after a re-check, so a failed map is tried again. A Home that stays composed retries by itself.
+            if (retained) SideEffect {
+                if (visibleNavigation.destination != CustomerDestination.HOME) holder.removeState(CustomerDestination.HOME)
+                homeMap.failed = false
+            }
             var barHeight by remember { mutableIntStateOf(with(density) { 68.dp.roundToPx() }) }
             val showBar = section != null && !WindowInsets.isImeVisible
             fun go(target: CustomerDestination) {
@@ -88,25 +93,10 @@ fun CustomerAppShell(
                 val content = measurable.measure(constraints.offset(vertical = -reserved))
                 layout(content.width, content.height + reserved) { content.place(0, 0) }
             }) {
-            when (session.status) {
-                SessionStatus.BOOTSTRAPPING, SessionStatus.REFRESHING -> CustomerSessionPanel("Overujeme prihlásenie", "Chvíľu strpenia, overujeme vaše prihlásenie.", busy = true)
-                SessionStatus.REVALIDATING -> CustomerSessionPanel("Obnovujeme pripojenie", when (navigation.destination) {
-                    CustomerDestination.BOOKING_DETAIL -> "Overujeme aktuálny stav jazdy."
-                    CustomerDestination.BOOKING_CONFIRMATION -> "Overujeme výsledok platby."
-                    else -> "Chvíľu strpenia, overujeme vaše prihlásenie."
-                }, busy = true)
-                SessionStatus.UNAVAILABLE -> CustomerSessionPanel(
-                    when (session.failure) {
-                        eu.taxido.customer.core.network.Failure.NETWORK -> "Bez internetového pripojenia"
-                        else -> "Služba je dočasne nedostupná"
-                    }, "Vaše údaje zostávajú zachované. Po obnovení pripojenia budete pokračovať tam, kde ste skončili.",
-                ) {
-                    TaxidoButton("Skúsiť znova", revalidate)
-                    TaxidoButton("Odhlásiť sa", logout, variant = TaxidoButtonVariant.TEXT)
-                }
-                SessionStatus.LOGGING_OUT -> CustomerSessionPanel("Odhlasujeme vás", "Chvíľu strpenia, ukončujeme vaše prihlásenie.", busy = true)
-                SessionStatus.AUTHENTICATED -> if (session.customerAccess()) key(session.epoch) {
-                    BackHandler(visibleNavigation.destination != CustomerDestination.HOME) { shell.back() }
+            // One call site for the owner's screens: a re-check of the same owner covers them instead of removing them.
+            if (owned) key(session.epoch) {
+                ProtectedContent(verified = session.customerAccess(), away = away) {
+                    BackHandler(LocalContentShown.current && visibleNavigation.destination != CustomerDestination.HOME) { shell.back() }
                     val destination = visibleNavigation.destination
                     val scope = rememberCoroutineScope()
                     val background = LocalTaxidoColors.current.background
@@ -163,7 +153,28 @@ fun CustomerAppShell(
                     }
                     }
                     }
-                } else CustomerSessionPanel("Zákaznícky účet nie je dostupný", "Prihláste sa zákazníckym účtom.") { TaxidoButton("Odhlásiť sa", logout) }
+                }
+            }
+            when (session.status) {
+                SessionStatus.BOOTSTRAPPING, SessionStatus.REFRESHING -> CustomerSessionPanel("Overujeme prihlásenie", "Chvíľu strpenia, overujeme vaše prihlásenie.", busy = true)
+                SessionStatus.REVALIDATING -> CustomerSessionPanel("Obnovujeme pripojenie", when (navigation.destination) {
+                    CustomerDestination.BOOKING_DETAIL -> "Overujeme aktuálny stav jazdy."
+                    CustomerDestination.BOOKING_CONFIRMATION -> "Overujeme výsledok platby."
+                    else -> "Chvíľu strpenia, overujeme vaše prihlásenie."
+                }, busy = true)
+                SessionStatus.UNAVAILABLE -> CustomerSessionPanel(
+                    when (session.failure) {
+                        eu.taxido.customer.core.network.Failure.NETWORK -> "Bez internetového pripojenia"
+                        else -> "Služba je dočasne nedostupná"
+                    }, "Vaše údaje zostávajú zachované. Po obnovení pripojenia budete pokračovať tam, kde ste skončili.",
+                ) {
+                    TaxidoButton("Skúsiť znova", revalidate)
+                    TaxidoButton("Odhlásiť sa", logout, variant = TaxidoButtonVariant.TEXT)
+                }
+                SessionStatus.LOGGING_OUT -> CustomerSessionPanel("Odhlasujeme vás", "Chvíľu strpenia, ukončujeme vaše prihlásenie.", busy = true)
+                SessionStatus.AUTHENTICATED -> if (!session.customerAccess())
+                    CustomerSessionPanel("Zákaznícky účet nie je dostupný", "Prihláste sa zákazníckym účtom.") { TaxidoButton("Odhlásiť sa", logout) }
+                    else if (away) CustomerPrivacyCover()
                 SessionStatus.ROLE_DENIED -> CustomerSessionPanel("Zákaznícky účet nie je dostupný", "Tento účet nemá zákaznícky prístup. Prihláste sa zákazníckym účtom.") { TaxidoButton("Odhlásiť sa", logout) }
                 SessionStatus.SESSION_EXPIRED -> CustomerSessionPanel("Prihlásenie treba obnoviť", session.failure?.message() ?: "Prihlásenie už nie je platné.") {
                     TaxidoButton("Obnoviť prihlásenie", recover)
@@ -194,6 +205,14 @@ fun CustomerAppShell(
                 }
             }
         }
+    }
+}
+
+/** Shown over the owner's screens while the app is outside the foreground, so a system preview has nothing to show. */
+@Composable
+private fun CustomerPrivacyCover() {
+    Surface(Modifier.fillMaxSize(), color = LocalTaxidoColors.current.background) {
+        Box(Modifier.fillMaxSize().padding(TaxidoSpacing.lg), contentAlignment = Alignment.Center) { TaxidoWordmark(Modifier.width(128.dp)) }
     }
 }
 

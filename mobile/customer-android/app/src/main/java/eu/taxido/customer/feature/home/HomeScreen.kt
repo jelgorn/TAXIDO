@@ -1,5 +1,6 @@
 package eu.taxido.customer.feature.home
 
+import eu.taxido.customer.core.ui.LocalContentShown
 import eu.taxido.customer.feature.rideoptions.formatEuro
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -49,8 +50,11 @@ fun HomeScreen(map: CustomerMapAdapter, sheet: HomeSheet, changeSheet: (HomeShee
     }
     // Center the map on the user: one automatic request when Home opens (the explicit button stays for a retry).
     var autoLocated by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(locate != null) {
-        if (!autoLocated && map.configured && locate != null && location.fix == null && !location.loading && location.failure == null) { autoLocated = true; locate() }
+    val shown = LocalContentShown.current
+    LaunchedEffect(locate != null, shown) {
+        // A request interrupted while Home was covered is made again when Home returns.
+        if (!shown) autoLocated = false
+        else if (!autoLocated && map.configured && locate != null && location.fix == null && !location.loading && location.failure == null) { autoLocated = true; locate() }
     }
     val panel: @Composable () -> Unit = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.md)) {

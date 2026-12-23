@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.taxido.customer.core.auth.SessionStatus
 import eu.taxido.customer.core.maps.CustomerMapAdapter
+import eu.taxido.customer.core.ui.LocalContentShown
 import eu.taxido.customer.core.ui.Notice
 import eu.taxido.customer.core.ui.design.*
 import eu.taxido.customer.feature.rideoptions.text
@@ -48,7 +49,8 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
     if (state.step >= 2) LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); clock = java.time.Instant.now() } }
     val priceChangePending = offers.priceChange != null && state.quote != null
     val lifecycle = LocalLifecycleOwner.current
-    LaunchedEffect(map) { map.recheckPicker() }
+    val shown = LocalContentShown.current
+    LaunchedEffect(map, shown) { if (shown) map.recheckPicker() }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val queryFocus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -64,7 +66,8 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
         }
         permissionRequest = null
     }
-    if (state.epoch != session.epoch || session.status != SessionStatus.AUTHENTICATED) {
+    // A re-check of the same owner keeps this screen and its map composed; the shell covers it meanwhile.
+    if (state.epoch != session.epoch || (session.status != SessionStatus.AUTHENTICATED && !session.status.keepsOwner)) {
         RouteStatusPanel("Overujeme vaše prihlásenie…")
         return
     }
@@ -157,8 +160,8 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
                     // One public request priced the four categories; the binding quote is requested only for the chosen one.
                     val panel = offers.presentation(clock)
                     // Only a binding offer (a changed price already confirmed) may open checkout.
-                    LaunchedEffect(state.checkoutRequested, panel.binding, state.quote?.quoteId) {
-                        if (state.checkoutRequested && panel.binding && state.quote != null && book != null) { model.checkoutOpened(); book() }
+                    LaunchedEffect(state.checkoutRequested, panel.binding, state.quote?.quoteId, shown) {
+                        if (shown && state.checkoutRequested && panel.binding && state.quote != null && book != null) { model.checkoutOpened(); book() }
                     }
                     eu.taxido.customer.feature.rideoptions.VehicleSelectionPanel(panel, model::selectVehicle,
                         vehicleAction, { if (priceChangePending) model.declinePriceChange() else model.changeCategory() }, showAction = false, scrollRows = false)

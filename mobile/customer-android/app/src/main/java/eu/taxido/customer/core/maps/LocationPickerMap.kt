@@ -36,7 +36,12 @@ internal fun LocationPickerMap(configured: Boolean, position: Coordinates?, came
     val scope = rememberCoroutineScope()
     var loaded by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(15_000); if (!loaded) { failed = true; failure(true) } }
+    val shown = eu.taxido.customer.core.ui.LocalContentShown.current
+    LaunchedEffect(shown) {
+        if (!shown) return@LaunchedEffect
+        failed = false
+        delay(15_000); if (!loaded) { failed = true; failure(true) }
+    }
     LaunchedEffect(loaded, cameraRequest) {
         val target = anchor
         if (loaded && target != null) camera.move(CameraUpdateFactory.newLatLngZoom(target, maxOf(camera.position.zoom, 17f)))
