@@ -706,9 +706,9 @@ def main(args):
             extra = ('-e', 'drv02aRecovery', 'yes', '-e', 'operation', args.operation) if args.gate == 'drv02c' else ()
             instrument('selected-diagnostic', args.test_class, extra=extra)
         elif args.gate == 'earn02':
-            instrument('earnings-compose', 'eu.taxido.mobile.EarningsUiDeviceTest', 2)
-            instrument('earnings-navigation', 'eu.taxido.mobile.DriverScreenDeviceTest', 3)
-            instrument('active-ride-and-offer-ui', 'eu.taxido.mobile.ActiveRideUiDeviceTest,eu.taxido.mobile.DriverOffersUiDeviceTest', 8)
+            instrument('earnings-compose', 'eu.taxido.mobile.EarningsUiDeviceTest', 3)
+            instrument('earnings-navigation', 'eu.taxido.mobile.DriverScreenDeviceTest', 7)
+            instrument('active-ride-and-offer-ui', 'eu.taxido.mobile.ActiveRideUiDeviceTest,eu.taxido.mobile.DriverOffersUiDeviceTest', 13)
             instrument('earnings-recorded-confirmed', 'eu.taxido.mobile.LiveEarningsDeviceTest#recordedThenConfirmed',
                        1, ('-e', 'earn02', 'yes'))
             launch('Ste offline')
@@ -754,7 +754,7 @@ def main(args):
             offers = args.gate == 'drv02c'
             extra = ('-e', 'drv02aRecovery', 'yes', '-e', 'operation', args.operation) if offers else ()
             instrument('prepare-original-recovery', 'eu.taxido.mobile.DriverOffersRecoveryDeviceTest#prepareLostDecision'
-                       if offers else 'eu.taxido.mobile.I22DeviceSuite', 1 if offers else 14, extra)
+                       if offers else 'eu.taxido.mobile.I22DeviceSuite', 1 if offers else 16, extra)
             phase = 'historical-process-death'
             launch('driver-pending-command')
             before = checked_pending(private('driver-command.v1'))

@@ -283,7 +283,7 @@ class GateHost:
                 failed=self.fail_test is not None and self.fail_test in selector
                 count=3 if selector.count(',')==2 else 1
                 count = {'eu.taxido.mobile.LoginUiDeviceTest':5, 'eu.taxido.mobile.SecureStorageDeviceTest':3,
-                         'eu.taxido.mobile.DriverScreenDeviceTest':7, 'eu.taxido.mobile.I22DeviceSuite':14}.get(selector, count)
+                         'eu.taxido.mobile.DriverScreenDeviceTest':7, 'eu.taxido.mobile.I22DeviceSuite':16}.get(selector, count)
                 if 'prepareLostDecision' in selector or 'I22DeviceSuite' in selector:
                     name = 'drv02a-offer-recovery.json' if self.args.gate == 'drv02c' else 'i22-process-context.json'
                     self.memory[name]=json.dumps({'phaseAPid':int(self.pid), 'ciphertextSha256':hashlib.sha256(self.memory['driver-command.v1']).hexdigest()}).encode()
