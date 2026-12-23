@@ -76,7 +76,7 @@ class BookingFulfillmentIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("11").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(58);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(59);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
         Files.writeString(coverage,"""
                 {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
@@ -334,7 +334,7 @@ class BookingFulfillmentIntegrationTest {
         input.put("serviceType","TAXI");
         input.put("vehicleCategory","ECONOMY");
         input.put("labels",List.of(
-                Map.of("name","Synthetic pickup","formattedAddress","Exact pickup 14","source","MAP"),
+                Map.of("name","Synthetic pickup","formattedAddress","Exact pickup 14","source","MANUAL"),
                 Map.of("formattedAddress","Exact destination 38","source","MAP")));
         var quoted=post("/api/v1/quotes",input,customer,null);
         assertThat(quoted.statusCode()).isEqualTo(201);
@@ -359,7 +359,8 @@ class BookingFulfillmentIntegrationTest {
         assertThat(history.get("ride").get("trip").get("durationSeconds").decimalValue()).isPositive();
         // Owner decision: the Driver keeps only the streets, never the house number, the stop between or a place name.
         assertThat(history.get("ride").get("pickupStreet").asString()).isEqualTo("Exact pickup");
-        assertThat(history.get("ride").get("destinationStreet").asString()).isEqualTo("Exact destination");
+        // The map point's text may not be kept, so that row is absent for the Driver.
+        assertThat(history.get("ride").has("destinationStreet")).isFalse();
         assertThat(history.toString()).doesNotContain("Exact pickup 14","Exact stop","Exact destination 38","Synthetic pickup","+421900123456");
         assertThat(ok(HISTORY,driver).get("items").get(0)).isEqualTo(history.get("ride"));
         denied(getPath(CONTACT,driver));

@@ -163,19 +163,20 @@ public class BookingRepository {
         jdbc.queryForObject("SELECT taxido.expire_booking_places()",Integer.class);
     }
     private String street(UUID booking,String kind) {
-        return stopViews(booking).stream().filter(stop->stop.kind().equals(kind)).findFirst()
-                .map(stop->eu.taxido.backend.bookings.application.BookingService.HistoricalRide.streetOnly(
-                        stop.formattedAddress()!=null?stop.formattedAddress():stop.name())).orElse(null);
+        return jdbc.query("SELECT approximate_place FROM taxido.booking_route_stop WHERE booking_id=? AND kind=?",
+                (rs,row)->rs.getString(1),booking,kind).stream().filter(java.util.Objects::nonNull).findFirst().orElse(null);
     }
     public List<BookingView.Stop> stopViews(UUID booking) {
         return jdbc.query("SELECT * FROM taxido.booking_route_stop WHERE booking_id=? ORDER BY position",(rs,row)->new BookingView.Stop(rs.getInt("position"),rs.getString("kind"),rs.getBigDecimal("latitude"),rs.getBigDecimal("longitude"),rs.getString("name"),rs.getString("formatted_address"),rs.getString("place_id"),rs.getString("source"),rs.getString("verification")),booking);
     }
     public void insertStop(UUID booking,BookingStop stop) {
         jdbc.update("""
-                INSERT INTO taxido.booking_stop(id,booking_id,position,kind,latitude,longitude,name,formatted_address,source)
-                VALUES (?,?,?,?,?,?,?,?,?)
+                INSERT INTO taxido.booking_stop(id,booking_id,position,kind,latitude,longitude,name,formatted_address,source,approximate_place)
+                VALUES (?,?,?,?,?,?,?,?,?,?)
                 """,stop.id(),booking,stop.position(),stop.kind(),stop.latitude(),stop.longitude(),
-                stop.name(),stop.formattedAddress(),stop.source());
+                stop.name(),stop.formattedAddress(),stop.source(),
+                eu.taxido.backend.bookings.application.BookingService.HistoricalRide.approximatePlace(stop.source(),
+                        stop.formattedAddress()!=null?stop.formattedAddress():stop.name()));
     }
     public Optional<eu.taxido.backend.bookings.application.BookingService.HistoricalRide> historicalRide(
             UUID booking,String status,Instant endedAt) {

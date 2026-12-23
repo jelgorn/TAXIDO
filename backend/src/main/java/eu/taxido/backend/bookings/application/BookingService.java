@@ -346,19 +346,27 @@ public class BookingService {
             @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String pickupStreet,
             @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String destinationStreet) {
         private static final java.util.regex.Pattern HOUSE_NUMBER =
-                java.util.regex.Pattern.compile("\\s+(?:č\\.\\s*)?\\d+\\s?\\p{L}?(?:[/-]\\d+\\p{L}?)*$");
+                java.util.regex.Pattern.compile("\\s+(?:č\\.\\s*)?\\d+\\s?\\p{L}?(?:\\s*[/-]\\s*(?:\\d+\\s?\\p{L}?|\\p{L}))*$");
+        /** A postcode with its town, a town district or a part of a building is not a street. */
+        private static final java.util.regex.Pattern NOT_A_STREET =
+                java.util.regex.Pattern.compile("^(?:\\d{3}\\s?\\d{2}\\b.*|Bratislava|Košice|vchod|byt|blok)$",
+                        java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
         /**
-         * A finished ride shows the Driver the street and nothing more exact. Only a part that carried a house number
-         * is known to be a street, so anything else (a place name, a bare town, coordinates) stays hidden.
+         * The street a finished ride may show the Driver. Only text a person typed may be kept: names that come from
+         * Google (Places, map or GPS geocoding) have no confirmed permission to be stored. Only a part that carried a
+         * house number is known to be a street, so anything else stays hidden.
          */
-        public static String streetOnly(String address) {
+        public static String approximatePlace(String source,String address) {
+            return "MANUAL".equals(source)?street(address):null;
+        }
+        private static String street(String address) {
             if(address==null) return null;
             String street=null;
             for(String part:java.util.Arrays.stream(address.split(",")).limit(2).map(String::strip).toList()) {
                 var number=HOUSE_NUMBER.matcher(part);
                 if(!number.find()) continue;
                 String rest=part.substring(0,number.start()).strip();
-                if(rest.codePoints().anyMatch(Character::isLetter)) street=rest;
+                if(rest.codePoints().anyMatch(Character::isLetter) && !NOT_A_STREET.matcher(rest).matches()) street=rest;
             }
             return street;
         }
