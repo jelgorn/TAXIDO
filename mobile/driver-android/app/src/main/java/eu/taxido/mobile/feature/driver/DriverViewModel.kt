@@ -176,7 +176,6 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         granted = grant; approximate = approximateOnly
         if (!visible || coordinator.ownsForeground(this)) configureLocation()
     }
-    fun shareLocation(enabled: Boolean) { if (shift != null) shift.consentUi(enabled) else location.consent(enabled) }
     private fun configureLocation() {
         val s = mutable.value
         if (shift != null) { shift.configureUi(s, visible, granted, approximate); return }
