@@ -24,6 +24,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
@@ -304,6 +305,8 @@ fun RideDetailsButton(expanded: Boolean, click: () -> Unit) {
 @Composable
 fun RetryAction(kind: String, retry: () -> Unit, gps: () -> Unit, enabled: Boolean = true) {
     if(kind in setOf("connection","server","gps","pending")) Box(Modifier.fillMaxWidth().heightIn(min=48.dp)
+        // The integration gate finds an unfinished command by this id on whichever screen offers the check.
+        .then(if (kind == "pending") Modifier.testTag("driver-pending-command") else Modifier)
         .driverClickable(RoundedCornerShape(8.dp), enabled, onClick=if(kind=="gps") gps else retry),contentAlignment=Alignment.CenterStart) {
         DriverText(when(kind) { "connection", "server" -> "Obnoviť stav"; "gps" -> "Zapnúť polohu"; else -> "Overiť poslednú zmenu" },14,true,
             if (enabled) DriverStyle.accent else DriverStyle.muted)
