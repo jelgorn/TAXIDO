@@ -40,6 +40,7 @@ def main(serial):
         assert not any(value in logs for value in (*fixture.values(), '+421900000025', 'Žofia', 'Testová'))
         assert not re.search(r'"(?:accessToken|refreshToken)"\s*:|Bearer\s+[A-Za-z0-9_-]{43}\b', logs)
         result['piiLogScan'] = 'PASS'
+        (ROOT / 'docs/design/cust03-evidence').mkdir(parents=True, exist_ok=True)
         (ROOT / 'docs/design/cust03-evidence/i25-a-e2e-results.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
         print('I25-A real Android/Spring/PostgreSQL gate PASS', flush=True)
     finally:

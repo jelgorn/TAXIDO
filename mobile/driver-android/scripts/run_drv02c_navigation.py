@@ -18,6 +18,7 @@ OUT = ROOT / 'docs/design/drv02c-evidence'
 def main(serial):
     cache = ROOT / '.cache/drv02c/navigation'
     cache.mkdir(parents=True, exist_ok=True)
+    OUT.mkdir(parents=True, exist_ok=True)
     manifest = ROOT / '.cache/mn01/device-fixture.json'
     assert not manifest.exists(), 'An existing MN01 fixture must not be overwritten'
     def adb(*args, data=None):

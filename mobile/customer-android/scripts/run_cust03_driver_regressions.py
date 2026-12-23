@@ -34,6 +34,7 @@ def main(serial):
         adb('shell','wm','size','1600x768'); adb('shell','settings','put','system','font_scale','2')
         instrument('driver-landscape-large',['TaxidoLandscapeDeviceTest','NavigationUiDeviceTest','ShiftUiDeviceTest'])
         result={'status':'PASS','api':37,'driverRuntimeChanged':False,'jvmTests':140,'gates':results,'totalTests':sum(item['tests'] for item in results),'liveGoogleFcm':'BLOCKED','physicalAccessibility':'OPEN','crossAppMd01Md02I22':'SEPARATE_REAL_I25_C'}
+        (ROOT / 'docs/design/cust03-evidence').mkdir(parents=True, exist_ok=True)
         (ROOT/'docs/design/cust03-evidence/i25-driver-regression-device.json').write_text(json.dumps(result,indent=2)+'\n',encoding='utf-8')
     finally:
         stop.set(); adb('shell','settings','put','system','font_scale','1')

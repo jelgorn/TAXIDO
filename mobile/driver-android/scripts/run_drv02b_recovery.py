@@ -18,6 +18,7 @@ OUT = ROOT / 'docs/design/drv02b-evidence'
 def main(serial):
     cache = ROOT / '.cache/drv02b/recovery'
     cache.mkdir(parents=True, exist_ok=True)
+    OUT.mkdir(parents=True, exist_ok=True)
     manifest = ROOT / '.cache/i22/device-fixture.json'
     assert not manifest.exists(), 'An existing I22 fixture must not be overwritten'
     def adb(*args, data=None):

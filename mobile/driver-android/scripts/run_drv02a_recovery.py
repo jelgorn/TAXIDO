@@ -18,6 +18,7 @@ APP = 'eu.taxido.mobile.debug'
 def main(serial, operation):
     cache = ROOT / '.cache/drv02a' / ('recovery-' + operation.lower())
     cache.mkdir(parents=True, exist_ok=True)
+    OUT.mkdir(parents=True, exist_ok=True)
     manifest = ROOT / '.cache/i21/device-fixture.json'
     assert not manifest.exists(), 'An existing I21 fixture must not be overwritten'
     def adb(*args, data=None):
