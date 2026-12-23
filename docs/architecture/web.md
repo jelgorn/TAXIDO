@@ -329,8 +329,7 @@ Autoritatívne web adaptéry sú [bookings](../../web/src/lib/api/bookings.ts), 
 [customer-profile](../../web/src/lib/api/customer-profile.ts), [payment-intents](../../web/src/lib/api/payment-intents.ts),
 [assignment](../../web/src/lib/api/assignment.ts) a [driver-location](../../web/src/lib/api/driver-location.ts).
 Runtime parsers preverujú identifikátory, stavy, sumy a časové údaje; TypeScript typ nie je validácia sieťovej odpovede.
-Chybné dáta sa nesmú zmeniť na potvrdenú cenu/Booking. Starší [services.ts](../../web/src/lib/api/services.ts)
-obsahuje pripravené adaptéry a zastaraný komentár o nezapojených screens; nie je kompletnou mapou dnešného toku.
+Chybné dáta sa nesmú zmeniť na potvrdenú cenu/Booking.
 
 Serverové no-store a klientské fetch no-store chránia odlišné vrstvy.
 Next pages necacheujú personalizovaný backend výsledok cez serverový fetch; netvrdiť tým globálne vypnutie cache
