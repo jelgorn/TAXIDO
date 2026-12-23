@@ -2,6 +2,7 @@ package eu.taxido.customer.feature.booking
 
 import eu.taxido.customer.core.network.Failure
 import eu.taxido.customer.core.ui.message
+import eu.taxido.customer.feature.route.VehicleCategory
 import eu.taxido.customer.feature.route.displayName
 import java.time.Instant
 
@@ -48,6 +49,11 @@ data class ActiveRideLocation(val notice: DriverLocationNotice, val text: String
     override fun toString() = "ActiveRideLocation[$notice]"
 }
 
+/** What was ordered, shown while no car is assigned yet. */
+data class ActiveRideOrder(val category: VehicleCategory, val price: String) {
+    override fun toString() = "ActiveRideOrder[redacted]"
+}
+
 data class ActiveRidePanelModel(
     val phase: ActiveRidePhase,
     /** Server status wording ([BookingStatus.label]); never derived from SDK or tracking callbacks. */
@@ -60,6 +66,7 @@ data class ActiveRidePanelModel(
     val driver: ActiveRideDriver?,
     val location: ActiveRideLocation?,
     val route: ActiveRideRoute?,
+    val order: ActiveRideOrder?,
     val cancelOffered: Boolean,
     val cancelEnabled: Boolean,
     val refreshEnabled: Boolean,
@@ -72,6 +79,7 @@ data class ActiveRidePanelModel(
     override fun toString() = "ActiveRidePanelModel[$phase]"
 }
 
+internal const val DRIVER_NAME_UNAVAILABLE = "Meno vodiča nie je dostupné"
 internal const val LAST_CONFIRMED_LOCATION = "Posledná potvrdená poloha vodiča"
 
 /**
@@ -163,7 +171,7 @@ fun activeRidePanelModel(state: RideState, tracking: TrackingReading = TrackingR
 
     val driver = detail?.driver?.takeIf { assigned }?.let { d ->
         val average = d.average?.toPlainString()?.replace('.', ',')
-        ActiveRideDriver(d.name ?: "Meno vodiča nie je dostupné",
+        ActiveRideDriver(d.name ?: DRIVER_NAME_UNAVAILABLE,
             when {
                 d.count == 0L -> "Zatiaľ bez hodnotení"
                 average == null -> "Hodnotení ${d.count}"
@@ -184,6 +192,7 @@ fun activeRidePanelModel(state: RideState, tracking: TrackingReading = TrackingR
         phase = phase, title = title, supporting = supporting, notices = notices,
         vehicle = vehicle, vehicleUnverified = assigned && vehicle == null, driver = driver,
         location = location, route = route,
+        order = detail?.takeIf { phase == ActiveRidePhase.SEARCHING }?.let { ActiveRideOrder(it.price.category, "${it.priceText()} s DPH") },
         cancelOffered = cancelOffered,
         cancelEnabled = cancelOffered && state.fresh && !state.cancelling && !state.loading,
         refreshEnabled = !state.cancelling && !state.loading,

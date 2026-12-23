@@ -1,8 +1,10 @@
 package eu.taxido.customer.feature.booking
 
 import eu.taxido.customer.feature.rideoptions.formatEuro
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -27,14 +29,21 @@ internal fun BookingView.priceText() = formatEuro(price.gross)
 internal fun BookingView.paymentMethodText() = if (paymentMethod == "CARD") "Karta" else "Hotovosť"
 
 @Composable
-internal fun CompletedRideSection(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        HorizontalDivider(color = LocalTaxidoColors.current.divider)
-        Column(Modifier.padding(vertical = 16.dp)) {
-            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Black, modifier = Modifier.semantics { heading() })
-            Spacer(Modifier.height(12.dp))
+internal fun CompletedRideSection(title: String, carded: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+    val c = LocalTaxidoColors.current
+    val body: @Composable () -> Unit = {
+        Column(Modifier.padding(if (carded) TaxidoSpacing.base else 0.dp)) {
+            Text(title, style = TaxidoType.supporting, fontWeight = FontWeight.Bold, color = c.mutedForeground,
+                modifier = Modifier.semantics { heading() })
+            Spacer(Modifier.height(TaxidoSpacing.sm))
             content()
         }
+    }
+    // Content that is a card itself stays bare, so borders never nest.
+    Box(Modifier.fillMaxWidth().padding(bottom = TaxidoSpacing.md)) {
+        if (carded) Surface(Modifier.fillMaxWidth(), color = c.surface, contentColor = c.foreground,
+            shape = MaterialTheme.shapes.large, border = BorderStroke(1.dp, c.divider), content = body)
+        else body()
     }
 }
 

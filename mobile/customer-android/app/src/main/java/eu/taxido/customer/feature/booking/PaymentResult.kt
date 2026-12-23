@@ -81,7 +81,7 @@ internal fun BookingView.awaitsPaymentOutcome(): Boolean = status == BookingStat
 internal fun PaymentResultSection(detail: BookingView, fresh: Boolean, modifier: Modifier = Modifier) {
     val result = detail.paymentResult(fresh) ?: return
     Column(modifier) {
-        result.illustration?.let { TaxidoIllustration(it, Modifier.align(Alignment.CenterHorizontally)) }
+        result.illustration?.let { TaxidoIllustration(it, Modifier.align(Alignment.CenterHorizontally), 88.dp) }
         if (result.sandbox) TaxidoFormFeedback("GoPay Sandbox · testovací platobný stav")
         Text(result.headline, fontSize = 17.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(bottom = 6.dp).semantics { heading() })
         TaxidoFormFeedback(result.body, result.tone)

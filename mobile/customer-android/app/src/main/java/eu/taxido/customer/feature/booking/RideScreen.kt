@@ -6,7 +6,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.core.view.HapticFeedbackConstantsCompat
 import androidx.core.view.ViewCompat
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -15,9 +14,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -113,7 +109,7 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
         Column(Modifier.fillMaxSize()) {
             TaxidoTopBar("Detail jazdy", back)
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val panelMax = if (mapReady) maxHeight * 0.62f else maxHeight
+                val panelMax = if (mapReady) maxHeight * 0.66f else maxHeight
                 val density = LocalDensity.current
                 var panelHeight by remember { mutableStateOf(0.dp) }
                 if (mapReady && detail != null) {
@@ -154,7 +150,7 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
                         fun BookingStop.point() = RoutePoint(requireNotNull(coordinates), displayTitle())
                         RouteDraft(detail.stops.first().point(), detail.stops.last().point(), vehicleCategory = detail.price.category)
                     }
-                    val viewport = Modifier.fillMaxWidth().height(220.dp)
+                    val viewport = Modifier.fillMaxWidth().padding(bottom = TaxidoSpacing.md).height(220.dp).clip(MaterialTheme.shapes.large)
                     if (detail.status == BookingStatus.COMPLETED) {
                         map.QuoteViewport(draft, detail.routeGeometry?.road, viewport)
                         detail.routeGeometry?.let { Text("Plánovaná trasa · zdroj ${it.provider}", fontSize = 12.sp) }
@@ -178,7 +174,7 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
                 CompletedRideRouteSection(detail)
                 CompletedRidePaymentSection(detail, state.fresh)
                 if (detail.status in setOf(BookingStatus.COMPLETED, BookingStatus.ABORTED))
-                    CompletedRideSection("Vodič a vozidlo") { BookingIdentity(state) }
+                    CompletedRideSection("Vodič a vozidlo", carded = false) { BookingIdentity(state) }
                 if (detail.rating != null || detail.canRate()) RideRatingSection(state, detail, rate)
                 if (!detail.status.active()) {
                     TaxidoButton("Načítať aktuálny stav", refresh, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT,
@@ -255,44 +251,17 @@ fun BookingStatusPanel(state: RideState, cancel: () -> Unit, refresh: () -> Unit
 private fun BookingIdentity(state: RideState) {
     val detail = state.detail ?: return
     val driver = detail.driver
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.base),
-        verticalAlignment = Alignment.CenterVertically) {
-        val photo = state.photo.takeIf { state.fresh }
-        if (photo == null) TaxidoGlyph(TaxidoIcons.Account)
-        else Image(photo.asImageBitmap(), "Fotografia vodiča", Modifier.size(48.dp).clip(CircleShape), contentScale = ContentScale.Crop)
-        Column(Modifier.weight(1f)) {
-            Text(driver?.name ?: "Meno vodiča nie je dostupné", style = MaterialTheme.typography.titleMedium)
-            if (driver != null) {
-                val count = "Hodnotení ${driver.count}"
-                val average = driver.average?.toPlainString()?.replace('.', ',')
-                Text(if (average == null) count else "$average z 5 · $count")
-            }
-        }
+    val average = driver?.average?.toPlainString()?.replace('.', ',')
+    val vehicle = detail.vehicle?.let { v ->
+        ActiveRideVehicle(v.registration, "${v.brand} ${v.model}",
+            listOfNotNull(v.color, v.category.displayName()).joinToString(" · "))
+    } ?: state.assignment?.let { a ->
+        ActiveRideVehicle(a.registration, "${a.brand} ${a.model}", a.category.displayName())
     }
-    val vehicle = detail.vehicle
-    when {
-        vehicle != null -> {
-            Text("${vehicle.brand} ${vehicle.model}", style = MaterialTheme.typography.titleMedium)
-            Text("EČV ${vehicle.registration}", style = MaterialTheme.typography.labelLarge)
-            Text(listOfNotNull(vehicle.color, vehicle.category.displayName()).joinToString(" · "),
-                color = LocalTaxidoColors.current.mutedForeground)
-        }
-        state.assignment != null -> AssignedDriverCard(state.assignment)
-        else -> Text("Údaje o pridelenom vozidle sa momentálne nedajú overiť.")
-    }
-}
-
-@Composable
-fun AssignedDriverCard(assignment: BookingAssignment) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
-        TaxidoGlyph(TaxidoIcons.Car)
-        Column {
-            Text("Potvrdené vozidlo", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-            Text("${assignment.brand} ${assignment.model}")
-            Text("EČV ${assignment.registration}", style = MaterialTheme.typography.labelLarge)
-            Text(assignment.category.displayName(), color = LocalTaxidoColors.current.mutedForeground)
-        }
-    }
+    RideVehicleDriverCard(vehicle, ActiveRideDriver(driver?.name ?: DRIVER_NAME_UNAVAILABLE,
+        driver?.let { if (average == null) "Hodnotení ${it.count}" else "$average z 5 · Hodnotení ${it.count}" }.orEmpty(),
+        photoVerified = state.fresh), state.photo.takeIf { state.fresh })
+    if (vehicle == null) Text("Údaje o pridelenom vozidle sa momentálne nedajú overiť.")
 }
 
 @Composable
