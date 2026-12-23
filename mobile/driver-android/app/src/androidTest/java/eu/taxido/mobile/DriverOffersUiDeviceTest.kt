@@ -70,7 +70,8 @@ class DriverOffersUiDeviceTest {
         compose.onNodeWithText("Cena jazdy nie je dostupná").assertIsDisplayed()
         captureOffer("standard")
         compose.runOnIdle { ui = standard.copy(tripMetric = null) }
-        compose.onAllNodesWithText("Čas a vzdialenosť nie sú dostupné").assertCountEquals(2)
+        // Only the trip says so; the pickup row shows its area and never a time or distance.
+        compose.onAllNodesWithText("Čas a vzdialenosť nie sú dostupné").assertCountEquals(1)
         captureOffer("missing")
         compose.runOnIdle { ui = standard.copy(busy = "Overujeme stav jazdy…", enabled = false) }
         compose.onNodeWithText("Overujeme stav jazdy…").assertIsNotEnabled()

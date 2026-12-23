@@ -144,6 +144,10 @@ internal fun DriverHistoryScreen(state: DriverHistoryState, drive: () -> Unit, r
 @Composable private fun RideHeader(ride: DriverHistoryRide) {
     DriverHeading(if (ride.status == "COMPLETED") "Jazda dokončená" else "Jazda ukončená", 18, bold = true)
     DriverText(historyDate.format(ride.endedAt), 14, color = DriverStyle.muted)
+    Spacer(Modifier.height(8.dp))
+    RouteStopRow("Nástup", ride.pickupStreet ?: "Ulica nie je dostupná", compact = true, connected = true)
+    Spacer(Modifier.height(stopSpacing))
+    RouteStopRow("Cieľ", ride.destinationStreet ?: "Ulica nie je dostupná", destination = true, compact = true)
 }
 
 @Composable private fun HistoryDetails(detail: DriverHistoryDetail) {

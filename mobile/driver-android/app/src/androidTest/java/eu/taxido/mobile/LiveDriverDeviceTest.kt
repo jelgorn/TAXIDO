@@ -113,7 +113,7 @@ class LiveDriverDeviceTest {
         assertEquals(DriverOperation.DECLINE, pendingStore.load()!!.operation)
         press("Overiť poslednú zmenu")
         control(c, "/recover")
-        waitText("Odmietnutie ponuky je potvrdené $declinedOffer.")
+        waitText("Odmietnutie ponuky je potvrdené.")
         assertNull(pendingStore.load())
         control(c, "/assert-decline")
         compose.onNodeWithContentDescription("Späť").performClick()

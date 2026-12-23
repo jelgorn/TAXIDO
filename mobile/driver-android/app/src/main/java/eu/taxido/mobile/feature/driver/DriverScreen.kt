@@ -445,8 +445,9 @@ private fun ColumnScope.IncomingOfferContent(ui: DriverUiState, a: DriverActions
         else DriverText("Cena jazdy nie je dostupná", 15, color = colors.onSurfaceVariant)
         HorizontalDivider(color = colors.outlineVariant)
         Column(verticalArrangement = Arrangement.spacedBy(stopSpacing)) {
-            RouteStopRow("K nástupu", ui.pickupMetric ?: "Čas a vzdialenosť nie sú dostupné",
-                metric = "Oblasť nástupu · " + placeName(ui.offerPickupArea, "Názov nie je dostupný", areaOnly = true), compact = true, connected = true)
+            // No time or distance to the pickup is offered, so the area is the pickup information.
+            RouteStopRow("Nástup", ui.pickupMetric ?: ("Oblasť nástupu · " + placeName(ui.offerPickupArea, "Názov nie je dostupný", areaOnly = true)),
+                compact = true, connected = true)
             RouteStopRow("Jazda", ui.tripMetric ?: "Čas a vzdialenosť nie sú dostupné", destination = true,
                 metric = "Oblasť cieľa · " + placeName(ui.offerDestinationArea, "Názov nie je dostupný", areaOnly = true), compact = true)
         }

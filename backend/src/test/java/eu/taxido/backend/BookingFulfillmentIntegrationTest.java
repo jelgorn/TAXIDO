@@ -357,7 +357,10 @@ class BookingFulfillmentIntegrationTest {
         assertHistoryRideShape(history.get("ride"));
         assertThat(history.get("ride").get("trip").get("distanceMeters").decimalValue()).isPositive();
         assertThat(history.get("ride").get("trip").get("durationSeconds").decimalValue()).isPositive();
-        assertThat(history.toString()).doesNotContain("Exact pickup","Exact stop","Exact destination","Synthetic pickup","+421900123456");
+        // Owner decision: the Driver keeps only the streets, never the house number, the stop between or a place name.
+        assertThat(history.get("ride").get("pickupStreet").asString()).isEqualTo("Exact pickup");
+        assertThat(history.get("ride").get("destinationStreet").asString()).isEqualTo("Exact destination");
+        assertThat(history.toString()).doesNotContain("Exact pickup 14","Exact stop","Exact destination 38","Synthetic pickup","+421900123456");
         assertThat(ok(HISTORY,driver).get("items").get(0)).isEqualTo(history.get("ride"));
         denied(getPath(CONTACT,driver));
         error(getPath("/api/v1/drivers/me/active-booking",driver),404,"ACTIVE_BOOKING_NOT_FOUND");
@@ -604,8 +607,10 @@ class BookingFulfillmentIntegrationTest {
         assertThat(count("driver_earning")).isZero();
     }
     private static void assertHistoryRideShape(JsonNode ride) {
-        assertThat(ride.propertyNames()).containsExactlyInAnyOrder("bookingId","status","createdAt","arrivedAt","startedAt",
-                "endedAt","vehicleCategory","grossTotal","currency","paymentMethod","trip");
+        // The streets are present only when the stored address proves them.
+        assertThat(ride.propertyNames().stream().filter(name->!name.equals("pickupStreet") && !name.equals("destinationStreet")).toList())
+                .containsExactlyInAnyOrder("bookingId","status","createdAt","arrivedAt","startedAt",
+                        "endedAt","vehicleCategory","grossTotal","currency","paymentMethod","trip");
         assertThat(ride.get("trip").propertyNames()).containsExactlyInAnyOrder("distanceMeters","durationSeconds");
     }
     @Test void customerAndDriverCookiesUseExistingTransportWithoutCsrfForGet()throws Exception {

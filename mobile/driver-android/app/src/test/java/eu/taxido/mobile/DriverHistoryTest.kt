@@ -38,6 +38,14 @@ class DriverHistoryTest {
         assertEquals(baseline.payment, withoutMetrics.payment)
     }
 
+    @Test fun streetsAreOptionalAndStopsStayRejected() {
+        val without = DriverHistoryJson.detail(detail(ride(first)), first).ride
+        assertNull(without.pickupStreet); assertNull(without.destinationStreet)
+        val with = DriverHistoryJson.detail(detail(ride(first).replace("\"trip\":",
+            "\"pickupStreet\":\"Hlavná\",\"destinationStreet\":\"Obchodná\",\"trip\":")), first).ride
+        assertEquals("Hlavná", with.pickupStreet); assertEquals("Obchodná", with.destinationStreet)
+    }
+
     @Test fun additiveProjectionStillRejectsContactForeignDetailAndInvalidAuthority() {
         assertEquals(listOf(second, first), page("${ride(second)},${ride(first)}", 0, false).items.map { it.bookingId })
         val baseline = DriverHistoryJson.detail(detail(ride(first)), first)

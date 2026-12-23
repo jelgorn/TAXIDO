@@ -342,7 +342,26 @@ public class BookingService {
     }
     public record HistoricalRide(UUID bookingId,String status,java.time.Instant createdAt,java.time.Instant arrivedAt,
             java.time.Instant startedAt,java.time.Instant endedAt,String vehicleCategory,java.math.BigDecimal grossTotal,
-            String currency,String paymentMethod,BookingRepository.QuoteMetrics trip) {
+            String currency,String paymentMethod,BookingRepository.QuoteMetrics trip,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String pickupStreet,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String destinationStreet) {
+        private static final java.util.regex.Pattern HOUSE_NUMBER =
+                java.util.regex.Pattern.compile("\\s+(?:č\\.\\s*)?\\d+\\s?\\p{L}?(?:[/-]\\d+\\p{L}?)*$");
+        /**
+         * A finished ride shows the Driver the street and nothing more exact. Only a part that carried a house number
+         * is known to be a street, so anything else (a place name, a bare town, coordinates) stays hidden.
+         */
+        public static String streetOnly(String address) {
+            if(address==null) return null;
+            String street=null;
+            for(String part:java.util.Arrays.stream(address.split(",")).limit(2).map(String::strip).toList()) {
+                var number=HOUSE_NUMBER.matcher(part);
+                if(!number.find()) continue;
+                String rest=part.substring(0,number.start()).strip();
+                if(rest.codePoints().anyMatch(Character::isLetter)) street=rest;
+            }
+            return street;
+        }
         @Override public String toString() {return "HistoricalRide[redacted]";}
     }
     /** Trusted Dispatch boundary, after live DRIVER ownership and ACTIVE accepted-capacity verification. */
