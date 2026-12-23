@@ -16,7 +16,7 @@ Prefix `taxido.dispatch.automatic.`; všetky duration majú milisekundovú presn
 | retry-backoff-min | PT2S | 100 ms–30 s |
 | retry-backoff-max | PT1M | min–5 min |
 | max-booking-attempts | 12 | 1–100 |
-| response-window | PT20S | 1–120 s; najviac offer TTL |
+| response-window | PT15S | pevná hodnota; inú konfiguráciu backend odmietne pri štarte |
 | max-search-age | PT15M | response window–1 deň od workflow enrollment |
 
 Provider AD02 limity a secrets ostávajú podľa ETA. Worker fail-fast vyžaduje automatic.enabled=true, provider GOOGLE, zapnuté offers, BookingSearchPolicy, BookingExpirationWorker aj DispatchReconciliationWorker. Search timeout musí pokryť response window + ETA round; GPS freshness aj lease musia byť dlhšie než round. V25 storage musí existovať. Neplatné kombinácie a chýbajúci restricted provider configuration zlyhajú pri štarte.
@@ -27,7 +27,7 @@ Provider AD02 limity a secrets ostávajú podľa ETA. Worker fail-fast vyžaduje
 2. Nastaviť externé Google project caps pre správne jednotky a skontrolovať Pricing rezervu pri plánovanom počte JVM. Persistentné ETA limity nenahrádzajú Pricing/project quota koordináciu.
 3. Overiť server key restrictions, povolené API a IP, schválenú coverage, secrets mimo Git/logov. Žiadne frontend API key pre server Matrix.
 4. Nasadiť všetky uzly s worker-enabled=false. Overiť V25, zdravie DB/provider konfigurácie, Bookings expiration a offer reconciliation. Samostatný shadow matcher sa nepridáva.
-5. V izolovanom prostredí/pilotnej populácii zapnúť jeden worker s konzervatívnymi limitmi. Overiť first offer, explicitný decline/accept, timeout a pending recovery. Hodnoty poll/response/search schváliť podľa reálneho času reakcie vodiča.
+5. V izolovanom prostredí/pilotnej populácii zapnúť jeden worker s konzervatívnymi limitmi. Overiť first offer, explicitný decline/accept, timeout a pending recovery. Hodnoty poll/search schváliť podľa reálneho času reakcie vodiča; okno odpovede je pevných 15 s.
 6. Zapnúť druhý uzol proti rovnakej PostgreSQL. Sledovať skipped claims, lease takeovers, limity, čakajúce objednávky a business invarianty. Nenavyšovať cloud quota iba kvôli scale-out.
 7. Zopakovať fault injection: pád po claime, po budget reservation, pred commitom a po committed offer, oneskorený starý owner, provider outage, DB lock timeout a ADMIN takeover. Nevykonávať deštruktívne fault testy nad zákazníckymi jazdami.
 8. Až po fyzickom GPS smoke, živom Google/coverage/kvótovom overení a rozhodnutí o doručovaní povoliť explicitný interný pilot. Zaznamenať schválenia a merané limity.

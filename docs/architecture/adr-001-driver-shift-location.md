@@ -13,7 +13,9 @@ Pôvodný flow oddeľoval ONLINE, dispatch consent, OS grant a ride consent. ACC
 Zadanie požaduje jednu výslovne aktivovanú službu bez zmeny serverovej business autority.
 
 Zostáva rovnaký DriverShift, DriverLocationOwner, LocationManager source, mutex a FGS.
-Úvodné vysvetlenie obsahuje dispatch aj voliteľné zákaznícke zdieľanie. Checkbox je default OFF.
+Samostatný úvodný dialóg v aplikácii bol odstránený: jediným krokom súhlasu s polohou je systémová výzva
+Androidu a voľba zákazníckeho zdieľania sa uloží ako vypnutá. Zapnúť ju možno v nastaveniach, ak
+sledovanie jazdy nie je automatické. Prominentné zverejnenie pre Google Play je otvorené.
 Acknowledgement v noBackupFilesDir je viazaný na účet a verziu účelu; neobsahuje GPS, tokeny,
 OS grant ani aktívny start ticket. Zmena účtu/purpose nemôže zdediť oprávnenie. Úprava voľby
 najprv zastaví službu. Opakovaný ONLINE potrebuje novú vedomú akciu, nie nové platné vysvetlenie.

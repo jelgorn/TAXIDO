@@ -125,7 +125,7 @@ Jeden PostgreSQL obsahuje spoločnú schému `taxido`. Vlastníctvo je na úrovn
 nie samostatnej databázy alebo DB loginu pre každý modul. Cudzie kľúče, unique constraints, triggery,
 auditové receipts a aplikačné zámky spoločne chránia medzidoménové invarianty.
 
-- [Flyway V1–V41](../../backend/src/main/resources/db/migration) sú autoritou verzionovanej schémy. Migrácie sa neprepisujú.
+- [Flyway migrácie](../../backend/src/main/resources/db/migration) sú autoritou verzionovanej schémy. Migrácie sa neprepisujú.
   [Maven profil migration](../../backend/pom.xml) spúšťa migráciu explicitne; runtime má Flyway a SQL init vypnuté a Hibernate `validate`.
 - [Bootstrap](../../backend/docker/postgres/bootstrap.sql) oddeľuje vlastníka bootstrapu, `taxido_migration` a `taxido_app`.
   [V20](../../backend/src/main/resources/db/migration/V20__runtime_least_privilege.sql) zužuje runtime oprávnenia a používa
@@ -240,7 +240,7 @@ Serverové secrets sa neprenášajú do klientskych mapových konfigurácií. S�
   Je to webová ingress konfigurácia. Produkčné routovanie natívnych Driver/Admin API, TLS, forwarding a dostupnosť
   pre fyzické telefóny musia dostať vlastné potvrdenie; tento prehľad neprehlasuje verejný Spring port.
 - [CI](../../.github/workflows/ci.yml) vyberá backend, Web a dva Android joby pre PR do `main`.
-  Manuálny dispatch spúšťa celý balík. CI produkuje identifikovateľný V47 backend JAR a debug APK.
+  Manuálny dispatch spúšťa celý balík. CI produkuje identifikovateľný backend JAR a debug APK.
   Fyzické/live gates a [provider-OFF staging CD](../operations/staging-deployment.md#manuálny-staging-cd-po-samostatnej-autorizácii)
   sa spúšťajú samostatne. [Git workflow](../development/workflow.md).
 - Testcontainers DB, routing/Matrix/FCM/GoPay loopback fixtures a historický testový demo adapter sú rozlíšené testovacie alebo simulačné vstupy.

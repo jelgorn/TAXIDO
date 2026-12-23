@@ -445,8 +445,6 @@ Predchádzajúce hosted výsledky/vulnerability upozornenia vlastní STATUS; nov
 - RouteDraft/PendingRide neprežijú reload; recovery rieši už začatú mutáciu, nie automatické obnovenie celej cesty.
 - No-store, UI guards a browser storage nenahrádzajú Spring authorization. Cross-tab koordinácia má browser capability limity.
 - Reálny PSP, bankové operácie, živé Google a fyzické zariadenia zostávajú mimo tohto statického overenia.
-- [Web README](../../web/README.md) a tematické checkpointy majú historické tvrdenia; [legacy test inventory](../../web/docs/legacy-test-inventory.md)
-  vysvetľuje staré testy. Pôvodné záznamy sa nemenia.
 - Aktuálny stav neznamená všeobecný accessibility/performance/release PASS; neexistuje tu nový runtime výsledok.
 
 ## 14. Navigácia a údržba

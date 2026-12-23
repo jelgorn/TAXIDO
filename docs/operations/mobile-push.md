@@ -90,7 +90,7 @@ worker_unavailable/cleanup_unavailable označujú sanitizovanú prevádzkovú ch
 driver, offer, installation, FID či hash labels. `ACCEPTED` sa nesmie premenovať na device-delivered.
 
 Sledovať pomer expired/stale k accepted, vek pending backlogu, credential/payload chyby, globálny cooldown,
-nebežiaci cleanup a latenciu voči 20-sekundovému AD03 oknu. Pri credential chybe opraviť IAM/ADC; neopakovať
+nebežiaci cleanup a latenciu voči 15-sekundovému AD03 oknu. Pri credential chybe opraviť IAM/ADC; neopakovať
 ručný send storm. Pri 429/503 rešpektovať uložený cooldown. Terminal/exhausted deliveries sú dead-letter
 výsledky do časovej retention; MD01 nemá verejný replay endpoint. Nový offer/TTL sa kvôli push neopakuje.
 
@@ -119,7 +119,7 @@ Po schválení live provider použitia:
 
 1. Použiť staging Google Play services emulator alebo fyzické zariadenie, schválenú app konfiguráciu/podpis a HTTPS backend.
 2. Prihlásiť syntetického DRIVER, vedome povoliť notifikácie a overiť bearer device receipt. Nikdy nevypisovať FID/proof/token.
-3. Schváleným GPS postupom zabezpečiť APPROVED/ONLINE/fresh location. CUSTOMER vytvorí CASH booking; ponuku vytvorí AD03 scheduler.
+3. Schváleným GPS postupom zabezpečiť APPROVED/ONLINE/fresh location. CUSTOMER vytvorí CARD booking po overenej GoPay autorizácii (Sandbox so samostatným súhlasom); ponuku vytvorí AD03 scheduler.
 4. Nezávisle zaznamenať DB event/delivery a provider acceptance. Fyzicky pozorovať notifikáciu foreground aj background,
    locked screen/Doze podľa samostatného plánu. Až toto je device delivery dôkaz; 200 od FCM nestačí.
 5. Tap musí vykonať nový `/me` + own offer GET. Explicitne potvrdiť ACCEPT a overiť jedinú rezerváciu.

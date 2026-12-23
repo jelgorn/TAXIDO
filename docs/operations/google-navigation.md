@@ -88,9 +88,9 @@ na [safety requirements](https://cloud.google.com/terms/maps-platform/eea-safety
 Používa sa vlastná Google trasa na Google mape, nie kombinácia s backend/provider polyline.
 
 Play Location Purpose Declaration pre target 37 musí zahŕňať Navigation aj samostatný MD02 dispatch účel.
-Zachovať MD02 FGS/Play checklist; žiadne nové tvrdenie o Play schválení alebo background-location oprávnení.
+Zachovať [Play checklist polohy vodiča](../product/pilot-gates.md); žiadne nové tvrdenie o Play schválení alebo background-location oprávnení.
 Presné/približné permissions, GPS výpadok, device/OEM, TalkBack, fyzická bezpečnosť a podpísaná distribúcia
-zostávajú pilotné gates. Android politika MD02.
+zostávajú [pilotné brány](../product/pilot-gates.md).
 
 ## Billing a model pre Issue #14
 

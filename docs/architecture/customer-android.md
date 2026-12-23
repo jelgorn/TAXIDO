@@ -421,16 +421,8 @@ Predchádzajúce offline testy nepreukazujú live PSP, produkčnú PKI alebo fyz
 
 Aktuálny P3 testový rozsah dopĺňajú [PaymentIntentTest](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/PaymentIntentTest.kt) a [BookingConfirmationDeviceTest](../../mobile/customer-android/app/src/androidTest/java/eu/taxido/customer/BookingConfirmationDeviceTest.kt); predchádzajúce výsledky a source identita sú v [STATUS](../STATUS.md).
 
-Historické I23/I24 emulator/server checkpointy a I25 cross-app výsledky patria svojim
-revíziám a fixture podmienkam. I26 dokumentuje opt-in core vrátane emulátora a kontrolovaného
-serverového toku. DOC-03D2 vykonal statickú kontrolu. JVM, instrumentácia, build, reálny
-provider, fyzický GPS/OEM/TalkBack, vizuálne schválenie a podpísaný release nemajú nový
-výsledok na `checked_ref`.
-I23 foundation,
-I24 route,
-I25 evidencia,
-I26 evidencia,
-[STATUS](../STATUS.md).
+Debug/UAT prepínače, v release vždy vypnuté: `-Ptaxido.uat.customerSse=true`,
+`-Ptaxido.uat.customerTrackingSse=true`, `-Ptaxido.uat.rideTracking=true` a `-Ptaxido.uat.push=true`.
 
 Hlavné hranice údržby sú bounded discovery pri neznámom ID, blokujúci poškodený zámer bez
 automatického cleanupu, zatiaľ nemapované rozšírené údaje RIDE-DETAIL-01 a vypnutá integrácia tracking renderera.

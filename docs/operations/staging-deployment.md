@@ -6,7 +6,9 @@ Uzavretý kandidát má vypnutý routing aj platené volania. Testy používajú
 s lokálnymi HTTP odpoveďami mimo produkčného JAR. [Runbook](sandbox-candidate.md)
 
 <a id="aktuálny-android-baseline-v46"></a>
-## Staging kandidát V50
+## Staging kandidát
+
+Aktuálna schéma je V70; časti o V50 opisujú zavedenie Google rozpočtu.
 
 ### Google free-tier
 
@@ -115,7 +117,7 @@ vyžadujú vlastný dôkaz pri schválenom nasadení. [STAGING-COMPAT-01](../STA
 | Prostredie | Konfigurácia a hranica |
 | --- | --- |
 | DEV | Lokálny Spring `local` alebo `test`, lokálny PostgreSQL/PostGIS alebo jednorazový Testcontainers, controlled provider adaptéry a fixture identities. Next lokálny controlled preview, debug APK s lokálnym originom. |
-| STAGING | Jeden Spring s čistým profilom `staging`, oddelená PostgreSQL 17/PostGIS V50 s TLS, vlastné účty a secrets, nginx HTTPS, dva debug staging buildy s rovnakým API originom. Po prvom provider-OFF nasadení majú GoPay Sandbox, Google a Firebase vlastné aktivačné brány. |
+| STAGING | Jeden Spring s čistým profilom `staging`, oddelená PostgreSQL 17/PostGIS V70 s TLS, vlastné účty a secrets, nginx HTTPS, dva debug staging buildy s rovnakým API originom. Po prvom provider-OFF nasadení majú GoPay Sandbox, Google a Firebase vlastné aktivačné brány. |
 | PROD | Samostatné dáta, host/config, credentials, signery a schválenia. Produkčný profil, merchant, Firebase, routing a účty zostávajú mimo staging runtime. |
 
 FINOPS-01B pridáva V48 so serverovými Google usage countermi. Provider-OFF preflight
@@ -150,7 +152,7 @@ URI, query, identitu a headers. Backend vlastní bearer/RBAC, ownership, idempot
 ### Príprava a overenie runtime
 
 1. DBA schváli nový cieľ DB, PostGIS, TLS CA a role. Flyway z adresára presne zhodného s JAR
-   spustiť účtom `taxido_migration` v poradí validate → migrate → validate pre V1–V50.
+   spustiť účtom `taxido_migration` v poradí validate → migrate → validate pre všetky migrácie zabalené v JAR (aktuálne V1–V70; počet musí zodpovedať `SCHEMA_VERSION` v `ops/staging/preflight.py`).
    Použiť `createSchemas=false`, `cleanDisabled=true`. Runtime používa iba `taxido_app`,
    `sslmode=verify-full`, CA read-only a `ddl-auto=validate`. Spring nespúšťa migrácie.
 2. Priradiť presný JAR, digest image/DB CA a súbory konfigurácie k checkoutu. Použiť
@@ -256,7 +258,7 @@ samostatnými overovacími krokmi.
 ## Historický D2A / V26 checkpoint
 
 Nasledujúce odseky zachovávajú pôvodný V26 návrh, pôvodný Driver-only ingress a merania z októbra.
-V50 je pracovný kandidát. Stav reálneho staging nasadenia eviduje STATUS.
+Aktuálny kandidát má schému V70. Stav reálneho staging nasadenia eviduje STATUS.
 
 Audit 28. 10. 2026; základ `dev`/`origin/dev` `0133c3b9f3bb9c84273c1fb446f454effc8dafdf`.
 **D2A** pripravuje reprodukovateľný staging bez platených volaní. **D2B / D2-LIVE je BLOCKED**,
@@ -303,7 +305,7 @@ zákazníkom. Release signing/Play ostáva pilotná brána.
    prázdnu staging DB, s `db_name` a dvoma rôznymi heslami z privátneho procesu. Skript je označený
    local/test: jeho použitie na schválenom neprodukčnom hoste musí DBA review potvrdiť. Obsah sa nemení.
    Pre existujúcu DB sa bootstrap znovu nespúšťa; postup rolí V20 je v backend README.
-5. Flyway vykonať samostatne účtom `taxido_migration`: validate → migrate → validate, nezmenené V1–V26,
+5. Flyway vykonať samostatne účtom `taxido_migration`: validate → migrate → validate, všetky zabalené migrácie bez zmien,
    `createSchemas=false`, `cleanDisabled=true`. Maven profil `migration` má lokálnu URL a nie je staging
    launcher. Použiť Flyway deployment konfiguráciu s explicitnou staging JDBC URL, CA a migration identity;
    heslo cez secret store/environment, žiadne `-D...password`. Napr. schválený Flyway CLI s

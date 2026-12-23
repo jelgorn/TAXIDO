@@ -77,6 +77,19 @@ privacy policy/Data Safety/location-purpose/FGS Play deklarácie a retention,
 právna spôsobilosť taxislužby/vodičov/vozidiel, schválené reálne tarify, CARD-only platby za nové jazdy, doklady a rekonciliácia,
 podpísaná distribúcia a dostatočná spoľahlivosť fyzického pilotu. Toto nie je právne schválenie.
 
+### Google Play – poloha vodiča (otvorené)
+
+Aplikácia používa location foreground service, ktorú vodič spúšťa z viditeľnej obrazovky.
+`ACCESS_BACKGROUND_LOCATION` sa nepridáva a zber neobnovuje prihlásenie, boot, reštart procesu ani FCM.
+Pred distribúciou treba:
+
+- overiť typ foreground service a oprávnenia v podpísanom merged manifeste,
+- vyplniť FGS deklaráciu v Play Console: používateľom spustené zdieľanie polohy pri čakaní na jazdy;
+  dopad prerušenia je expirácia GPS a možná strata ponuky,
+- dodať demonštračné video (ONLINE → oprávnenia → notifikácia služby → pozadie/zámok → návrat → STOP),
+- zverejniť privacy policy s účelom, príjemcom a retenciou polohy vrátane záloh a vyplniť Data Safety,
+- overiť odmietnutie, zastavenie a obnovu v distribuovanom builde bez testovacích vstupov.
+
 ## Nákladové vstupy bez vymysleného mesačného rozpočtu
 
 | Položka | Samostatná merateľná jednotka / potrebný vstup |

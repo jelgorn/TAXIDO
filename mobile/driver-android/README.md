@@ -81,6 +81,8 @@ Párové scenáre s Customer spúšťa `mobile/customer-android/scripts/run_cust
 ## Driver realtime a lokálny kontrakt RT-03
 
 Driver SSE je predvolene vypnuté. Na izolovaný debug build slúži `-Ptaxido.uat.driverSse=true`.
+Ďalšie debug/UAT prepínače, v release vždy vypnuté: `-Ptaxido.uat.trackingGrant=true`,
+`-Ptaxido.uat.rideTracking=true` a `-Ptaxido.uat.adaptiveGps=true` (rollback: zostaviť APK bez parametra).
 Debug build bez tejto vlastnosti aj release používajú agregované REST čítanie. Výmena APK ukončí
 proces aj jeho stream. Nasadenie backendu ani zapnutie zberu nepatria do tohto prepínača.
 
