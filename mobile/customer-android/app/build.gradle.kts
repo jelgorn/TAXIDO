@@ -86,6 +86,16 @@ android {
             isMinifyEnabled = false
         }
     }
+    buildTypes.create("benchmark") {
+        // Measurements only: release code, not debuggable, installed over the debug test app.
+        initWith(buildTypes.getByName("release"))
+        applicationIdSuffix = ".debug"
+        signingConfig = signingConfigs.getByName("debug")
+        matchingFallbacks += "release"
+        buildConfigField("String", "API_BASE_URL", endpoint("taxido.debug.baseUrl"))
+        if (synthetic) manifestPlaceholders["customerNetworkConfig"] = "@xml/synthetic_network_security_config"
+    }
+    sourceSets.getByName("benchmark").res.directories += "src/debug/res"
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
