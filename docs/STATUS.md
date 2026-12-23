@@ -103,6 +103,8 @@ Vetva `codex/customer-ui-01`, lokálne commity bez pushu, posledný testovaný c
 
 Otvorené: plynulosť prepínania sekcií nad 17 ms na snímku (P1); živé overenie navigácie, straty GPS a internetu vodiča a tém (P1); proces prebudený na pozadí rotuje refresh token a pri zabití počas rotácie sa používateľ musí prihlásiť znova (P1, rozhodnutie vlastníka); N+1 v histórii vodiča, denné súčty zárobkov po jednom dopyte a čítanie polohy bez spomaľovania (P2); TalkBack, haptika, GPS vonku, veľké písmo na telefóne (P2, manuálne); licenčná otázka systémového geokodéra (P2). Živá platba je odložená.
 
+**Po audite (commity `54868573`–`99c12fe7`):** úprava adresných polí, značiek A/B a splash obrazovky; vodičova navigácia sa spúšťa sama, nepadá a má farby TAXIDO; nový dizajn hľadania vodiča, detailu a dokončenej jazdy u zákazníka. Po poslednej úprave prešli unit testy, lint a zostavenie oboch appiek; inštrumentačné testy sa iba skompilovali. Ukážkový prejazd na dvoch emulátoroch (živé Google, **simulovaná platba**, dočasné necommitnuté úpravy) prešiel od prihlásenia po históriu; nie je to živý platobný E2E. Dokončená jazda nemá trasu ani názvy miest, lebo ich server pri Google bodoch neukladá. Sledovanie polohy sa po reštarte appky vodiča počas jazdy samo neobnoví. Vizuálne schválenie **PENDING**, verdikt na merge ostáva **NO-GO**.
+
 ## BOOKING-LOCATION-EXPERIENCE-02 (2026-12-22)
 
 Lokálne na `codex/customer-ui-01`, bez push a PR. Spoločný mapový výber nástupu a cieľa
