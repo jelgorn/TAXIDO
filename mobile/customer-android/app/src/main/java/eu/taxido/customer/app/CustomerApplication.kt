@@ -1,6 +1,8 @@
 package eu.taxido.customer.app
 
+import android.app.Activity
 import android.app.Application
+import android.os.Bundle
 import eu.taxido.customer.BuildConfig
 import eu.taxido.customer.core.auth.AuthRepository
 import eu.taxido.customer.core.network.MobileHttpApi
@@ -39,6 +41,26 @@ class CustomerApplication : Application() {
     val location by lazy { AndroidCustomerLocationProvider(this) }
     val map by lazy { GoogleCustomerMapAdapter(BuildConfig.GOOGLE_KEY.isNotEmpty()) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private fun startSession(repository: AuthRepository) {
+        // A synthetic benchmark's tools also start this process for a broadcast and kill it at once, which would
+        // interrupt the one-use token rotation and sign the measured account out. There the first screen starts it.
+        if (BuildConfig.BUILD_TYPE != "benchmark" || !BuildConfig.LOCAL_MEASUREMENT) {
+            scope.launch { repository.bootstrap() }
+            return
+        }
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, state: Bundle?) {
+                unregisterActivityLifecycleCallbacks(this)
+                scope.launch { repository.bootstrap() }
+            }
+            override fun onActivityStarted(activity: Activity) {}
+            override fun onActivityResumed(activity: Activity) {}
+            override fun onActivityPaused(activity: Activity) {}
+            override fun onActivityStopped(activity: Activity) {}
+            override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) {}
+            override fun onActivityDestroyed(activity: Activity) {}
+        })
+    }
     override fun onCreate() {
         super.onCreate()
         if (BuildConfig.API_BASE_URL.isEmpty()) return
@@ -52,7 +74,7 @@ class CustomerApplication : Application() {
             rideOptions = eu.taxido.customer.feature.rideoptions.RideOptionsClient(api)
             bookings = BookingCommands(it, androidBookingStore(this))
             push = AndroidPush(this, it, api)
-            scope.launch { it.bootstrap() }
+            startSession(it)
         }
     }
 }

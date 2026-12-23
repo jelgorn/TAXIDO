@@ -97,6 +97,11 @@ android {
         signingConfig = signingConfigs.getByName("debug")
         matchingFallbacks += "release"
         buildConfigField("String", "API_BASE_URL", endpoint("taxido.debug.baseUrl"))
+        // Profile rules are collected with source names; R8 rewrites them for the minified builds.
+        if (providers.gradleProperty("taxido.profile").orNull == "true") {
+            isMinifyEnabled = false
+            isShrinkResources = false
+        }
         if (synthetic) {
             // Only a synthetic build may measure signed-in screens against the local loopback backend.
             buildConfigField("boolean", "LOCAL_MEASUREMENT", "true")

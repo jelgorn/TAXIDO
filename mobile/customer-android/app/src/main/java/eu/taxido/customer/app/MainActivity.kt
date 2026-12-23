@@ -15,6 +15,8 @@ import eu.taxido.customer.feature.profile.AccountOverview
 import eu.taxido.customer.feature.profile.CustomerAccountPage
 import eu.taxido.customer.feature.route.LocationPermissionRequest
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.ReportDrawn
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -121,6 +123,7 @@ class MainActivity : ComponentActivity() {
                 }
                 if (model == null || profiles == null || route == null || bookings == null || rides == null) {
                     CustomerSessionPanel("Pripojenie nie je nastavené", "Aplikácia zatiaľ nie je pripojená k službe TAXIDO.")
+                    ReportDrawn()
                 } else {
                     var state by remember(model) { mutableStateOf(model.session.value) }
                     LaunchedEffect(model) { model.session.collect { state = it } }
@@ -133,6 +136,13 @@ class MainActivity : ComponentActivity() {
                     val booking by bookings.state.collectAsStateWithLifecycle()
                     val ride by rides.state.collectAsStateWithLifecycle()
                     val routeState by route.state.collectAsStateWithLifecycle()
+                    // Time to full display: the session is settled and a signed-in Home has its first ride read.
+                    ReportDrawnWhen {
+                        when (state.status) {
+                            SessionStatus.BOOTSTRAPPING, SessionStatus.REFRESHING, SessionStatus.REVALIDATING -> false
+                            else -> !state.customerAccess() || (ride.epoch == state.epoch && (ride.loaded || ride.failure != null))
+                        }
+                    }
                     LaunchedEffect(booking.booking?.id) { booking.booking?.let { route.bookingCreated(it.quoteId) } }
                     val push = graph.push
                     LaunchedEffect(push, rides) {
