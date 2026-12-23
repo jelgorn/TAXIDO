@@ -30,20 +30,11 @@ v APK gate iba explicitným interaktívnym persistent opt-in a overuje BuildConf
 Automatizované/disposable gates naďalej odmietajú provider keys. [Čerstvé výsledky a device
 blokátory](../STATUS.md); live Google a vizuálny súhlas zostávajú nevykonané/PENDING.
 
-## Historický checkpoint MN01
+## Verzie a build
 
-Audit 28. 10. 2026. Pin `com.google.android.libraries.navigation:navigation:8.0.0` vo version catalogu
-a Gradle lockfile. Gradle 9.6.1 / AGP 9.4.1 / Kotlin 2.4.21 / compile+target 37 / min 26 zostávajú.
-Skutočný AAR resolution/build vyžaduje core-library desugaring
-`com.android.tools:desugar_jdk_libs_nio:2.1.5`; nestačí starší setup príklad 2.0.3.
-Samostatný play-services-maps nie je v závislostiach tejto APK. Web Google Maps ostáva samostatný klient.
-
-[Release notes 8.0.0](https://developers.google.com/maps/documentation/navigation/android-sdk/release-notes)
-uvádzajú callback overloads, ROUTING_TIMEOUT a aktualizované build minimá. Časť referencie stále opisuje
-staré future API. Overené podpisy publikovaného 8.0.0 AAR: top-level `RouteDescriptionLoadCallback.onRouteDescription`,
-`RouteDescription.routeStatus`, `Waypoint.Builder`, callback setDestination/setDestinations,
-`AudioGuidanceSettings.Builder`, start/stop/continue/clear/cleanup a add/remove listeners.
-Nepoužívame deprecated ListenableResultFuture ani SupportNavigationFragment.
+Navigation SDK je pripnuté na `com.google.android.libraries.navigation:navigation:8.0.0` a vyžaduje core-library
+desugaring `com.android.tools:desugar_jdk_libs_nio:2.1.5`. Samostatný play-services-maps nie je v závislostiach
+Driver APK. Nepoužívame deprecated ListenableResultFuture ani SupportNavigationFragment.
 
 ## Konfigurácia a opt-in
 

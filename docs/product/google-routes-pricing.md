@@ -50,38 +50,19 @@ atribúciu Google Maps vedľa skutočných Google Routes metrík aj pri vypnutej
 provider tag zachováva pôvod testovacích metrík. Driver naviguje podľa zoradených potvrdených
 zastávok bookingu. [Pravidlá atribúcie](https://developers.google.com/maps/documentation/routes/policies)
 
-## Historický TAXIDO-GOOGLE-01 — geometria v existujúcom routingu (2026-11-07, WIP)
+## Geometria trasy
 
-GoogleRoutesRoutingProvider dopĺňa `routes.polyline.encodedPolyline` k existujúcemu field masku
-pre metriky a legs; žiada HIGH_QUALITY encoded polyline bez traffic extras. Zostáva jediný
-computeRoutes výpočet pre daný odhad/quote. [Oficiálny kontrakt](https://developers.google.com/maps/documentation/routes/reference/rest/v2/TopLevel/computeRoutes).
-Validácia obmedzí dĺžku na 100 000 znakov, dekóduje varinty, odmietne truncation/overflow,
-neplatné lat/lng a menej než dva body. Konce sa overia existujúcim snap/coverage pravidlom;
-medzizastávky sa musia objaviť v pôvodnom poradí v tolerancii snap + 2 m. Metriky a legs
-ďalej podliehajú všetkým pôvodným kontrolám. Žiadny geometrický cenový fallback nevzniká.
+GoogleRoutesRoutingProvider žiada popri metrikách a legs aj HIGH_QUALITY `routes.polyline.encodedPolyline` v jedinom
+computeRoutes volaní. Validácia obmedzí dĺžku na 100 000 znakov, odmietne skrátené alebo neplatné súradnice a menej
+než dva body, overí konce snap/coverage pravidlom a poradie medzizastávok s toleranciou snap + 2 m. Geometrický
+cenový fallback neexistuje. `VerifiedRoute.encodedPolyline` je nullable; staršie snapshoty bez neho sa načítajú.
+Web geometriu iba zobrazuje, peniaze preberá zo servera. 429 sa automaticky neopakuje.
 
-`VerifiedRoute.encodedPolyline` je nullable rozšírenie existujúceho serverového kontraktu;
-public ride-options ho spolu s provider tagom vracia v route. Autentifikovaný PriceQuote
-obsahuje geometriu zo svojho vlastného overeného RouteRequest a uloží ju v existujúcom JSON
-snapshot mechanizme. Staršie snapshoty bez poľa sa naďalej načítajú; žiadna migrácia,
-prepis histórie, zmena PriceCalculator, ownership, audit alebo provízie nevznikla.
-Web prenáša geometriu ako prezentáciu, peniaze preberá iba zo servera.
+## Transakčná hranica a cena
 
-Timeouty, response-size/concurrency limity, GoogleCallBudget, authenticated reserve a najviac
-jeden existujúci transient retry ostávajú. 429 sa automaticky neopakuje. Live výsledok nebol
-vykonaný; [STATUS](../STATUS.md) odlišuje offline HTTP stub od Google providera.
-[Lokálny Google runbook](../demo/README.md#voliteľný-google-režim-taxido-google-01) používa výslovné
-DEMO coverage kódy a existujúce interné DEMO tarify, nie komerčné Bratislava ceny.
-
-## Historický checkpoint I06
-
-26. 10. 2026, `dev`, nad I05.1 `637aedb`. Google Maps Platform zostáva cieľový provider. MapLibre sa nevracia. Google Routes API v2 poskytuje overené cestné metriky, TAXIDO Java Pricing vlastní sadzby, minimum, outsideMunicipality, DPH a cenu. Booking, Payments, Android ani Flyway migrácie sa v tejto etape nemenia.
-
-## Audit a transakčná hranica
-
-Overené existujúce `RouteRequest`, `RoutingProvider.VerifiedRoute`, `PilotCoverage`, OSRM adaptér, `PricingConfiguration`, `QuoteService`, `QuoteController`, `PriceQuote`, `PriceBreakdown`, repository, identity/session a web `toQuoteRequest`/HTTP transport. Historické routing, pricing, I05 a [I05.1](../operations/google-maps-web.md) zostávajú referenciou svojich etáp.
-
-`QuoteService.create` má naďalej `Propagation.NEVER`: autorizácia a HTTP routing prebehnú bez DB transakcie. Až po úspešnej validácii `VerifiedRoute` sa otvorí existujúca krátka `TransactionTemplate` transakcia, znovu overí účet/CUSTOMER/session, uzamkne aktívny účet a tarifnú verziu, skontroluje platnosť tarify a uloží immutable quote. Žiadne HTTP pod account/tariff lockom nepribudlo. Runtime DB účet zostáva `taxido_app`, migrácie a izolované fixture seedy používajú oddelenú rolu.
+`QuoteService.create` má `Propagation.NEVER`: autorizácia a HTTP routing prebehnú bez DB transakcie. Až po úspešnej
+validácii `VerifiedRoute` sa otvorí krátka transakcia, znovu overí účet a session, uzamkne účet a tarifnú verziu,
+skontroluje platnosť tarify a uloží immutable quote. Pod zámkom sa nevolá HTTP. Runtime DB účet je `taxido_app`.
 
 **PriceCalculator sa nemení.** Cena je z cestných metrov: kilometre × schválená net km sadzba, najmenej minimum; pôvodné serverové HALF_UP net/gross a VAT z nezaokrúhleného základu. Outside sadzba platí na celú trasu pri rozdielnych koncových obciach alebo vzdialenosti ≥20 km. Obec medzizastávky finančné pravidlo nemení. Google nevyberá sadzbu ani DPH. Chýbajúca schválená tarifa končí `409 TARIFF_UNAVAILABLE`; neaktivuje sa fiktívny seed.
 
