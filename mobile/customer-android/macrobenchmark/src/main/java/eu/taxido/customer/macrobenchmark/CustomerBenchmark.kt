@@ -92,6 +92,7 @@ class CustomerBaselineProfile {
 
 /** Emulator figures show regressions only; the jank budget is judged on a physical phone. */
 @RunWith(Parameterized::class)
+@OptIn(androidx.benchmark.macro.ExperimentalMacrobenchmarkApi::class)
 class CustomerBenchmark(private val profiled: Boolean) {
     @get:Rule val benchmark = MacrobenchmarkRule()
 
@@ -102,7 +103,13 @@ class CustomerBenchmark(private val profiled: Boolean) {
 
     // Require fails the run when the APK carries no profile, so a "profiled" figure cannot be an unprofiled one.
     private val compilation: CompilationMode
-        get() = if (profiled) CompilationMode.Partial(BaselineProfileMode.Require) else CompilationMode.None()
+        get() = when {
+            // Below Android 14 resetting compilation reinstalls the app and loses the signed-in session. With
+            // keepData the caller compiles it beforehand (cmd package compile) and nothing is touched here.
+            InstrumentationRegistry.getArguments().getString("keepData") == "true" -> CompilationMode.Ignore()
+            profiled -> CompilationMode.Partial(BaselineProfileMode.Require)
+            else -> CompilationMode.None()
+        }
 
     private val iterations get() = InstrumentationRegistry.getArguments().getString("taxido.iterations")?.toInt() ?: 10
 
