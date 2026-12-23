@@ -144,7 +144,8 @@ internal fun DriverHistoryScreen(state: DriverHistoryState, drive: () -> Unit, r
 @Composable private fun RideHeader(ride: DriverHistoryRide) {
     DriverHeading(if (ride.status == "COMPLETED") "Jazda dokončená" else "Jazda ukončená", 18, bold = true)
     DriverText(historyDate.format(ride.endedAt), 14, color = DriverStyle.muted)
-    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(stopSpacing)) {
+    // No empty block, and no gap for it, when neither street may be told.
+    if (ride.pickupStreet != null || ride.destinationStreet != null) Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(stopSpacing)) {
         // A place the server may not tell is left out altogether.
         ride.pickupStreet?.let { RouteStopRow("Nástup", it, compact = true, connected = ride.destinationStreet != null) }
         ride.destinationStreet?.let { RouteStopRow("Cieľ", it, destination = true, compact = true) }

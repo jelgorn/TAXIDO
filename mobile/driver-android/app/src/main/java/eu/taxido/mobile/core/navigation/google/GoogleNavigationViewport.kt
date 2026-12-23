@@ -24,6 +24,7 @@ import eu.taxido.mobile.feature.ride.ActiveRide
 import eu.taxido.mobile.feature.ride.scope
 import com.google.android.libraries.navigation.ForceNightMode
 import com.google.android.libraries.navigation.NavigationView
+import com.google.android.libraries.navigation.StylingOptions
 
 /** Provider UI stays inside the platform adapter package. Never restored without conscious route start. */
 @Composable
@@ -74,6 +75,10 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
         activity.registerComponentCallbacks(callbacks)
         activity.lifecycle.addObserver(observer)
         view.setNavigationUiEnabled(!browsing)
+        if (!browsing) {
+            view.setStylingOptions(guidanceStyle)
+            view.setReportIncidentButtonEnabled(false)
+        }
         view.getMapAsync { map ->
             if (!destroyed) {
                 if (browsing) {
@@ -106,9 +111,9 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
     }
     DisposableEffect(view, night, browsing) {
         var disposed = false
-        // The guidance UI may still switch to night by itself after dark; a dark app always keeps it dark.
-        view.setForceNightMode(if (night) ForceNightMode.FORCE_NIGHT else if (browsing) ForceNightMode.FORCE_DAY else ForceNightMode.AUTO)
-        if (browsing) view.getMapAsync { map ->
+        // Guidance follows the app's own light or dark theme, not the time of day.
+        view.setForceNightMode(if (night) ForceNightMode.FORCE_NIGHT else ForceNightMode.FORCE_DAY)
+        view.getMapAsync { map ->
             if (!disposed) map.mapColorScheme = if (night) MapColorScheme.DARK else MapColorScheme.LIGHT
         }
         onDispose { disposed = true }
@@ -120,22 +125,27 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
     }
     DisposableEffect(view, contentBottom, contentRight, browsing) {
         var disposed = false
-        if (browsing) view.getMapAsync { map ->
+        // Guidance needs it too: without it the car and the arrival card sit underneath the ride panel.
+        view.getMapAsync { map ->
             if (!disposed) {
-                val padding = mapViewportPadding(view.width, view.height, (96 * activity.resources.displayMetrics.density).toInt(), contentRight, contentBottom)
+                val top = if (browsing) (96 * activity.resources.displayMetrics.density).toInt() else 0
+                val padding = mapViewportPadding(view.width, view.height, top, contentRight, contentBottom)
                 map.setPadding(0, padding.top, padding.right, padding.bottom)
             }
         }
         onDispose { disposed = true }
     }
-    val position = remember(view) { DriverPosition(activity) }
+    val position = remember(view) { DriverPosition(activity, ownsCamera = browsing) }
     DisposableEffect(view, locationAllowed, browsing) {
         var disposed = false
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) position.listen() else if (event == Lifecycle.Event.ON_PAUSE) position.stop()
         }
-        if (browsing) view.getMapAsync { map ->
+        view.getMapAsync { map ->
             map.uiSettings.isMyLocationButtonEnabled = false // the app's own recenter button is the only one
+            // Our own arrow replaces the provider's dot and chevron, during guidance too.
+            @Suppress("MissingPermission")
+            if (locationAllowed) map.isMyLocationEnabled = false
             if (!disposed && locationAllowed) {
                 position.attach(map)
                 activity.lifecycle.addObserver(observer)
@@ -150,6 +160,15 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
     }
     AndroidView(factory = { view }, modifier = modifier)
 }
+
+// TAXIDO black and yellow instead of the provider's green and blue header.
+private val guidanceStyle = StylingOptions()
+    .primaryDayModeThemeColor(0xFF111111.toInt()).secondaryDayModeThemeColor(0xFF262626.toInt())
+    .primaryNightModeThemeColor(0xFF111111.toInt()).secondaryNightModeThemeColor(0xFF262626.toInt())
+    .headerLargeManeuverIconColor(0xFFFFD200.toInt()).headerSmallManeuverIconColor(0xFFFFD200.toInt())
+    .headerInstructionsTextColor(0xFFFFFFFF.toInt()).headerNextStepTextColor(0xFFFFFFFF.toInt())
+    .headerDistanceValueTextColor(0xFFFFD200.toInt()).headerDistanceUnitsTextColor(0xFFFFFFFF.toInt())
+    .headerGuidanceRecommendedLaneColor(0xFFFFD200.toInt())
 
 // The pickup ring is centred on the place; the destination needle touches it with its tip (51 of 52).
 private fun StopPin.position() = LatLng(latitude, longitude)

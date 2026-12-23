@@ -53,7 +53,11 @@ internal fun positionAge(ageNanos: Long): PositionAge = when {
  * The driver's own position on the browsing map, drawn instead of the SDK's blue dot.
  * Display only: it listens while the screen is resumed and never stores, uploads or starts a shift.
  */
-internal class DriverPosition(private val activity: ComponentActivity) : LocationListener {
+internal class DriverPosition(
+    private val activity: ComponentActivity,
+    /** False during guidance: the navigation camera follows the car by itself. */
+    private val ownsCamera: Boolean = true,
+) : LocationListener {
     private val manager = activity.getSystemService(LocationManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private val ageing = Runnable { latest?.let(::draw) }
@@ -71,7 +75,7 @@ internal class DriverPosition(private val activity: ComponentActivity) : Locatio
 
     fun attach(map: GoogleMap) {
         this.map = map
-        map.setOnCameraMoveStartedListener { reason ->
+        if (ownsCamera) map.setOnCameraMoveStartedListener { reason ->
             if (reason == GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE) follow = false
         }
         if (latest == null) latest = cached()
@@ -122,6 +126,9 @@ internal class DriverPosition(private val activity: ComponentActivity) : Locatio
         // After a gap in the positions the car may have turned unseen.
         if (previous != null && age(previous) != PositionAge.CURRENT) bearing = null
         bearing = heading(bearing, location.hasBearing(), location.bearing, location.speed, location.elapsedRealtimeNanos)
+        // Some fixes carry no speed; a move clearly longer than the inaccuracy still shows which way the car drives.
+        if (location.speed < 1f && previous != null && previous.distanceTo(location) >= maxOf(5f, location.accuracy))
+            bearing = Heading(previous.bearingTo(location), location.elapsedRealtimeNanos)
         draw(location)
         if (follow && map != null) move(location, animate = true)
     }
@@ -139,6 +146,7 @@ internal class DriverPosition(private val activity: ComponentActivity) : Locatio
 
     /** The first move sets the zoom; later ones keep the zoom and skip movements too small to see. */
     private fun move(location: Location, animate: Boolean) {
+        if (!ownsCamera) return
         val previous = cameraAt
         if (previous != null && previous.distanceTo(location) < 10f) return
         cameraAt = location

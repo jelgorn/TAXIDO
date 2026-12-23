@@ -1,5 +1,7 @@
 package eu.taxido.mobile.feature.driver
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import eu.taxido.mobile.feature.navigation.canExplicitlyStart
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.ReportDrawnAfter
@@ -591,6 +593,18 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         val currentPlan = navState?.plan?.takeIf { it.bookingId == state.ride?.bookingId && it.serverStatus == state.ride?.status }
         val showGuidance = integratedNavigation && currentPlan != null && lifecycleState.isAtLeast(Lifecycle.State.RESUMED) &&
             (navState.status == NavigationStatus.GUIDING || navState.status == NavigationStatus.ARRIVED_AT_WAYPOINT)
+        // Guidance starts by itself once for each leg: to the pickup after accepting, to the destination after starting.
+        // A driver who stops it is not overridden; the button stays for starting it again.
+        var guidedLeg by rememberSaveable { mutableStateOf("") }
+        val leg = state.ride?.let { "${it.bookingId}:${it.status}" }.orEmpty()
+        val autoStart = integratedNavigation && leg != guidedLeg && state.canPrepareRide() &&
+            navState?.canExplicitlyStart(state.ride?.status) == true && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+        LaunchedEffect(autoStart, leg) {
+            if (autoStart) {
+                model.navigate()
+                if (navigation?.state?.value?.plan != null) guidedLeg = leg
+            }
+        }
         val navigationControls: (@Composable () -> Unit)? = if (integratedNavigation) {
             {
                 DriverNavigationControls(navState, state.ride?.status, state.canPrepareRide(), model::navigate,

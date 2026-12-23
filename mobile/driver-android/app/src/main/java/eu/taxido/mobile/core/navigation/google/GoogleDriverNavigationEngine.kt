@@ -97,7 +97,9 @@ class GoogleDriverNavigationEngine(activity: Activity, override val configured: 
     override fun stopGuidance() { navigator?.stopGuidance() }
     override fun mute(value: Boolean) {
         navigator?.setAudioGuidanceSettings(AudioGuidanceSettings.Builder().setGuidanceMode(
-            if (value) AudioGuidanceSettings.GuidanceMode.SILENT else AudioGuidanceSettings.GuidanceMode.VOICE_ALERTS_AND_GUIDANCE).build())
+            if (value) AudioGuidanceSettings.GuidanceMode.SILENT else AudioGuidanceSettings.GuidanceMode.VOICE_ALERTS_AND_GUIDANCE)
+            // The SDK refuses to build the settings without a volume.
+            .setVolumeLevel(AudioGuidanceSettings.VolumeLevel.NORMAL).build())
     }
     override fun cleanup() {
         generation++
