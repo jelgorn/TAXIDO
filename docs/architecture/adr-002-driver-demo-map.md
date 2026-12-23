@@ -7,8 +7,6 @@
 | owner | Driver Android a Backend maintainers |
 | scope | DRIVER-MAP-DEMO-01, lokálny prototyp TAXIDO_API_37 |
 | sources | [Lokálne demo](../demo/README.md#driver-map-demo-01), [mapový kontrakt](../FEATURE_MATRIX.md) |
-| checked_at | 2026-11-07 |
-| checked_ref | c2c4ccda76cf21177135a0f0d7379deb33a449d5 + WIP DRIVER-MAP-DEMO-01 |
 | decision | PROPOSED. Lokálne overenie autorizované zadaním. |
 
 Demo Key umožňuje Maps JavaScript API a Compute Routes. Pre lokálny APK

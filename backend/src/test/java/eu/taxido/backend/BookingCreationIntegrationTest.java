@@ -1,6 +1,5 @@
 package eu.taxido.backend;
 
-import java.math.BigDecimal;
 import java.net.HttpCookie;
 import java.net.URI;
 import java.net.Socket;
@@ -26,14 +25,12 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import eu.taxido.backend.bookings.application.BookingService;
-import eu.taxido.backend.bookings.application.BookingView;
 import eu.taxido.backend.bookings.domain.BookingStop;
 import eu.taxido.backend.bookings.repository.BookingRepository;
 import eu.taxido.backend.customers.application.BookingCustomerDetails;
 import eu.taxido.backend.customers.application.CustomerService;
 import eu.taxido.backend.identity.infrastructure.TokenSecrets;
 import eu.taxido.backend.identity.infrastructure.WebCookiePolicy;
-import eu.taxido.backend.pricing.domain.PriceQuote;
 import eu.taxido.backend.pricing.repository.PricingRepository;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;

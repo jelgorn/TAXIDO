@@ -7,8 +7,6 @@
 | owner | Produktový vlastník; Backend/DB maintainer |
 | scope | Geografická discovery, tvorba ponúk a hranica manuálnych zásahov |
 | sources | Zadanie vlastníka projektu TAXIDO-DISPATCH-POSTGIS-ONLY zo 7. 11. 2026; [backend](backend.md#19-postgis-a-automatický-dispatch), [migrácie](../../backend/src/main/resources/db/migration) |
-| checked_at | 2026-11-07 |
-| checked_ref | c2c4ccda76cf21177135a0f0d7379deb33a449d5 + necommitnutý POSTGIS-ONLY a pôvodný WIP |
 | decision | ACCEPTED — výslovné finálne produktové rozhodnutie v zadaní |
 
 ## Problém a rozhodnutie
@@ -44,12 +42,12 @@ Bratislava coverage a pricing ostávajú zachované. Rozhodnutie neautorizuje na
 
 Nie je dostupný runtime legacy fallback. Rollback vyžaduje kompatibilný aplikačný artefakt
 a samostatne overenú databázovú obnovu/cutover podľa [runbooku](../../backend/README.md#postgis-only).
-Implementáciu a aktiváciu vlastní [matica](../FEATURE_MATRIX.md), vykonané overenia [STATUS](../STATUS.md#postgis-only).
+Implementáciu a aktiváciu vlastní [matica](../FEATURE_MATRIX.md), vykonané overenia [STATUS](../STATUS.md).
 
 CLEANUP-15 spresnenie následných rozhodnutí (2026-11-21): zmienka o DEMO settlement vyššie
 patrí rozhodnutiu zo 7. novembra. Nové syntetické platby/earnings neskôr vyradilo
 [ADR-004](adr-004-card-only-gopay.md); súčasný [CARD-only lifecycle](web-payment-intent-lifecycle.md)
-a [STATUS](../STATUS.md#cleanup-15) neobnovujú manuálny dispatch ani nové CASH.
+a [STATUS](../STATUS.md) neobnovujú manuálny dispatch ani nové CASH.
 
 GOOGLE-ROUTING-02 (2026-12-11) zapája existujúci Matrix adaptér do spoločného DEMO presetu s
 Compute Routes. PostGIS naďalej vyberá vhodných kandidátov pred volaním Matrixu a potvrdený pickup

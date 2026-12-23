@@ -6,10 +6,7 @@
 | status | CURRENT |
 | owner | Architekt; vlastníci backendu, webu a oboch Android aplikácií |
 | scope | Kontext, kontajnery, zodpovednosti a komunikačné hranice implementovaného systému |
-| sources | [Register autority](../README.md), [backend](../../backend/src/main/java/eu/taxido/backend), [konfigurácia](../../backend/src/main/resources/application.yaml), [matica](../FEATURE_MATRIX.md), [overenia](../STATUS.md#overenie) |
-| checked_at | 2026-11-21 |
-| checked_ref | 8a6a3cd8bcb59d34c8daef37125be57b137a530a + P6 documentation WIP; statická kontrola bez nových aplikačných/live behov. |
-| checked_scope | CLEANUP-15: aktuálne kontajnery, CARD-only toky a commitnutý P3/P4; výsledky vlastní STATUS#cleanup-15. |
+| sources | [Register autority](../README.md), [backend](../../backend/src/main/java/eu/taxido/backend), [konfigurácia](../../backend/src/main/resources/application.yaml), [matica](../FEATURE_MATRIX.md), [overenia](../STATUS.md) |
 
 ## 1. Účel a rozsah
 
@@ -17,23 +14,6 @@ Toto je kanonický prehľad **implementovanej architektúry**, nie nový produkt
 Vysvetľuje hranice systému a vedie ku kódu a tematickým referenciám. Controllery a validácia vlastnia API,
 Flyway vlastní schému, [FEATURE_MATRIX](../FEATURE_MATRIX.md) implementáciu/aktiváciu a [STATUS](../STATUS.md) výsledky overení.
 Prehľad nekopíruje úplné API kontrakty, DDL ani prevádzkové nastavenia.
-
-## 2. Aktuálny implementačný baseline
-
-Staticky kontrolovaný HEAD na `dev` je `8a6a3cd8bcb59d34c8daef37125be57b137a530a` + P6 dokumentačný WIP.
-P1–P5 vrátane Customer CARD/recovery, natívneho Driver UI a opravy Full-App E2E sú lokálne commitnuté.
-Presné commity, testované identity a pôvod predchádzajúcich behov drží [STATUS](../STATUS.md#cleanup-15).
-Pôvodný DOC-03A opisoval `6c601749a27fc4b3fa3880c8d895140eb0614ccc` a vtedajší Driver WIP;
-jeho hosted výsledky patrili merge checkoutu `c32c1da0a78bd2a347291620de3190d71e7c9e45`.
-CLEANUP-15 je statická dokumentačná kontrola, bez nového aplikačného/device/live behu.
-
-| Označenie v tomto prehľade | Význam |
-|---|---|
-| Implementovaný komponent | Produkčný zdroj alebo aplikačný projekt v repozitári; nasadenie a release ostávajú samostatné gates |
-| Podmienená integrácia | Adaptér existuje, ale potrebuje konfiguráciu, oprávnenia a príslušný opt-in; live funkčnosť sa netvrdí |
-| Lokálna/testovacia závislosť | Compose služba, izolovaná DB alebo fixture; nie dôkaz produkčnej topológie |
-| Staging príklad | Verzionovaná konfigurácia bez potvrdenia, že bola nasadená |
-| WIP / plán | Neoverený lokálny obsah alebo budúce rozhodnutie; nie nový aktuálny komponent |
 
 ## 3. Systémový kontext — C4 Level 1
 
@@ -145,7 +125,7 @@ Jeden PostgreSQL obsahuje spoločnú schému `taxido`. Vlastníctvo je na úrovn
 nie samostatnej databázy alebo DB loginu pre každý modul. Cudzie kľúče, unique constraints, triggery,
 auditové receipts a aplikačné zámky spoločne chránia medzidoménové invarianty.
 
-- [Flyway V1–V41](../../backend/src/main/resources/db/migration) sú autoritou verzionovanej schémy. Migrácie sa neprepisujú.
+- [Flyway migrácie](../../backend/src/main/resources/db/migration) sú autoritou verzionovanej schémy. Migrácie sa neprepisujú.
   [Maven profil migration](../../backend/pom.xml) spúšťa migráciu explicitne; runtime má Flyway a SQL init vypnuté a Hibernate `validate`.
 - [Bootstrap](../../backend/docker/postgres/bootstrap.sql) oddeľuje vlastníka bootstrapu, `taxido_migration` a `taxido_app`.
   [V20](../../backend/src/main/resources/db/migration/V20__runtime_least_privilege.sql) zužuje runtime oprávnenia a používa
@@ -204,17 +184,17 @@ Spring Security používa stateless HTTP security context, **ale sessions/refres
 ## 9. Hlavné systémové toky
 
 Odkazy na testové triedy identifikujú scope existujúcich kontrol; nie nový per-feature PASS v DOC-03A.
-Aktuálnu hosted evidenciu a limity drží [STATUS](../STATUS.md#overenie).
+Aktuálnu hosted evidenciu a limity drží [STATUS](../STATUS.md).
 
 | Tok / začínajúci klient | API a doménová zodpovednosť | Persistence | Overenie / detail / limit |
 |---|---|---|---|
-| A. Autentifikácia — web, CA, DA | Web `/api/v1/web/auth/*`, APK `/api/v1/auth/*`; Identity overí credentials, vydá session a rotuje refresh; klient načíta `/me` | Identity účet, session, refresh rodina/credential; oddelený klientský refresh store | [Web HTTP test](../../backend/src/test/java/eu/taxido/backend/WebAuthenticationIntegrationTest.java), [Android HTTP test](../../backend/src/test/java/eu/taxido/backend/AndroidAuthenticationHttpIntegrationTest.java). [Web auth referencia](../development/web-next-auth-integration.md) je checkpoint; live OIDC má vlastný gate. |
-| B. Customer booking — web a CA | Profil a `POST /api/v1/quotes`; Pricing vlastní trasu/cenu/expiry. Explicitné prijatie quote → GoPay intent/overená autorizácia → Booking; Bookings revaliduje vlastníctvo, kontakt, quote a idempotenciu | Pricing quote a Booking snapshot/stops/creation receipt/audit, nie klientom navrhnutá cena | [Booking creation test](../../backend/src/test/java/eu/taxido/backend/BookingCreationIntegrationTest.java), [Customer create test](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/BookingCreateTest.kt), [T3](../FEATURE_MATRIX.md#t3). CARD ide cez tok G vrátane Customer Android durable intent/recovery; staré CASH sú iba história. |
-| C. Automatický dispatch — interný worker po Customer bookingu | Worker objaví SEARCHING booking; Coordination získa claim/lease, Discovery overí Driver/vehicle/fleet/capacity/fresh GPS, ETA adaptér vypočíta kandidátov; Dispatch pod zámkami revaliduje a vytvorí SYSTEM offer. Nemá verejný orchestration trigger | Booking eligibility, automatic dispatch stav/audit/kvóta a dispatch offer/audit; ponuka sama nerezervuje prijatú kapacitu | [Multi-JVM test](../../backend/src/test/java/eu/taxido/backend/AutomaticDispatchMultiJvmIntegrationTest.java), [historický web/Driver HTTP tok](web-customer-full-ride-e2e.md). Worker, offers, search a provider potrebujú príslušnú konfiguráciu; nové jazdy vyžadujú durable autorizovaný CARD; legacy CASH nie je nový dispatch vstup. |
-| D. Prijatie ponuky — DA | `GET /api/v1/drivers/me/offers`, `POST .../{offerId}/accept`; Dispatch overí live Driver ownership, aktuálnu ponuku, vozidlo a dostupnú kapacitu; volá Booking application hranicu | Jedna transakcia rezervácie kapacity, ACCEPTED/audit a ASSIGNED booking; konkurenčné ponuky sa uzavrú | [Acceptance test](../../backend/src/test/java/eu/taxido/backend/DispatchAcceptanceIntegrationTest.java), [Driver operations](../product/android-driver-operations.md). Push nezastupuje čítanie/accept a nepotvrdzuje doručenie na fyzický device. |
-| E. Ride lifecycle — DA, web/CA čítajú | Driver `.../bookings/{id}/arrive`, `/start`, `/complete` → Dispatch + Bookings: ASSIGNED → ARRIVED → IN_PROGRESS → COMPLETED. ADMIN abort/recovery bolo vyradené V35; historické ABORTED zostáva čitateľné | Booking prechody a immutable audit, prijatá rezervácia a jej uvoľnenie; príslušný payment lifecycle ostáva oddelený | [Completion test](../../backend/src/test/java/eu/taxido/backend/RideCompletionIntegrationTest.java), [cross-client HTTP test](../../backend/src/test/java/eu/taxido/backend/CustomerDispatchDriverHttpLifecycleIntegrationTest.java), [T4](../FEATURE_MATRIX.md#t4). COMPLETED neznamená PAID ani vizuálny/device PASS. |
-| F. Tracking — DA upload, web read; CA read core vypnutý | Dispatch GPS `PUT /drivers/me/location` vlastní Drivers. Aktívna ride poloha používa `PUT /drivers/me/bookings/{id}/location` a Customer `GET /bookings/{id}/driver-location`, všetko pod `/api/v1`; RideLocationService kontroluje assignment, session a freshness | Oddelené aktuálne Driver/ride body, čas príjmu/pozorovania a expiry; nie spoločná história GPS ani údaje v Booking DTO | [Ride location test](../../backend/src/test/java/eu/taxido/backend/RideLocationIntegrationTest.java), [privacy kontrakt](../product/i26-backend-contract.md), [Customer core](../product/i26-customer-tracking-core.md). Driver ride upload je debug/UAT opt-in, release OFF; P4 debug/UAT zapojenie je commitnuté, fyzická GPS a release nie sú schválené. |
-| G. Platby — nové CARD, historické CASH/DEMO read | Capability je predvolene false. Po samostatnom opt-in GoPay worker overí autorizáciu S2S a trusted binding vytvorí Booking; COMPLETE iba frontuje CAPTURE | Durable intent, operation/outbox, observations, callbacks a immutable receipts V36–V40. Callback sám nepotvrdzuje platbu; neistá operácia sa slepo neopakuje | [Aktuálny lifecycle](web-payment-intent-lifecycle.md), [overenie a gates](../STATUS.md#cleanup-15). AUTHORIZED nie je CAPTURED; Full-App používa mock, nie live PSP. |
+| A. Autentifikácia — web, CA, DA | Web `/api/v1/web/auth/*`, APK `/api/v1/auth/*`; Identity overí credentials, vydá session a rotuje refresh; klient načíta `/me` | Identity účet, session, refresh rodina/credential; oddelený klientský refresh store | [Web HTTP test](../../backend/src/test/java/eu/taxido/backend/WebAuthenticationIntegrationTest.java), [Android HTTP test](../../backend/src/test/java/eu/taxido/backend/AndroidAuthenticationHttpIntegrationTest.java). Web auth referencia je checkpoint; live OIDC má vlastný gate. |
+| B. Customer booking — web a CA | Profil a `POST /api/v1/quotes`; Pricing vlastní trasu/cenu/expiry. Explicitné prijatie quote → GoPay intent/overená autorizácia → Booking; Bookings revaliduje vlastníctvo, kontakt, quote a idempotenciu | Pricing quote a Booking snapshot/stops/creation receipt/audit, nie klientom navrhnutá cena | [Booking creation test](../../backend/src/test/java/eu/taxido/backend/BookingCreationIntegrationTest.java), [Customer create test](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/BookingCreateTest.kt), [T3](../FEATURE_MATRIX.md). CARD ide cez tok G vrátane Customer Android durable intent/recovery; staré CASH sú iba história. |
+| C. Automatický dispatch — interný worker po Customer bookingu | Worker objaví SEARCHING booking; Coordination získa claim/lease, Discovery overí Driver/vehicle/fleet/capacity/fresh GPS, ETA adaptér vypočíta kandidátov; Dispatch pod zámkami revaliduje a vytvorí SYSTEM offer. Nemá verejný orchestration trigger | Booking eligibility, automatic dispatch stav/audit/kvóta a dispatch offer/audit; ponuka sama nerezervuje prijatú kapacitu | [Multi-JVM test](../../backend/src/test/java/eu/taxido/backend/AutomaticDispatchMultiJvmIntegrationTest.java), historický web/Driver HTTP tok. Worker, offers, search a provider potrebujú príslušnú konfiguráciu; nové jazdy vyžadujú durable autorizovaný CARD; legacy CASH nie je nový dispatch vstup. |
+| D. Prijatie ponuky — DA | `GET /api/v1/drivers/me/offers`, `POST .../{offerId}/accept`; Dispatch overí live Driver ownership, aktuálnu ponuku, vozidlo a dostupnú kapacitu; volá Booking application hranicu | Jedna transakcia rezervácie kapacity, ACCEPTED/audit a ASSIGNED booking; konkurenčné ponuky sa uzavrú | [Acceptance test](../../backend/src/test/java/eu/taxido/backend/DispatchAcceptanceIntegrationTest.java), [Driver operations](../../mobile/driver-android/README.md). Push nezastupuje čítanie/accept a nepotvrdzuje doručenie na fyzický device. |
+| E. Ride lifecycle — DA, web/CA čítajú | Driver `.../bookings/{id}/arrive`, `/start`, `/complete` → Dispatch + Bookings: ASSIGNED → ARRIVED → IN_PROGRESS → COMPLETED. ADMIN abort/recovery bolo vyradené V35; historické ABORTED zostáva čitateľné | Booking prechody a immutable audit, prijatá rezervácia a jej uvoľnenie; príslušný payment lifecycle ostáva oddelený | [Completion test](../../backend/src/test/java/eu/taxido/backend/RideCompletionIntegrationTest.java), [cross-client HTTP test](../../backend/src/test/java/eu/taxido/backend/CustomerDispatchDriverHttpLifecycleIntegrationTest.java), [T4](../FEATURE_MATRIX.md). COMPLETED neznamená PAID ani vizuálny/device PASS. |
+| F. Tracking — DA upload, web read; CA read core vypnutý | Dispatch GPS `PUT /drivers/me/location` vlastní Drivers. Aktívna ride poloha používa `PUT /drivers/me/bookings/{id}/location` a Customer `GET /bookings/{id}/driver-location`, všetko pod `/api/v1`; RideLocationService kontroluje assignment, session a freshness | Oddelené aktuálne Driver/ride body, čas príjmu/pozorovania a expiry; nie spoločná história GPS ani údaje v Booking DTO | [Ride location test](../../backend/src/test/java/eu/taxido/backend/RideLocationIntegrationTest.java), [privacy kontrakt](ride-tracking.md), Customer core. Driver ride upload je debug/UAT opt-in, release OFF; P4 debug/UAT zapojenie je commitnuté, fyzická GPS a release nie sú schválené. |
+| G. Platby — nové CARD, historické CASH/DEMO read | Capability je predvolene false. Po samostatnom opt-in GoPay worker overí autorizáciu S2S a trusted binding vytvorí Booking; COMPLETE iba frontuje CAPTURE | Durable intent, operation/outbox, observations, callbacks a immutable receipts V36–V40. Callback sám nepotvrdzuje platbu; neistá operácia sa slepo neopakuje | [Aktuálny lifecycle](web-payment-intent-lifecycle.md), [overenie a gates](../STATUS.md). AUTHORIZED nie je CAPTURED; Full-App používa mock, nie live PSP. |
 
 ```mermaid
 flowchart TD
@@ -255,13 +235,13 @@ Serverové secrets sa neprenášajú do klientskych mapových konfigurácií. S�
   Neobsahuje automatický deployment backendu/Next. Java a Node sa spúšťajú samostatne; bežné lokálne hranice sú 8081 a 3001.
 - [Staging konfigurácia](../../ops/staging/application-staging.properties) zachováva loopback Spring, explicitnú migráciu,
   DB validation a obmedzený health endpoint. Systemd príklady oddeľujú backend a Node používateľa/proces.
-  [Next HTTPS runbook](../development/web-next-https-deployment-gate.md) vlastní webový TLS/proxy postup.
+  [Next HTTPS runbook](../operations/web-https.md) vlastní webový TLS/proxy postup.
 - nginx-next príklad posiela **aj `/api` cez Next allowlist**, nie priamo na ľubovoľný Spring endpoint.
   Je to webová ingress konfigurácia. Produkčné routovanie natívnych Driver/Admin API, TLS, forwarding a dostupnosť
   pre fyzické telefóny musia dostať vlastné potvrdenie; tento prehľad neprehlasuje verejný Spring port.
 - [CI](../../.github/workflows/ci.yml) vyberá backend, Web a dva Android joby pre PR do `main`.
-  Manuálny dispatch spúšťa celý balík. CI produkuje identifikovateľný V47 backend JAR a debug APK.
-  Fyzické/live gates a [provider-OFF staging CD](../product/d2-staging-architecture.md#manuálny-staging-cd-po-samostatnej-autorizácii)
+  Manuálny dispatch spúšťa celý balík. CI produkuje identifikovateľný backend JAR a debug APK.
+  Fyzické/live gates a [provider-OFF staging CD](../operations/staging-deployment.md#manuálny-staging-cd-po-samostatnej-autorizácii)
   sa spúšťajú samostatne. [Git workflow](../development/workflow.md).
 - Testcontainers DB, routing/Matrix/FCM/GoPay loopback fixtures a historický testový demo adapter sú rozlíšené testovacie alebo simulačné vstupy.
   Historický HTTPS customer tok používa reálne Spring/PostgreSQL vrstvy so syntetickými providermi a Driver HTTP klientom;
@@ -275,9 +255,9 @@ Serverové secrets sa neprenášajú do klientskych mapových konfigurácií. S�
   sa nedajú odvodiť zo zdrojových adaptérov ani z hosted backend/web PASS. Ich gate vlastní STATUS.
 - Live PSP a Customer push sa z GoPay/mock E2E a Driver push implementácie nesmú domyslieť.
   [Produktové rozhodnutie](../product/mobile-product-architecture.md) drží KMP/iOS ON HOLD;
-  [navigation boundary](../product/navigation-provider-boundary.md) opisuje rozhranie, nie hotovú alternatívu Google.
+  [navigation boundary](../operations/google-navigation.md) opisuje rozhranie, nie hotovú alternatívu Google.
 - OpenAPI producent zostáva samostatná téma. ADR register vlastní index a konceptuálny ERD dátový model; nejde o generovaný API/DDL katalóg.
-  Tento dokument zavádza iba systémový context/container prehľad. Historický [target architecture](../migration/target-architecture.md)
+  Tento dokument zavádza iba systémový context/container prehľad. Historický target architecture
   zostáva pôvodným návrhom; staršie tvrdenia o Vite, CASH-only dispatch alebo starom staging webe nie sú zdrojom dnešnej topológie.
 
 ## 13. Navigácia k autoritatívnym zdrojom
@@ -286,8 +266,8 @@ Serverové secrets sa neprenášajú do klientskych mapových konfigurácií. S�
 |---|---|
 | Kontext a kontajnery systému | Tento prehľad; autoritu jednotlivých domén naďalej prideľuje [index](../README.md) |
 | Implementácia / aktivácia / zdrojové toky | [FEATURE_MATRIX](../FEATURE_MATRIX.md), potom owning zdroje; jej historické CI ID sa nezamieňajú za nové výsledky |
-| Presne čo, kde a na ktorom SHA prešlo | [STATUS](../STATUS.md#overenie); nový dokumentačný HEAD nie je automaticky testovaný checkout |
+| Presne čo, kde a na ktorom SHA prešlo | [STATUS](../STATUS.md); nový dokumentačný HEAD nie je automaticky testovaný checkout |
 | API, bezpečnosť a DB | [Java controllery/služby](../../backend/src/main/java/eu/taxido/backend), [SecurityConfiguration](../../backend/src/main/java/eu/taxido/backend/configuration/SecurityConfiguration.java), [Flyway](../../backend/src/main/resources/db/migration) |
-| Podrobné klientské a business toky | [T1–T6](../FEATURE_MATRIX.md#t1), [web lifecycle](web-booking-lifecycle.md), [payment intent lifecycle](web-payment-intent-lifecycle.md), [tracking privacy](../product/i26-backend-contract.md), [navigation boundary](../product/navigation-provider-boundary.md) |
-| Spustenie a prevádzka | [Backend README](../../backend/README.md), [web README](../../web/README.md), [Customer foundation](../product/android-customer-foundation.md), [Driver operations](../product/android-driver-operations.md), [Next HTTPS runbook](../development/web-next-https-deployment-gate.md); rešpektovať ich checkpointy a limity |
+| Podrobné klientské a business toky | [T1–T6](../FEATURE_MATRIX.md), web lifecycle, [payment intent lifecycle](web-payment-intent-lifecycle.md), [tracking privacy](ride-tracking.md), [navigation boundary](../operations/google-navigation.md) |
+| Spustenie a prevádzka | [Backend README](../../backend/README.md), [web README](../../web/README.md), Customer foundation, [Driver operations](../../mobile/driver-android/README.md), [Next HTTPS runbook](../operations/web-https.md); rešpektovať ich checkpointy a limity |
 | Pravidlá aktualizácie / rozhodnutí | [GOVERNANCE](../GOVERNANCE.md), [AGENTS](../../AGENTS.md); pri zmene hranice aktualizovať tento prehľad, pri zmene API/DDL owning zdroj, pri novom výsledku STATUS |

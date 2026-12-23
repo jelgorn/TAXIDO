@@ -189,13 +189,11 @@ class DriverScreenDeviceTest {
         var font by mutableFloatStateOf(1f)
         var ui by mutableStateOf(fixture(page))
         var authentication by mutableStateOf(false)
-        var registrationResult by mutableStateOf(false)
         var register by mutableStateOf(false)
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f,font)) {
                 Box(Modifier.requiredSize(width.dp,height.dp).testTag("driver-ui-root")) {
                     if(authentication) key(register) { LoginScreen(SessionState(SessionStatus.ANONYMOUS),{_,_->},initialRegistration=register) }
-                    else if(registrationResult) RegistrationResultScreen {}
                     else DriverScreenWithNavigation(ui,DriverActions(navigate={page=it;ui=fixture(it)},back={page=DriverPage.OFFLINE;ui=fixture(page)}))
                 }
             }
@@ -203,8 +201,7 @@ class DriverScreenDeviceTest {
         for(p in listOf(DriverPage.OFFLINE,DriverPage.ONLINE,DriverPage.OFFER,DriverPage.PICKUP,DriverPage.ARRIVED,DriverPage.ACTIVE,DriverPage.COMPLETED,DriverPage.PROFILE,DriverPage.VEHICLE,DriverPage.EARNINGS,DriverPage.HISTORY,DriverPage.CANCELLED,DriverPage.SESSION)) {
             compose.runOnIdle { page=p;ui=fixture(p) };capture(p.name.lowercase())
         }
-        compose.runOnIdle { registrationResult=true };capture("registration_complete")
-        compose.runOnIdle { registrationResult=false;authentication=true;register=false };capture("login")
+        compose.runOnIdle { authentication=true;register=false };capture("login")
         compose.runOnIdle { register=true };capture("registration")
         compose.runOnIdle { authentication=false;page=DriverPage.OFFLINE;ui=fixture(page) }
         compose.driverTab("Jazdiť").assertIsDisplayed().assertIsSelected();capture("navigation")

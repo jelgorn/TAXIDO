@@ -1,58 +1,52 @@
-# TAXIDO project instructions
+# TAXIDO – pravidlá pre agentov
 
-## Stack and boundaries
+## Orientácia
 
-- `backend/`: Java 21 / Spring Boot modular monolith. Use existing application boundaries between domains; do not bypass them through foreign repositories.
-- PostgreSQL schema, constraints, audit and runtime permissions are defined by Flyway migrations in `backend/src/main/resources/db/migration/`. Never rewrite an existing migration.
-- `web/`: Next.js customer web. Preserve Spring-owned authentication, authorization, pricing and lifecycle decisions; do not introduce a replacement backend.
-- `mobile/customer-android/` and `mobile/driver-android/`: independent Kotlin/Compose projects and APK identities. Preserve isolated sessions, Keystore stores and platform owners.
-- KMP/iOS remain on hold under the product decision. Do not introduce shared modules or change app/signing identities as incidental cleanup.
-- Versioned configuration and `ops/staging/` describe setup; they do not prove deployment or authorize live providers.
+- `backend/`: Java 21 / Spring Boot modulárny monolit; migrácie v `src/main/resources/db/migration/`.
+- `web/`: Next.js zákaznícky web ([web/AGENTS.md](web/AGENTS.md) čítaj pred zmenou).
+- `mobile/customer-android/`, `mobile/driver-android/`: nezávislé Kotlin/Compose projekty a APK.
+- `ops/staging/`, `.github/`: nasadzovacie nástroje a CI. `contracts/`: zdieľané testovacie fixtures.
+- Dokumentácia: [docs/README.md](docs/README.md); stav a gates [docs/STATUS.md](docs/STATUS.md).
 
-## Canonical documentation
+## Hranice a kód
 
-- Start with [docs/README.md](docs/README.md) for domain authority and relevant references.
-- Follow [GOVERNANCE.md](docs/GOVERNANCE.md) for metadata, lifecycle, evidence and documentation impact.
-- [FEATURE_MATRIX.md](docs/FEATURE_MATRIX.md) owns implementation/activation; [STATUS.md](docs/STATUS.md) owns verification, gates and blockers.
-- Assess documentation impact for each implementation task. Update the owning document within task scope, or report `Documentation impact: NONE` with a reason.
-- Do not create a task-report MD automatically. Historical evidence and imported originals retain their provenance.
+- Domény backendu nepoužívajú cudzie repozitáre; dodrž existujúce application hranice (`ModuleBoundaryTest`).
+- Spring vlastní autentifikáciu, autorizáciu, ceny a lifecycle. Web ani APK nezavádzajú náhradný backend.
+- Obe APK majú vlastné identity, session a Keystore úložiská. KMP/iOS sú ON HOLD.
+- Existujúcu Flyway migráciu nikdy neprepisuj.
+- Jeden vlastník GPS, foreground service a navigácie. SDK callback nesmie vymyslieť serverový prechod jazdy.
+- Kód, validácia, security a migrácie určujú implementáciu; schválené rozhodnutia určujú zámer. Rozpor nahlás.
 
-## Source-of-truth precedence
+## Bezpečnostné invarianty
 
-- Code, request/response validation, security and migrations determine implemented behavior. Executed tests prove only their stated scope.
-- Approved product/design decisions determine intended behavior. Report a mismatch with implementation; do not silently redefine the requirement.
-- Plans, prototypes and historical PASS reports cannot establish current capability, API authority or readiness.
-- Resolve authority conflicts through the governance process; use NEEDS_REVIEW/UNKNOWN when evidence is insufficient.
+- Zachovaj rotáciu session, cookie/CSRF, bearer autorizáciu, ownership kontroly, Keystore hranice a PII ochranu.
+- Zachovaj idempotenciu booking/payment, durable recovery, transakčné a auditné invarianty a oddelené
+  migračné/runtime credentials.
+- Tajomstvá, súkromné env hodnoty a surové citlivé diagnostiky nepatria do repozitára, logov ani artefaktov.
+- Živé a platené služby (Google, GoPay, FCM, SMTP, deployment) len s výslovným povolením. Výsledky živých
+  providerov a fyzických zariadení nevymýšľaj.
 
-## Safe implementation and testing
+## Testy
 
-- Preserve session rotation, cookie/CSRF, bearer authorization, ownership checks, Keystore boundaries and PII protections.
-- Preserve booking/payment idempotency, durable recovery, transaction/audit invariants and migration/runtime credential separation.
-- Keep a single established owner for GPS, foreground services and navigation resources. SDK callbacks must not invent server-side ride transitions.
-- Run the relevant existing tests and configuration checks. Never remove tests, skip failures, weaken assertions or add retries merely to obtain green CI.
-- Keep Testcontainers and synthetic provider fixtures separate from paid/live integrations. Enable live/provider/device gates only within explicit authorization.
-- Read [web/AGENTS.md](web/AGENTS.md) before web changes; preserve its generated Next.js instructions.
+```powershell
+./test.ps1 -Suite All      # Backend | Web | Android | Load
+```
 
-## Working tree and Git
+- Backend: `mvnw.cmd -B -ntp verify` (Docker). Web: `npm run lint`, `typecheck`, `test`, `build`, `test:browser`.
+- Android (v každom projekte): `gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`.
+- Testy neodstraňuj, nepreskakuj, neoslabuj asercie a nepridávaj retry kvôli zelenému CI.
+- Screenshoty sú predvolene vypnuté; vizuálne schválenie dáva iba používateľ.
 
-- Inspect branch, HEAD, staging and dirty/untracked files before work. Preserve unrelated content and pre-existing deletions.
-- GitHub is authoritative for versioned code. Use the main local `TAXIDO1.0` checkout for sequential implementation tasks. Start clean, update `main` from `origin/main` by fast-forward only, and create a separate branch in that checkout for each task.
-- Do not automatically create worktrees, clones or project copies. Use an isolated worktree only for a demonstrated need for parallel development or isolated testing.
-- Do not stash, reset, clean, force push or overwrite existing work without explicit task authorization. Never automatically delete unintegrated changes, backup branches or stashes.
-- Follow [docs/development/workflow.md](docs/development/workflow.md) for `main`, short-lived branches, PR and CI behavior; do not duplicate that procedure here.
-- Stage only selected task paths and inspect their staged diff. Commit/push only when authorized; never include unrelated Android work or local secrets.
+## Git
 
-## Screenshot and evidence safeguards
+- Pred prácou skontroluj vetvu, HEAD a dirty súbory; cudziu prácu zachovaj. Bez stash/reset/clean/force push
+  bez výslovného súhlasu.
+- Sekvenčné úlohy v hlavnom checkoute na krátkej vetve z `origin/main`; worktree len pri preukázateľnej potrebe.
+- Commit a push iba s poverením; staguj iba súbory úlohy. [Postup](docs/development/workflow.md).
 
-- Screenshot capture is OFF by default. Capture only on explicit request and within its scope; no automatic bulk PNG galleries or screenshot manifests.
-- Preserve automated JVM, UI, accessibility, security and E2E tests. Use programmatic layout, clipping and touch-target assertions.
-- If a runner requires capture, propose an opt-in mode without weakening assertions. An instructions-only task does not authorize runner changes.
-- Do not delete historical screenshots or evidence. Keep any new evidence concise and sanitized.
-- Visual approval remains PENDING until the user explicitly approves the relevant UI. Passing tests or capturing images is not visual approval.
-- Report PR head/base separately from the actual tested checkout SHA. Dirty runs need their source-state identity and limitations.
-- Never fabricate live provider, physical-device, payment, deployment or release results. Distinguish implementation, activation, verification and readiness.
-- Never publish secrets, private environment values or raw sensitive diagnostics in documentation, logs or artifacts.
+## Dokumentácia
 
-## Final task summary
-
-Report the outcome, documentation impact, checks with their scope/revision, unverified gates and remaining risks concisely in chat.
+- **Po tasku nevytváraj nový report ani evidence Markdown.** Uprav existujúci vlastnícky dokument, len keď sa
+  zmenila funkcionalita, architektúra alebo prevádzkový postup ([pravidlá](docs/GOVERNANCE.md)).
+- Na konci uveď stručne výsledok, dopad na dokumentáciu (alebo `NONE` s dôvodom), vykonané kontroly s
+  revíziou, neoverené gates a riziká.

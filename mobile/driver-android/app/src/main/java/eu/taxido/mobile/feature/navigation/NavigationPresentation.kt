@@ -28,12 +28,3 @@ fun navigationPresentation(status: NavigationStatus): NavigationPresentation = w
 fun NavigationState.canExplicitlyStart(phase: RideStatus?): Boolean = plan == null &&
     phase in setOf(RideStatus.ASSIGNED, RideStatus.IN_PROGRESS) && !navigationPresentation(status).loading &&
     status !in setOf(NavigationStatus.NOT_CONFIGURED, NavigationStatus.GUIDING, NavigationStatus.ARRIVED_AT_WAYPOINT)
-
-fun navigationTarget(state: NavigationState, phase: RideStatus?): String = state.target?.let {
-    when (it.kind) { "PICKUP" -> "Miesto vyzdvihnutia"; else -> "Cieľ jazdy" }
-} ?: when (phase) {
-    RideStatus.ASSIGNED -> "Smerovanie k zákazníkovi"
-    RideStatus.IN_PROGRESS -> "Do cieľa jazdy"
-    RideStatus.ARRIVED -> "Čakáme na nastúpenie"
-    null -> "Cieľ čaká na overenie"
-}

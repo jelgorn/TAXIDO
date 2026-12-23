@@ -1,6 +1,5 @@
 package eu.taxido.backend;
 
-import java.math.BigDecimal;
 import java.net.HttpCookie;
 import java.net.URI;
 import java.net.http.HttpClient;

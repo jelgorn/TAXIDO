@@ -32,7 +32,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.taxido.customer.core.auth.SessionStatus
 import eu.taxido.customer.core.maps.CustomerMapAdapter
 import eu.taxido.customer.core.ui.LocalContentShown
-import eu.taxido.customer.core.ui.Notice
 import eu.taxido.customer.core.ui.design.*
 import eu.taxido.customer.feature.rideoptions.text
 

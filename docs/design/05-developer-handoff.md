@@ -7,8 +7,6 @@
 | owner | UI/Android maintainer (menovité priradenie nepotvrdené) |
 | scope | Schválený UI smer, architektonické a bezpečnostné hranice klientov. Nevlastní API kontrakt, implementačný stav ani readiness. |
 | sources | [docs/README](../README.md), [FEATURE_MATRIX](../FEATURE_MATRIX.md), [STATUS](../STATUS.md), [workflow](../development/workflow.md), [Customer zdroje](../../mobile/customer-android/app/src/main/java/eu/taxido/customer) |
-| checked_at | 2026-12-20 |
-| checked_ref | 66078c6e5f029b0545e0a8b81d1a55568b74c7bd (plus necommitnuté zmeny INT-02) |
 
 Verzia 2.0 nahrádza text z 2026-10-29. Pri rozpore majú prednosť controller, DTO, migrácia a
 test. Historické tvrdenia z verzie 1.0 (slivková paleta C2 `#664B68`, neschválené logo, pôvodná

@@ -6,11 +6,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.*;
 import eu.taxido.backend.bookings.application.BookingService;
-import eu.taxido.backend.bookings.application.DispatchPickup;
 import eu.taxido.backend.dispatch.application.*;
 import eu.taxido.backend.dispatch.application.DriverPickupEtaProvider.*;
 import eu.taxido.backend.drivers.application.DriverLocationService;
-import eu.taxido.backend.drivers.repository.DriverLocationRepository;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -20,7 +18,6 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
-import tools.jackson.databind.JsonNode;
 import static org.assertj.core.api.Assertions.*;
 
 /** Real HTTP onboarding/GPS/accept; only AD02 invocation uses a documented test-only in-process bridge. */

@@ -24,7 +24,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import eu.taxido.backend.bookings.application.BookingService;
-import eu.taxido.backend.bookings.domain.BookingStop;
 import eu.taxido.backend.bookings.repository.BookingRepository;
 import eu.taxido.backend.customers.application.CustomerService;
 import eu.taxido.backend.identity.infrastructure.TokenSecrets;

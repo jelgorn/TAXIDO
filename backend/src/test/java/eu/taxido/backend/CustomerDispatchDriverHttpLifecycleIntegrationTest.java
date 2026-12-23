@@ -231,9 +231,6 @@ class CustomerDispatchDriverHttpLifecycleIntegrationTest {
                 "dropoff",Map.of("latitude",48.423456,"longitude",17.423456),
                 "labels",List.of(Map.of("source","GPS"),Map.of("source","MANUAL","name","Synthetic dropoff"))),201);
     }
-    private void privateProjection(JsonNode value) {
-        assertThat(value.toString()).doesNotContain("Synthetic","+421","latitude","longitude","phoneNumber","firstName","lastName","customerContact","stops");
-    }
     private int count(FullRideTestEnvironment env,String table,String id,String condition) {
         if(table.equals("dispatch_offer_audit")) return env.sql.queryForObject("SELECT count(*) FROM taxido.dispatch_offer_audit WHERE offer_id IN (SELECT id FROM taxido.dispatch_offer WHERE booking_id=?) AND "+condition,Integer.class,UUID.fromString(id));
         return env.sql.queryForObject("SELECT count(*) FROM taxido."+table+" WHERE booking_id=? AND "+condition,Integer.class,UUID.fromString(id));

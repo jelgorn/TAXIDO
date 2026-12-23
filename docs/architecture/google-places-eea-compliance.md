@@ -7,8 +7,6 @@
 | owner | Maintainer repozitára |
 | scope | Android Places → backend → Google Routes pre slovenský billing účet; bez schválenia aktivácie |
 | sources | [ADR-006](adr-006-google-routing.md), [EEA Terms](https://cloud.google.com/terms/maps-platform/eea), [Service Terms](https://cloud.google.com/terms/maps-platform/eea/maps-service-terms), [Permitted Uses](https://cloud.google.com/terms/maps-platform/eea-places-api-permitted-uses), [EEA Places](https://developers.google.com/maps/comms/eea/places) |
-| checked_at | 2026-12-22 |
-| checked_ref | 545836f26671622ff1a018c06923fa6caa577a4c + necommitnutý WIP v Customer Android |
 
 Toto je inžinierske čítanie podmienok, nie právne poradenstvo. **Hostovaná a produkčná aktivácia Places zostáva blokovaná**
 do odpovede Google a rozhodnutia vlastníka ([#69](https://github.com/jelgorn/TAXIDO/issues/69)).

@@ -9,7 +9,6 @@ import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicReference;
-import tools.jackson.databind.JsonNode;
 
 /** I21 test-only gateway: loss happens AFTER the real Spring response/transaction commit. */
 final class AndroidDriverDeviceFixture implements AutoCloseable {

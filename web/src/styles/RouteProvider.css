@@ -1,4 +1,4 @@
-.tax .route-tools{display:grid;gap:18px;margin:20px 0}.tax .route-point-tools{min-width:0;border-top:1px solid var(--line);padding-top:12px}.tax .route-point-tools .textbtn{display:block;min-height:44px;text-align:left}.tax .route-point-tools summary{cursor:pointer;padding:12px 0;font-size:13px;color:var(--foreground)}.tax .route-point-tools .small{overflow-wrap:anywhere}.tax .place-search{margin:12px 0;min-width:0}.tax .place-search gmp-basic-place-autocomplete{width:100%}.tax .route-map-empty{padding:32px;display:flex;flex-direction:column;justify-content:center;gap:16px;color:var(--mute);font-size:14px}.tax .real-route-map{display:flex;flex-direction:column;height:590px}.tax .google-map-canvas{flex:1;width:100%;min-height:0}.tax .map-feedback{position:relative;padding:12px;background:var(--card);color:var(--mute);font-size:13px;margin:0}.tax .real-route .vehicle-amount{overflow-wrap:anywhere;font-size:12px}
+.tax .place-search{margin:12px 0;min-width:0}.tax .place-search gmp-basic-place-autocomplete{width:100%}.tax .route-map-empty{padding:32px;display:flex;flex-direction:column;justify-content:center;gap:16px;color:var(--mute);font-size:14px}.tax .real-route-map{display:flex;flex-direction:column;height:590px}.tax .google-map-canvas{flex:1;width:100%;min-height:0}.tax .map-feedback{position:relative;padding:12px;background:var(--card);color:var(--mute);font-size:13px;margin:0}.tax .real-route .vehicle-amount{overflow-wrap:anywhere;font-size:12px}
 @media(max-width:760px){.tax .real-route-map{height:360px;min-height:360px}}
 
 .tax .map-selection-controls{padding:12px;background:var(--card);display:flex;flex-wrap:wrap;gap:8px;color:var(--mute);font-size:13px}.tax .map-selection-controls button{min-height:44px}.tax .map-selection-controls [aria-pressed=true]{border-color:var(--selected-indicator);background:var(--card);color:var(--foreground)}.tax .map-selection-controls p{width:100%;line-height:1.5}
@@ -22,7 +22,6 @@
 :is(.tax,.tx) .address-edit { text-align:left;font-size:14px;font-weight:600; }
 :is(.tax,.tx) .route-icon { display:grid;place-items:center;min-width:44px;font-size:22px;border-radius:50%; }
 :is(.tax,.tx) .route-icon:hover { background:var(--muted); }
-:is(.tax,.tx) .route-input-content .point-actions { display:flex;align-items:center;gap:0;flex-wrap:wrap; }
 .tx .live-booking .route-input-content { min-width:0;width:100%; }
 .tx .live-booking .route-input { align-items:start;overflow:visible; }
 .tx .live-booking .editor-marker { margin-top:12px; }

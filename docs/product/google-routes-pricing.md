@@ -3,16 +3,10 @@
 | Pole | Hodnota |
 |---|---|
 | type | REFERENCE |
-| checked_ref_google_routing_01 | 2026-12-09. Kandidát nad `c8980364e69f9e0b8292edcf52c276f8e50b9c89`. [GOOGLE-ROUTING-01](../STATUS.md#google-routing-01). |
-| checked_ref_finops_02 | 2026-11-29. V50 v lokálnom WIP nad `592a959f6cac416d76dc12ad5856d209da7f3485`. [Rozsah a overenie](../STATUS.md#finops-02). |
-| checked_ref_finops_01c | 2026-11-28. FINOPS-DEC-01, V49 admission a globálne SKU. [Rozsah a zdrojový stav](../STATUS.md#finops-01c). |
-| checked_ref_finops_01b | 2026-11-28. Pracovný strom nad `beb4fbef1a6d87f859ef8afe7308de9948cab963`. [Overenie](../STATUS.md#finops-01b). |
 | status | CURRENT |
 | owner | Backend/pricing maintainer; Web maintainer |
 | scope | Google Routes metriky, geometria, quote kontrakt a historický I06 |
-| sources | [Feature matica](../FEATURE_MATRIX.md), [overenie](../STATUS.md#google01), [lokálny runbook](../demo/README.md#voliteľný-google-režim-taxido-google-01) |
-| checked_at | 2026-11-07 |
-| checked_ref | 56a912e1db7434bd04697e6a95830e8587fa82fd + WIP TAXIDO-GOOGLE-01 |
+| sources | [Feature matica](../FEATURE_MATRIX.md), [overenie](../STATUS.md), [lokálny runbook](../demo/README.md#voliteľný-google-režim-taxido-google-01) |
 
 ## Aktuálny kontrakt V2
 
@@ -56,38 +50,19 @@ atribúciu Google Maps vedľa skutočných Google Routes metrík aj pri vypnutej
 provider tag zachováva pôvod testovacích metrík. Driver naviguje podľa zoradených potvrdených
 zastávok bookingu. [Pravidlá atribúcie](https://developers.google.com/maps/documentation/routes/policies)
 
-## Historický TAXIDO-GOOGLE-01 — geometria v existujúcom routingu (2026-11-07, WIP)
+## Geometria trasy
 
-GoogleRoutesRoutingProvider dopĺňa `routes.polyline.encodedPolyline` k existujúcemu field masku
-pre metriky a legs; žiada HIGH_QUALITY encoded polyline bez traffic extras. Zostáva jediný
-computeRoutes výpočet pre daný odhad/quote. [Oficiálny kontrakt](https://developers.google.com/maps/documentation/routes/reference/rest/v2/TopLevel/computeRoutes).
-Validácia obmedzí dĺžku na 100 000 znakov, dekóduje varinty, odmietne truncation/overflow,
-neplatné lat/lng a menej než dva body. Konce sa overia existujúcim snap/coverage pravidlom;
-medzizastávky sa musia objaviť v pôvodnom poradí v tolerancii snap + 2 m. Metriky a legs
-ďalej podliehajú všetkým pôvodným kontrolám. Žiadny geometrický cenový fallback nevzniká.
+GoogleRoutesRoutingProvider žiada popri metrikách a legs aj HIGH_QUALITY `routes.polyline.encodedPolyline` v jedinom
+computeRoutes volaní. Validácia obmedzí dĺžku na 100 000 znakov, odmietne skrátené alebo neplatné súradnice a menej
+než dva body, overí konce snap/coverage pravidlom a poradie medzizastávok s toleranciou snap + 2 m. Geometrický
+cenový fallback neexistuje. `VerifiedRoute.encodedPolyline` je nullable; staršie snapshoty bez neho sa načítajú.
+Web geometriu iba zobrazuje, peniaze preberá zo servera. 429 sa automaticky neopakuje.
 
-`VerifiedRoute.encodedPolyline` je nullable rozšírenie existujúceho serverového kontraktu;
-public ride-options ho spolu s provider tagom vracia v route. Autentifikovaný PriceQuote
-obsahuje geometriu zo svojho vlastného overeného RouteRequest a uloží ju v existujúcom JSON
-snapshot mechanizme. Staršie snapshoty bez poľa sa naďalej načítajú; žiadna migrácia,
-prepis histórie, zmena PriceCalculator, ownership, audit alebo provízie nevznikla.
-Web prenáša geometriu ako prezentáciu, peniaze preberá iba zo servera.
+## Transakčná hranica a cena
 
-Timeouty, response-size/concurrency limity, GoogleCallBudget, authenticated reserve a najviac
-jeden existujúci transient retry ostávajú. 429 sa automaticky neopakuje. Live výsledok nebol
-vykonaný; [STATUS](../STATUS.md#google01) odlišuje offline HTTP stub od Google providera.
-[Lokálny Google runbook](../demo/README.md#voliteľný-google-režim-taxido-google-01) používa výslovné
-DEMO coverage kódy a existujúce interné DEMO tarify, nie komerčné Bratislava ceny.
-
-## Historický checkpoint I06
-
-26. 10. 2026, `dev`, nad I05.1 `637aedb`. Google Maps Platform zostáva cieľový provider. MapLibre sa nevracia. Google Routes API v2 poskytuje overené cestné metriky, TAXIDO Java Pricing vlastní sadzby, minimum, outsideMunicipality, DPH a cenu. Booking, Payments, Android ani Flyway migrácie sa v tejto etape nemenia.
-
-## Audit a transakčná hranica
-
-Overené existujúce `RouteRequest`, `RoutingProvider.VerifiedRoute`, `PilotCoverage`, OSRM adaptér, `PricingConfiguration`, `QuoteService`, `QuoteController`, `PriceQuote`, `PriceBreakdown`, repository, identity/session a web `toQuoteRequest`/HTTP transport. Historické [routing](../migration/routing-implementation.md), [pricing](../migration/pricing-implementation.md), [I05](web-route-editor.md) a [I05.1](google-maps-integration.md) zostávajú referenciou svojich etáp.
-
-`QuoteService.create` má naďalej `Propagation.NEVER`: autorizácia a HTTP routing prebehnú bez DB transakcie. Až po úspešnej validácii `VerifiedRoute` sa otvorí existujúca krátka `TransactionTemplate` transakcia, znovu overí účet/CUSTOMER/session, uzamkne aktívny účet a tarifnú verziu, skontroluje platnosť tarify a uloží immutable quote. Žiadne HTTP pod account/tariff lockom nepribudlo. Runtime DB účet zostáva `taxido_app`, migrácie a izolované fixture seedy používajú oddelenú rolu.
+`QuoteService.create` má `Propagation.NEVER`: autorizácia a HTTP routing prebehnú bez DB transakcie. Až po úspešnej
+validácii `VerifiedRoute` sa otvorí krátka transakcia, znovu overí účet a session, uzamkne účet a tarifnú verziu,
+skontroluje platnosť tarify a uloží immutable quote. Pod zámkom sa nevolá HTTP. Runtime DB účet je `taxido_app`.
 
 **PriceCalculator sa nemení.** Cena je z cestných metrov: kilometre × schválená net km sadzba, najmenej minimum; pôvodné serverové HALF_UP net/gross a VAT z nezaokrúhleného základu. Outside sadzba platí na celú trasu pri rozdielnych koncových obciach alebo vzdialenosti ≥20 km. Obec medzizastávky finančné pravidlo nemení. Google nevyberá sadzbu ani DPH. Chýbajúca schválená tarifa končí `409 TARIFF_UNAVAILABLE`; neaktivuje sa fiktívny seed.
 
@@ -111,7 +86,7 @@ Testy používajú izolované HTTP fixtures. STAGING môže čerpať overenú be
 alokáciu po samostatnom aktivačnom schválení. PROD je OFF. Po vyčerpaní príslušnej alokácie
 aplikácia zamietne nové Google operácie. Automatické zvýšenie limitov a prechod do platenej
 spotreby sú zakázané. Pred komerčným pilotom je povinná brána
-[FINOPS-PROD-REVIEW](d1-pilot-gates.md#finops-prod-review).
+[FINOPS-PROD-REVIEW](pilot-gates.md#finops-prod-review).
 
 Globálne limity boli overené v oficiálnom cenníku 28. 11. 2026. Hodnoty pri STAGING
 sú ilustračné, s rezervou 10 %. Pri účte zdieľanom s inými projektmi sa najprv odpočíta
@@ -133,7 +108,7 @@ Súčasný Compute Routes používa DRIVE, `TRAFFIC_UNAWARE` a najviac osem medz
 Pred aktiváciou sa musí overiť Essentials proti skutočnému payloadu. Matrix s
 `TRAFFIC_AWARE` používa Pro a účtuje sa po elementoch. V48 pokrýva dva serverové adaptéry.
 Web Dynamic Maps a klientské Maps, Places a Navigation SDK majú vlastný CLOUD-01 gate.
-[Pravidlá účtovania Routes](https://developers.google.com/maps/documentation/routes/usage-and-billing) · [Prevádzkový postup](d2-staging-architecture.md#google-free-tier)
+[Pravidlá účtovania Routes](https://developers.google.com/maps/documentation/routes/usage-and-billing) · [Prevádzkový postup](../operations/staging-deployment.md#google-free-tier)
 
 FINOPS-01B rezervuje jednu Routes jednotku v PostgreSQL pred každým HTTP pokusom vrátane retry.
 Iba serverový vstup autorizovaného customer quote používa účel OWNED. Public odhad používa PUBLIC
@@ -150,8 +125,8 @@ lokálny opt-in a aktivačné brány v [DEMO runbooku](../demo/README.md#google-
 FINOPS-02 používa vo V50 UTC deň a pacifický mesiac, jeden DB scope a kontrolu obdobia po commite
 pred každým odoslaním. V50 zachová V49 admission aj historické usage riadky. Pri nezrovnalosti scope,
 neistom commite alebo uzavretej hranici mesiaca adaptér neodošle HTTP.
-[Migrácia, OFF a recovery](d2-staging-architecture.md#google-free-tier) · [Overenie](../STATUS.md#finops-02)
-[Konfigurácia](../../backend/README.md#serverový-google-usage-budget) · [Overenie](../STATUS.md#finops-01c)
+[Migrácia, OFF a recovery](../operations/staging-deployment.md#google-free-tier) · [Overenie](../STATUS.md)
+[Konfigurácia](../../backend/README.md#serverový-google-usage-budget) · [Overenie](../STATUS.md)
 
 Serverový `POST https://routes.googleapis.com/directions/v2:computeRoutes` používa iba validovaný RouteRequest: origin, destination a 0–8 intermediates v pôvodnom poradí. Každý bod je location.latLng; `via:false` zachová stopover legs. DRIVE, TRAFFIC_UNAWARE, computeAlternativeRoutes=false, optimizeWaypointOrder=false. Neposielajú sa avoid-toll/highway modifiers, departure time, traffic či navigation extras. [Oficiálny computeRoutes kontrakt](https://developers.google.com/maps/documentation/routes/reference/rest/v2/TopLevel/computeRoutes), [intermediates a legs](https://developers.google.com/maps/documentation/routes/intermed_waypoints).
 
@@ -251,7 +226,7 @@ pred prvým live použitím dotknutého obsahu, aj v DEMO. Posúdenie zahŕňa p
 
 ## Testy, evidencia a reprodukcia
 
-Aktuálne výsledky, desktop/mobile light/dark obrázky a zoznam zmien sú v [I06 evidencii](google-routes-evidence/README.md). Finálne počty sa zapisujú až po dokončení kontrol.
+Aktuálne výsledky, desktop/mobile light/dark obrázky a zoznam zmien sú v I06 evidencii. Finálne počty sa zapisujú až po dokončení kontrol.
 
 Finálny výsledok: **Maven verify BUILD SUCCESS, 1468 testov, 0 failures/errors/skipped, 12:43 min; web 217 unit + 192 browser testov, typecheck/lint/build PASS; samostatný skutočný Spring HTTP/PostgreSQL/browser E2E 1 PASS.** Google provider v oboch integračných vrstvách bol lokálny HTTP stub, nie živé Google API.
 
@@ -259,7 +234,7 @@ Finálny výsledok: **Maven verify BUILD SUCCESS, 1468 testov, 0 failures/errors
 - GoogleRoutesQuoteIntegrationTest: skutočný Spring HTTP/security/CSRF + PostgreSQL Testcontainers + adaptér + lokálny Google stub + izolovaná testovacia tarifa + immutable DB snapshot/GET/owner/expiry.
 - Web unit a Playwright: presné DTO/CSRF/server fields, login/Google-only CUSTOMER, missing profile, expiry, stale/out-of-order/account switch, no POST replay, routing/tariff chyby, formatting, keyboard/light/dark/mobile/200 %/axe. Booking API a reálne Google požiadavky sú v testoch zakázané.
 
-Úplné backend overenie používa existujúci dokumentovaný Linux Maven/Temurin runner z [OIDC dokumentácie](google-authentication.md), nie GitHub Actions. Bez test filters/skip pri `sh mvnw -B -ntp verify`. Web: typecheck, lint, test, build, test:browser.
+Úplné backend overenie používa existujúci dokumentovaný Linux Maven/Temurin runner z OIDC dokumentácie, nie GitHub Actions. Bez test filters/skip pri `sh mvnw -B -ntp verify`. Web: typecheck, lint, test, build, test:browser.
 
 Pri prvom úplnom behu prešlo všetkých 1468 testov, ale Spring Boot repackage zlyhal pri `.jar.original` na Windows Docker bind mounte. Zdrojový kód a testy neboli príčinou; pôvodný verify sa preto neoznačuje ako úspešný build. Následný celý verify používa čerstvý anonymný Linux volume pre build `target`; checkout zostáva ten istý `dev`, nevzniká nový Git worktree. Z koreňa projektu možno postup zopakovať takto (nezapínajte súbežný Maven build nad tým istým výstupom):
 

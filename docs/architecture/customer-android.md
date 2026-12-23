@@ -6,11 +6,7 @@
 | status | CURRENT |
 | owner | Customer Android maintainer, Backend maintainer pre integračné hranice |
 | scope | Vnútorná architektúra Customer APK, mobilná relácia, quote a booking, lokálne recovery a tracking |
-| sources | [Gradle projekt](../../mobile/customer-android/settings.gradle.kts), [Customer zdroje](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/), [backend](backend.md), [dátový model](data-model.md), [matica](../FEATURE_MATRIX.md) |
-| checked_at | 2026-11-25 |
-| checked_ref_demo08 | 2026-11-27 · `922305777777205a7f04eee7b667a8019c778ad7` + zachovaný WIP. [Rozsah a overenia](../STATUS.md#demo-08-i). |
-| checked_ref | 922305777777205a7f04eee7b667a8019c778ad7 + AUTH-UX-01/AUTH-UX-02/CUST-UX-03/CUST-UX-04 WIP; aktuálna source identity a overenia v STATUS#auth-ux-01. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + ANDROID-INPUT-IME-20261125 WIP; source identity a overenia v STATUS#android-input-ime-20261125. Predchádzajúca referencia: 22cc02157703266eda28432f5e1bdf12f8443cc2 + lokálny CUST-UI-02/IME/Moje jazdy/MOBILE-UX-POLISH-01 WIP; aktuálna source identity a overenia v STATUS#mobile-ux-polish-01. Staršie sekcie zachovávajú pôvodnú provenance. |
-| checked_scope | CUST-UX-04: doladenie motion a zachovanie velocity pri retarget; evidencia v STATUS#cust-ux-04. Predchádzajúci scope: CUST-UX-03: floating glass navigácia a uchovanie Home camera state; evidencia v STATUS#cust-ux-03. Predchádzajúci scope: AUTH-UX-01: Identity V42, Customer verification/recovery a web fallback; konfigurácia a overenie v STATUS#auth-ux-01. Predchádzajúci scope: ANDROID-INPUT-IME-20261125: spoločné rámiky a keyboard/focus handling oboch APK; rozsah a gates v STATUS#android-input-ime-20261125. Predchádzajúci scope: MOBILE-UX-POLISH-01: natívny Customer/Driver cleanup a empty stavy; Driver earnings podľa MagicPath/research, UI PASS v uvedenom rozsahu, celkovo PARTIAL, visual PENDING; evidencia v STATUS#mobile-ux-polish-01. Predchádzajúci scope: Customer Moje jazdy podľa dodaného MagicPath ZIP: prezentácia, adresné mapping a scoped overview; evidencia v STATUS#customer-rides-magicpath. Predchádzajúci scope: Android IME fix: nastavenie okna oboch APK a cielený fyzický API 29 probe v STATUS#android-ime-fix. Predchádzajúci scope: CUST-UI-02: iba natívny Customer redesign, navigácia a scoped tracking renderer; UI PASS, integrácia PARTIAL, visual PENDING v STATUS#cust-ui-02. Predchádzajúci scope: MOBILE-BRAND-01: iba natívny branding oboch APK; výsledky v STATUS#mobile-brand-01. Predchádzajúci scope: CLEANUP-15: P3 CARD intent, V1/V2 recovery a testová provenance; historické I23–I26 zostávajú svojimi checkpointmi. Predchádzajúce rozsahy: RIDE-DETAIL-01 (2026-11-19): nová sekcia; ostatné sekcie zachovávajú pôvodnú provenance. Evidencia a source identity v STATUS#ride-detail-01. |
+| sources | [Gradle projekt](../../mobile/customer-android/settings.gradle.kts), [Customer zdroje](../../mobile/customer-android/app/src/main/java/eu/taxido/customer), [backend](backend.md), [dátový model](data-model.md), [matica](../FEATURE_MATRIX.md) |
 
 ## 1. Rozsah a baseline
 
@@ -24,12 +20,12 @@ Nastavenia Upozornenia vysvetľujú povolenie Android 13+, zamietnutie a blokova
 Foreground hint používa rozpočet existujúceho `RideViewModel`. Tap počká na obnovenie relácie,
 overí čerstvé `/me` a načíta konkrétny booking cez jeho owner GET. Prijatie FCM signálu neposúva
 stav jazdy alebo platby. Firebase zostáva bez privátnej build konfigurácie vypnutý.
-[Kontrakt, eventy a aktivačný checklist](../product/mobile-push-delivery.md).
+[Kontrakt, eventy a aktivačný checklist](push.md).
 
 Oprava IME z 2026-11-24: MainActivity explicitne vypína decor fitting cez
 `WindowCompat.setDecorFitsSystemWindows(window, false)`. Compose safeDrawing/IME padding zostáva
 vlastníkom insets aj na starších Androidoch; systémový resize nesmie druhýkrát zmenšiť formulár.
-Fyzické overenie API 29 a vlastnú source identity uvádza [STATUS](../STATUS.md#android-ime-fix).
+Fyzické overenie API 29 a vlastnú source identity uvádza [STATUS](../STATUS.md).
 
 Vstupné polia od opravy 2026-11-25 kreslia iba natívny rámik `OutlinedTextField`
 v `TaxidoTextField`; vonkajší focus rámik sa na ne nepridáva. Focus používa primary,
@@ -37,19 +33,19 @@ chyba danger a disabled utlmený border. Shell zostáva vlastníkom safeDrawing/
 paddingu, formuláre vlastnia scroll a spoločné pole cez `BringIntoViewRequester`
 zviditeľňuje aj label a supporting/error text pri focuse a zmene IME. Nevkladá ďalší IME padding.
 Adresy a diagnostické súradnice používajú rovnaké pole; telefón v profile ukončuje vstup cez Done.
-Rozsah overenia a neoverené gates: [STATUS](../STATUS.md#android-input-ime-20261125).
+Rozsah overenia a neoverené gates: [STATUS](../STATUS.md).
 
 Aktuálna statická referencia vychádza z `8a6a3cd8bcb59d34c8daef37125be57b137a530a` + P6 dokumentačný WIP.
 P3 je commitnutý v `6913f663bf1386a4e1fe73f3b46e6b501a2e0f78`; jeho predchádzajúce JVM 190/190,
-offline instrumentation 2/2 a build/lint výsledky patria presnej CLEANUP-05 identite v [STATUS](../STATUS.md#cleanup-15).
+offline instrumentation 2/2 a build/lint výsledky patria presnej CLEANUP-05 identite v [STATUS](../STATUS.md).
 Pôvodný DOC-03D2 baseline `b19555746af14826c8c0d56e68f31c274108e013` zostáva historický.
 CLEANUP-15 nespustil nový APK, device ani provider beh; nasadenie a live služby majú samostatné gates.
 
 AUTH-UX-01 (2026-11-25) pridáva nad existujúci I23 session owner natívny OTP/resend,
 credential-bound opravu pending adresy, recovery hint v no-backup úložisku a striktne validovaný
 HTTPS App Link do reset formulára. Reset token nie je editovateľný vstup ani durable stav.
-[Kontrakt a konfigurácia](../product/android-customer-authentication.md) vlastnia tieto nové hranice;
-[STATUS](../STATUS.md#auth-ux-01) vlastní overenie a CONFIGURATION_REQUIRED gates.
+[Kontrakt a konfigurácia](customer-auth.md) vlastnia tieto nové hranice;
+[STATUS](../STATUS.md) vlastní overenie a CONFIGURATION_REQUIRED gates.
 
 ## 2. Projekt, závislosti a zostavenie
 
@@ -251,7 +247,7 @@ kým je dokončená jazda PROCESSING/UNDER_REVIEW/UNCONFIRMED, existujúca jedin
 DEMO-06 zachová potvrdený draft aj quote počas vyhľadávania. Quote expiry pokračuje.
 Pozadie Home mapy používa jeden foreground location request a jednorazovú akciu kamery.
 Platný quote odovzdá dekódovanú serverovú cestu do existujúceho mapového adaptéra.
-[Route a quote kontrakt](../product/android-customer-quotes.md#demo-06-na-v43).
+Route a quote kontrakt.
 
 ## 7. Booking, idempotencia a recovery
 
@@ -285,7 +281,7 @@ Schema V1 zostáva čitateľná pre historické CASH recovery: známe Booking ID
 inak bounded discovery ACTIVE aj HISTORY (najviac desať strán po 20 položiek na scope).
 Aktuálny parser akceptuje CASH aj CARD. Neúplný, prázdny alebo nejednoznačný zoznam nepreukazuje,
 že Booking nevznikol; historický replay nesmie vytvoriť nový CASH Booking. Vymazanie APK/store neruší serverovú objednávku.
-Pôvodný CASH checkpoint [I25-A](../product/android-customer-booking-recovery.md) je historická referencia.
+Pôvodný CASH checkpoint I25-A je historická referencia.
 
 ```mermaid
 flowchart TD
@@ -322,7 +318,7 @@ a CARD metóda sú oddelené od potvrdenia úhrady.
 Z potvrdeného vlastného COMPLETED detailu `BookingCommands` najprv načíta stav a potom môže
 vykonať explicitný POST rating. Pri strate odpovede sa použije GET, výsledok sa priradí iba
 aktívnej session a vybranej jazde. Shell otvára existujúce FAQ s návratom na detail.
-[Aktuálny kontrakt DEMO-05](../product/android-customer-ride-status.md#aktuálny-kontrakt-demo-05-v43).
+Aktuálny kontrakt DEMO-05.
 
 Shell vlastní výber. `RideViewModel` viaže cancel alebo rating na jedného vlastníka mutácie,
 account ID, epochu relácie, booking ID a generáciu výberu. Zmena výberu ruší rozpracované čítanie.
@@ -336,7 +332,7 @@ refresh aktuálneho viditeľného výberu. Pre pôvodný výber ho môže pokry�
 požiadavke a pod platnou revíziou poverenia. Novší výber alebo invalidácia počas GET dostane
 po dokončení mutácie vlastné autoritatívne čítanie cez existujúcu SSE/REST koordináciu.
 Timeout odovzdá aktuálny výber tomu istému koordinátoru. Backend rozhoduje aj pri súbehu
-s pridelením vodiča. [Produktový kontrakt #45](../product/android-customer-ride-status.md#obnova-po-storne-client-fix-04).
+s pridelením vodiča. Produktový kontrakt #45.
 
 ## 9. Poloha, mapy a tracking
 
@@ -367,7 +363,7 @@ s pridelením vodiča. [Produktový kontrakt #45](../product/android-customer-ri
   serverovú hranicu, latenciu a monotónny limit 45 s. Bod sa maže aj pri strate
   viditeľnosti, oprávnenia alebo freshness. Core neuchováva históriu ani nedokladuje
   spotrebu batérie na fyzickom zariadení. Upload polohy vlastní Driver APK.
-  [I26 core](../product/i26-customer-tracking-core.md)
+  I26 core
 - **Marker vodiča.** Mapa kreslí potvrdený bod ako autíčko zhora otočené podľa smeru medzi dvoma
   potvrdenými bodmi; server smer neposiela a kompas sa nepoužíva. Kým smer nie je známy (aj po
   medzere dlhšej než 45 s alebo skoku nad 1 km), ukáže neutrálny vzpriamený odznak s autom. Státie a
@@ -423,18 +419,10 @@ Predchádzajúce offline testy nepreukazujú live PSP, produkčnú PKI alebo fyz
 | Create, recovery a lifecycle | [BookingCreateTest](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/BookingCreateTest.kt) pre stratu odpovede po commite, nový procesový graf nad uloženým zámerom, rovnaký replay kľúč a oddelenie účtov, [BookingCreateE2eDeviceTest](../../mobile/customer-android/app/src/androidTest/java/eu/taxido/customer/BookingCreateE2eDeviceTest.kt), [RideLifecycleTest](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/RideLifecycleTest.kt), [CrossAppE2eDeviceTest](../../mobile/customer-android/app/src/androidTest/java/eu/taxido/customer/CrossAppE2eDeviceTest.kt) a serverový [BookingCreationIntegrationTest](../../backend/src/test/java/eu/taxido/backend/BookingCreationIntegrationTest.java). |
 | Tracking | [CustomerTrackingTest](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/CustomerTrackingTest.kt) pre freshness, backoff a session race, [CustomerTrackingDeviceTest](../../mobile/customer-android/app/src/androidTest/java/eu/taxido/customer/CustomerTrackingDeviceTest.kt) a [LiveCustomerTrackingDeviceTest](../../mobile/customer-android/app/src/androidTest/java/eu/taxido/customer/LiveCustomerTrackingDeviceTest.kt) pre opt-in čítací harness. Názov harnessu sám nepreukazuje živý Google provider ani fyzickú GPS. |
 
-Aktuálny P3 testový rozsah dopĺňajú [PaymentIntentTest](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/PaymentIntentTest.kt) a [BookingConfirmationDeviceTest](../../mobile/customer-android/app/src/androidTest/java/eu/taxido/customer/BookingConfirmationDeviceTest.kt); predchádzajúce výsledky a source identita sú v [STATUS](../STATUS.md#cleanup-15).
+Aktuálny P3 testový rozsah dopĺňajú [PaymentIntentTest](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/PaymentIntentTest.kt) a [BookingConfirmationDeviceTest](../../mobile/customer-android/app/src/androidTest/java/eu/taxido/customer/BookingConfirmationDeviceTest.kt); predchádzajúce výsledky a source identita sú v [STATUS](../STATUS.md).
 
-Historické I23/I24 emulator/server checkpointy a I25 cross-app výsledky patria svojim
-revíziám a fixture podmienkam. I26 dokumentuje opt-in core vrátane emulátora a kontrolovaného
-serverového toku. DOC-03D2 vykonal statickú kontrolu. JVM, instrumentácia, build, reálny
-provider, fyzický GPS/OEM/TalkBack, vizuálne schválenie a podpísaný release nemajú nový
-výsledok na `checked_ref`.
-[I23 foundation](../product/android-customer-foundation.md),
-[I24 route](../product/android-customer-route-builder.md),
-[I25 evidencia](../design/cust03-evidence/README.md),
-[I26 evidencia](../product/i26-customer-tracking-core.md),
-[STATUS](../STATUS.md).
+Debug/UAT prepínače, v release vždy vypnuté: `-Ptaxido.uat.customerSse=true`,
+`-Ptaxido.uat.customerTrackingSse=true`, `-Ptaxido.uat.rideTracking=true` a `-Ptaxido.uat.push=true`.
 
 Hlavné hranice údržby sú bounded discovery pri neznámom ID, blokujúci poškodený zámer bez
 automatického cleanupu, zatiaľ nemapované rozšírené údaje RIDE-DETAIL-01 a vypnutá integrácia tracking renderera.
@@ -455,7 +443,7 @@ Backend detail navyše poskytuje stop `name/formattedAddress/placeId/source/veri
 budúcej adaptácie Places labelov majú UNKNOWN/UNVERIFIED nullable opisy. Rating endpoint
 `POST /api/v1/bookings/{id}/rating` a booking-scoped fotografia sú dostupné aj s existujúcim bearer
 transportom, no Android na ne touto úlohou nepridáva UI ani duplikovanú business logiku.
-Statická kompatibilita nie je fyzický device PASS. Výsledky/hranice: [STATUS](../STATUS.md#ride-detail-01).
+Statická kompatibilita nie je fyzický device PASS. Výsledky/hranice: [STATUS](../STATUS.md).
 
 ## Natívny branding a štart (MOBILE-BRAND-01)
 
@@ -481,7 +469,7 @@ Asynchrónny bootstrap a jeho existujúce recovery/session obrazovky ostávajú 
 splash nečaká na sieť. Nepribudla Activity, Compose splash ani zmena edge-to-edge/routingu.
 Etapa MOBILE-BRAND-01 je podľa výslovného schválenia používateľa 2026-11-24 uzavretá ako PASS.
 Existujúce výsledky, NOT_RUN kontroly presunuté do všeobecnej predprodukčnej validácie
-a samostatný vizuálny súhlas PENDING vlastní [STATUS](../STATUS.md#mobile-brand-01).
+a samostatný vizuálny súhlas PENDING vlastní [STATUS](../STATUS.md).
 
 <a id="cust-ui-02"></a>
 ## CUST-UI-02 — natívny Customer redesign
@@ -542,7 +530,7 @@ Nezobrazuje fake udalosti, počty, unread badge alebo falošnú operáciu mark-a
 - Samostatné licenčné overenie distribuovaných vozidiel pred release; nahradiť glyph First Class iba schváleným originálom.
 
 MOBILE-BRAND-01 (splash, približne 150 dp logo, fade-out, launcher vrstvy) sa nemenia.
-Vykonané kontroly, source identity a vizuálne schválenie vlastní [STATUS](../STATUS.md#cust-ui-02).
+Vykonané kontroly, source identity a vizuálne schválenie vlastní [STATUS](../STATUS.md).
 
 <a id="customer-rides-magicpath"></a>
 ### Moje jazdy — korekcia podľa priloženého MagicPath ZIP (2026-11-24)
@@ -562,7 +550,7 @@ Adresy sa čítajú z existujúcich BookingListItem.Stop a BookingView.Stop DTO,
 nepribudol backend endpoint, migrácia, reverse geocoding ani query na každý detail zoznamu.
 Základné booking/cursor/security projekcie zostávajú regresne porovnávané aj pri aditívnych adresách.
 Session, platby, provider flags, IME oprava a branding zostávajú zachované.
-Overenia a zostávajúce obmedzenia: [STATUS](../STATUS.md#customer-rides-magicpath).
+Overenia a zostávajúce obmedzenia: [STATUS](../STATUS.md).
 
 <a id="mobile-ux-polish-01"></a>
 ### MOBILE-UX-POLISH-01 — stavové ilustrácie a UX cleanup (2026-11-24)
@@ -588,7 +576,7 @@ testovom Activity extra `taxido.test.routeDiagnostics=true`. Normálny debug aj 
 ich skrývajú. Existujúce syntetické E2E testy opt-in zadávajú výslovne; bezpečnostné assertiony
 a provider flagy sa nemenili. Serverové quote/booking/payment a recovery pravidlá zostávajú pôvodné.
 Natívny splash a predchádzajúca IME oprava sú zachované.
-Rozsah overení, dirty source identity a PREVIEW dôkazy: [STATUS](../STATUS.md#mobile-ux-polish-01).
+Rozsah overení, dirty source identity a PREVIEW dôkazy: [STATUS](../STATUS.md).
 
 ## CUST-UX-03 — floating glass navigácia
 
@@ -619,7 +607,7 @@ Kamera, opt-in map enable a fail stav Home mapy sú v CustomerHomeMapState cez c
 remember v authenticated epoch shellu; kamera ani súradnice sa nezapisujú do Bundle alebo súboru.
 GoogleMap sa stále pripája a odpája cez pôvodný SDK Compose lifecycle pri vstupe/odchode;
 nie je držaná skrytá aktívna mapa ani nový platform lifecycle owner. Stav sa zahodí pri zmene
-session epoch/prístupu. Overenie a neoverené live-map gates vlastní [STATUS](../STATUS.md#cust-ux-03).
+session epoch/prístupu. Overenie a neoverené live-map gates vlastní [STATUS](../STATUS.md).
 
 Doplnenie podľa používateľa: kapsulu možno ťahať horizontálne. Počas dotyku indikátor
 sleduje prst, po pustení sa zvolí najbližšia položka a pružina dokončí usadenie.
@@ -665,4 +653,4 @@ motion duration scale. Glass fallback, routes, obsah, kamera aj platform owners 
 
 [Oficiálny kontrakt Animatable](https://developer.android.com/reference/kotlin/androidx/compose/animation/core/Animatable)
 vlastní kontinuitu pri animateTo; vykonané overenia, zdrojová identita, videá a hranice
-výkonového dôkazu sú v [STATUS](../STATUS.md#cust-ux-04).
+výkonového dôkazu sú v [STATUS](../STATUS.md).

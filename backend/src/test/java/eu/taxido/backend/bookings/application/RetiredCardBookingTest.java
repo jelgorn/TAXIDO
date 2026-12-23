@@ -13,7 +13,6 @@ import eu.taxido.backend.notifications.application.PushEvents;
 import eu.taxido.backend.payments.application.AuthorizedIntentAccess;
 import eu.taxido.backend.payments.application.PaymentService;
 import eu.taxido.backend.pricing.application.QuoteService;
-import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 

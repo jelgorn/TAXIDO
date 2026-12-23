@@ -10,7 +10,6 @@ import eu.taxido.backend.notifications.application.*;
 import eu.taxido.backend.notifications.infrastructure.RoutingCipher;
 import eu.taxido.backend.notifications.repository.PushRepository;
 import org.junit.jupiter.api.*;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;

@@ -3,17 +3,10 @@
 | Field | Value |
 | --- | --- |
 | type | REFERENCE |
-| checked_ref_web_ux_payment_03_final | 2026-12-16 · `60762a0241516de28c579eb96ce648c832ee3963` + rozpracovaný `codex/web-color-01`. [Overenie](../STATUS.md#web-ux-payment-03-final). |
-| checked_ref_web_ux_payment_03 | 2026-12-16 · `60762a0241516de28c579eb96ce648c832ee3963` + rozpracovaný `codex/web-color-01`. [Overenie](../STATUS.md#web-ux-payment-03). |
-| checked_ref_pay_08 | 2026-12-12 · branch `codex/26-financial-consistency` over `d3440cc2be9b9c98894f7e6201918e34321e55bf`. [Verification](../STATUS.md#pay-08). |
-| checked_ref_data_fix_01 | 2026-11-30 · `main` / `d3ec612bcc00305b51e62d684402b230009d3567` + DATA-FIX-01 WIP; authorization read semantics. [Verification](../STATUS.md#data-fix-01). |
 | status | CURRENT |
 | owner | Backend/payments maintainer; Web and Customer Android maintainers |
 | scope | New card-only bookings, durable GoPay operations, historical payment reads |
-| checked_at | 2026-11-26 |
-| checked_ref | `dev` / `922305777777205a7f04eee7b667a8019c778ad7` + WIP. [DEMO-13-I](../STATUS.md#demo-13-i), [DEMO-02-PREP](../STATUS.md#demo-02-prep). |
-| checked_scope | V42 controlled native checkout/recovery, general staging admission OFF and Next.js controlled payment regressions. Historical provider and Full-App runs keep their own revisions. |
-| sources | [ADR-004](adr-004-card-only-gopay.md), [payments module](../../backend/src/main/java/eu/taxido/backend/payments), [V36–V40](../../backend/src/main/resources/db/migration), [verification](../STATUS.md#gopay04a), [Sandbox runbook](../operations/gopay-sandbox.md) |
+| sources | [ADR-004](adr-004-card-only-gopay.md), [payments module](../../backend/src/main/java/eu/taxido/backend/payments), [V36–V40](../../backend/src/main/resources/db/migration), [verification](../STATUS.md), [Sandbox runbook](../operations/gopay-sandbox.md) |
 
 ## WEB-UX-PAYMENT-03-FINAL
 
@@ -27,7 +20,7 @@ Zmena prezentácie z 15. 12. 2026 zachováva kontrakty a pravidlá obnovy z PAYM
 
 Na detaile kartovej jazdy v stave `SEARCHING` sa zobrazí samostatný panel. Hľadanie indikuje iba aktuálny stav pri dostupnom spojení, bez neistého storna a s overeným záznamom `GOPAY / AUTHORIZED`. Web nemá údaj o aktivácii dispatch workera, kandidátoch ani o odoslanej ponuke. Stav jazdy a povolenie storna naďalej určuje Booking. Pri zmene stavu panel opustí existujúci detail automaticky cez SSE alebo REST.
 
-Pri povolenej konfigurácii sa pre hľadanie načíta mapa cez existujúci Google loader bez Places. Google SDK dostane bod nástupu a oblasť mapy. Nepoužívajú sa dáta vodiča, ďalšie body ani čas príchodu. Zobrazenie polohy priradeného vodiča naďalej vyžaduje samostatnú voľbu. [Overenie a obmedzenia](../STATUS.md#web-ux-payment-03).
+Pri povolenej konfigurácii sa pre hľadanie načíta mapa cez existujúci Google loader bez Places. Google SDK dostane bod nástupu a oblasť mapy. Nepoužívajú sa dáta vodiča, ďalšie body ani čas príchodu. Zobrazenie polohy priradeného vodiča naďalej vyžaduje samostatnú voľbu. [Overenie a obmedzenia](../STATUS.md).
 
 ## WEB-UX-PAYMENT-02
 
@@ -60,15 +53,7 @@ flowchart LR
 
 Pri neúspešnom pokuse sa po plnom návrate obnovuje objednávaná trasa, poradie bodov a kategória z existujúceho owner GET konkrétnej ponuky. Klient znova overí účet, ID a cenovú väzbu z journalu. Ak server už ponuku nemá, rozhranie ponúkne výslovný nový výber po finančnom uzavretí pokusu. Zobrazenie obnovených bodov používa všeobecné popisy, keď API nevrátilo pôvodný používateľský popis. Súradnice a prijatie ceny ostávajú v pamäti.
 
-Pri úplnej strate `sessionStorage` môže zákazník otvoriť vzniknutú jazdu cez vlastnený zoznam. Web bez identifikátora nepriradí rozpracovanú autorizáciu k používateľovi podľa návratovej URL. Pri neúplnom ochrannom zápise GET ostáva použiteľná cesta cez podporu. [Overenie](../STATUS.md#web-ux-payment-02).
-
-## Historical CLEANUP-15 delivery and verification boundary
-
-P3 Customer CARD/recovery, P4 Driver and the V41 Full-App test repair are locally committed.
-[STATUS](../STATUS.md#cleanup-15) owns their prior tested identities and distinct results; CLEANUP-15 adds no application run.
-The full-app browser uses `ignoreHTTPSErrors: true`; it is not a production PKI check.
-GoPay is mocked there, payment stays AUTHORIZED and CAPTURE is queued only. Live provider, physical device,
-production capture, visual/release approval remain separate gates. Historical V40 A/B artifacts do not prove V41 runtime.
+Pri úplnej strate `sessionStorage` môže zákazník otvoriť vzniknutú jazdu cez vlastnený zoznam. Web bez identifikátora nepriradí rozpracovanú autorizáciu k používateľovi podľa návratovej URL. Pri neúplnom ochrannom zápise GET ostáva použiteľná cesta cez podporu. [Overenie](../STATUS.md).
 
 ## Activation and product authority
 
@@ -118,7 +103,7 @@ Spring/DB instance. The test verifies one Booking, intent, accepted offer and re
 one CREATE/ASSIGN/ARRIVE/START/COMPLETE audit each; and release of capacity. After COMPLETE,
 the payment remains **controlled AUTHORIZED**, with one READY CAPTURE operation. The worker
 is not scheduled and no CAPTURE/VOID/REFUND is executed, including by the controlled provider.
-This is not real GoPay PAID/CAPTURED or Sandbox scenario B. [Results](../STATUS.md#full-app-e2e-01).
+This is not real GoPay PAID/CAPTURED or Sandbox scenario B. [Results](../STATUS.md).
 
 ### WEB-SEC-01: proposed isolated CASH workflow (not activated)
 
@@ -195,7 +180,7 @@ booking, method, amount and currency before rendering a payment state.
 
 Removing the private file or reaching its closing time closes new admission. Keep binding, status,
 notification and compensation available for existing consent. See the [runbook](../operations/gopay-sandbox.md#demo-13-i-native-admission)
-and [verification](../STATUS.md#demo-13-i).
+and [verification](../STATUS.md).
 
 `PaymentIntent` remains the booking consent owner. V36–V39 add provider snapshots, leased
 operations, verified observations, callback coalescing, reconciliation request identities and
@@ -334,7 +319,7 @@ revision orders projection changes. Historical STATUS-keyed financial events ret
 key and reference. Repair of a regressed legacy capture appends RECONCILE/CAPTURED with a
 payment-scoped key and the original CAPTURE reference, preserving one logical capture effect.
 Observation, provider fact, receipt revision, payment event and claim completion commit together.
-See the [local acceptance evidence](../STATUS.md#pay-08).
+See the [local acceptance evidence](../STATUS.md).
 
 The capture deadline conservatively uses intent creation + four days, based on the documented
 [preauthorization window](https://help.gopay.com/en/articles/16847057-pre-authorised-payments).
@@ -410,7 +395,7 @@ Historical CARD/CASH detail/list labels are accurate. No local Booking construct
 
 Configuration, real Sandbox execution, operational reconciliation and rollback are in the
 [Sandbox runbook](../operations/gopay-sandbox.md). Gate results/source identity belong to
-[STATUS](../STATUS.md#gopay03), implementation/activation to [FEATURE_MATRIX](../FEATURE_MATRIX.md#t5).
+[STATUS](../STATUS.md), implementation/activation to [FEATURE_MATRIX](../FEATURE_MATRIX.md).
 
 <a id="legacy-intent-retention-v52"></a>
 ## Legacy DEMO intent retention (DATA-FIX-03A)
@@ -421,21 +406,11 @@ V52 filters for `mode='DEMO'`, no authorization or claim, and an expiry strictly
 
 Any booking for the intent or its quote, bound payment record, GoPay payment, reconciliation request, or sandbox approval for the intent or its quote excludes it. The GoPay payment parent covers operation, observation, audit and financial reservation dependencies. The quote remains available as a separate pricing record.
 
-The SQL entry point requires `READ COMMITTED` and rejects other isolation levels before any write. The policy row serializes batches. The nonwaiting share lock excludes concurrent sandbox approval writes before candidate selection takes its snapshot. A writer that holds the conflicting lock first causes a sanitized `503` and the operator can retry with the same key. Candidates are ordered by expiry and ID and locked with `FOR UPDATE SKIP LOCKED`. Foreign keys remain the final guard for physical references. Deletion of the selected intent events and intents and insertion of the immutable batch receipt commit together. The same actor and key return the original batch ID and count while the policy is enabled. [Final verification](../STATUS.md#data-fix-03a-final).
+The SQL entry point requires `READ COMMITTED` and rejects other isolation levels before any write. The policy row serializes batches. The nonwaiting share lock excludes concurrent sandbox approval writes before candidate selection takes its snapshot. A writer that holds the conflicting lock first causes a sanitized `503` and the operator can retry with the same key. Candidates are ordered by expiry and ID and locked with `FOR UPDATE SKIP LOCKED`. Foreign keys remain the final guard for physical references. Deletion of the selected intent events and intents and insertion of the immutable batch receipt commit together. The same actor and key return the original batch ID and count while the policy is enabled. [Final verification](../STATUS.md).
 
 Sandbox admission takes the approval table write lock before locking the approval row and reserving the V46 budget. After consuming approval, it checks the actual database time against the quote deadline, approval deadline and end of the budget window. Expiry rolls back consumption and reservation and causes the enclosing checkout transaction to roll back its `CREATE`. The worker still checks expiry before provider work. [Sandbox admission runbook](../operations/gopay-sandbox.md).
 
-The function signature, runtime grant and receipt format continue across V51 and V52. The V51 application can call the V52 function. A staging rollback that swaps application artifacts still requires matching migration manifests. See the [verification and deployment gate](../STATUS.md#data-fix-03a-final).
-
-## Historical WEB-PAY-01A checkpoint (superseded runtime, evidence preserved)
-
-# WEB-PAY-01A — Payment intent before Booking
-
-Baseline: `5b32eece480e375773f3cab0e40dd80eac65d6fb`, branch `dev`. This decision supersedes WEB-PAY-01's creation of SEARCHING Bookings before authorization. No real money moves.
-
-## Root cause and resulting behavior
-
-WEB-PAY-01 inserted CARD Booking and its payment record before asking the demo adapter. REJECTED/UNKNOWN therefore became real SEARCHING rows, blocked later by dispatch. New CARD requests now persist an independent PaymentIntent first. Only a durable successful server authorization permits the Booking transaction. REJECTED, UNKNOWN, PENDING_AUTHORIZATION and EXPIRED have no Booking ID. CASH keeps the existing explicit `/bookings` flow.
+The function signature, runtime grant and receipt format continue across V51 and V52. The V51 application can call the V52 function. A staging rollback that swaps application artifacts still requires matching migration manifests. See the [verification and deployment gate](../STATUS.md).
 
 ## Data model and migrations
 
@@ -508,30 +483,6 @@ V29 copies only IDs of actual pre-migration CARD Bookings to a read-only legacy 
 
 Dispatch algorithm is unchanged. The new Booking does not exist before authorization, so offers/reservations cannot be attached to failed attempts. A successful bound Booking uses existing authorized-payment readiness checks. CASH readiness and legacy CARD blocks remain. Existing settlement stays explicit ADMIN demo-only and idempotent.
 
-## Verification
-
-Verified 2026-11-03 against disposable PostgreSQL 17.11 containers. Final results:
-
-| Check | Result |
-| --- | --- |
-| Selected backend tests, 16 classes | **892 passed**, zero failures/errors/skips in final per-class reports |
-| Web unit tests | **200 passed** |
-| Browser contract suite | **143 passed** (142 final-suite cases plus the corrected-origin proxy case rerun separately) |
-| Real HTTPS demo gate | **4 passed**: CASH full lifecycle/settlement/history/new session; CARD same; REJECTED lost response/reload; UNKNOWN lost response/reload/reconciliation |
-| Next production build, TypeScript, ESLint | PASS |
-| V28 checksum/content unchanged | PASS |
-| Scoped whitespace/diff check | PASS |
-
-Backend classes: BookingCreationIntegrationTest (68), RuntimeLeastPrivilegeIntegrationTest (86), ModuleBoundaryTest (14), RideCompletionIntegrationTest (93), BookingStateIntegrationTest (43), BookingReceiptIntegrityIntegrationTest (53), DemoPaymentPolicyTest (2), PaymentStatusTest (2), HistoricalClosureIntegrityIntegrationTest (101), DispatchOffersIntegrationTest (70), DispatchAcceptanceIntegrationTest (74), RideRecoveryIntegrationTest (129), AdminDispatchOfferIntegrationTest (80), AdminDispatchReadIntegrationTest (43), BookingFulfillmentIntegrationTest (32), CustomerDispatchDriverHttpLifecycleIntegrationTest (2). Counts are unique cases across the selected classes, not a claim that the entire repository suite ran.
-
-Reproduce backend checks from `backend` using `mvnw.cmd -q -Dtest=<comma-separated classes above> -DargLine=-Djdk.net.unixdomain.tmpdir=C:/Temp/taxido-pay-java test`. The ASCII temporary directory is a Windows testcontainer runtime accommodation. Existing suites were retained; migration expectations now target V30. Historical snapshot checks explicitly account for the new NULL column while continuing to compare every pre-existing value and reject unexpected backfills. The logout-during-adapter test uses the existing live-session boundary's 403 response contract.
-
-Web: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, then `npx playwright test --config=playwright.spring.config.ts` against a production Next server built with backend enabled and `TAXIDO_BACKEND_ORIGIN=http://127.0.0.1:8081` (the proxy fixture binds that port). The initial proxy failures were test-build origin mismatches, corrected without changing its assertions. CARD contract failures found the shared client's missing intent idempotency allowlist and were fixed there.
-
-HTTPS: `ops/staging/Run-NextHttpsGate.ps1 -ConfirmIsolated -DemoPayments -PrivateDirectory <new private ASCII path> -Node <Node 24 executable> -Nginx <nginx executable>`. On this Windows workspace, invoke through an ASCII drive alias to avoid the known Turbopack Unicode path issue. Final marker: `HTTPS_BOOKING_CREATE_SPRING_E2E_PASS`. The certificate is isolated/self-signed; public PKI was not verified. Test-only outcome switches and lost-response injection exist solely in backend test fixtures behind explicit isolated HTTPS configuration and a private control key; no production client can select outcomes.
-
-Tests cover CASH, success/rejection/unknown, durable receipts, lost response, duplicate and parallel create, exactly-one binding/adapter execution, authorization outside transaction, failed binding recovery, quote expiry before/after authorization, sessions/CSRF/ownership, production denial, dispatch, legacy migration, immutable audit, runtime least privilege, retention default-off/age/eligibility/batch/replay, checkout/history and real HTTPS nginx → Next → Spring → PostgreSQL.
-
 ## Production limits
 
 This is an isolated DEMO system, not production card processing. Existing DemoPaymentPolicy remains fail-closed outside explicit demo/UAT profiles and private enablement; prod and mixed prod profiles cannot authorize demo cards. No real money or card data is handled.
@@ -542,41 +493,3 @@ Legacy Booking-bound adapter operations still use the existing transaction bound
 
 
 <a id="web-ux02"></a>
-## WEB UX-02 — customer payment presentation and source audit
-
-Presentation only; no backend contract, financial policy or migration change. The card row
-uses “Platba kartou”, secondary “Cez GoPay” and the unmodified official light-background logo
-from [GoPay banners](https://help.gopay.com/en/articles/16847098-gopay-banners)
-([original SVG](https://static1.gopaycdn.com/images/gopay-logo/default.svg)). No unsupported
-card-scheme, Apple Pay or Google Pay badges are advertised.
-
-The existing flow creates a durable intent only after explicit quote acceptance. Its verified
-hosted gwUrl is opened by redirect; TAXIDO never collects PAN/CVC/expiry. Return query parameters
-cannot prove success: owned intent and Booking GET recovery remain authoritative. Capability
-loading/error/unavailable states do not advertise a usable checkout. A changed price shows the
-previous estimate; unchanged pricing still requires the original explicit acceptance action.
-
-Current source audit (not a new live GoPay verification):
-
-- GoPayConfiguration has separate Sandbox/Production hosts and credentials. Checkout activation
-  explicitly requires Sandbox, enabled worker and verification reference. Production transport
-  scaffolding therefore does not establish a usable production checkout; configuration alone is
-  insufficient under the current guard. This UX task does not relax it.
-- GoPayPaymentGateway sends PAYMENT_CARD only and preauthorization=true. GoPayLifecycle verifies
-  the provider result/binding before createAuthorizedCard; notifications enqueue status work and
-  do not directly mark a payment successful. Stable keys and durable unknown-operation handling
-  remain unchanged. Failure/reload/replay/forged-return browser regressions use explicit fixtures.
-- Completion queues a full original-amount CAPTURE; CANCELLED/EXPIRED/ABORTED queue VOID when
-  eligible. Capture is guarded before intent.createdAt + 4 days. Expiring holds are monitored
-  six hours before that bound. Operational expiry reconciliation/release has not been newly
-  executed here. Higher final fares, uplift authorization and partial capture are not implemented
-  by this presentation task; the existing snapshot/capture uses the originally authorized amount.
-- GoPay documents a four-day guaranteed preauthorization window and separately activated production
-  preauthorization in its [official v3 documentation](https://doc.gopay.com/). No generic “charged
-  after the ride” promise is shown before actual authorization or for disabled/unverified checkout.
-
-Customer payment statuses: AUTHORIZED → reserved amount; CAPTURED → successful payment;
-VOIDED → reservation released; REFUNDED → returned payment; UNKNOWN/RECONCILIATION_REQUIRED →
-waiting for confirmation. Historical DEMO states never imply real payment and SANDBOX remains
-explicit. These strings do not create or change a financial state. The production provider,
-callback, hold expiry, capture/void and changed-fare gates remain separate [STATUS gates](../STATUS.md#web-ux02).

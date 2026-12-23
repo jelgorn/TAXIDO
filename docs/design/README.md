@@ -1,21 +1,21 @@
-> **DRV-02C:** nová Navigation a samostatná Recovery prezentácia na DS-01/C2/Lato nad zachovaným MN01/I22. [Implementácia](drv02c-driver-navigation-recovery.md), [referencie](drv02c-reference-comparison.md), [aktuálna evidencia a gates](drv02c-evidence/README.md). **VISUAL_APPROVAL_PENDING**, live Google BLOCKED, Issue #16 OPEN / INCONCLUSIVE.
+> **DRV-02C:** nová Navigation a samostatná Recovery prezentácia na DS-01/C2/Lato nad zachovaným MN01/I22. Implementácia, referencie, aktuálna evidencia a gates. **VISUAL_APPROVAL_PENDING**, live Google BLOCKED, Issue #16 OPEN / INCONCLUSIVE.
 
-> **DRV-02B:** nová Active Ride prezentácia ASSIGNED/ARRIVED/IN_PROGRESS, explicitné potvrdenia a serverové receipts nad zachovaným I22. [Implementácia](drv02b-driver-active-ride.md), [porovnanie referencií](drv02b-reference-comparison.md), [aktuálne gates](drv02b-evidence/README.md). **VISUAL_APPROVAL_PENDING**, Issue #16 OPEN / INCONCLUSIVE; DRV-02C v samostatnej evidencii.
+> **DRV-02B:** nová Active Ride prezentácia ASSIGNED/ARRIVED/IN_PROGRESS, explicitné potvrdenia a serverové receipts nad zachovaným I22. Implementácia, porovnanie referencií, aktuálne gates. **VISUAL_APPROVAL_PENDING**, Issue #16 OPEN / INCONCLUSIVE; DRV-02C v samostatnej evidencii.
 
-> **DRV-01:** nový Driver Android shell, Login a stavový Home na DS-01/C2/Lato; serverová presence, GPS/FGS a pôvodné ponuky/I22/MN01 zachované. [Shell](drv01-driver-shell.md), [Home](drv01-driver-home.md), [mapová hranica](drv01-map-sdk-boundary.md), [aktuálne testy a screenshoty](drv01-evidence/README.md). DRV-02 prezentácia čaká; **VISUAL_APPROVAL_PENDING**, **LIVE_GOOGLE_BLOCKED**, D2B/D2-LIVE BLOCKED, fyzický TalkBack/OEM NOT RUN.
+> **DRV-01:** nový Driver Android shell, Login a stavový Home na DS-01/C2/Lato; serverová presence, GPS/FGS a pôvodné ponuky/I22/MN01 zachované. Shell, Home, mapová hranica, aktuálne testy a screenshoty. DRV-02 prezentácia čaká; **VISUAL_APPROVAL_PENDING**, **LIVE_GOOGLE_BLOCKED**, D2B/D2-LIVE BLOCKED, fyzický TalkBack/OEM NOT RUN.
 
 > **CUST-03 / I25:** CASH create a šifrované durable recovery, ACTIVE/detail/assignment/cancel/HISTORY a skutočný Android↔Android AD03 lifecycle.
-> Samostatné [A/B/C gates a aktuálne výsledky](cust03-evidence/README.md). **VISUAL_APPROVAL_PENDING**, fyzický TalkBack/OEM OPEN, D2B/D2-LIVE BLOCKED; KMP/iOS ON HOLD.
+> Samostatné A/B/C gates a aktuálne výsledky. **VISUAL_APPROVAL_PENDING**, fyzický TalkBack/OEM OPEN, D2B/D2-LIVE BLOCKED; KMP/iOS ON HOLD.
 
 # TAXIDO — schválený UI/UX smer a implementačné pravidlá
 
-**CUST-AP01:** Customer Android má nové Login/Register/Verify/Password Reset a Profile Onboarding/Detail/Edit nad CUST-01/CUST-02/DS-01. Account/Profile už nepoužívajú LegacyPresentation; celé aktuálne Customer UI používa C2/Lato. [Account](cust-ap01-account-experience.md), [Profile](cust-ap01-profile-experience.md), [security/navigácia](cust-ap01-security-navigation.md), [referencie](cust-ap01-reference-comparison.md), [aktuálne gates](cust-ap01-evidence/README.md). **VISUAL_APPROVAL_PENDING**, fyzická accessibility otvorená, CUST-03/I25 implementované v samostatných A/B/C gates, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
+**CUST-AP01:** Customer Android má nové Login/Register/Verify/Password Reset a Profile Onboarding/Detail/Edit nad CUST-01/CUST-02/DS-01. Account/Profile už nepoužívajú LegacyPresentation; celé aktuálne Customer UI používa C2/Lato. Account, Profile, security/navigácia, referencie, aktuálne gates. **VISUAL_APPROVAL_PENDING**, fyzická accessibility otvorená, CUST-03/I25 implementované v samostatných A/B/C gates, D2B/D2-LIVE BLOCKED, KMP/iOS ON HOLD.
 
 **Aktualizácia:** 29. 10. 2026 · **Zdroj:** používateľom dodaný `TAXIDO-05-Developer-Handoff-Pack.zip` (blueprint v1.0 a `design-tokens.reference.json`).
 **Stav:** nový produktový/UI smer schválený na používanie pri ďalšom vývoji; **nie** vyhlásenie, že existujúci web/Android runtime už používa nový design system.
 **Dôležité:** ZIP obsahuje implementačný blueprint a referenčné tokeny, ale **nie HTML/PNG vizuálne prototypy** 03M/03N/03O a 04A–04C, na ktoré blueprint odkazuje. CUST-01 dodatočne našlo 03M/04B2/04C v inom Downloads archíve; pozri novú provenienciu. Samostatný 04A a finálne schválenie kompozície ostávajú otvorené. Originálny blueprint a JSON sú od DS-01 importované bez obsahových úprav; oba SHA-256 presne zodpovedajú zadaniu. [Pôvod, tokenová architektúra a odchýlky](ds01-token-architecture.md).
 
-**DS-01-A:** implementovaný izolovaný C2/Lato token contract a nové Button/Surface primitives pre React, Customer Compose a Driver Compose. Staré obrazovky, ich themes a business logika neboli prestavané. [Kontrakty](ds01-component-contracts.md), [skutočné testy/screenshoty a hranice](ds01-evidence/README.md). CUST-01 nahrádza shell/Home, CUST-02 Route/category/quote a CUST-AP01 Account/Profile; CUST-03/I25 teraz používa tento základ; samostatné A/B/C dôkazy sú dostupné.
+**DS-01-A:** implementovaný izolovaný C2/Lato token contract a nové Button/Surface primitives pre React, Customer Compose a Driver Compose. Staré obrazovky, ich themes a business logika neboli prestavané. [Kontrakty](ds01-component-contracts.md), skutočné testy/screenshoty a hranice. CUST-01 nahrádza shell/Home, CUST-02 Route/category/quote a CUST-AP01 Account/Profile; CUST-03/I25 teraz používa tento základ; samostatné A/B/C dôkazy sú dostupné.
 
 ## ZÁVÄZNÉ SPRESNENIE OD VLASTNÍKA (29. 10. 2026): kompletne NOVÉ UI/UX
 
@@ -64,4 +64,4 @@ Historický handoff vznikol pri práci priamo na `dev`. Aktuálny proces definuj
 - **DS-00:** audit v chate; **DS-01-A:** izolovaný token/komponentový základ implementovaný, výsledky v novej evidencii. CUST-01/CUST-02/CUST-AP01 nahrádzajú všetky aktuálne Customer obrazovky; ďalšie produktové a I25 rezy čakajú.
 - **iOS/KMP:** ON HOLD.
 
-Pozri [frontend roadmapu](../product/frontend-mvp-roadmap.md) a [mobilnú produktovú architektúru](../product/mobile-product-architecture.md).
+Pozri frontend roadmapu a [mobilnú produktovú architektúru](../product/mobile-product-architecture.md).

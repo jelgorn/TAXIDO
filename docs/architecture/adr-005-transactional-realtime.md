@@ -3,14 +3,11 @@
 | Pole | Hodnota |
 |---|---|
 | type | ADR |
-| checked_ref_rt_03_54 | 2026-12-12 · kandidát nad `2fdb335212abdda831e337eb3cfa73668d2edbb8`. [Rozsah a overenie](../STATUS.md#rt-03-54--driver-sse-liveness-a-finančná-obnova). |
 | status | DRAFT |
 | decision | Cieľová architektúra je zadaná v RT-01. Kandidát V53–V54 po FIX-02 čaká na nezávislé RT-01-R03 review a úspešnú hosted CI. |
 | owner | Backend, databázový a prevádzkový maintainer |
 | scope | Outbox, kontrakt udalostí, replay, ochrana údajov a odovzdanie RT-02 |
-| sources | [RT-01 / #52](https://github.com/jelgorn/TAXIDO/issues/52), [API-02](backend.md#api-02--kompatibilita-rest-a-realtime), [DATA-DESIGN-01](../audits/DATA-DESIGN-01.md), [V53](../../backend/src/main/resources/db/migration/V53__transactional_realtime_outbox.sql), [V54](../../backend/src/main/resources/db/migration/V54__realtime_projection_invalidations.sql) |
-| checked_at | 2026-12-02 |
-| checked_ref | Základ `0ab5fb156b1e1f28b9e27747fd8715a5316f658b`, review `b55e3beec61e9413bf84f93ab8dcf0fc5d09c3f3` a FIX-02. [Overenie implementácie](../STATUS.md#rt-01-fix-02). |
+| sources | [RT-01 / #52](https://github.com/jelgorn/TAXIDO/issues/52), [API-02](backend.md#api-02--kompatibilita-rest-a-realtime), DATA-DESIGN-01, [V53](../../backend/src/main/resources/db/migration/V53__transactional_realtime_outbox.sql), [V54](../../backend/src/main/resources/db/migration/V54__realtime_projection_invalidations.sql) |
 
 ## Rozhodnutie
 
@@ -43,7 +40,7 @@ expiráciu, konkrétne registrácie a ich generation. Unikátne kľúče potlá�
 signály a delivery. [PushDelivery](../../backend/src/main/java/eu/taxido/backend/notifications/application/PushDelivery.java)
 kontroluje aktuálne oprávnenie, stav a expiráciu pri odoslaní. Používa claim s lease a
 generation, pacing, obmedzené retry a zaznamená prijatie providerom. Rozsah existujúcej
-push retencie vlastní [FCM kontrakt](../product/mobile-push-delivery.md). FCM signalizačné
+push retencie vlastní [FCM kontrakt](push.md). FCM signalizačné
 záznamy sa zachovajú kvôli existujúcim klientom a transportnej politike. Jeden commit
 môže vyvolať V53 invalidáciu aj FCM signál. V53 preberá fakty z autoritatívneho zápisu
 a žiaden z týchto výstupov nerozhoduje o business stave.
@@ -662,7 +659,7 @@ pred deadline alebo skôr podľa kadencie REST. Timeout GET je 8 s. Automatické
 je single-flight a rešpektuje backoff aj Retry-After. Pred každým chráneným použitím sa
 overí aktuálna generácia a deadline. SSE heartbeat je transportový signál bez obnovy
 readiness alebo grantu. Offer TTL ostáva 15 s, dispatch GPS freshness 30 s a ride GPS
-freshness 45 s. [Driver lifecycle](../product/android-driver-shift-service.md#rt-05--kontinuita-online-smeny).
+freshness 45 s. [Driver lifecycle](../../mobile/driver-android/README.md).
 
 #### Obnova grantu RT-02B-FIX-06
 

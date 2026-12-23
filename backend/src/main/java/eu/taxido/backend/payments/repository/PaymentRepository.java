@@ -62,15 +62,5 @@ public class PaymentRepository {
         catch(java.security.NoSuchAlgorithmException impossible) {throw new IllegalStateException(impossible);}
         jdbc.update("INSERT INTO taxido.payment_event(id,payment_id,revision,operation,status,actor_account_id,source,key_hash,occurred_at,adapter_reference) SELECT ?,id,revision,?,?,?,'GOPAY',?,?,? FROM taxido.payment_record WHERE id=?",UUID.randomUUID(),operation,status,owner,key,Timestamp.from(at),reference,payment);
     }
-    public record Event(UUID payment,String operation,String status,UUID reference) { }
-    public Optional<Event> replay(UUID actor,byte[] key) {
-        return jdbc.query("SELECT payment_id,operation,status,adapter_reference FROM taxido.payment_event WHERE actor_account_id=? AND key_hash=?",(rs,row)->new Event(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getObject(4,UUID.class)),actor,key).stream().findFirst();
-    }
-    public Event latest(UUID payment) {return jdbc.queryForObject("SELECT payment_id,operation,status,adapter_reference FROM taxido.payment_event WHERE payment_id=? ORDER BY revision DESC LIMIT 1",(rs,row)->new Event(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getObject(4,UUID.class)),payment);}
-    public record Settlement(UUID eventId,Instant occurredAt) { }
-    public Settlement settlement(UUID payment) {
-        return jdbc.queryForObject("SELECT id,occurred_at FROM taxido.payment_event WHERE payment_id=? AND status='DEMO_SUCCEEDED'",(rs,row)->new Settlement(rs.getObject(1,UUID.class),rs.getTimestamp(2).toInstant()),payment);
-    }
-    public int recent(UUID actor,Instant since) {return jdbc.queryForObject("SELECT count(*) FROM taxido.payment_event WHERE actor_account_id=? AND occurred_at>=?",Integer.class,actor,Timestamp.from(since));}
     public boolean authorized(UUID booking) {return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM ("+authorizedBookingsSql()+") p WHERE booking_id=?)",Boolean.class,booking));}
 }

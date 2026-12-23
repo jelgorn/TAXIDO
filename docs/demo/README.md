@@ -6,10 +6,7 @@
 | status | CURRENT |
 | owner | Maintainer repozitára |
 | scope | Perzistentné lokálne demo, disposable DEMO-01 a pôvodný samostatný API runner |
-| sources | [Perzistentný launcher](../../backend/demo/Run-LocalDemo.ps1), [HTTPS launcher](../../ops/staging/Run-NextHttpsGate.ps1), [Android runner](../../mobile/driver-android/scripts/run_integration_gate.py), [overenie](../STATUS.md#local-demo-db-01) |
-| checked_at | 2026-11-21 |
-| checked_ref | 8a6a3cd8bcb59d34c8daef37125be57b137a530a + P6 documentation WIP; statická kontrola bez nových aplikačných/live behov. |
-| checked_scope | CLEANUP-15: aktuálna CARD hranica a historické demo postupy; bez spustenia launcherov. |
+| sources | [Perzistentný launcher](../../backend/demo/Run-LocalDemo.ps1), [HTTPS launcher](../../ops/staging/Run-NextHttpsGate.ps1), [Android runner](../../mobile/driver-android/scripts/run_integration_gate.py), [overenie](../STATUS.md) |
 
 ## Platobná hranica po TAXIDO-GOPAY-02
 
@@ -18,11 +15,11 @@ v3/preauthorization schopnosti a chýbajúce Sandbox overenie; bez aktivovaného
 objednať novú jazdu. Staré CASH/DEMO jazdy a finančné dáta zostávajú read-only históriou.
 Syntetické `-DemoPayments`, `-AutomaticRide`, `-FullDemo`/`-VerifyFullJourney` nie sú platobný gate.
 Aktuálny [payment kontrakt](../architecture/web-payment-intent-lifecycle.md), [Sandbox runbook](../operations/gopay-sandbox.md)
-a [STATUS](../STATUS.md#gopay02) majú prednosť pred historickými payment/earnings checkpointmi nižšie.
+a [STATUS](../STATUS.md) majú prednosť pred historickými payment/earnings checkpointmi nižšie.
 Tento dokument ani migrácie neautorizujú reset perzistentných dát, public tunnel alebo live activation.
 
 Staršie CASH/DEMO launch recipes nižšie nie sú návodom na dnešný CARD-only Full-App gate.
-Aktuálny izolovaný tok opisuje [web README](../../web/README.md) a výsledky [STATUS](../STATUS.md#cleanup-15).
+Aktuálny izolovaný tok opisuje [web README](../../web/README.md) a výsledky [STATUS](../STATUS.md).
 Ich mock AUTHORIZED/CAPTURE queued nie je live finančný gate ani oprávnenie resetovať perzistentnú DB.
 
 ## Čistá lokálna databáza a syntetický seed V2
@@ -149,7 +146,7 @@ a SHA-1 podpisu. Kvóty pre Routes, Matrix a klientské služby nastavte v Googl
 [Bezpečnosť kľúčov](https://developers.google.com/maps/api-security-best-practices) ·
 [Routes API kvóty a účtovanie](https://developers.google.com/maps/documentation/routes/usage-and-billing).
 
-Živú mapu overte v bežnom Chrome na `http://127.0.0.1:3001/jazda`. V Network skontrolujte HTTP 200 na `/map-config.json` so zapnutým providerom a potom HTTP výsledok `/maps/api/js` s referrerom `http://127.0.0.1:3001/`. Loader používa `auth_referrer_policy=origin`. Pri chýbajúcej HTTP odpovedi zaznamenajte `net::ERR_*` a prípadný dôvod blokovania. Playwright konfigurácie pre TEST majú proxy a DNS pravidlá iba pre loopback. Pri chybe autorizácie porovnajte skutočný origin s povoleniami browser kľúča v Google Cloud. Pri zdieľaní diagnostiky vynechajte URL parametre s kľúčom. [Google Maps JS loader](https://developers.google.com/maps/documentation/javascript/load-maps-js-api) · [Overenie](../STATUS.md#google-live-04)
+Živú mapu overte v bežnom Chrome na `http://127.0.0.1:3001/jazda`. V Network skontrolujte HTTP 200 na `/map-config.json` so zapnutým providerom a potom HTTP výsledok `/maps/api/js` s referrerom `http://127.0.0.1:3001/`. Loader používa `auth_referrer_policy=origin`. Pri chýbajúcej HTTP odpovedi zaznamenajte `net::ERR_*` a prípadný dôvod blokovania. Playwright konfigurácie pre TEST majú proxy a DNS pravidlá iba pre loopback. Pri chybe autorizácie porovnajte skutočný origin s povoleniami browser kľúča v Google Cloud. Pri zdieľaní diagnostiky vynechajte URL parametre s kľúčom. [Google Maps JS loader](https://developers.google.com/maps/documentation/javascript/load-maps-js-api) · [Overenie](../STATUS.md)
 
 GoPay používa existujúce DPAPI credentials pre TEST obchodníka s v3 preautorizáciou. V ignorovanej konfigurácii ponechajte `TAXIDO_GOPAY_V3_PREAUTHORIZATION_CONFIRMED=true`, `TAXIDO_GOPAY_RETURN_URL` a `TAXIDO_GOPAY_NOTIFICATION_URL`. Existujúci HTTPS ingress má obslúžiť iba návrat `/platba/navrat` a `GET /api/v1/payments/gopay/notifications`. Launcher tunel nespúšťa. GoPay Sandbox zostane bez oboch URL vypnutý. [Kontrakt GoPay Sandbox](../operations/gopay-sandbox.md)
 
@@ -159,7 +156,7 @@ s regionálnou sadou. `dev.ps1` spustí výpočet bez súboru tarifných buniek.
 [Bootstrap ADMIN a lokálna DB](../../backend/README.md) ·
 [Návrh a aktivácia celoštátnej sady](../architecture/pilot-pricing.md#celoštátna-sada-pre-lokálny-vývoj).
 
-Pre fyzický Android nastavte v ignorovanom `local.properties` debug origin `http://127.0.0.1:8081` alebo zodpovedajúci port z .env. Spustite `./dev.ps1 -DeviceSerial <serial>`. Pre druhé zariadenie vykonajte `adb -s <serial> reverse tcp:8081 tcp:8081`. `./dev.ps1 -DeviceSerial <serial>` zostaví a nainštaluje obe debug aplikácie so živým Google rovnako ako web: Customer potrebuje v ignorovanom `mobile/customer-android/local.properties` `taxido.debug.google.enabled=true` a `taxido.debug.google.key` (Maps/Places), Driver `taxido.debug.navigation.apiKey` v `mobile/driver-android/local.properties`; každý kľúč je samostatný Android kľúč s package a SHA-1. Skript na začiatku vypíše, ktoré služby sú ON/OFF. Automatické testy bežia výhradne cez `./test.ps1` (`-Ptaxido.synthetic=true`, bez kľúčov); build testových taskov so živým kľúčom Gradle odmietne. Foreground SSE na lokálnej DB používa existujúci `TAXIDO_REALTIME_DELIVERY_ENABLED`, `TAXIDO_REALTIME_CURSOR_KEY` a `taxido.realtime_policy.enabled`. [Customer Android](../../mobile/customer-android/README.md) · [Driver Android](../../mobile/driver-android/README.md)
+Pre fyzický Android nastavte v ignorovanom `local.properties` debug origin `http://127.0.0.1:8081` alebo zodpovedajúci port z .env. Spustite `./dev.ps1 -DeviceSerial <serial>`. Pre druhé zariadenie vykonajte `adb -s <serial> reverse tcp:8081 tcp:8081`. `./dev.ps1 -DeviceSerial <serial>` zostaví a nainštaluje obe debug aplikácie so živým Google rovnako ako web: Customer potrebuje v ignorovanom `mobile/customer-android/local.properties` `taxido.debug.google.enabled=true` a `taxido.debug.google.key` (Maps/Places), Driver `taxido.debug.navigation.apiKey` v `mobile/driver-android/local.properties`; každý kľúč je samostatný Android kľúč s package a SHA-1. Skript na začiatku vypíše, ktoré služby sú ON/OFF. Automatické testy bežia výhradne cez `./test.ps1` (`-Ptaxido.synthetic=true`, bez kľúčov); build testových taskov so živým kľúčom Gradle odmietne. Foreground SSE na lokálnej DB používa existujúci `TAXIDO_REALTIME_DELIVERY_ENABLED`, `TAXIDO_REALTIME_CURSOR_KEY` a `taxido.realtime_policy.enabled`. Customer Android · [Driver Android](../../mobile/driver-android/README.md)
 
 Priamy živý Places výber vyžaduje potvrdenie dátového rozsahu účtu, `TAXIDO_LOCAL_PLACES_BOOKING_APPROVED=true`,
 konfiguráciu trvalých denných a mesačných Routes aj Matrix limitov podľa Google billing policy
@@ -179,7 +176,7 @@ Priamy prenos Places súradníc do tarifnej klasifikácie ostáva blokovaný pre
 [Spoločný DEMO preset](../../backend/config/google-routing-demo.properties) zapája Compute Routes pre
 prechodný odhad a Compute Route Matrix pre existujúce automatické SYSTEM ponuky. Stačí jeden
 backend a V63 PostgreSQL/PostGIS. Predvolené spustenie má Google
-providery OFF. Výsledky patria [STATUS](../STATUS.md#google-routing-02).
+providery OFF. Výsledky patria [STATUS](../STATUS.md).
 
 **Reprodukcia bez živých providerov.** Z `backend/` s Java 21 a Dockerom spustite tento test.
 
@@ -199,7 +196,7 @@ limity a syntetický GoPay gateway. Nasadenie ani prístup k plateným API tento
 | Spring a ingress | Načítať preset explicitne ako dodatočný Spring config. Presne profil `staging`, bind `127.0.0.1` za HTTPS ingressom, jeden overený proces a `TAXIDO_HOSTED_GOOGLE_APPROVED_SCOPE=routes-matrix-transient`. Oba `isolated-test` prepínače ostávajú false. Release preflight stále blokuje centrálnu Google aktiváciu. Pre schválené okno treba samostatne zladiť a overiť nasadzovací preflight. |
 | Routes | Presný HTTPS `computeRoutes` endpoint, serverový `TAXIDO_GOOGLE_ROUTES_API_KEY`, schválený `TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE`, tarifa a obmedzenie verejného odhadu. `TRAFFIC_UNAWARE` s najviac 8 VIA zodpovedá Compute Routes Essentials. Jedna odpoveď prepočítava štyri kategórie. Aktuálny živý režim umožňuje prechodný odhad. Uložená ponuka vyžaduje podmienky #69 a následnú zmenu Java/DB ochrany. |
 | Matrix | Presný HTTPS `computeRouteMatrix` endpoint, samostatný serverový `TAXIDO_DISPATCH_AUTOMATIC_APIKEY`, `TRAFFIC_AWARE` (Compute Route Matrix Pro). Jedno kolo a pokus na booking, najviac dvaja vhodní kandidáti a jeden cieľ. Existujúci worker pridá SYSTEM ponuku iba pri platnom ETA a splnenej admission. Platnosť ponuky je 15 sekúnd. |
-| FinOps | Zapnúť `TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED` len po schválení; `TAXIDO_GOOGLE_USAGE_BILLING_SCOPE` musí zodpovedať schválenej DB politike. Zadať Routes denné a mesačné limity a owned rezervy, samostatne Matrix denné a mesačné elementy. Pozri [V50 postup](../product/d2-staging-architecture.md#google-free-tier). Oba adaptéry používajú HTTP/1.1. Na JVM nastaviť `-Djdk.httpclient.disableRetryConnect=true` a `-Djdk.httpclient.enableAllMethodRetry=false`. Preset má 0 aplikačných retry. Pred otvorením okna overiť kvóty, povolenia a skutočný egress. |
+| FinOps | Zapnúť `TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED` len po schválení; `TAXIDO_GOOGLE_USAGE_BILLING_SCOPE` musí zodpovedať schválenej DB politike. Zadať Routes denné a mesačné limity a owned rezervy, samostatne Matrix denné a mesačné elementy. Pozri [V50 postup](../operations/staging-deployment.md#google-free-tier). Oba adaptéry používajú HTTP/1.1. Na JVM nastaviť `-Djdk.httpclient.disableRetryConnect=true` a `-Djdk.httpclient.enableAllMethodRetry=false`. Preset má 0 aplikačných retry. Pred otvorením okna overiť kvóty, povolenia a skutočný egress. |
 
 | Priame volanie klienta | Vlastné obmedzenia a sledovanie v Google Cloud |
 |---|---|
@@ -226,7 +223,7 @@ Presun regresií na loopback HTTP popisuje [#127](https://github.com/jelgorn/TAX
 ### GOOGLE-ROUTING-01
 
 Predchádzajúci lokálny prechodný Routes odhad a jeho podmienky sú zachytené v
-[historickej evidencii DEV-GOOGLE-ROUTES-01](../STATUS.md#dev-google-routes-01).
+[historickej evidencii DEV-GOOGLE-ROUTES-01](../STATUS.md).
 Pre aktuálny rozsah sa riaď [ADR-006](../architecture/adr-006-google-routing.md)
 a schválením konkrétneho Google režimu v [#7](https://github.com/jelgorn/TAXIDO/issues/7).
 
@@ -248,7 +245,7 @@ Nižšie uvedený historický launcher je viazaný na V35 a syntetický Matrix. 
    Nastavte schválené kvóty pre Compute Routes a Matrix elements a overte, kto ešte môže používať
    rovnakú alokáciu. Browser/Android Maps, Places a Navigation SDK majú vlastné kľúče, obmedzenia
    a Cloud monitoring. [Google Cloud ceny](https://developers.google.com/maps/billing-and-pricing/pricing) · [Účtovanie Routes](https://developers.google.com/maps/documentation/routes/usage-and-billing) · [Obmedzenia kľúčov](https://developers.google.com/maps/api-security-best-practices)
-3. Použite [V50 FINOPS runbook](../product/d2-staging-architecture.md#google-free-tier) na správu
+3. Použite [V50 FINOPS runbook](../operations/staging-deployment.md#google-free-tier) na správu
    jedného scope v DB a schválených `TAXIDO_GOOGLE_USAGE_*` hodnôt pre obe SKU. Zmerajte read-only
    zostatok dňa a mesiaca, pre quote aj owned/non-owned rezerva podľa účelu. Zohľadnite oddelené
    databázy a pokusy mimo TAXIDO. Nižší pevný denný limit vedome odloží zvyšok mesačnej kapacity
@@ -368,7 +365,7 @@ Web-only čaká na stop-demo alebo 110-minútový lokálny limit. Kľúč nikdy 
 CLI argumentov, raw browser logov, reporta ani verzionovaných súborov. Verejný browser config
 vzniká iba v chránenej pracovnej kópii daného behu.
 
-[Čerstvý LIVE WEB výsledok](../STATUS.md#google01-live-web): Maps/Places/Routes PASS, bez Android
+[Čerstvý LIVE WEB výsledok](../STATUS.md): Maps/Places/Routes PASS, bez Android
 volania a Booking/payment creation. Demo Key je iba pre prototyp, má meniteľné denné kvóty a
 neposkytuje UGC fotografie/recenzie. Konkrétne Cloud HTTP referrer/IP/API restrictions sa z kľúča
 samotného neoverili a zostávajú UNKNOWN; nesmú sa domyslieť z HTTP 200.
@@ -378,7 +375,7 @@ Novší web-only výsledok je uvedený vyššie; Android live gate ostáva neove
 `TAXIDO_API_37` je bežiaci AOSP `default` API 37 emulátor bez `com.google.android.gms`.
 Existujúca definícia/image ani userdata sa nemenia; Google-kompatibilné zariadenie/image
 potrebuje samostatne vyriešený device gate. Druhý smoke na tom istom AVD bol odmietnutý
-emulátorom pred testami; bežiace demo nebolo zastavené. Výsledky sú v [STATUS](../STATUS.md#google01).
+emulátorom pred testami; bežiace demo nebolo zastavené. Výsledky sú v [STATUS](../STATUS.md).
 Pri bežnom štarte používajte príkaz bez tohto prepínača.
 
 ### Driver workflow bez plateného Navigation key
@@ -403,7 +400,7 @@ kandidát nepotvrdzuje zdravie dispatch workeru. Automatická ponuka má respons
 
 Web používa živé Places a Compute Routes; dispatch Matrix ETA a sadzby tohto lokálneho
 dema zostávajú syntetické. Po TAXIDO-GOPAY-01 CASH dokončenie nevytvorí nový syntetický zárobok ani potvrdenie úhrady.
-Výsledky a limity sú v [STATUS](../STATUS.md#google-demo02).
+Výsledky a limity sú v [STATUS](../STATUS.md).
 
 <a id="driver-map-demo-01"></a>
 ### Google mapa v Driver APK (DRIVER-MAP-DEMO-01)
@@ -476,7 +473,7 @@ Manuálna jazda: držte GPS pri nástupe → Driver ONLINE/consent → Customer 
 Overte Customer históriu, Driver Zárobky, jeden ledger záznam, províziu a RELEASED kapacitu.
 GPS nikdy nemení booking stav. Ride tracking vyžaduje vlastný aktívny gate; táto konfigurácia
 overuje AD01 driver availability upload, nie TRACK-03 aktívnej jazdy. Navigation zostáva neaktívna.
-Súkromné trasy, userdata, credentials a logy necommitujte. Výsledok smoke: [STATUS](../STATUS.md#gps-sim01).
+Súkromné trasy, userdata, credentials a logy necommitujte. Výsledok smoke: [STATUS](../STATUS.md).
 
 ### GPS-SIM-02: sledovanie počas aktívnej jazdy
 
@@ -484,8 +481,8 @@ Súkromné trasy, userdata, credentials a logy necommitujte. Výsledok smoke: [S
 a ONLINE do jedného setupu. Voliteľné customer sharing zvoľte v tomto úvodnom vysvetlení;
 pri ACCEPT/START už netreba ďalší ride consent. Po COMPLETE sa vedome aktívna ONLINE služba
 vráti k dispatchu. Login ani obnovenie procesu službu samy nezapnú. Starší GPS-SIM-02 postup
-nižšie opisuje pôvodný overený build so samostatnými consentmi; [aktuálny kontrakt](../product/android-driver-shift-service.md)
-a [overenie](../STATUS.md#drv-location-ux01) ho pre nový APK nahrádzajú. Host simulátor, GPX,
+nižšie opisuje pôvodný overený build so samostatnými consentmi; [aktuálny kontrakt](../../mobile/driver-android/README.md)
+a [overenie](../STATUS.md) ho pre nový APK nahrádzajú. Host simulátor, GPX,
 licencia, lokálne porty aj potreba explicitného UAT tracking buildu zostávajú zachované.
 
 Systémové povolenie a TAXIDO consent sú dve samostatné veci. Manifest obsahuje FINE/COARSE,
@@ -521,7 +518,7 @@ Ak je emulátor čierny a ADB offline, nejde ešte o permission flow. V GPS-SIM-
 zlyhalo pred štartom aplikácií s `cryptfs init_user0`, status 25 / `init_user0_failed` a reboot loop.
 Nerobte Wipe Data ani DB reset. Na overenie sa použila tá istá AVD TAXIDO_API_37 s oddeleným
 novým userdata adresárom mimo repozitára; pôvodné userdata zostalo zachované. Nový adresár
-potrebuje vlastné manuálne runtime povolenia a consent. Výsledok: [STATUS](../STATUS.md#gps-sim02).
+potrebuje vlastné manuálne runtime povolenia a consent. Výsledok: [STATUS](../STATUS.md).
 
 ## DEMO-01: Customer Web a Driver APK v jednom prostredí
 
@@ -594,12 +591,12 @@ logy a dôkazy ostávajú lokálne. Nedotýkajte sa cudzích kontajnerov ani exi
 Ak ponuka nepríde, skontrolujte online stav, povolenie polohy, zdieľanie a súradnice. Ak HTTPS alebo
 APK preflight zlyhá, skontrolujte lokálny certifikát, debug loopback, prázdne provider kľúče a voľné porty.
 Po uplynutí vyhľadávania vytvorte novú objednávku. Routing a Matrix sú syntetické; nové elektronické platby sú vypnuté.
-Výsledky automatického overenia vlastní [STATUS](../STATUS.md#demo01).
+Výsledky automatického overenia vlastní [STATUS](../STATUS.md).
 
 ## Pôvodný API demo runner
 
 Runner používa len syntetické dáta. Pôvodné rozhodnutie a dôkazy sú v
-[readiness reporte](../migration/backend-demo-readiness.md). Súčasný test beží s PostGIS a schémou V35.
+readiness reporte. Súčasný test beží s PostGIS a schémou V35.
 
 ## Odporúčaný reprodukovateľný beh
 
@@ -682,7 +679,7 @@ $demoEmail = "demo-$([guid]::NewGuid().ToString('N'))@example.test"
 $credentials = @{ email=$demoEmail; password=$demoPassword } | ConvertTo-Json
 Invoke-WebRequest -Method Post -Uri "$base/api/v1/auth/register" -ContentType application/json -Body $credentials
 # Mailpit je lokálny sink, štandardne http://127.0.0.1:18025; kód nevypisujte do logu.
-# I03 vyžaduje externý HMAC key a zapnuté delivery podľa docs/product/web-registration.md.
+# I03 vyžaduje externý HMAC key a zapnuté delivery podľa backend/README.md.
 $verificationCode = Read-Host 'Šesťmiestny kód z lokálneho Mailpit' -MaskInput
 Invoke-WebRequest -Method Post -Uri "$base/api/v1/auth/verify-email" -ContentType application/json `
     -Body (@{email=$demoEmail;code=$verificationCode} | ConvertTo-Json)

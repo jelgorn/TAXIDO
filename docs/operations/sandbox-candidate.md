@@ -6,9 +6,7 @@
 | status | CURRENT |
 | owner | TAXIDO maintainer |
 | scope | Spoločná provider-OFF sada z GitHub CI, hosted príprava #94/#31, integrita a diagnostika |
-| checked_at | 2026-12-14 |
-| checked_ref | `7b5b61df4d13a98115c7965936d0a5491572c526` a pracovný diff #94. Pôvodný kandidát podľa PR #117, izolovaný OSRM check podľa SANDBOX-FIX-01-A3. |
-| sources | [STATUS](../STATUS.md#sandbox-fix-01-a1), [aktuálny staging preflight](../../ops/staging/preflight.py), [CI](../../.github/workflows/ci.yml) |
+| sources | [STATUS](../STATUS.md), [aktuálny staging preflight](../../ops/staging/preflight.py), [CI](../../.github/workflows/ci.yml) |
 
 ## Vytvorenie a kontrola kandidáta
 
@@ -144,7 +142,7 @@ tracking klientské nastavenia a odobranie neplatnej GPS autority. FCM zmeny #12
 
 Spusti v ops/staging príkaz `python -B -m unittest -v test_candidate`.
 Šablóna prostredia sa musí zhodovať s testovaným commitom. Overenie manifestu
-nevolá routing. Funkčné testy Google adaptérov patria do [#83-A](../product/full-ride-integration.md#offline-ride-83a).
+nevolá routing. Funkčné testy Google adaptérov patria do #83-A.
 
 ## Archívy a limity
 
@@ -213,6 +211,6 @@ Preflight vracia JSON a exit code `0` pre `PASS`, inak `2`. `FAIL` označuje nez
 - Pridaj `--observations <PRIVATE_JSONL>` k `verify`. Polia pozorovania sú `timestamp`, `phase` a `result`, voliteľne `code`, číselný `http_status`, `operation`, `state_before`, `state_after` a lokálne identity `correlation_id`, `operation_id`, `payment_intent_id`, `booking_id`, `provider_id`. JSON aj Spring log prijímajú ISO 8601 s `Z` alebo explicitným `±HH:MM` a až deviatimi desatinnými miestami sekundy. Export normalizuje na UTC s milisekundami a `Z`. Poradie importovaných udalostí používa okamih s presnosťou vstupu a preflight ostáva prvým záznamom. Chýbajúca zóna, neplatný dátum, posun alebo neurčený posun `-00:00` znamenajú `INVALID`. Zdieľaný report obsahuje `candidate_id`, `diagnostic_run_id`, `events`, `unobserved_phases` a `first_observed_boundary`. Predplatobné udalosti bez identity priraď iba na základe zachovanej korelácie pokusu. Chýbajúce korelácie majú `null`, chýbajúce fázy ostávajú explicitné a dva identifikované intenty spôsobia `INVALID`.
 - Export overuje slovníky fáz, stavov a kódov, vytvára neexportované náhodné HMAC tajomstvo na aliasovanie v rámci jedného reportu a ignoruje ďalšie polia. Tým sa do verejného reportu nedostane bearer, OAuth, cookie, checkout URL, karta, PII ani provider payload. Hash deklarácie zahŕňa výhradne necitlivé klasifikácie. Report uvádza pozorovaný prvý neúspešný krok. Pri dierach v evidencii môže byť skutočná prvá chyba skoršia.
 
-Reálny GoPay Sandbox a staging E2E vyžadujú samostatné gates. Súvisiace závislosti sú #25, #26, #27, #28, #66, #82 a #83-A3. [Sandbox audit](../audits/SANDBOX-AUDIT-01.md) · [GoPay runbook](gopay-sandbox.md).
+Reálny GoPay Sandbox a staging E2E vyžadujú samostatné gates. Súvisiace závislosti sú #25, #26, #27, #28, #66, #82 a #83-A3. Sandbox audit · [GoPay runbook](gopay-sandbox.md).
 
-#83-A používa disposable PostGIS a loopback HTTP fixtures. Pre hosted overenie treba konkrétny artefakt, schválené provider nastavenia a podporovanú klientsku zostavu podľa release kontraktu. [Offline konfigurácia a evidencia](../product/full-ride-integration.md#offline-ride-83a).
+#83-A používa disposable PostGIS a loopback HTTP fixtures. Pre hosted overenie treba konkrétny artefakt, schválené provider nastavenia a podporovanú klientsku zostavu podľa release kontraktu. Offline konfigurácia a evidencia.

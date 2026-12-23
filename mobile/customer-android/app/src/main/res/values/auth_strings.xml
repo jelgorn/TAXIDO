@@ -39,8 +39,6 @@
     <string name="auth_new_password">Nové heslo</string>
     <string name="auth_confirm_password">Potvrďte nové heslo</string>
     <string name="auth_password_help">Heslo: 12–128 znakov podľa pravidiel služby.</string>
-    <string name="auth_show_password">Zobraziť heslo</string>
-    <string name="auth_hide_password">Skryť heslo</string>
     <string name="auth_email_error">Zadajte platný e-mail.</string>
     <string name="auth_current_password_error">Zadajte heslo (najviac 128 znakov).</string>
     <string name="auth_password_error">Heslo musí mať 12–128 znakov.</string>

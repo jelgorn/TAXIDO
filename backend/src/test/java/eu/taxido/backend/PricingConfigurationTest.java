@@ -12,8 +12,6 @@ import eu.taxido.backend.pricing.domain.RoutingProvider;
 import eu.taxido.backend.pricing.infrastructure.GoogleRoutesRoutingProvider;
 import eu.taxido.backend.pricing.infrastructure.PricingConfiguration;
 import eu.taxido.backend.pricing.repository.PricingRepository;
-import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;

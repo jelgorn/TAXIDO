@@ -23,10 +23,6 @@ public class FleetPolicy {
         if(fleet.isEmpty() || (!admin && (!fleet.get().active() || !fleets.manager(id,actor)))) throw missing();
         return fleet.get();
     }
-    public boolean manages(UUID fleet) {
-        UUID actor=accounts.requireAuthenticatedAccount();
-        return fleets.fleet(fleet).map(f->f.active() && fleets.manager(fleet,actor)).orElse(false);
-    }
     /** All operational-context writers acquire this before account/driver/vehicle row locks. */
     @Transactional(propagation=Propagation.MANDATORY)
     public void lockContext() { fleets.lockContext(); }

@@ -1,6 +1,5 @@
 package eu.taxido.backend;
 
-import java.math.BigDecimal;
 import java.net.HttpCookie;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -389,18 +388,13 @@ class RideStartIntegrationTest {
     private Instant arrivalTime(){return runtime.queryForObject("SELECT arrived_at FROM taxido.booking WHERE id=?",(rs,row)->rs.getTimestamp(1)==null?null:rs.getTimestamp(1).toInstant(),UUID.fromString(bookingId));}
     private int arrivalAuditCount(){return runtime.queryForObject("SELECT count(*) FROM taxido.booking_transition_audit WHERE operation='ARRIVE'",Integer.class);}
     private void assertCapacity(){assertThat(count("dispatch_capacity_reservation")).isEqualTo(1);assertThat(runtime.queryForMap("SELECT status,driver_id,vehicle_id,accepted_offer_id,released_at FROM taxido.dispatch_capacity_reservation")).containsEntry("status","ACTIVE").containsEntry("driver_id",driverId).containsEntry("vehicle_id",vehicleId).containsEntry("accepted_offer_id",acceptedOffer).containsEntry("released_at",null);assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.dispatch_offer_audit WHERE offer_id=?",Integer.class,acceptedOffer)).isEqualTo(2);}
-    private void assertAssigned(){assertThat(bookingState()).isEqualTo("ASSIGNED");assertThat(arrivalTime()).isNull();assertThat(arrivalAuditCount()).isZero();assertThat(count("booking_transition_audit")).isEqualTo(2);assertCapacity();}
-    private void assertArrived(){assertThat(bookingState()).isEqualTo("ARRIVED");assertThat(arrivalTime()).isNotNull();assertThat(arrivalAuditCount()).isEqualTo(1);assertThat(count("booking_transition_audit")).isEqualTo(3);assertThat(runtime.queryForObject("SELECT occurred_at FROM taxido.booking_transition_audit WHERE operation='ARRIVE'",java.sql.Timestamp.class).toInstant()).isEqualTo(arrivalTime());assertCapacity();}
     private String snapshot(){return runtime.queryForObject("SELECT (to_jsonb(b)-'status'-'started_at')::text FROM taxido.booking b WHERE id=?",String.class,UUID.fromString(bookingId));}
     private String capacity(){return runtime.queryForObject("SELECT to_jsonb(r)::text FROM taxido.dispatch_capacity_reservation r",String.class);}
     private String assignment(){return runtime.queryForObject("SELECT jsonb_agg(to_jsonb(a) ORDER BY id)::text FROM taxido.driver_vehicle_assignment a",String.class);}
     private HttpResponse<String> accept(UUID id,Actor actor)throws Exception{return post(OFFERS+"/"+id+"/accept",Map.of(),actor,null);}
     private eu.taxido.backend.dispatch.application.OfferView offer(){return eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(app,UUID.fromString(bookingId),driverId);}
-    private HttpResponse<String> getOffer(UUID id,Actor actor)throws Exception{return getPath(OFFERS+"/"+id,actor);}
     private HttpResponse<String> decline(UUID id,Actor actor)throws Exception{return post(OFFERS+"/"+id+"/decline",Map.of(),actor,null);}
-    private void assertOffers(int rows,int events){assertThat(count("dispatch_offer")).isEqualTo(rows);assertThat(count("dispatch_offer_audit")).isEqualTo(events);}
     private String bookingState(){return runtime.queryForObject("SELECT status FROM taxido.booking WHERE id=?",String.class,UUID.fromString(bookingId));}
-    private String offerState(){return runtime.queryForObject("SELECT status FROM taxido.dispatch_offer",String.class);}
     private String anotherBooking()throws Exception{return tree(create(createQuote(customer,false),key(),customer)).get("bookingId").asString();}
     private UUID readyDriver(Actor actor,String plate)throws Exception {
         var profile=post("/api/v1/admin/drivers",Map.of("accountId",actor.id()),admin,null);assertThat(profile.statusCode()).isEqualTo(201);UUID id=UUID.fromString(tree(profile).get("driverId").asString());assertThat(post("/api/v1/admin/drivers/"+id+"/approve",null,admin,null).statusCode()).isEqualTo(200);
@@ -410,9 +404,6 @@ class RideStartIntegrationTest {
         try{drivers.setOnline(id,true);}finally{org.springframework.security.core.context.SecurityContextHolder.clearContext();}return id;
     }
     private String fleet()throws Exception{var result=post("/api/v1/admin/fleets",Map.of("name","Isolated test fleet"),admin,null);assertThat(result.statusCode()).isEqualTo(201);String id=tree(result).get("fleetId").asString();assertThat(post("/api/v1/admin/fleets/"+id+"/activity",Map.of("active",true),admin,null).statusCode()).isEqualTo(200);return id;}
-    private String attachFleet()throws Exception {
-        assertThat(post("/api/v1/admin/drivers/"+driverId+"/vehicle-assignments/current/end",null,admin,null).statusCode()).isEqualTo(204);String id=fleet();assertThat(post("/api/v1/admin/fleets/"+id+"/drivers",Map.of("driverId",driverId),admin,null).statusCode()).isEqualTo(201);assertThat(post("/api/v1/admin/fleets/"+id+"/vehicles",Map.of("vehicleId",vehicleId),admin,null).statusCode()).isEqualTo(201);assertThat(post("/api/v1/admin/drivers/"+driverId+"/vehicle-assignments",Map.of("vehicleId",vehicleId),admin,null).statusCode()).isEqualTo(201);return id;
-    }
     private void invalidate(String cause)throws Exception {
         if(cause.equals("account"))migration.update("UPDATE taxido.identity_account SET state='DISABLED' WHERE id=?",driver.id());
         if(cause.equals("role"))migration.update("DELETE FROM taxido.identity_account_role WHERE account_id=?",driver.id());
@@ -435,7 +426,6 @@ class RideStartIntegrationTest {
         UUID id=UUID.randomUUID();migration.update("INSERT INTO taxido.identity_account VALUES (?,?,'ACTIVE',now(),now())",id,email);migration.update("INSERT INTO taxido.identity_credentials VALUES (?,?)",id,hash);migration.update("INSERT INTO taxido.identity_account_role VALUES (?,?)",id,role);
         String token=tokens.generate();migration.update("INSERT INTO taxido.identity_session(id,account_id,token_hash,created_at,expires_at) VALUES (?,?,?,now(),now()+interval '15 minutes')",UUID.randomUUID(),id,tokens.hash(token));return new Actor(id,email,token);
     }
-    private <T> List<T> race(Callable<T> a,Callable<T> b) throws Exception {var start=new CountDownLatch(1);try(var pool=Executors.newFixedThreadPool(2)) {var one=pool.submit(()->{start.await();return a.call();});var two=pool.submit(()->{start.await();return b.call();});start.countDown();return List.of(one.get(20,TimeUnit.SECONDS),two.get(20,TimeUnit.SECONDS));}}
     private JsonNode tree(HttpResponse<String> response) {return mapper.readTree(response.body());}
     private HttpResponse<String> create(String q,String key,Actor actor) throws Exception {return GoPayCardFixture.create(q,key,actor.id(),(path,body,requestKey)->post(path,body,actor,requestKey),goPayWorker,mapper);}
     private HttpResponse<String> post(String path,Object body,Actor actor,String key) throws Exception {return request("POST",path,body,actor.token(),key,null,new LinkedHashMap<>());}

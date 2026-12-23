@@ -8,10 +8,6 @@ export default defineConfig([
     files: ["src/components/design/**/*.tsx"],
     rules: { "@next/next/no-img-element": "off" },
   },
-  {
-    files: ["scripts/**/*.cjs"],
-    rules: { "@typescript-eslint/no-require-imports": "off" },
-  },
   globalIgnores([
     ".next/**",
     ".reference/**",

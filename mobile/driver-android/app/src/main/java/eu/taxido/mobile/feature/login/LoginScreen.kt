@@ -95,18 +95,3 @@ fun LoginScreen(state: SessionState, onLogin: (String,String) -> Unit,
     }
 }
 
-@Composable
-fun RegistrationResultScreen(back: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(DriverStyle.background).padding(start=20.dp,end=20.dp,top=24.dp,bottom=24.dp)) {
-        Row(verticalAlignment=Alignment.CenterVertically) { DriverIconButton(DriverIcons.back,"Späť na prihlásenie",back); DriverText("TAXIDO Driver",15,color=DriverStyle.muted) }
-        Spacer(Modifier.height(28.dp))
-        Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
-            Column(Modifier.fillMaxWidth().padding(top=48.dp,bottom=24.dp)) {
-                Box(Modifier.size(48.dp).background(DriverStyle.palette.warningSurface,androidx.compose.foundation.shape.CircleShape),contentAlignment=Alignment.Center) { DriverIcon(DriverIcons.confirmed,28,DriverStyle.palette.warning) }
-                Spacer(Modifier.height(20.dp)); DriverHeading("Účet čaká na schválenie",24,heavy=true)
-                Spacer(Modifier.height(12.dp)); DriverText("Po schválení účtu budete môcť prijímať jazdy.",16,color=DriverStyle.muted,height=1.5f)
-                Spacer(Modifier.height(28.dp)); DriverButton("Späť na prihlásenie",back)
-            }
-        }
-    }
-}

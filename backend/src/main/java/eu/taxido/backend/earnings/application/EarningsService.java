@@ -58,11 +58,6 @@ public class EarningsService {
         if(!snapshot.status().equals("COMPLETED") || snapshot.completedAt()==null) throw new IllegalStateException("Earnings require completed booking");
         repository.accrue(snapshot,driver,owner,vehicle,reservation,offer,policy,clock.instant().truncatedTo(ChronoUnit.MICROS));
     }
-    /** PaymentService holds Booking -> Payment; the immutable event is verified again by PostgreSQL at commit. */
-    @Transactional(propagation=Propagation.MANDATORY)
-    public void confirmed(UUID booking,UUID payment,UUID event,java.time.Instant at) {
-        if(policy.enabled()) repository.confirm(booking,payment,event,at);
-    }
     public EarningsSummary summary() {return repository.summary(ownDriver());}
     public History history(int page,int size) {
         validatePage(page,size);

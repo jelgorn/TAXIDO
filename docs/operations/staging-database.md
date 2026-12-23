@@ -6,9 +6,7 @@
 | status | CURRENT |
 | owner | Backend/DB a staging maintainer |
 | scope | #66 · hosted DEMO V64 a historický PostgreSQL/PostGIS restore drill, #69 · V63 cutover a rollback, #25 · hranice V64 |
-| sources | [V60](../../backend/src/main/resources/db/migration/V60__tariff_sets_and_sandbox_commission.sql), [V59](../../backend/src/main/resources/db/migration/V59__restrict_tracking_point_deletion.sql), [staging TLS/ACL](../../ops/staging/runtime-check.sql), [kandidát A1](sandbox-candidate.md), [stav](../STATUS.md#staging-db-upgrade-01) |
-| checked_at | 2026-12-14 |
-| checked_ref | Hosted V64 nad `7b5b61df4d13a98115c7965936d0a5491572c526` a pracovný diff #94. Historické FIX-02 nad `483c82e6debc62f5880da856f5684491f458323e` podľa [PR #118](https://github.com/jelgorn/TAXIDO/pull/118). |
+| sources | [V60](../../backend/src/main/resources/db/migration/V60__tariff_sets_and_sandbox_commission.sql), [V59](../../backend/src/main/resources/db/migration/V59__restrict_tracking_point_deletion.sql), [staging TLS/ACL](../../ops/staging/runtime-check.sql), [kandidát A1](sandbox-candidate.md), [stav](../STATUS.md) |
 
 ## Hosted DEMO V64 · nová syntetická DB #66
 
@@ -21,7 +19,7 @@
    Nainštaluj root-owned runtime tooling do `/srv/taxido-staging/ops` a POM pod názvom `backend-pom.xml`
    z presného zdrojového stromu. Preflight porovná ich digesty a použitý staging overlay s manifestom.
    Overené `manifest.json` ulož bez úprav ako root-only `/etc/taxido-staging/hosted-release.json`.
-   Použi existujúce [hostové rozloženie a spúšťač](../product/d2-staging-architecture.md).
+   Použi existujúce [hostové rozloženie a spúšťač](staging-deployment.md).
 3. Na autorizovanom novom cieli priprav PostgreSQL 17/PostGIS podľa [bootstrapu](../../backend/docker/postgres/bootstrap.sql).
    Použi oddelenú provisioning identitu pre DB, extension, ownerov, roly a privátne secrets, samostatný
    `taxido_migration` pre Flyway a `taxido_app` pre Spring. `taxido_role_writer` a `taxido_admin_provisioner`
@@ -260,11 +258,11 @@ a zvoľ kompatibilný V63 forward fix alebo schválenú obnovu pre-upgrade V62 s
 podľa postupu vyššie.
 
 [Migrácia V63](../../backend/src/main/resources/db/migration/V63__separate_confirmed_places.sql) ·
-[Overenie a otvorené podmienky](../STATUS.md#data-fix-03i).
+[Overenie a otvorené podmienky](../STATUS.md).
 
 ### Kandidát V68
 
-Artefakt musí obsahovať presne Flyway V1–V68. V65 a V67 upravujú dočasné Places súradnice, V66 pridáva voliteľný denný limit do existujúceho Sandbox rozpočtu a V68 odoberá grant `PUBLIC EXECUTE` z jeho dvoch trigger funkcií. Stav stagingu vyžaduje samostatný inventár a overenie kandidáta. [Lokálne overenie](../STATUS.md#local-dev-simplification-02)
+Artefakt musí obsahovať presne Flyway V1–V68. V65 a V67 upravujú dočasné Places súradnice, V66 pridáva voliteľný denný limit do existujúceho Sandbox rozpočtu a V68 odoberá grant `PUBLIC EXECUTE` z jeho dvoch trigger funkcií. Stav stagingu vyžaduje samostatný inventár a overenie kandidáta. [Lokálne overenie](../STATUS.md)
 
 ### Cutover V63 → V64 (#25)
 
