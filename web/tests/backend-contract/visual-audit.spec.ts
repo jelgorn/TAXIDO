@@ -71,12 +71,12 @@ test("@visual-audit short mobile menu and expanded cookie notice", async ({ page
   await expect(page.locator(".cookie-expanded")).toBeVisible();
   await capture(page, info, { id: "cookie-notice", screen: "Cookie consent", state: "Expanded", fixture: "production-pages · fresh consent" });
   await page.getByRole("button", { name: "Rozumiem, pokračovať" }).click();
-  const toggle = page.getByRole("button", { name: "Otvoriť navigáciu" });
+  const toggle = page.getByRole("button", { name: "Menu", exact: true });
   const bounds = await toggle.boundingBox();
   expect(bounds!.width).toBeGreaterThanOrEqual(44);
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(320);
   await toggle.click();
-  await expect(page.locator("#tx-navigation").getByRole("link", { name: "Pre vodičov" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "Pre vodičov", exact: true })).toBeVisible();
   await capture(page, info, { id: "mobile-menu", screen: "Mobile navigation", state: "Expanded", fixture: "production-pages · anonymous" });
 });
 

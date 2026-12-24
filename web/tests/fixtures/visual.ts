@@ -58,7 +58,11 @@ export async function capture(page: Page, info: TestInfo, row: Capture) {
   const wordmarks = page.locator(".wordmark");
   const tone = theme === "Light" ? "light" : "dark";
   await expect(wordmarks.first()).toBeVisible();
-  await expect(page.locator(`.wordmark img:visible[src$="-${tone}.webp"]`)).toHaveCount(await wordmarks.count());
+  // Every mark shows the theme asset, except in the landing header, which is black in both themes.
+  const landingHeader = ".tx-home header .wordmark";
+  await expect(page.locator(`${landingHeader} img:visible[src$="-dark.webp"]`)).toHaveCount(await page.locator(landingHeader).count());
+  await expect(page.locator(`.wordmark:not(${landingHeader}) img:visible[src$="-${tone}.webp"]`))
+    .toHaveCount(await wordmarks.count() - await page.locator(landingHeader).count());
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
 
   const capturing = process.env.TAXIDO_VISUAL_CAPTURE === "1";

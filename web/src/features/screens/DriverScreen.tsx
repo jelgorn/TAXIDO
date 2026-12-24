@@ -2,6 +2,7 @@
 import Image from "next/image";
 import { useExperience } from "@/features/experience/ExperienceProvider";
 import { SculptIcon } from "@/components/design/PolishUI";
+import { DriverRequest } from "./DriverRequest";
 export function DriverScreen() {
   const { backendEnabled, register, setRegister, driverSent, setDriverSent } = useExperience();
   return (
@@ -14,10 +15,10 @@ export function DriverScreen() {
             <span>S TAXIDO.</span>
           </h1>
           <p className="sub">
-            Pripravujeme spoluprácu v Bratislave. Pre samostatných vodičov aj
-            flotily, s podmienkami, ktoré poznáte ešte pred prvou jazdou.
+            Pripravujeme spoluprácu v Bratislave. Pre samostatných vodičov,
+            s podmienkami, ktoré poznáte ešte pred prvou jazdou.
           </p>
-          {backendEnabled ? <a className="btn sectiongap" href="#driver-registration">Informácie o spolupráci →</a> : <button
+          {backendEnabled ? <a className="btn sectiongap" href="#driver-registration">Ako sa stať vodičom →</a> : <button
             className="btn sectiongap"
             onClick={() => {
               setRegister(true);
@@ -49,7 +50,7 @@ export function DriverScreen() {
             [
               "01",
               "Vlastný rytmus",
-              "Vyberte si formu spolupráce, ktorá vyhovuje vám alebo vašej flotile.",
+              "Vyberte si formu spolupráce, ktorá vám vyhovuje.",
             ],
             [
               "02",
@@ -99,11 +100,7 @@ export function DriverScreen() {
           </p>
         </section>
         <aside className="panel" id="driver-registration">
-          {backendEnabled ? <>
-            <h2>Odosielanie záujmu zatiaľ nie je dostupné.</h2>
-            <p className="sub">Žiadosti vodičov a flotíl cez tento web neprijímame. Podmienky, postup a overený kontakt musí doplniť prevádzkovateľ.</p>
-            <p className="small">Nevkladajte sem osobné údaje ani doklady. Registrácia zákazníckeho účtu nie je žiadosť o spoluprácu vodiča.</p>
-          </> : <><h2>
+          {backendEnabled ? <DriverRequest /> : <><h2>
             {driverSent
               ? "Ďakujeme za záujem."
               : register
@@ -133,13 +130,6 @@ export function DriverScreen() {
               }}
             >
               <label className="field">
-                <span>Typ spolupráce</span>
-                <select>
-                  <option>Samostatný vodič</option>
-                  <option>Flotila</option>
-                </select>
-              </label>
-              <label className="field">
                 <span>Meno a priezvisko</span>
                 <input required placeholder="Vaše meno" />
               </label>
@@ -164,8 +154,8 @@ export function DriverScreen() {
           ) : (
             <>
               <p className="sub">
-                Pozrite si, ako bude vyzerať prvý krok registrácie vodiča alebo
-                flotily.
+                Pozrite si, ako bude vyzerať prvý krok registrácie
+                vodiča.
               </p>
               <button
                 className="btn wide sectiongap"

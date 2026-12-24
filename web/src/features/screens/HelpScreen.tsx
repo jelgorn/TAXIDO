@@ -1,5 +1,6 @@
 "use client";
 import { useExperience } from "@/features/experience/ExperienceProvider";
+import { SUPPORT_EMAIL, bugReportMail, supportMail } from "@/lib/support";
 const faqs = [
   [
     "Ako si objednám jazdu?",
@@ -32,7 +33,7 @@ const realFaqs = [
   ["Kde nájdem vodiča?", "V Aktívnej jazde nájdete priradené vozidlo, evidenčné číslo a dostupnú polohu vodiča."],
   ["Ako zmením alebo zruším jazdu?", "Pred objednaním môžete upraviť trasu. Objednávku môžete zrušiť v jej detaile, kým nemá priradeného vodiča. Po zrušení skontrolujte výsledok."],
   ["Kde nájdem účtenku?", "Cenu a stav platby nájdete v detaile jazdy. Účtenky a daňové doklady zatiaľ nie sú dostupné."],
-  ["Zabudol som si niečo vo vozidle.", "Nájdite jazdu v histórii. Odosielanie požiadaviek podpore zatiaľ nie je dostupné; overený kontakt ešte musí doplniť prevádzkovateľ."],
+  ["Zabudol som si niečo vo vozidle.", "Nájdite jazdu v histórii a napíšte podpore email s dátumom jazdy a popisom predmetu."],
   ["Je služba dostupná pre moju trasu?", "Dostupnosť a cenu zistíte po výbere nástupu a cieľa. Objednávka je prijatá vodičom až po jej potvrdení."],
 ];
 
@@ -77,8 +78,10 @@ export function HelpScreen() {
       <aside className="panel">
         {backendEnabled ? <>
           <span className="pill">Podpora</span>
-          <h2 className="sectiongap">Odosielanie správ zatiaľ nie je dostupné.</h2>
-          <p className="sub">Požiadavku podpore cez tento web neodošlete. Overený kontakt a prevádzkové hodiny musí doplniť prevádzkovateľ.</p>
+          <h2 className="sectiongap">Napíšte nám email.</h2>
+          <p className="sub">Podporu riešime iba emailom. Pri probléme s jazdou uveďte jej dátum a trasu.</p>
+          <a className="btn wide sectiongap" href={supportMail("TAXIDO – podpora")}>Napísať podpore →</a>
+          <a className="btn outline wide sectiongap" href={bugReportMail}>Nahlásiť problém →</a>
           <button className="btn wide sectiongap" onClick={() => go("rides")}>Zobraziť vlastné jazdy →</button>
         </> : <>
         <span className="pill">Sme tu pre vás</span>
@@ -150,8 +153,8 @@ export function HelpScreen() {
             marginTop: 10,
           }}
         >
-          Oficiálny email, telefón a prevádzkové hodiny podpory doplníme pred
-          spustením TAXIDO.
+          {backendEnabled ? <a href={supportMail("TAXIDO – podpora")}>{SUPPORT_EMAIL}</a>
+            : "Oficiálny email, telefón a prevádzkové hodiny podpory doplníme pred spustením TAXIDO."}
         </p>
       </aside>
     </div>

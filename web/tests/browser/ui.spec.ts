@@ -16,14 +16,14 @@ test("the 320px landing menu stays inside the header gutters", async ({ page }) 
   await page.goto("/");
   await page.evaluate(() => document.fonts.ready);
   const header = page.locator("header");
-  const toggle = page.getByRole("button", { name: "Otvoriť navigáciu", exact: true });
+  const toggle = page.getByRole("button", { name: "Menu", exact: true });
   const [menu, shell] = await Promise.all([toggle.boundingBox(), header.boundingBox()]);
   expect(menu!.x).toBeGreaterThanOrEqual(shell!.x);
   expect(menu!.x + menu!.width).toBeLessThanOrEqual(shell!.x + shell!.width);
   expect(menu!.width).toBeGreaterThanOrEqual(44);
   expect(menu!.height).toBeGreaterThanOrEqual(44);
   await toggle.press("Enter");
-  await expect(page.locator("#tx-navigation")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Menu" })).toBeVisible();
 });
 
 test("booking headings receive step focus without a box and controls retain keyboard focus", async ({ page }) => {
@@ -47,7 +47,7 @@ test("booking headings receive step focus without a box and controls retain keyb
 test("preview pages omit decorative labels while retaining route and demo context", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("Demo režim – bez skutočných platieb.", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("Interaktívny prototyp. Nevytvára skutočné objednávky.")).toBeVisible();
+  await expect(page.getByText("Trasy a ceny na úvodnej stránke sú ilustračné.", { exact: false })).toBeVisible();
   await page.goto("/jazda");
   await expect(page.locator(".crumb, .pagehead .eyebrow, .pagehead .pill, .map-label")).toHaveCount(0);
   await expect(page.locator(".map-note")).toContainText("ukážková trasa");
@@ -136,12 +136,10 @@ test("preview preserves route/category across login and history while card check
   page,
 }) => {
   await page.goto("/");
-  await expect(
-    page.locator(".header-actions button, .header-actions a"),
-  ).toHaveText(["Prihlásiť sa", "Registrácia"]);
-  await expect(
-    page.locator("header").getByRole("link", { name: "Objednať jazdu" }),
-  ).toHaveCount(0);
+  const header = page.getByRole("banner");
+  await expect(header.getByRole("button", { name: "Prihlásiť sa", exact: true })).toBeVisible();
+  await header.getByRole("button", { name: "Objednať jazdu", exact: true }).click();
+  await expect(page).toHaveURL(/\/jazda$/);
   await page
     .getByRole("combobox", { name: "Miesto vyzdvihnutia" })
     .fill("Nivy centrum");
@@ -152,7 +150,7 @@ test("preview preserves route/category across login and history while card check
   await expect(
     page.getByRole("combobox", { name: "Miesto vyzdvihnutia" }),
   ).toHaveValue("Eurovea");
-  await page.getByRole("button", { name: "Vybrať jazdu", exact: true }).click();
+  await page.getByRole("button", { name: /Zobraziť jazdy/ }).click();
   await expect(page).toHaveURL(/\/jazda\/vyber$/);
   await page
     .getByRole("button", { name: "Vybrať Business", exact: true })
@@ -366,15 +364,15 @@ test("cookie notice is SSR safe, persists, reopens; mobile menu and accessibilit
   await page.reload();
   await expect(page.locator(".cookie-notice")).toHaveCount(0);
   await page
-    .getByRole("button", { name: "Cookie banner", exact: true })
+    .getByRole("button", { name: "Nastavenia cookies", exact: true })
     .click();
   await expect(page.locator(".cookie-notice")).toBeVisible();
   await page.getByRole("button", { name: "Rozumiem, pokračovať" }).click();
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "Otvoriť navigáciu" }).click();
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
   await page
-    .locator("#tx-navigation")
-    .getByRole("link", { name: "Pre vodičov" })
+    .getByRole("dialog", { name: "Menu" })
+    .getByRole("button", { name: "Pre vodičov", exact: true })
     .click();
   await expect(page).toHaveURL(/pre-vodicov$/);
   expect(errors).toEqual([]);

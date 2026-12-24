@@ -16,7 +16,7 @@ export function PageHeading({ page, rideStep = 1 }: { page: Page; rideStep?: num
       <div>
         <h1>{title}</h1>
         {page === "ride" && <p className="sub">Zadajte trasu. Potom si vyberte auto, ktoré vám vyhovuje.</p>}
-        {page === "driver" && <p className="sub">Spoznajte možnosti spolupráce pre vodičov aj flotily.</p>}
+        {page === "driver" && <p className="sub">Spoznajte možnosti spolupráce pre samostatných vodičov.</p>}
       </div>
     </div>
   );

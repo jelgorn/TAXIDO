@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CookieBannerButton } from "./CookieBanner";
 import { routes } from "@/lib/routes";
+import { bugReportMail } from "@/lib/support";
 export function SiteFooter() {
   return (
     <footer>
@@ -18,6 +19,7 @@ export function SiteFooter() {
             {label}
           </Link>
         ))}
+        <a className="textbtn" href={bugReportMail}>Nahlásiť problém</a>
         <CookieBannerButton />
       </div>
     </footer>

@@ -136,7 +136,7 @@ for (const dark of [false, true]) {
     await applyThemeClass(page, dark);
     await expect(page.locator(".vehicle-option.chosen")).toHaveCSS("background-color", dark ? "rgb(28, 28, 28)" : "rgb(255, 255, 255)");
     await expect(page.locator('path[stroke="var(--map-route)"]')).toHaveCSS("stroke", dark ? "rgb(245, 245, 245)" : "rgb(17, 17, 17)");
-    await page.goto("/");
+    await page.goto("/jazda");
     await applyThemeClass(page, dark);
     const pickup = page.getByRole("combobox", { name: "Miesto vyzdvihnutia" });
     expect(await pickup.evaluate(input => getComputedStyle(input, "::placeholder").color))
