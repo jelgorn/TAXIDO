@@ -112,6 +112,8 @@ final class FullRideTestEnvironment implements AutoCloseable {
                     "--spring.mail.properties.mail.smtp.starttls.enable=false","--spring.mail.properties.mail.smtp.starttls.required=false",
                     "--spring.mail.properties.mail.smtp.ssl.enable=false","--taxido.identity.google.enabled=false",
                     "--taxido.dispatch.offers.enabled=true",
+                    // Suites that do not opt into grants exercise the plain location protocol.
+                    "--taxido.tracking.grant.enabled=false",
                     "--taxido.bookings.search.enabled=true","--taxido.bookings.search.timeout=PT30M",
                     "--taxido.pricing.routing.provider=GOOGLE","--taxido.pricing.google-routes.api-key=isolated-test-no-access",
                     "--taxido.pricing.google-routes.endpoint="+routing.endpoint(),"--taxido.pricing.google-routes.isolated-test=true",

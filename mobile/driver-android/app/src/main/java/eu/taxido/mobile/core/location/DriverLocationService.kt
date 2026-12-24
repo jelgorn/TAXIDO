@@ -70,7 +70,7 @@ class DriverLocationService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
         if (action != null && intent.component?.className == javaClass.name) {
-            if (action == stopAction) { shift?.stop(); stopSelf(); return START_NOT_STICKY }
+            if (action == stopAction) { shift?.stopByDriver(); stopSelf(); return START_NOT_STICKY }
         }
         if (action != START) {
             if (shift == null) stopSelf()

@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
                 RouteViewModel::class.java -> RouteViewModel(auth, requireNotNull(graph.quotes), graph.places, graph.location, graph.rideOptions,
                     addresses = eu.taxido.customer.core.location.AndroidAddressResolver(applicationContext))
                 RideViewModel::class.java -> RideViewModel(auth, requireNotNull(graph.bookings),
-                    trackingEnabled = graph.realtime == null && BuildConfig.LOCAL_MEASUREMENT && BuildConfig.RIDE_TRACKING_ENABLED, realtime = graph.realtime)
+                    trackingEnabled = graph.realtime == null && BuildConfig.RIDE_TRACKING_ENABLED, realtime = graph.realtime)
                 BookingViewModel::class.java -> BookingViewModel(auth, requireNotNull(graph.bookings))
                 else -> error("Unknown ViewModel")
             } as T

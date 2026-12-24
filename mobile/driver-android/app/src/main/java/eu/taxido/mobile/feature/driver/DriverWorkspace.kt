@@ -110,7 +110,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         return (fine || coarse) to (coarse && !fine)
     }
     var permissionState by remember { mutableStateOf(permissions()) }
-    val rideAvailable = BuildConfig.LOCAL_MEASUREMENT && BuildConfig.RIDE_TRACKING_ENABLED
+    val rideAvailable = BuildConfig.RIDE_TRACKING_ENABLED
     val automaticRideTracking = rideAvailable && BuildConfig.TRACKING_GRANT_ENABLED
     val disclosure = remember(identity.accountId, rideAvailable, automaticRideTracking) { LocationDisclosure(
         eu.taxido.mobile.core.security.AndroidAtomicBlob(java.io.File(context.noBackupFilesDir, "location-disclosure-${identity.accountId}.json")),
@@ -378,6 +378,26 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             else if (state.profile?.approvalStatus != Approval.APPROVED || !state.vehicleReady()) {
                 pendingStart = false; setupError = "Služba potrebuje schválený profil a aktívne priradené vozidlo."
             }
+        }
+    }
+    // Android allows a location service to start only from a visible app, so this runs while resumed.
+    val visibleNow = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    LaunchedEffect(model, activity, visibleNow) {
+        val shift = model.shift ?: return@LaunchedEffect
+        if (!visibleNow || activity == null) return@LaunchedEffect
+        while (true) {
+            val acknowledged = try { disclosure.choice() != null } catch (_: Exception) { false }
+            val permission = permissions()
+            val start = !pendingStart && !awaitingSetupResult &&
+                model.state.value.canAutoResumeLocation(acknowledged, shift.stoppedByDriver, shift.state.value) &&
+                permission.first && !permission.second && DriverLocationService.problem(context) == null
+            if (start) {
+                permissionState = permission
+                model.permission(true, false)
+                DriverLocationService.start(activity, shift, disclosure.choice() == true)
+            }
+            // A refused start is retried, but not in a tight loop.
+            delay(if (start) 10_000 else 1_000)
         }
     }
     var tickNanos by remember { mutableLongStateOf(offerClock.elapsedNanos()) }
@@ -715,7 +735,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                     }
                 } else Box(Modifier.padding(bottom = bottomInset)) {
                     DriverSettingsScreen(state,if (rideTracking.active) location.copy(status = rideTracking.status, consent = true) else location,service,permissionState.first,permissionState.second,
-                        model.shift != null && activity != null,{ beginSetup() },{ pendingStart = false; model.shift?.stop() },
+                        model.shift != null && activity != null,{ beginSetup() },{ pendingStart = false; model.shift?.stopByDriver() },
                         { navigate(DriverDestination.PROFILE) },onRevalidate,
                         onDisclosure = if (automaticRideTracking) null else ({ pendingStart = false; model.shift?.stop(); consentOpen = true }),
                         onOffline = { pendingStart = false; model.presence(false) }, tracking = rideTracking,

@@ -57,10 +57,10 @@ android {
             // It therefore follows rideTracking unless the account-only mode is requested explicitly.
             val trackingSse = providers.gradleProperty("taxido.uat.customerTrackingSse").orNull
                 ?: (providers.gradleProperty("taxido.uat.customerSse").orNull == "true" &&
-                    providers.gradleProperty("taxido.uat.rideTracking").orNull == "true").toString()
+                    providers.gradleProperty("taxido.uat.rideTracking").orNull != "false").toString()
             buildConfigField("boolean", "CUSTOMER_TRACKING_SSE_ENABLED", (trackingSse == "true").toString())
             buildConfigField("boolean", "CUSTOMER_SSE_ENABLED", (providers.gradleProperty("taxido.uat.customerSse").orNull == "true").toString())
-            buildConfigField("boolean", "RIDE_TRACKING_ENABLED", (providers.gradleProperty("taxido.uat.rideTracking").orNull == "true").toString())
+            buildConfigField("boolean", "RIDE_TRACKING_ENABLED", (providers.gradleProperty("taxido.uat.rideTracking").orNull != "false").toString())
             buildConfigField("boolean", "CONTROLLED_PUSH", (providers.gradleProperty("taxido.uat.push").orNull == "true").toString())
             if (synthetic) manifestPlaceholders["customerNetworkConfig"] = "@xml/synthetic_network_security_config"
             // Manual debug builds use the live Maps/Places key from ignored local.properties (taxido.debug.google.enabled=true).
@@ -78,7 +78,7 @@ android {
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.release.baseUrl"))
             buildConfigField("boolean", "CUSTOMER_SSE_ENABLED", "false")
             buildConfigField("boolean", "CUSTOMER_TRACKING_SSE_ENABLED", "false")
-            buildConfigField("boolean", "RIDE_TRACKING_ENABLED", "false")
+            buildConfigField("boolean", "RIDE_TRACKING_ENABLED", "true")
             buildConfigField("boolean", "CONTROLLED_PUSH", "false")
             buildConfigField("String", "GOOGLE_KEY", "\"${googleKey("release")}\"")
             manifestPlaceholders["customerGoogleKey"] = googleKey("release")
@@ -107,7 +107,8 @@ android {
             buildConfigField("boolean", "LOCAL_MEASUREMENT", "true")
             for ((field, property) in listOf("CUSTOMER_SSE_ENABLED" to "customerSse", "CUSTOMER_TRACKING_SSE_ENABLED" to "customerTrackingSse",
                     "RIDE_TRACKING_ENABLED" to "rideTracking"))
-                buildConfigField("boolean", field, (providers.gradleProperty("taxido.uat.$property").orNull == "true").toString())
+                buildConfigField("boolean", field, providers.gradleProperty("taxido.uat.$property").orNull
+                    ?: (property == "rideTracking").toString())
             manifestPlaceholders["customerNetworkConfig"] = "@xml/synthetic_network_security_config"
         }
     }

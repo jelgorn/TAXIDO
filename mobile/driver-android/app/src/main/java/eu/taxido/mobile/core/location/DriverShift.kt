@@ -51,6 +51,10 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
     private var startingUntil = 0L
     private var closed = false
     var onStop: () -> Unit = {}
+    /** The driver ended sharing on purpose; nothing restarts it until they start it again. */
+    var stoppedByDriver = false
+        private set
+    fun stopByDriver() { stoppedByDriver = true; stop() }
 
     private val sessionJob = scope.launch(start = CoroutineStart.LAZY) {
         repository.auth.state.collect { session ->
@@ -188,6 +192,7 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
         }
         try { repository.checkSession() } catch (_: AuthException) { stop(ShiftStatus.SESSION_INVALID); return false }
         location.stopConsent()
+        stoppedByDriver = false
         continuousShift = true
         legacyCustomerSharing = !automaticTracking && shareWithCustomer && rideTrackingEnabled
         startTicket()

@@ -26,11 +26,12 @@ nevytvára potvrdenia. Jazda je jedna preprava z bodu A do bodu B.
 
 ## Poloha počas ONLINE služby
 
-Jeden `DriverShift`, jeden GPS owner a foreground service. Prihlásenie, boot ani nový proces nezapnú GPS; po reštarte
-procesu alebo zastavení služby obrazovka jazdy aj domov ponúknu výslovnú akciu **Obnoviť polohu**.
+Jeden `DriverShift`, jeden GPS owner a foreground service. Po reštarte procesu alebo zastavení služby systémom
+viditeľná appka polohu online vodiča obnoví sama, ak ju na zariadení už raz spustil, má presnú polohu a zdieľanie
+sám nezastavil. Bez otvorenej appky (ani po boote) sa GPS nezapne.
 Samotné ONLINE ani bežiaci FGS nepotvrdzujú čerstvú polohu; potvrdiť ju môže iba server. Po ACCEPT/ARRIVE/START
 sa upload viaže na autorizovaný booking; po COMPLETE sa služba vráti k dispatchu. Stop/OFFLINE/logout/revokácia
-zber zrušia. Ride tracking je explicitný debug/UAT opt-in, release OFF
+zber zrušia. Ride tracking je predvolene zapnutý v debug aj release
 ([ADR-001](../../docs/architecture/adr-001-driver-shift-location.md), [ride tracking API](../../docs/architecture/ride-tracking.md)).
 Navigačné SDK nikdy samo nepotvrdí príchod ani dokončenie ([nastavenie](../../docs/operations/google-navigation.md)).
 

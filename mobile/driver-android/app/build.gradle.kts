@@ -59,8 +59,8 @@ android {
                 driverMapResources != null -> "@xml/driver_demo_network_security_config"
                 else -> "@xml/network_security_config"
             }
-            buildConfigField("boolean", "TRACKING_GRANT_ENABLED", (providers.gradleProperty("taxido.uat.trackingGrant").orNull == "true").toString())
-            buildConfigField("boolean", "RIDE_TRACKING_ENABLED", (providers.gradleProperty("taxido.uat.rideTracking").orNull == "true").toString())
+            buildConfigField("boolean", "TRACKING_GRANT_ENABLED", (providers.gradleProperty("taxido.uat.trackingGrant").orNull != "false").toString())
+            buildConfigField("boolean", "RIDE_TRACKING_ENABLED", (providers.gradleProperty("taxido.uat.rideTracking").orNull != "false").toString())
             require(synthetic || driverMapResources != null || !automatedTestRequested || local.getProperty("taxido.debug.navigation.apiKey", "").isBlank()) {
                 "Automated tests must not use a live Navigation key. Run ./test.ps1 -Suite Android (-Ptaxido.synthetic=true)."
             }
@@ -73,8 +73,8 @@ android {
         release {
             buildConfigField("boolean", "LOCAL_MEASUREMENT", "false")
             manifestPlaceholders["driverNetworkConfig"] = "@xml/network_security_config"
-            buildConfigField("boolean", "TRACKING_GRANT_ENABLED", "false")
-            buildConfigField("boolean", "RIDE_TRACKING_ENABLED", "false")
+            buildConfigField("boolean", "TRACKING_GRANT_ENABLED", "true")
+            buildConfigField("boolean", "RIDE_TRACKING_ENABLED", "true")
             buildConfigField("String", "NAVIGATION_API_KEY", endpoint("taxido.release.navigation.apiKey"))
             manifestPlaceholders["navigationApiKey"] = local.getProperty("taxido.release.navigation.apiKey", "")
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.release.baseUrl"))
@@ -103,7 +103,9 @@ android {
             buildConfigField("boolean", "LOCAL_MEASUREMENT", "true")
             for ((field, property) in listOf("DRIVER_SSE_ENABLED" to "driverSse", "TRACKING_GRANT_ENABLED" to "trackingGrant",
                     "RIDE_TRACKING_ENABLED" to "rideTracking", "ADAPTIVE_GPS_ENABLED" to "adaptiveGps"))
-                buildConfigField("boolean", field, (providers.gradleProperty("taxido.uat.$property").orNull == "true").toString())
+                // Location sharing is on unless a measurement switches it off; the other flags stay opt-in.
+                buildConfigField("boolean", field, providers.gradleProperty("taxido.uat.$property").orNull
+                    ?: (property == "trackingGrant" || property == "rideTracking").toString())
             manifestPlaceholders["driverNetworkConfig"] = "@xml/synthetic_network_security_config"
         }
     }

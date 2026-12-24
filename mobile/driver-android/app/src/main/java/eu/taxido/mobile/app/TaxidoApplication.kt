@@ -36,8 +36,8 @@ class TaxidoApplication : Application() {
         return eu.taxido.mobile.core.location.DriverShift(repository, eu.taxido.mobile.core.location.AndroidLocationSource(this),
             eu.taxido.mobile.core.location.AndroidLocationClock(), driverCommands, locationScope,
             { eu.taxido.mobile.core.location.DriverLocationService.problem(this) },
-            rideTrackingEnabled = BuildConfig.LOCAL_MEASUREMENT && BuildConfig.RIDE_TRACKING_ENABLED,
-            trackingGrantEnabled = BuildConfig.LOCAL_MEASUREMENT && BuildConfig.TRACKING_GRANT_ENABLED, pipeline = locationPipeline,
+            rideTrackingEnabled = BuildConfig.RIDE_TRACKING_ENABLED,
+            trackingGrantEnabled = BuildConfig.TRACKING_GRANT_ENABLED, pipeline = locationPipeline,
             adaptiveGpsEnabled = BuildConfig.LOCAL_MEASUREMENT && BuildConfig.ADAPTIVE_GPS_ENABLED,
             mapPreviewEnabled = BuildConfig.DEBUG && resources.getBoolean(R.bool.driver_demo_map),
             trace = if (BuildConfig.DEBUG) ({ message -> android.util.Log.d("TaxidoLocation", message); Unit }) else null).also { currentShift = it }

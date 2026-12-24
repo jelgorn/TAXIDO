@@ -37,8 +37,8 @@ FULL_SHA = re.compile(r"[a-f0-9]{40}")
 SHA256 = re.compile(r"[a-f0-9]{64}")
 VERSION = re.compile(r"[0-9]+(?:\.[0-9]+){0,3}(?:-SNAPSHOT)?")
 ANDROID_OFF_FLAGS = {
-    "customer": ("CUSTOMER_SSE_ENABLED", "CUSTOMER_TRACKING_SSE_ENABLED", "RIDE_TRACKING_ENABLED", "CONTROLLED_PUSH"),
-    "driver": ("DRIVER_SSE_ENABLED", "TRACKING_GRANT_ENABLED", "RIDE_TRACKING_ENABLED", "ADAPTIVE_GPS_ENABLED"),
+    "customer": ("CUSTOMER_SSE_ENABLED", "CUSTOMER_TRACKING_SSE_ENABLED", "CONTROLLED_PUSH"),
+    "driver": ("DRIVER_SSE_ENABLED", "ADAPTIVE_GPS_ENABLED"),
 }
 HOSTED_CONTRACT_FILES = (
     "backend/pom.xml", "backend/config/google-routing-demo.properties", "backend/src/main/resources/application.yaml",
@@ -416,7 +416,7 @@ def closed_configuration(env_file, origins=None):
     }
     if origins:
         snapshot.update(preset="STAGING_PROVIDER_OFF", web_origin=origins["web"], web_upstream=WEB_UPSTREAM)
-        flags["tracking_grant"] = "OFF"
+        flags["tracking_grant"] = "OFF" if env.get("TAXIDO_TRACKING_GRANT_ENABLED") == "false" else "ON"
     # Never hash secret material or propagate raw values or local paths.
     snapshot["sha256"] = hashlib.sha256(canonical(snapshot)).hexdigest()
     secret_checks = {"db_password": ("TAXIDO_DB_APP_PASSWORD", "DB_RUNTIME_SECRET"),

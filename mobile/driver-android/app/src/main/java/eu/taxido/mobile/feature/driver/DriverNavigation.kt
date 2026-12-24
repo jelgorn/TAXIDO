@@ -77,10 +77,14 @@ fun DriverState.incomingOfferId(destination: DriverDestination, now: Instant, el
             (destination != DriverDestination.ACTIVE_RIDE || it.bookingId != completedBookingId) && it.canRespond(now, elapsedNanos)
         }?.offerId else null
 
-/** A new process, or Android stopping the service, leaves an online driver without tracking until they resume it. */
+/** A new process, or Android stopping the service, leaves an online driver without tracking. */
 internal fun DriverState.needsLocationResume(serviceAvailable: Boolean, service: ShiftState): Boolean =
     serviceAvailable && !service.active && profile?.online == true
 
 /** An explicit start is dropped by an unresolved change, a failed read, or a ride that leaves the driver offline. */
 internal fun DriverState.abandonsLocationStart(): Boolean =
     !busy && (pending != null || failure != null || active != null && profile?.online != true)
+
+/** The app resumes it itself, once the driver has started it here before and has not stopped it on purpose. */
+internal fun DriverState.canAutoResumeLocation(acknowledged: Boolean, stoppedByDriver: Boolean, service: ShiftState): Boolean =
+    acknowledged && !stoppedByDriver && needsLocationResume(true, service) && canStartShift()

@@ -91,7 +91,7 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
         super(18230,18131,"d1",CardConfiguration.class,
             "--taxido.test.gopay.fixture=false",
             "--taxido.pricing.public.enabled=true","--taxido.pricing.public.verified-instance-count=1","--taxido.pricing.public.client-requests-per-minute=10",
-            "--taxido.tracking.grant.enabled="+"yes".equals(System.getenv("TAXIDO_TRACKING_GRANT_ENABLED")),
+            "--taxido.tracking.grant.enabled="+!"no".equals(System.getenv("TAXIDO_TRACKING_GRANT_ENABLED")),
             "--spring.datasource.hikari.maximum-pool-size="+("yes".equals(System.getenv("TAXIDO_REALTIME_FIXTURE"))?"16":"10"),
             "--taxido.realtime.delivery.enabled="+"yes".equals(System.getenv("TAXIDO_REALTIME_FIXTURE")),
             "--taxido.realtime.cursor-key="+("yes".equals(System.getenv("TAXIDO_REALTIME_FIXTURE"))?Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[32]):""),

@@ -120,7 +120,7 @@ taxido:
       policy-version: ${TAXIDO_EARNINGS_SANDBOX_POLICY_VERSION:}
   tracking:
     grant:
-      enabled: ${TAXIDO_TRACKING_GRANT_ENABLED:false}
+      enabled: ${TAXIDO_TRACKING_GRANT_ENABLED:true}
       lease: ${TAXIDO_TRACKING_GRANT_LEASE:PT45S}
       renewal: ${TAXIDO_TRACKING_GRANT_RENEWAL:PT15S}
     location:

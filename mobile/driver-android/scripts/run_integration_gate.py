@@ -449,6 +449,8 @@ def main(args):
         env['TAXIDO_GATE_APP_BUILD'] = str(build_workspace / 'gradle-app')
         started_ns = time.time_ns()
         provider_args = [] if google_navigation else ['-Ptaxido.synthetic=true', '-Ptaxido.synthetic.baseUrl=' + ORIGIN]
+        # The gate measures dispatch alone, so location sharing with the customer is switched off here.
+        provider_args += ['-Ptaxido.uat.rideTracking=false', '-Ptaxido.uat.trackingGrant=false']
         build([str(android_build / 'gradlew.bat'), '-p', str(android_build), ':app:assembleDebug',
                ':app:assembleDebugAndroidTest', '--rerun-tasks', '--init-script',
                str(build_workspace / init_script.name), *provider_args], android_build, 'assemble')

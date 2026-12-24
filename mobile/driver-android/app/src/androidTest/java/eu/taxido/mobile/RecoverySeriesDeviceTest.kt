@@ -272,13 +272,10 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
         record(10, "rideRestoredAfterMillis", now() - started)
         shot("08-ride-restored-after-process-replacement")
         assertNull(storedOperation())
-        // Location sharing is not restored silently after a process death; the ride screen offers to resume it.
+        // After a process death the visible app resumes location sharing by itself, without any tap.
         privacy.stage = "series-10-resume"
-        assertFalse(app.currentShift?.state?.value?.active == true)
-        waitText("Zdieľanie polohy je vypnuté.")
-        click("Obnoviť polohu")
         compose.waitUntil(30_000) { app.currentShift?.state?.value?.status == eu.taxido.mobile.core.location.ShiftStatus.RUNNING }
-        record(10, "locationResumedFromRideScreen", true)
+        record(10, "locationResumedByItself", true)
         complete(c, 10)
         record(11, "scenario", "cleanAfterReplacement")
         for (ride in 11..20) { waiting(c, ride); accept(c, ride); drive(ride); complete(c, ride) }

@@ -58,6 +58,7 @@ class RideLocationIntegrationTest {
                 """);
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP);
         registry.add("taxido.tracking.location.cleanup-enabled",()->false);
+        registry.add("taxido.tracking.grant.enabled",()->false);
         registry.add("taxido.identity.delivery-enabled",()->false);
         registry.add("taxido.identity.web.development-http",()->true);registry.add("taxido.drivers.location.cleanup-enabled",()->false);
         registry.add("taxido.dispatch.offers.enabled",()->true);registry.add("taxido.dispatch.automatic.enabled",()->true);registry.add("taxido.dispatch.automatic.provider",()->"DISABLED");
