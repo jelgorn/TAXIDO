@@ -169,20 +169,6 @@ public final class PersistentLocalDemo {
                 "Demo vehicle was explicitly deactivated");
             adminRequest("/admin/vehicles/"+car+"/activity",Map.of("active",true),200);
         }
-        var fleets=reads.queryForList("SELECT id FROM taxido.fleet WHERE name='SYNTHETIC PERSISTENT DEMO'",UUID.class);
-        require(fleets.size()<=1,"Ambiguous demo fleet");
-        UUID fleet=fleets.isEmpty()?UUID.fromString(adminRequest("/admin/fleets",Map.of("name","SYNTHETIC PERSISTENT DEMO"),201).get("fleetId").asString()):fleets.getFirst();
-        require(exists("SELECT EXISTS(SELECT 1 FROM taxido.fleet_audit WHERE fleet_id=? AND operation='CREATE' AND actor_account_id=?)",fleet,admin),
-            "Conflicting demo fleet");
-        if(!exists("SELECT EXISTS(SELECT 1 FROM taxido.fleet WHERE id=? AND active)",fleet)) {
-            require(!exists("SELECT EXISTS(SELECT 1 FROM taxido.fleet_audit WHERE fleet_id=? AND operation='DEACTIVATE')",fleet),
-                "Demo fleet was explicitly deactivated");
-            adminRequest("/admin/fleets/"+fleet+"/activity",Map.of("active",true),200);
-        }
-        ensureLink("SELECT CASE WHEN ended_at IS NULL THEN fleet_id END FROM taxido.fleet_driver_affiliation WHERE driver_id=?",id,fleet,
-            "/admin/fleets/"+fleet+"/drivers",Map.of("driverId",id));
-        ensureLink("SELECT CASE WHEN ended_at IS NULL THEN fleet_id END FROM taxido.fleet_vehicle_affiliation WHERE vehicle_id=?",car,fleet,
-            "/admin/fleets/"+fleet+"/vehicles",Map.of("vehicleId",car));
         ensureLink("SELECT CASE WHEN ended_at IS NULL THEN vehicle_id END FROM taxido.driver_vehicle_assignment WHERE driver_id=?",id,car,
             "/admin/drivers/"+id+"/vehicle-assignments",Map.of("vehicleId",car));
         return id;

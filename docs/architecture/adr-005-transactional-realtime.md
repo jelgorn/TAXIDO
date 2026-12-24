@@ -9,6 +9,10 @@
 | scope | Outbox, kontrakt udalostí, replay, ochrana údajov a odovzdanie RT-02 |
 | sources | [RT-01 / #52](https://github.com/jelgorn/TAXIDO/issues/52), [API-02](backend.md#api-02--kompatibilita-rest-a-realtime), DATA-DESIGN-01, [V53](../../backend/src/main/resources/db/migration/V53__transactional_realtime_outbox.sql), [V54](../../backend/src/main/resources/db/migration/V54__realtime_projection_invalidations.sql) |
 
+> Flotilový modul bol neskôr odstránený. Zmienky o flotilách a fleet zámku nižšie sú historické;
+> rovnaký advisory zámok dnes chráni priradenie vozidiel (`OperationalContextLock`). „Fleet gate“ pri
+> nasadzovaní znamená sadu inštancií/klientov, nie taxi flotilu.
+
 ## Rozhodnutie
 
 TAXIDO zostáva modulárny monolit. REST/HTTPS obsluhuje business príkazy, GPS príjem a

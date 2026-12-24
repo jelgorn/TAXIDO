@@ -9,7 +9,6 @@ import eu.taxido.backend.dispatch.application.DriverPickupEtaProvider.*;
 import eu.taxido.backend.dispatch.repository.DispatchRepository;
 import eu.taxido.backend.drivers.application.*;
 import eu.taxido.backend.drivers.repository.DriverLocationRepository;
-import eu.taxido.backend.fleet.application.FleetPolicy;
 import eu.taxido.backend.identity.application.IdentityAccountAccess;
 import eu.taxido.backend.vehicles.application.VehicleService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -25,7 +24,7 @@ import static org.mockito.Mockito.*;
 class AutomaticSystemOfferTest {
     final DispatchRepository repository=mock(DispatchRepository.class);final BookingService bookings=mock(BookingService.class);
     final DriverService drivers=mock(DriverService.class);final VehicleService vehicles=mock(VehicleService.class);
-    final FleetPolicy fleets=mock(FleetPolicy.class);final IdentityAccountAccess accounts=mock(IdentityAccountAccess.class);
+    final IdentityAccountAccess accounts=mock(IdentityAccountAccess.class);
     final DriverLocationService locations=mock(DriverLocationService.class);
     final GeographicDriverDiscovery geography=mock(GeographicDriverDiscovery.class);
     final eu.taxido.backend.dispatch.repository.AutomaticDispatchRepository coordination=mock(eu.taxido.backend.dispatch.repository.AutomaticDispatchRepository.class);
@@ -45,9 +44,9 @@ class AutomaticSystemOfferTest {
         when(locations.lockForDispatch(driver)).thenReturn(Optional.of(new DriverLocationRepository.Sample(driver,origin.latitude(),origin.longitude(),10,now,now)));
         command=service(new DispatchPolicy(true,100));
     }
-    DispatchService service(DispatchPolicy policy) {return new DispatchService(repository,bookings,drivers,vehicles,fleets,accounts,policy,Clock.fixed(now,ZoneOffset.UTC),locations,
+    DispatchService service(DispatchPolicy policy) {return new DispatchService(repository,bookings,drivers,vehicles,accounts,policy,Clock.fixed(now,ZoneOffset.UTC),locations,
             new DriverLocationPolicy(Duration.ofSeconds(30),Duration.ofSeconds(2),100,Duration.ofSeconds(2),Duration.ofMinutes(5)),Ad02Settings.settings(Map.of()),new SimpleMeterRegistry(),coordination,mock(AutomaticDispatchCoordination.class),null,mock(eu.taxido.backend.notifications.application.PushEvents.class),mock(eu.taxido.backend.earnings.application.EarningsService.class),geography);}
-    @ParameterizedTest @ValueSource(strings={"DRIVER_ROLE_REVOKED","DRIVER_ACCOUNT_INACTIVE","OFFLINE","SUSPENDED","FLEET_INVALID","VEHICLE_INVALID","CATEGORY_INVALID"})
+    @ParameterizedTest @ValueSource(strings={"DRIVER_ROLE_REVOKED","DRIVER_ACCOUNT_INACTIVE","OFFLINE","SUSPENDED","VEHICLE_INVALID","CATEGORY_INVALID"})
     void owningDriverBoundaryDenialNeverWrites(String reason) {
         when(drivers.lockForDispatch(driver,"ECONOMY")).thenThrow(new DriverException(HttpStatus.CONFLICT,"DRIVER_NOT_ELIGIBLE",reason));
         assertThatThrownBy(()->command.createAutomaticOffer(decision)).isInstanceOf(DriverException.class);
@@ -70,7 +69,7 @@ class AutomaticSystemOfferTest {
         assertThat(receipt.expiresAt()).isEqualTo(receipt.createdAt().plusSeconds(15));
         verify(repository).audit(any(),eq("OFFERED"),eq("OFFER_CREATED"),eq(now));
         verify(repository,never()).reserve(any(),any(),any());verify(bookings,never()).assignDriver(any(),any(),any(),any(),any());
-        var order=inOrder(fleets,accounts,bookings,drivers,locations,repository);order.verify(fleets).lockDispatchContext();
+        var order=inOrder(drivers,accounts,bookings,locations,repository);order.verify(drivers).lockDispatchContext();
         for(UUID id:java.util.stream.Stream.of(owner,account).sorted().toList()) order.verify(accounts).lockExistingAccountForDispatch(id);
         order.verify(bookings).lockForDispatch(booking);order.verify(drivers).lockForDispatch(driver,"ECONOMY");order.verify(locations).lockForDispatch(driver);order.verify(repository).insert(any());
     }

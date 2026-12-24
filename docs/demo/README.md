@@ -91,7 +91,7 @@ výnimku použite `cert.pem` z vypísaného adresára behu podľa postupu DEMO-0
 Spoločné lokálne heslo nájdete v `C:/Temp/taxido-persistent-demo/accounts.json` v poli `password`.
 Databázové credentials sú v `database.env` v rovnakom ACL chránenom adresári mimo repozitára.
 Spring aplikuje a overí Flyway V1–V31. Prvý štart registruje účty cez Auth API, overí ich cez lokálny
-Mailpit a použije `LocalAdminBootstrap` pre prvého ADMINa. Driver, vozidlo, fleet, priradenie a tarify
+Mailpit a použije `LocalAdminBootstrap` pre prvého ADMINa. Driver, vozidlo, priradenie a tarify
 vznikajú cez existujúce autorizované use cases. Ďalší štart použije existujúce záznamy a rovnaké účty.
 Jazdu a explicitné DEMO zúčtovanie vykonajte podľa postupu nižšie. Predvolené GPS, routing a Matrix sú syntetické.
 Prihlásenie používa štandardné identity limity. Existujúci účet sa pri štarte znovu neprihlasuje.
@@ -389,7 +389,7 @@ Nejde o overenie navádzania, fyzickej jazdy ani inkasa hotovosti.
 
 Pri `NO_NEARBY_DRIVER` kontrolujte skutočné pravidlá backendu: aktívny overený účet s DRIVER
 rolou, schválený online vodič, aktívne priradené schválené vozidlo správnej kategórie,
-zodpovedajúce aktívne fleet väzby, voľná kapacita a čerstvá poloha v dosahu. V tomto deme
+voľná kapacita a čerstvá poloha v dosahu. V tomto deme
 chýbal riadok `driver_current_location`, hoci účet, vozidlo aj ONLINE boli v poriadku.
 V APK povoľte systémovú polohu a cez **Zapnúť polohu → Súhlasím a začať službu** aktivujte
 existujúcu foreground službu. Vzorka musí spĺňať freshness 30 s, skew 2 s a presnosť do 100 m.
@@ -646,12 +646,11 @@ migračnou rolou do jednorazovej databázy.
 | Customer profil | HTTP CUSTOMER | Syntetický kontakt, nikdy reálne telefónne číslo alebo osobné dáta |
 | Driver onboarding | HTTP ADMIN | Create z existujúceho účtu → DRIVER rola → approve |
 | Vozidlo | HTTP ADMIN | Create → approve → activity true |
-| Fleet | HTTP ADMIN | Create → activity true → driver affiliation → vehicle affiliation |
-| Assignment | HTTP ADMIN | Platné vehicle-assignments po Fleet väzbách |
+| Assignment | HTTP ADMIN | Platné vehicle-assignments |
 | Online | **Interný DriverService.setOnline**, reálne autentifikovaný aktuálny ADMIN principal | Existujúca autorizácia a audit; bez SQL update alebo nového endpointu |
 | Tarifa | HTTP ADMIN | Vytvorenie a aktivácia regionCode DEMO |
 | Quote a Booking | HTTP CUSTOMER | Nemenná ponuka, SEARCHING, CASH, ownership, retry |
-| Offer | **Interný DispatchService.offer(bookingId, driverId)** | Reálne eligibility/Fleet/assignment/state kontroly, transakcia a audit |
+| Offer | **Interný DispatchService.offer(bookingId, driverId)** | Reálne eligibility/assignment/state kontroly, transakcia a audit |
 | Prijatie a lifecycle | HTTP DRIVER | ASSIGNED → ARRIVED → IN_PROGRESS → COMPLETED |
 | Druhá jazda | HTTP CUSTOMER + interný offer + HTTP DRIVER | Rovnaký Driver/Vehicle znovu rezervované po COMPLETE commite |
 | Recovery | HTTP ADMIN suspend; HTTP DRIVER complete odmietnuté; HTTP ADMIN abort | ABORTED + RIDE_ABORTED release; vodič zostáva SUSPENDED |
@@ -690,7 +689,7 @@ Invoke-RestMethod -Method Post -Uri "$base/api/v1/customers/me" -Headers $custom
     -Body (@{firstName='Synthetic';lastName='Demo';phoneNumber='+999123456789'} | ConvertTo-Json)
 ```
 
-Po príprave ADMIN, vodiča, vozidla, Fleet a tarify v poradí vyššie:
+Po príprave ADMIN, vodiča, vozidla a tarify v poradí vyššie:
 
 | Metóda / cesta | JSON / hlavička | Očakávanie |
 |---|---|---|
@@ -699,10 +698,6 @@ Po príprave ADMIN, vodiča, vozidla, Fleet a tarify v poradí vyššie:
 | POST /api/v1/admin/vehicles | registrationNumber DEMO001, brand Synthetic, model Demo, passengerCapacity 4, category ECONOMY | 201; vehicleId |
 | POST /api/v1/admin/vehicles/{id}/approve | Bez tela | 200 |
 | POST /api/v1/admin/vehicles/{id}/activity | active true | 200 |
-| POST /api/v1/admin/fleets | name SYNTHETIC DEMO ONLY | 201; fleetId |
-| POST /api/v1/admin/fleets/{id}/activity | active true | 200 |
-| POST /api/v1/admin/fleets/{id}/drivers | driverId | 201 |
-| POST /api/v1/admin/fleets/{id}/vehicles | vehicleId | 201 |
 | POST /api/v1/admin/drivers/{id}/vehicle-assignments | vehicleId | 201 |
 | POST /api/v1/admin/pricing/tariffs | Pozri nižšie | 201; id |
 | POST /api/v1/admin/pricing/tariffs/{id}/activate | Bez tela | 200 |
@@ -768,7 +763,7 @@ bootstrap rolí, samostatné Flyway migrácie, onboarding/ADMIN a runtime štart
    loopback port, verified email a dedikované provisioning username/password; TAXIDO_DB_URL musí chýbať.
    Po jedinom úspešnom grante odstrániť provisioning env; ako bootstrap owner zakázať dedikovanému
    loginu LOGIN. Backend sa nikdy nespúšťa s týmto principalom.
-8. Login pre ADMIN a syntetické účty, HTTP onboarding/Fleet/tarifa podľa tabuľky. Na celý automatický
+8. Login pre ADMIN a syntetické účty, HTTP onboarding/tarifa podľa tabuľky. Na celý automatický
    lifecycle použite izolovaný harness.
 
 Defaultne routing, search a dispatch nie sú zapnuté. Samotný profil local nevytvára tarifu ani mock.
@@ -781,7 +776,7 @@ Spring Security ostáva aktívne. Bearer vyžaduje skutočný login; cookie tran
 bearer + session cookie je odmietnutý. Iný zákazník nečíta Booking, iný vodič neprijme ponuku ani
 nedokončí jazdu. Runtime nemá ADMIN provisioning EXECUTE ani priame role INSERT.
 Kompletné varianty concurrency, revoked ADMIN role/session,
-Fleet scope a DB guardov poskytujú existujúce integračné sady, nie iba tento jeden happy path.
+DB guardov poskytujú existujúce integračné sady, nie iba tento jeden happy path.
 
 Lokálny harness používa syntetické GPS a ETA, lokálny SMTP sink a testovacie účty.
 Pilot potrebuje samostatné produktové a prevádzkové rozhodnutia; podrobné A–D rozdelenie je v reporte.

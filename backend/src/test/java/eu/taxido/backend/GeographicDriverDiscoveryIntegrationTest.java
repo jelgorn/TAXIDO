@@ -111,14 +111,6 @@ class GeographicDriverDiscoveryIntegrationTest {
         owner.update("UPDATE taxido.vehicle SET active=true");assertThat(publicCandidate()).isTrue();
         clock.now=NOW.plusSeconds(30);assertThat(publicCandidate()).isFalse();
     }
-    @Test void publicAggregateRejectsFleetMismatchAndInactiveFleet() {
-        owner.execute("DELETE FROM taxido.driver_current_location");insertLocation(1,48.123456,17.123456,10,NOW);
-        UUID fleet=UUID.randomUUID();owner.update("INSERT INTO taxido.fleet VALUES (?,'Synthetic',true,?,?)",fleet,Timestamp.from(NOW),Timestamp.from(NOW));
-        owner.update("INSERT INTO taxido.fleet_driver_affiliation(id,fleet_id,driver_id,started_by,started_at) VALUES (?,?,?,?,?)",UUID.randomUUID(),fleet,id(1),ADMIN,Timestamp.from(NOW));
-        assertThat(publicCandidate()).isFalse();
-        owner.update("INSERT INTO taxido.fleet_vehicle_affiliation(id,fleet_id,vehicle_id,started_by,started_at) VALUES (?,?,md5('vehicle1')::uuid,?,?)",UUID.randomUUID(),fleet,ADMIN,Timestamp.from(NOW));
-        assertThat(publicCandidate()).isTrue();owner.update("UPDATE taxido.fleet SET active=false WHERE id=?",fleet);assertThat(publicCandidate()).isFalse();
-    }
     @Test void expirationWhileSqlRunsIsFilteredAfterQuery() {
         var slowClock=new Clock() {
             int reads;public ZoneId getZone() {return ZoneOffset.UTC;}public Clock withZone(ZoneId zone) {return this;}

@@ -141,7 +141,7 @@ class DispatchOffersIntegrationTest {
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.booking_transition_audit",Integer.class)).isEqualTo(1);
     }
     @Test void creationIsDisabledWithoutApprovedPolicy() {
-        var disabled=new eu.taxido.backend.dispatch.application.DispatchService(offers,bookings,drivers,null,null,null,new eu.taxido.backend.dispatch.application.DispatchPolicy(false,2),clock,null,null,null,null,null,null,null,null,null,null);
+        var disabled=new eu.taxido.backend.dispatch.application.DispatchService(offers,bookings,drivers,null,null,new eu.taxido.backend.dispatch.application.DispatchPolicy(false,2),clock,null,null,null,null,null,null,null,null,null,null);
         assertThatThrownBy(()->disabled.createAutomaticOffer(null)).isInstanceOf(eu.taxido.backend.dispatch.application.DispatchException.class).hasMessage("Automatic evaluation is disabled.");assertOffers(0,0);
     }
     @ParameterizedTest @ValueSource(strings={"WAITING_PAYMENT","ASSIGNED","ARRIVED","IN_PROGRESS","COMPLETED","CANCELLED","EXPIRED","ABORTED"})
@@ -162,17 +162,6 @@ class DispatchOffersIntegrationTest {
     }
     @ParameterizedTest @ValueSource(strings={"account","role","pending","suspended","offline","assignment","vehicleActive","vehicleApproval","category"})
     void ineligibleDriverOrVehicleCannotReceiveOffer(String cause) throws Exception {invalidate(cause);assertThatThrownBy(this::offer).isInstanceOf(RuntimeException.class);assertOffers(0,0);}
-    @Test void inconsistentFleetContextCannotReceiveOffer() throws Exception {
-        String fleet=fleet();migration.update("INSERT INTO taxido.fleet_driver_affiliation(id,fleet_id,driver_id,started_by,started_at) VALUES (?,?,?,?,?)",UUID.randomUUID(),UUID.fromString(fleet),driverId,admin.id(),java.sql.Timestamp.from(clock.now));
-        assertThatThrownBy(this::offer).isInstanceOf(RuntimeException.class);assertOffers(0,0);
-    }
-    @Test void sharedActiveFleetIsEligibleButInactiveFleetIsNot() throws Exception {
-        String fleet=attachFleet();assertThat(offer().actionable()).isTrue();assertThat(post("/api/v1/admin/fleets/"+fleet+"/activity",Map.of("active",false,"reason","Isolated test"),admin,null).statusCode()).isEqualTo(200);
-        String next=anotherBooking();
-        assertThatThrownBy(()->eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(app,UUID.fromString(next),driverId))
-                .isInstanceOf(eu.taxido.backend.drivers.application.DriverException.class);
-        assertThat(dispatch.reconcileBatch()).isEqualTo(1);assertThat(offerState()).isEqualTo("REVOKED");
-    }
     @Test void repeatedCreationIncludingAfterDeclineNeverReoffersOrExtendsTtl() throws Exception {
         var first=offer();assertThat(offer().offerId()).isEqualTo(first.offerId());assertThat(decline(first.offerId(),driver).statusCode()).isEqualTo(200);
         var retried=offer();assertThat(retried.offerId()).isEqualTo(first.offerId());assertThat(retried.expiresAt()).isEqualTo(first.expiresAt());assertThat(retried.status()).isEqualTo("DECLINED");assertOffers(1,2);
@@ -300,13 +289,11 @@ class DispatchOffersIntegrationTest {
         race(()->{try{return offer().offerId().toString();}catch(eu.taxido.backend.dispatch.application.DispatchException | eu.taxido.backend.drivers.application.DriverException | eu.taxido.backend.identity.application.IdentityException rejected){return "rejected";}},()->{assertThat(post(API+"/"+bookingId+"/cancel",Map.of(),customer,null).statusCode()).isEqualTo(200);return "cancelled";});
         assertThat(bookingState()).isEqualTo("CANCELLED");assertThat(count("dispatch_offer")).isBetween(0,1);if(count("dispatch_offer")==1){UUID id=runtime.queryForObject("SELECT id FROM taxido.dispatch_offer",UUID.class);assertThat(tree(getOffer(id,driver)).get("actionable").asBoolean()).isFalse();dispatch.reconcileBatch();assertThat(offerState()).isEqualTo("REVOKED");}
     }
-    @ParameterizedTest @ValueSource(strings={"suspend","vehicle","assignment","fleet"}) void changingEligibilityRacingCreationIsSerializedOrInvalidated(String change) throws Exception {
-        String fleet=change.equals("fleet")?attachFleet():null;
+    @ParameterizedTest @ValueSource(strings={"suspend","vehicle","assignment"}) void changingEligibilityRacingCreationIsSerializedOrInvalidated(String change) throws Exception {
         race(()->{try{return offer().offerId().toString();}catch(eu.taxido.backend.dispatch.application.DispatchException | eu.taxido.backend.drivers.application.DriverException | eu.taxido.backend.identity.application.IdentityException rejected){return "rejected";}},()->{
             if(change.equals("suspend")) assertThat(post("/api/v1/admin/drivers/"+driverId+"/suspend",Map.of("reason","Isolated test"),admin,null).statusCode()).isEqualTo(200);
             if(change.equals("vehicle")) assertThat(post("/api/v1/admin/vehicles/"+vehicleId+"/suspend",Map.of("reason","Isolated test"),admin,null).statusCode()).isEqualTo(200);
-            if(change.equals("assignment")) assertThat(post("/api/v1/admin/drivers/"+driverId+"/vehicle-assignments/current/end",null,admin,null).statusCode()).isEqualTo(204);
-            if(change.equals("fleet")) assertThat(post("/api/v1/admin/fleets/"+fleet+"/activity",Map.of("active",false,"reason","Isolated test"),admin,null).statusCode()).isEqualTo(200);return "changed";});
+            if(change.equals("assignment")) assertThat(post("/api/v1/admin/drivers/"+driverId+"/vehicle-assignments/current/end",null,admin,null).statusCode()).isEqualTo(204);return "changed";});
         assertThat(count("dispatch_offer")).isBetween(0,1);if(count("dispatch_offer")==1){UUID id=runtime.queryForObject("SELECT id FROM taxido.dispatch_offer",UUID.class);assertThat(tree(getOffer(id,driver)).get("actionable").asBoolean()).isFalse();dispatch.reconcileBatch();assertThat(offerState()).isEqualTo("REVOKED");}
     }
     @Test void workerSkipsLockedOfferAndRetriesLater() throws Exception {
@@ -339,10 +326,6 @@ class DispatchOffersIntegrationTest {
         assertThat(post("/api/v1/admin/drivers/"+id+"/vehicle-assignments",Map.of("vehicleId",vid),admin,null).statusCode()).isEqualTo(201);
         var principal=identities.authenticate(tokens.hash(admin.token()),clock.now).orElseThrow();org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(principal,null,List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN"))));
         try{drivers.setOnline(id,true);}finally{org.springframework.security.core.context.SecurityContextHolder.clearContext();}return id;
-    }
-    private String fleet()throws Exception{var result=post("/api/v1/admin/fleets",Map.of("name","Isolated test fleet"),admin,null);assertThat(result.statusCode()).isEqualTo(201);String id=tree(result).get("fleetId").asString();assertThat(post("/api/v1/admin/fleets/"+id+"/activity",Map.of("active",true),admin,null).statusCode()).isEqualTo(200);return id;}
-    private String attachFleet()throws Exception {
-        assertThat(post("/api/v1/admin/drivers/"+driverId+"/vehicle-assignments/current/end",null,admin,null).statusCode()).isEqualTo(204);String id=fleet();assertThat(post("/api/v1/admin/fleets/"+id+"/drivers",Map.of("driverId",driverId),admin,null).statusCode()).isEqualTo(201);assertThat(post("/api/v1/admin/fleets/"+id+"/vehicles",Map.of("vehicleId",vehicleId),admin,null).statusCode()).isEqualTo(201);assertThat(post("/api/v1/admin/drivers/"+driverId+"/vehicle-assignments",Map.of("vehicleId",vehicleId),admin,null).statusCode()).isEqualTo(201);return id;
     }
     private void invalidate(String cause)throws Exception {
         if(cause.equals("account"))migration.update("UPDATE taxido.identity_account SET state='DISABLED' WHERE id=?",driver.id());

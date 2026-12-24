@@ -11,7 +11,7 @@ import eu.taxido.backend.drivers.repository.DriverAuditRepository;
 import eu.taxido.backend.drivers.repository.DriverVehicleAssignmentRepository;
 import eu.taxido.backend.identity.application.IdentityAccountAccess;
 import eu.taxido.backend.identity.application.IdentityException;
-import eu.taxido.backend.fleet.application.FleetPolicy;
+import eu.taxido.backend.drivers.repository.OperationalContextLock;
 import eu.taxido.backend.vehicles.application.VehicleService;
 import eu.taxido.backend.vehicles.application.VehicleView;
 import jakarta.persistence.EntityManager;
@@ -30,17 +30,21 @@ public class DriverService {
     private final Clock clock;
     private final EntityManager entityManager;
     private final DriverAuditRepository audit;
-    private final FleetPolicy fleetPolicy;
+    private final OperationalContextLock contextLock;
     private final DriverRideCapacity rideCapacity;
     public DriverService(DriverRepository drivers, DriverVehicleAssignmentRepository assignments,
                          VehicleService vehicles, IdentityAccountAccess accounts, Clock clock, EntityManager entityManager,
-                         DriverAuditRepository audit,FleetPolicy fleetPolicy,DriverRideCapacity rideCapacity) {
+                         DriverAuditRepository audit,OperationalContextLock contextLock,DriverRideCapacity rideCapacity) {
         this.drivers=drivers; this.assignments=assignments; this.vehicles=vehicles; this.accounts=accounts; this.clock=clock;
         this.entityManager=entityManager;
         this.audit=audit;
-        this.fleetPolicy=fleetPolicy;
+        this.contextLock=contextLock;
         this.rideCapacity=rideCapacity;
     }
+
+    /** Dispatch readers coexist; assignment writers hold the exclusive lock. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void lockDispatchContext() { contextLock.shared(); }
 
     @Transactional
     public DriverView create(UUID accountId) {
@@ -132,8 +136,7 @@ public class DriverService {
     }
     @Transactional
     public AssignedVehicleView assignVehicle(UUID driverId, UUID vehicleId) {
-        UUID actor=accounts.requireAdministrator(); fleetPolicy.lockContext(); var driver=lock(driverId);
-        fleetPolicy.requireOperationalContext(driverId,vehicleId);
+        UUID actor=accounts.requireAdministrator(); contextLock.exclusive(); var driver=lock(driverId);
         accounts.requireActiveDriver(driver.accountId());
         var vehicle=vehicles.lockForAdministrativeAssignment(vehicleId);
         if (driver.approval()!=Driver.Approval.APPROVED || !vehicle.eligible()) {
@@ -149,7 +152,7 @@ public class DriverService {
     }
     @Transactional
     public void endAssignment(UUID driverId) {
-        UUID actor=accounts.requireAdministrator(); fleetPolicy.lockContext(); var driver=lock(driverId);
+        UUID actor=accounts.requireAdministrator(); contextLock.exclusive(); var driver=lock(driverId);
         var assignment=assignments.findByDriverIdAndEndedAtIsNull(driverId)
                 .orElseThrow(() -> missing("ACTIVE_VEHICLE_NOT_FOUND", "No active vehicle assignment exists."));
         vehicles.lockForAdministrativeAssignment(assignment.vehicleId());
@@ -194,8 +197,7 @@ public class DriverService {
                 active.map(DriverVehicleAssignment::vehicleId).orElse(null),
                 vehicle.map(VehicleService.VehicleEligibility::approved).orElse(false),
                 vehicle.map(VehicleService.VehicleEligibility::active).orElse(false),
-                accountEligible && approved && driver.online() && vehicle.map(VehicleService.VehicleEligibility::eligible).orElse(false)
-                        && active.map(a->fleetPolicy.operationalContext(driverId,a.vehicleId()).allowed()).orElse(false));
+                accountEligible && approved && driver.online() && vehicle.map(VehicleService.VehicleEligibility::eligible).orElse(false));
     }
     private Driver own(UUID accountId) {
         accounts.requireActiveDriver(accountId);
@@ -220,9 +222,9 @@ public class DriverService {
         var a=assignment.get();var v=vehicles.get(a.vehicleId());
         return new DispatchCandidate(id,d.accountId(),v.vehicleId(),a.id(),v.category(),
                 accounts.isActiveDriver(d.accountId()) && d.approval()==Driver.Approval.APPROVED && d.online()
-                        && v.eligible() && fleetPolicy.operationalContext(id,v.vehicleId()).allowed());
+                        && v.eligible());
     }
-    /** Caller already holds Fleet context, sorted Accounts and Booking; never acquire an Account here. */
+    /** Caller already holds the operational context lock, sorted Accounts and Booking; never acquire an Account here. */
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
     public DispatchCandidate lockForDispatch(UUID id,String category) {
         var driver=drivers.lockById(id).orElseThrow(()->missing("DRIVER_NOT_FOUND","Driver was not found."));

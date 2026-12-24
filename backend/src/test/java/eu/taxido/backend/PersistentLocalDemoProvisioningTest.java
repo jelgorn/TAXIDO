@@ -37,7 +37,7 @@ class PersistentLocalDemoProvisioningTest {
         .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/00-bootstrap.sh").toAbsolutePath()),"/docker-entrypoint-initdb.d/00-bootstrap.sh")
         .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/bootstrap.sql").toAbsolutePath()),"/opt/taxido/bootstrap.sql");
 
-    @Test void resumesAfterVehicleFleetAndTariffCreation() throws Exception {
+    @Test void resumesAfterVehicleAndTariffCreation() throws Exception {
         Flyway.configure().dataSource(DB.getJdbcUrl(),"taxido_migration",MIGRATION)
             .defaultSchema("taxido").createSchemas(false).load().migrate();
         var fixtureSql = new JdbcTemplate(new DriverManagerDataSource(DB.getJdbcUrl(),DB.getUsername(),DB.getPassword()));
@@ -55,20 +55,17 @@ class PersistentLocalDemoProvisioningTest {
             post(http,api+"/admin/vehicles",token,"""
                 {"registrationNumber":"AUTO05C","brand":"Synthetic","model":"Persistent Demo","passengerCapacity":6,"category":"ECONOMY"}
                 """,201);
-            post(http,api+"/admin/fleets",token,new ObjectMapper().writeValueAsString(java.util.Map.of("name","SYNTHETIC PERSISTENT DEMO")),201);
             post(http,api+"/admin/pricing/tariffs",token,"""
                 {"versionNumber":1,"serviceType":"TAXI","vehicleCategory":"ECONOMY","currency":"EUR",
                 "perKmNet":1.5,"outsidePerKmNet":1.5,"minimumNet":6,"vatPercent":23,
                 "validFrom":"2025-01-01T00:00:00Z","validUntil":"2100-01-01T00:00:00Z"}
                 """,201);
             assertThat(reads.queryForObject("SELECT approval_status FROM taxido.vehicle",String.class)).isEqualTo("PENDING");
-            assertThat(reads.queryForObject("SELECT active FROM taxido.fleet",Boolean.class)).isFalse();
             assertThat(reads.queryForObject("SELECT status FROM taxido.pricing_tariff_version",String.class)).isEqualTo("DRAFT");
 
             var driver=new PersistentLocalDemo(reads,api,PASSWORD).provisionResources(admin,first,second);
             assertThat(new PersistentLocalDemo(reads,api,PASSWORD).provisionResources(admin,first,second)).isEqualTo(driver);
             assertThat(reads.queryForObject("SELECT count(*) FROM taxido.vehicle WHERE active AND approval_status='APPROVED'",Integer.class)).isEqualTo(1);
-            assertThat(reads.queryForObject("SELECT count(*) FROM taxido.fleet WHERE active",Integer.class)).isEqualTo(1);
             assertThat(reads.queryForObject("SELECT count(*) FROM taxido.pricing_tariff_version WHERE status='ACTIVE'",Integer.class)).isEqualTo(4);
             assertThat(reads.queryForObject("SELECT count(*) FROM taxido.driver_vehicle_assignment WHERE ended_at IS NULL",Integer.class)).isEqualTo(1);
 

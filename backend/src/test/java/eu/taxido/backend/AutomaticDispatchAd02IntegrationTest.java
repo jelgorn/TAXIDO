@@ -165,27 +165,6 @@ class AutomaticDispatchAd02IntegrationTest {
             if(change.equals("ASSIGNMENT")) admin.call("POST","/admin/drivers/"+near.id()+"/vehicle-assignments",Map.of("vehicleId",near.vehicle()),201);
         }
     }
-    @Test void invalidFleetAfterEtaCannotCreateAndGeographicRelationAlsoExcludesIt() throws Exception {
-        admin.call("POST","/admin/drivers/"+near.id()+"/vehicle-assignments/current/end",null,204);
-        String fleet=admin.call("POST","/admin/fleets",Map.of("name","Synthetic AD02"),201).get("fleetId").asString();
-        admin.call("POST","/admin/fleets/"+fleet+"/activity",Map.of("active",true),200);
-        String driverAffiliation=admin.call("POST","/admin/fleets/"+fleet+"/drivers",Map.of("driverId",near.id()),201).get("affiliationId").asString();
-        String vehicleAffiliation=admin.call("POST","/admin/fleets/"+fleet+"/vehicles",Map.of("vehicleId",near.vehicle()),201).get("affiliationId").asString();
-        admin.call("POST","/admin/drivers/"+near.id()+"/vehicle-assignments",Map.of("vehicleId",near.vehicle()),201);
-        UUID booking=booking();var decision=decision(booking,near);
-        try {
-            admin.call("POST","/admin/fleets/"+fleet+"/activity",Map.of("active",false,"reason","Synthetic outage"),200);
-            assertThatThrownBy(()->dispatch.createAutomaticOffer(decision)).isInstanceOf(RuntimeException.class);
-            assertThat(geo.nearest(bookings.pickupForDispatch(booking).orElseThrow(),5000,List.of())).noneMatch(c->c.driverId().equals(near.id()));
-            assertThat(count("dispatch_offer",booking,"true")).isZero();assertThat(count("dispatch_capacity_reservation",booking,"true")).isZero();
-        } finally {
-            admin.call("POST","/admin/fleets/"+fleet+"/activity",Map.of("active",true),200);
-            admin.call("POST","/admin/drivers/"+near.id()+"/vehicle-assignments/current/end",null,204);
-            admin.call("POST","/fleets/"+fleet+"/drivers/"+driverAffiliation+"/end",Map.of("reason","Synthetic cleanup"),204);
-            admin.call("POST","/fleets/"+fleet+"/vehicles/"+vehicleAffiliation+"/end",Map.of("reason","Synthetic cleanup"),204);
-            admin.call("POST","/admin/drivers/"+near.id()+"/vehicle-assignments",Map.of("vehicleId",near.vehicle()),201);
-        }
-    }
     @ParameterizedTest @ValueSource(strings={"EXPIRED","REVOKED"})
     void terminalSystemPairCannotBecomeANewOffer(String terminal) throws Exception {
         UUID booking=booking();var decision=decision(booking,near);var first=dispatch.createAutomaticOffer(decision);

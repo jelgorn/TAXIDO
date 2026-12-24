@@ -101,7 +101,6 @@ class DriverArrivalIntegrationTest {
     @Autowired private MutableClock clock;
     @Autowired private BookingService bookings;
     @Autowired private org.springframework.transaction.PlatformTransactionManager transactions;
-    @Autowired private eu.taxido.backend.fleet.application.FleetService fleets;
     @MockitoSpyBean private eu.taxido.backend.bookings.repository.BookingRepository bookingRepository;
     @MockitoSpyBean private eu.taxido.backend.vehicles.repository.VehicleAuditRepository vehicleAudits;
     @MockitoSpyBean private eu.taxido.backend.dispatch.repository.DispatchRepository offers;
@@ -449,7 +448,7 @@ class DriverArrivalIntegrationTest {
         }finally {release.countDown();}
         assertAssigned();
     }
-    @Test void unrelatedFleetAndVehicleAdministrationDoesNotBlockArrivalOrChangeItsVehicle() throws Exception {
+    @Test void unrelatedContextGateAndVehicleAdministrationDoesNotBlockArrivalOrChangeItsVehicle() throws Exception {
         try(var connection=java.sql.DriverManager.getConnection(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)) {
             connection.setAutoCommit(false);try(var statement=connection.prepareStatement("SELECT pg_advisory_xact_lock(?)")){statement.setLong(1,812442901376L);statement.execute();}
             assertThat(post("/api/v1/admin/vehicles/"+vehicleId+"/activity",Map.of("active",false),admin,null).statusCode()).isEqualTo(200);
@@ -512,7 +511,6 @@ class DriverArrivalIntegrationTest {
         var principal=identities.authenticate(tokens.hash(admin.token()),clock.now).orElseThrow();org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(principal,null,List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN"))));
         try{drivers.setOnline(id,true);}finally{org.springframework.security.core.context.SecurityContextHolder.clearContext();}return id;
     }
-    private String fleet()throws Exception{var result=post("/api/v1/admin/fleets",Map.of("name","Isolated test fleet"),admin,null);assertThat(result.statusCode()).isEqualTo(201);String id=tree(result).get("fleetId").asString();assertThat(post("/api/v1/admin/fleets/"+id+"/activity",Map.of("active",true),admin,null).statusCode()).isEqualTo(200);return id;}
     private void invalidate(String cause)throws Exception {
         if(cause.equals("account"))migration.update("UPDATE taxido.identity_account SET state='DISABLED' WHERE id=?",driver.id());
         if(cause.equals("role"))migration.update("DELETE FROM taxido.identity_account_role WHERE account_id=?",driver.id());

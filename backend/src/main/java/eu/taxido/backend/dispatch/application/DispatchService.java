@@ -15,7 +15,6 @@ import eu.taxido.backend.drivers.application.DriverService;
 import eu.taxido.backend.drivers.application.DriverView;
 import eu.taxido.backend.vehicles.application.VehicleView;
 import eu.taxido.backend.vehicles.application.VehicleService;
-import eu.taxido.backend.fleet.application.FleetPolicy;
 import eu.taxido.backend.identity.application.IdentityAccountAccess;
 import eu.taxido.backend.dispatch.domain.DispatchOffer;
 import eu.taxido.backend.dispatch.repository.DispatchRepository;
@@ -31,7 +30,6 @@ public class DispatchService {
     private final BookingService bookings;
     private final DriverService drivers;
     private final VehicleService vehicles;
-    private final FleetPolicy fleets;
     private final IdentityAccountAccess accounts;
     private final DispatchPolicy policy;
     private final Clock clock;
@@ -45,12 +43,12 @@ public class DispatchService {
     private final eu.taxido.backend.notifications.application.PushEvents pushEvents;
     private final eu.taxido.backend.earnings.application.EarningsService earnings;
     private final GeographicDriverDiscovery geography;
-    public DispatchService(DispatchRepository repository,BookingService bookings,DriverService drivers,VehicleService vehicles,FleetPolicy fleets,
+    public DispatchService(DispatchRepository repository,BookingService bookings,DriverService drivers,VehicleService vehicles,
             IdentityAccountAccess accounts,DispatchPolicy policy,Clock clock,eu.taxido.backend.drivers.application.DriverLocationService locations,
             eu.taxido.backend.drivers.application.DriverLocationPolicy locationPolicy,AutomaticDispatchSettings automatic,io.micrometer.core.instrument.MeterRegistry metrics,
             eu.taxido.backend.dispatch.repository.AutomaticDispatchRepository coordination,AutomaticDispatchCoordination claims,AutomaticOrchestrationSettings orchestration,
             eu.taxido.backend.notifications.application.PushEvents pushEvents,eu.taxido.backend.earnings.application.EarningsService earnings,GeographicDriverDiscovery geography) {
-        this.repository=repository;this.bookings=bookings;this.drivers=drivers;this.vehicles=vehicles;this.fleets=fleets;this.accounts=accounts;this.policy=policy;this.clock=clock;
+        this.repository=repository;this.bookings=bookings;this.drivers=drivers;this.vehicles=vehicles;this.accounts=accounts;this.policy=policy;this.clock=clock;
         this.locations=locations;this.locationPolicy=locationPolicy;this.automatic=automatic;this.metrics=metrics;
         this.coordination=coordination;this.claims=claims;this.orchestration=orchestration;
         this.pushEvents=pushEvents;
@@ -122,7 +120,7 @@ public class DispatchService {
     /** Short business transaction; no provider I/O. Physical reconciliation precedes another evaluation. */
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public boolean prepareAutomatic(AutomaticDispatchClaim claim) {
-        repository.commandLockTimeout();fleets.lockDispatchContext();
+        repository.commandLockTimeout();drivers.lockDispatchContext();
         var initial=bookings.dispatchContext(claim.bookingId()).orElseThrow(this::missingBooking);
         accounts.lockExistingAccountForDispatch(initial.ownerAccountId());
         var booking=bookings.lockForDispatch(claim.bookingId()).orElseThrow(this::missingBooking);
@@ -165,7 +163,7 @@ public class DispatchService {
     }
     private DispatchException stale() {return conflict("STALE_SNAPSHOT","Automatic dispatch snapshot is no longer current.");}
     private BookingService.DispatchContext lockContext(UUID bookingId,UUID driverId) {
-        fleets.lockDispatchContext();
+        drivers.lockDispatchContext();
         var context=bookings.dispatchContext(bookingId).orElseThrow(this::missingBooking);
         var candidate=drivers.dispatchCandidate(driverId);
         if(candidate.accountId()==null) throw conflict("CANDIDATE_NOT_ELIGIBLE","Candidate is not eligible.");
@@ -332,7 +330,7 @@ public class DispatchService {
     private DispatchRepository.Reservation lockAssignedBooking(UUID id) {
         UUID actor=accounts.requireAuthenticatedAccount(),driver=currentDriver();
         repository.activeReservation(id,driver).orElseThrow(this::missingAssignedBooking);
-        // No Fleet/Vehicle/Offer locks: these actions use immutable accepted context and retain capacity.
+        // No context/Vehicle/Offer locks: these actions use immutable accepted context and retain capacity.
         accounts.lockExistingAccountForDispatch(actor);
         bookings.lockForDispatch(id).orElseThrow(this::missingAssignedBooking);
         accounts.requireAuthenticatedAccount();currentDriver();drivers.lockForBookingAction(driver);

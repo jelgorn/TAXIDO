@@ -289,7 +289,7 @@ ani premenovanie aplikácie. Release signing a Play ostávajú pilotná brána.
    vyžadujú lokálnu DB s `_local`. Nepremenovávať staging DB kvôli obídeniu kontroly, nevypínať assertion,
    nevkladať business/role seed SQL. DBA musí dodať schválenú sanitizovanú staging zálohu s existujúcou
    auditovanou syntetickou ADMIN identitou alebo samostatne schválený provisioning postup.
-   Kým chýba, onboarding driver/Fleet/tarify a live E2E sú BLOCKED. Táto etapa ho neimplementuje.
+   Kým chýba, onboarding driver/tarify a live E2E sú BLOCKED. Táto etapa ho neimplementuje.
 7. Z úspešného lokálneho buildu preniesť produkčný JAR, webový build, nezmenené migrations a `ops/staging`
    na `/srv/taxido-staging` (ops obsah do `/srv/taxido-staging/ops`). Zapísať SHA256/build SHA.
    Nenasadzovať `backend/demo/Run-D1.ps1`, test classpath, fixture server, Mailpit UI ani Next dev server.
@@ -337,6 +337,24 @@ nginx obmedzuje všetky request bodies na 64 KiB, upstream retry je off, connect
 Pre ADMIN použiť SSH tunel na loopback a existujúci autorizovaný bearer klient. Tunel nenahrádza ADMIN
 role/session kontrolu; bearer/heslá nepatria do shell history. Verejná ADMIN UI môže načítať statický shell,
 API na hrane zostane 404. Interné oprávnenia sa nemenia.
+
+## Logy a databáza pri poruche
+
+Na hoste ich robí operátor so sudo, nie obmedzený deploy účet. Staging zatiaľ nie je overený.
+
+```bash
+sudo systemctl status taxido-staging            # beží služba?
+sudo journalctl -u taxido-staging -n 300 --no-pager   # posledné logy backendu
+sudo journalctl -u taxido-staging -f            # živé sledovanie
+sudo journalctl -u taxido-staging --since "1 hour ago" | grep -E 'ERROR|WARN|Exception'
+sudo tail -n 100 /var/log/nginx/error.log       # predvolená cesta nginx
+# pozeranie do databázy (read-only session, schéma taxido):
+sudo -u postgres env PGOPTIONS='-c default_transaction_read_only=on' psql -d <databáza>
+```
+
+Lokálne: backend loguje do konzoly; z `backend/` je `docker compose --env-file .env logs postgres` a
+`docker compose --env-file .env exec postgres psql -U taxido_bootstrap -d taxido_local`.
+Logy a výstupy z DB môžu obsahovať osobné údaje; neposielať ich mimo operátorov a pred zdieľaním sanitizovať.
 
 ## Backup, monitoring, rollback
 

@@ -204,7 +204,7 @@ class DriverLocationIntegrationTest {
             assertThat(repository.current(driverId).orElseThrow().observedAt()).isEqualTo(first.statusCode()==200?older:newer);assertThat(count()).isEqualTo(1);
         }
     }
-    @ParameterizedTest @ValueSource(strings={"offline","suspended","role","account","vehicleActive","vehicleApproval","category","assignment","fleetMismatch","fleetInactive"})
+    @ParameterizedTest @ValueSource(strings={"offline","suspended","role","account","vehicleActive","vehicleApproval","category","assignment"})
     void currentLocationNeverOverridesOperationalEligibility(String condition) throws Exception {
         call(driver,"PUT","/drivers/me/location",sample(clock.now),200);
         switch(condition) {
@@ -216,12 +216,7 @@ class DriverLocationIntegrationTest {
             case "vehicleApproval" -> owner.update("UPDATE taxido.vehicle SET approval_status='PENDING' WHERE id=?",vehicleId);
             case "category" -> owner.update("UPDATE taxido.vehicle SET category='BUSINESS' WHERE id=?",vehicleId);
             case "assignment" -> call(admin,"POST","/admin/drivers/"+driverId+"/vehicle-assignments/current/end",null,204);
-            default -> {
-                call(admin,"POST","/admin/drivers/"+driverId+"/vehicle-assignments/current/end",null,204);
-                var fleet=call(admin,"POST","/admin/fleets",Map.of("name","Synthetic AD01 fleet"),201).get("fleetId").asString();
-                call(admin,"POST","/admin/fleets/"+fleet+"/activity",Map.of("active",true),200);call(admin,"POST","/admin/fleets/"+fleet+"/drivers",Map.of("driverId",driverId),201);
-                if(condition.equals("fleetInactive")) {call(admin,"POST","/admin/fleets/"+fleet+"/vehicles",Map.of("vehicleId",vehicleId),201);call(admin,"POST","/admin/drivers/"+driverId+"/vehicle-assignments",Map.of("vehicleId",vehicleId),201);call(admin,"POST","/admin/fleets/"+fleet+"/activity",Map.of("active",false,"reason","Synthetic AD01 deactivation"),200);}
-            }
+            default -> throw new AssertionError(condition);
         }
         assertThat(nearby("ECONOMY",null)).isEmpty();
         if(List.of("offline","suspended","role","account").contains(condition)) {

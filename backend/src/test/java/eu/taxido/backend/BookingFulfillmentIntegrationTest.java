@@ -649,11 +649,8 @@ class BookingFulfillmentIntegrationTest {
         accepted();assertThat(post("/api/v1/admin/drivers/"+driverId+"/suspend",Map.of("reason","Isolated I15 suspension"),admin,null).statusCode()).isEqualTo(200);
         String before=snapshot();denied(getPath(CONTACT,driver));assertAssignment(ok(assignment(),customer),"ASSIGNED");assertThat(snapshot()).isEqualTo(before);assertThat(bookingState()).isEqualTo("ASSIGNED");
     }
-    @Test void fleetColleagueAndLosingOfferNeverGrantCustomerContact()throws Exception {
-        var colleague=seed("colleague@example.test","DRIVER",passwords.encode(PASSWORD));UUID secondId=readyDriver(colleague,"BA333AB");UUID secondVehicle=drivers.dispatchCandidate(secondId).vehicleId();String fleet=fleet();
-        for(UUID id:List.of(driverId,secondId)){post("/api/v1/admin/drivers/"+id+"/vehicle-assignments/current/end",null,admin,null);assertThat(post("/api/v1/admin/fleets/"+fleet+"/drivers",Map.of("driverId",id),admin,null).statusCode()).isEqualTo(201);}
-        for(UUID id:List.of(vehicleId,secondVehicle))assertThat(post("/api/v1/admin/fleets/"+fleet+"/vehicles",Map.of("vehicleId",id),admin,null).statusCode()).isEqualTo(201);
-        post("/api/v1/admin/drivers/"+driverId+"/vehicle-assignments",Map.of("vehicleId",vehicleId),admin,null);post("/api/v1/admin/drivers/"+secondId+"/vehicle-assignments",Map.of("vehicleId",secondVehicle),admin,null);
+    @Test void losingOfferNeverGrantsCustomerContact()throws Exception {
+        var colleague=seed("colleague@example.test","DRIVER",passwords.encode(PASSWORD));UUID secondId=readyDriver(colleague,"BA333AB");
         var losing=mapper.valueToTree(eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(app,UUID.fromString(bookingId),secondId));assertThat(post(OFFERS+"/"+losing.get("offerId").asString()+"/decline",null,colleague,null).statusCode()).isEqualTo(200);String first=createOffer();accept(first);
         denied(getPath(CONTACT,colleague));assertThat(ok(OFFERS+"/"+losing.get("offerId").asString(),colleague).has("customer")).isFalse();
         assertThat(getPath("/api/v1/admin/bookings/"+bookingId,admin).statusCode()).isEqualTo(404);
@@ -736,7 +733,6 @@ class BookingFulfillmentIntegrationTest {
         assertThat(post("/api/v1/admin/drivers/"+id+"/vehicle-assignments",Map.of("vehicleId",vid),admin,null).statusCode()).isEqualTo(201);
         assertThat(request("PATCH","/api/v1/drivers/me/presence",Map.of("online",true),actor.token(),null,null,new LinkedHashMap<>()).statusCode()).isEqualTo(200);return id;
     }
-    private String fleet()throws Exception{var result=post("/api/v1/admin/fleets",Map.of("name","Isolated test fleet"),admin,null);assertThat(result.statusCode()).isEqualTo(201);String id=tree(result).get("fleetId").asString();assertThat(post("/api/v1/admin/fleets/"+id+"/activity",Map.of("active",true),admin,null).statusCode()).isEqualTo(200);return id;}
     private DataAccessResourceFailureException failure() {return new DataAccessResourceFailureException("sensitive dispatch SQL");}
     private int count(String table) {return runtime.queryForObject("SELECT count(*) FROM taxido."+table,Integer.class);}
     private String key() {return UUID.randomUUID().toString();}

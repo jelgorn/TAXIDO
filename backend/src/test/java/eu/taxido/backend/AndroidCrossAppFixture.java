@@ -144,8 +144,6 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
                 "brand","Synthetic","model","Demo05","passengerCapacity",4,"category","ECONOMY","color","Biela"),201).get("vehicleId").asString();
         admin.call("POST","/admin/vehicles/"+vehicle+"/approve",null,200);
         admin.call("POST","/admin/vehicles/"+vehicle+"/activity",Map.of("active",true),200);
-        UUID fleet=env.sql.queryForObject("SELECT fleet_id FROM taxido.fleet_driver_affiliation WHERE driver_id=? AND ended_at IS NULL",UUID.class,driver.id());
-        admin.call("POST","/admin/fleets/"+fleet+"/vehicles",Map.of("vehicleId",vehicle),201);
         admin.call("POST",path,Map.of("vehicleId",vehicle),201);
         admin.call("PUT","/admin/drivers/"+driver.id()+"/customer-profile",Map.of("displayName","Testovací vodič A po zmene"),204);
         var original=owner.call("GET","/bookings/"+first,null,200);

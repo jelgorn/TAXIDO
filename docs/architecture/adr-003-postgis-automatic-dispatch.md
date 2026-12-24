@@ -21,7 +21,7 @@ a eligibility pred LIMIT; road ETA naďalej vlastní existujúci provider bounda
 H3, Haversine discovery a prepínač stratégie sa odstraňujú. Chýbajúci PostGIS zastaví štart.
 
 Odstraňujú sa manuálne ponuky, takeover, admin queue/candidates a deferred admin ride-abort/read API.
-ADMIN rola, pricing, approvals, fleet správa a DEMO settlement zostávajú.
+ADMIN rola, pricing, approvals a DEMO settlement zostávajú.
 Automatické leases, fencing, reconciliation a crash recovery sa zachovávajú.
 Nová automatická ponuka má presne 15 sekúnd podľa PostgreSQL/V32.
 
