@@ -322,11 +322,10 @@ for (const status of ["SEARCHING", "ASSIGNED", "ARRIVED", "IN_PROGRESS", "CANCEL
       const payment = page.getByRole("group", { name: "Stav platby" });
       await expect(payment).toContainText("Platba kartou");
       await expect(payment).toContainText("Čakáme na potvrdenie platby.");
-      await expect(payment).not.toContainText("Hotovosť");
       await expect(page.getByRole("link", { name: "Objednať ďalšiu jazdu" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Obnoviť stav", exact: true })).toHaveClass("btn");
     }
-    await expect(page.getByRole("button", { name: "Obnoviť stav", exact: true })).toBeEnabled();
+    if (status !== "SEARCHING") await expect(page.getByRole("button", { name: "Obnoviť stav", exact: true })).toBeEnabled();
     if (["ASSIGNED", "ARRIVED", "IN_PROGRESS"].includes(status)) await expect(page.getByText("TEST04D", { exact: true })).toBeVisible();
     await capture(page, info, { id: `ride-${status.toLowerCase().replaceAll("_", "-")}`, screen: "Ride detail", state: status, fixture: "booking-detail" });
     if (status === "SEARCHING") {

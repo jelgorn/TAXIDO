@@ -15,8 +15,9 @@ test("@visual-critical sign-in and keyboard focus", async ({ page }, info) => {
   await page.keyboard.press("Tab");
   await page.keyboard.press("Shift+Tab");
   await expect(email).toBeFocused();
-  await expect(email).toHaveCSS("font-family", /Lato/);
-  await expect(email.locator("xpath=ancestor::label")).toHaveCSS("border-top-color", "rgb(117, 97, 0)");
+  await expect(email).toHaveCSS("font-family", /Manrope/);
+  await expect(email).toHaveCSS("outline-color", "rgb(18, 18, 18)");
+  await expect(email).toHaveCSS("outline-style", "solid");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await capture(page, info, { id: "sign-in-focus", screen: "Sign-in", state: "Keyboard focus", fixture: "auth", critical: true });
 });
@@ -53,7 +54,7 @@ for (const dark of [false, true]) {
           left: art.left - card.left, centerOffset: (art.top + art.bottom - card.top - card.bottom) / 2,
           within: art.top >= card.top && art.bottom <= card.bottom && art.right <= card.right };
       });
-      expect(geometry).toMatchObject({ width: 88, height: 60, left: 11, within: true });
+      expect(geometry).toMatchObject({ ...(dark ? { width: 88, height: 60 } : { width: 116, height: 72 }), left: 11, within: true });
       expect(geometry.ratio).toBeCloseTo(1.5, 1);
       expect(Math.abs(geometry.centerOffset)).toBeLessThanOrEqual(1);
     }

@@ -24,8 +24,8 @@ test("repeated account controls enable REST until snapshot and stream recover", 
   const assigned = {...initial, status:"ASSIGNED" as const};
   const assignment = {bookingId:initial.bookingId, status:assigned.status, driverId:quoteOwner, vehicle:{
     vehicleId:bookingCustomer, registrationNumber:"TEST123", brand:"Test", model:"Taxi", category:initial.price.vehicleCategory}};
-  const payment = { bookingId:initial.bookingId, paymentId:null, method:"CASH", mode:"NONE", status:"UNRECORDED",
-    amount:initial.price.grossTotal, currency:"EUR", createdAt:initial.createdAt, authorizedAt:null, settledAt:null };
+  const payment = { bookingId:initial.bookingId, paymentId:"77777777-7777-4777-8777-777777777777", mode:"GOPAY",environment:"SANDBOX",status:"AUTHORIZED",
+    amount:initial.price.grossTotal, currency:"EUR", createdAt:initial.createdAt, authorizedAt:initial.createdAt, settledAt:null };
   let booking = initial;
   let details = 0, live = 0, peak = 0;
   const cursors: Array<string | null> = [];
@@ -132,8 +132,8 @@ test("protected GPS lifecycle: " + scenario, async t => {
   const booking = {...bookingFixture(), status:"ASSIGNED"};
   const assignment = {bookingId:booking.bookingId, status:booking.status, driverId:quoteOwner, vehicle:{
     vehicleId:bookingCustomer, registrationNumber:"TEST123", brand:"Test", model:"Taxi", category:booking.price.vehicleCategory}};
-  const payment = { bookingId:booking.bookingId, paymentId:null, method:"CASH", mode:"NONE", status:"UNRECORDED",
-    amount:booking.price.grossTotal, currency:"EUR", createdAt:booking.createdAt, authorizedAt:null, settledAt:null };
+  const payment = { bookingId:booking.bookingId, paymentId:"77777777-7777-4777-8777-777777777777", mode:"GOPAY",environment:"SANDBOX",status:"AUTHORIZED",
+    amount:booking.price.grossTotal, currency:"EUR", createdAt:booking.createdAt, authorizedAt:booking.createdAt, settledAt:null };
   const pending = {intentId:bookingCustomer, quoteId:booking.quoteId, method:"CARD", mode:"GOPAY", amount:15, currency:"EUR",
     status:"UNKNOWN", createdAt:stamp, expiresAt:new Date(now+900_000).toISOString(), authorizedAt:null, bookingId:null,
     revision:1, gwUrl:null, environment:"SANDBOX", checkoutResolved:false};
@@ -402,8 +402,8 @@ test("30 virtual minutes of visible " + status + " detail, healthy SSE and logou
     ...(status === "COMPLETED" && {completedAt:stamp})};
   const assignment = {bookingId:booking.bookingId, status, driverId:quoteOwner, vehicle:{vehicleId:bookingCustomer,
     registrationNumber:"TEST123", brand:"Test", model:"Taxi", category:booking.price.vehicleCategory}};
-  const payment = { bookingId:booking.bookingId, paymentId:null, method:"CASH", mode:"NONE", status:"UNRECORDED",
-    amount:booking.price.grossTotal, currency:"EUR", createdAt:booking.createdAt, authorizedAt:null, settledAt:null };
+  const payment = { bookingId:booking.bookingId, paymentId:"77777777-7777-4777-8777-777777777777", mode:"GOPAY",environment:"SANDBOX",status:"AUTHORIZED",
+    amount:booking.price.grossTotal, currency:"EUR", createdAt:booking.createdAt, authorizedAt:booking.createdAt, settledAt:null };
   const payload = {bookings:status === "COMPLETED" ? [] : [{booking, assignment:assigned ? assignment : null, payment}], paymentRecovery:[], paymentIntents:[]};
   let snapshots = 0, streams = 0, closes = 0;
   const owner = new WebSession({restore:async()=>me, login:async()=>me, refresh:async()=>me, logout:async()=>{}, get:async path=>{
@@ -461,8 +461,8 @@ test("30 virtual minutes of " + scenario + " account transport with bounded retr
   const me = {accountId:quoteOwner, email:"fixture@example.test", roles:["CUSTOMER" as const]};
   const stamp = new Date().toISOString();
   const booking = bookingFixture();
-  const payment = { bookingId:booking.bookingId, paymentId:null, method:"CASH", mode:"NONE", status:"UNRECORDED",
-    amount:booking.price.grossTotal, currency:"EUR", createdAt:stamp, authorizedAt:null, settledAt:null };
+  const payment = { bookingId:booking.bookingId, paymentId:"77777777-7777-4777-8777-777777777777", mode:"GOPAY",environment:"SANDBOX",status:"AUTHORIZED",
+    amount:booking.price.grossTotal, currency:"EUR", createdAt:stamp, authorizedAt:stamp, settledAt:null };
   const trackedDetail = scenario === "reconnect" || scenario === "unavailable";
   const intent = {intentId:bookingCustomer, quoteId:booking.quoteId, method:"CARD", mode:"GOPAY", amount:15, currency:"EUR",
     status:"UNKNOWN", createdAt:stamp, expiresAt:new Date(Date.now()+900000).toISOString(), authorizedAt:null, bookingId:null,

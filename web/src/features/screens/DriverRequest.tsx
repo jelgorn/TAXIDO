@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { ArrowRight } from "@phosphor-icons/react";
 import { useExperience } from "@/features/experience/ExperienceProvider";
 import { routes } from "@/lib/routes";
 import { supportMail } from "@/lib/support";
@@ -22,10 +23,10 @@ export function DriverRequest() {
     {identity
       ? <a className="btn wide sectiongap" href={supportMail("TAXIDO – žiadosť vodiča",
           `Chcem jazdiť s TAXIDO.\n\nID účtu: ${identity.accountId}\nEmail účtu: ${identity.email}\n\nMeno a priezvisko:\nTelefón:\nMesto:\nVozidlo:\n\nDoklady zatiaľ neposielajte.`)}>
-          Poslať žiadosť emailom →
+          Poslať žiadosť emailom <ArrowRight size={20} weight="bold" aria-hidden="true" />
         </a>
       : <>
-          <Link className="btn wide sectiongap" href={routes.register} onClick={() => setAuthNext("account")}>Vytvoriť účet →</Link>
+          <Link className="btn wide sectiongap" href={routes.register} onClick={() => setAuthNext("account")}>Vytvoriť účet <ArrowRight size={20} weight="bold" aria-hidden="true" /></Link>
           <Link className="textbtn" href={routes.login} onClick={() => setAuthNext("account")}>Už mám účet</Link>
         </>}
     <p className="small">Samotné vytvorenie účtu nie je žiadosť o spoluprácu. Schválenie vykoná prevádzkovateľ.</p>

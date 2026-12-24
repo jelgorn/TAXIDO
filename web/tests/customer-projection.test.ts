@@ -6,8 +6,8 @@ import { bookingCustomer, bookingFixture } from "./fixtures/booking.ts";
 
 const cursor = "A".repeat(66), next = "B".repeat(66);
 const booking = bookingFixture();
-const payment = { bookingId:booking.bookingId, paymentId:null, method:"CASH", mode:"NONE", status:"UNRECORDED",
-  amount:booking.price.grossTotal, currency:"EUR", createdAt:booking.createdAt, authorizedAt:null, settledAt:null };
+const payment = { bookingId:booking.bookingId, paymentId:"77777777-7777-4777-8777-777777777777", mode:"GOPAY",environment:"SANDBOX",status:"AUTHORIZED",
+  amount:booking.price.grossTotal, currency:"EUR", createdAt:booking.createdAt, authorizedAt:booking.createdAt, settledAt:null };
 const intent = JSON.parse(readFileSync(new URL("../../contracts/fixtures/rest/payment-intent.json", import.meta.url), "utf8"));
 const value = { bookings:[{booking, payment, assignment:null}], paymentIntents:[intent], paymentRecovery:[] };
 const snapshot = {value, watermark:cursor, historyAction:"INVALIDATE_ALL"};

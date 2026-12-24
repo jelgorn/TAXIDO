@@ -40,7 +40,7 @@ function activeFrom(raw: unknown, customerId: string) {
     const intent = intentFrom(item, item.intentId, item.quoteId, true);
     if (intent.bookingId !== null) {
       const bound = byId.get(intent.bookingId);
-      if (!bound || bound.quoteId !== intent.quoteId || bound.paymentMethod !== intent.method ||
+      if (!bound || bound.quoteId !== intent.quoteId ||
           bound.price.grossTotal !== intent.amount || bound.price.currency !== intent.currency) throw resync();
     }
     return {...intent, checkoutResolved: item.checkoutResolved};

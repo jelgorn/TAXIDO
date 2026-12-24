@@ -1,7 +1,7 @@
 "use client";
 import Image from "next/image";
+import { ArrowRight, Clock, Path, ShieldCheck } from "@phosphor-icons/react";
 import { useExperience } from "@/features/experience/ExperienceProvider";
-import { SculptIcon } from "@/components/design/PolishUI";
 import { DriverRequest } from "./DriverRequest";
 export function DriverScreen() {
   const { backendEnabled, register, setRegister, driverSent, setDriverSent } = useExperience();
@@ -18,7 +18,7 @@ export function DriverScreen() {
             Pripravujeme spoluprácu v Bratislave. Pre samostatných vodičov,
             s podmienkami, ktoré poznáte ešte pred prvou jazdou.
           </p>
-          {backendEnabled ? <a className="btn sectiongap" href="#driver-registration">Ako sa stať vodičom →</a> : <button
+          {backendEnabled ? <a className="btn sectiongap" href="#driver-registration">Ako sa stať vodičom <ArrowRight size={20} weight="bold" aria-hidden="true" /></a> : <button
             className="btn sectiongap"
             onClick={() => {
               setRegister(true);
@@ -33,43 +33,38 @@ export function DriverScreen() {
               );
             }}
           >
-            Mám záujem o spoluprácu →
+            Mám záujem o spoluprácu <ArrowRight size={20} weight="bold" aria-hidden="true" />
           </button>}
         </div>
         <Image
-          src="/assets/05cba33572d478c9b03c56b5.webp"
-          alt="Vodič TAXIDO pri striebornom aute v Bratislave"
-          width={1536}
-          height={1024}
+          src="/assets/preview-driver.webp"
+          alt="Vodič TAXIDO za volantom v Bratislave"
+          width={887}
+          height={887}
         />
       </section>
       <section className="driver-benefits">
         <h2>Za volantom. S jasným plánom.</h2>
         <div className="benefits">
-          {[
+          {([
             [
-              "01",
+              Clock,
               "Vlastný rytmus",
               "Vyberte si formu spolupráce, ktorá vám vyhovuje.",
             ],
             [
-              "02",
+              ShieldCheck,
               "Jasné podmienky",
               "Odmeňovanie a pravidlá zverejníme pred otvorením registrácie.",
             ],
             [
-              "03",
+              Path,
               "Prehľad o jazdách",
               "Pripravujeme nástroje pre objednávky, jazdy a informácie o spolupráci.",
             ],
-          ].map(([n, t, p]) => (
-            <article key={n}>
-              <div className="benefit-top">
-                <SculptIcon
-                  kind={n === "01" ? "clock" : n === "02" ? "shield" : "route"}
-                />
-                <b>{n}</b>
-              </div>
+          ] as const).map(([Icon, t, p]) => (
+            <article key={t}>
+              <Icon size={44} aria-hidden="true" />
               <h3>{t}</h3>
               <p>{p}</p>
             </article>
@@ -141,7 +136,7 @@ export function DriverScreen() {
                 <input required type="checkbox" />
                 Oboznámil/a som sa s informáciami o súkromí.
               </label>
-              <button className="btn wide">Dokončiť ukážku →</button>
+              <button className="btn wide">Dokončiť ukážku <ArrowRight size={20} weight="bold" aria-hidden="true" /></button>
               <p
                 className="small"
                 style={{
@@ -161,7 +156,7 @@ export function DriverScreen() {
                 className="btn wide sectiongap"
                 onClick={() => setRegister(true)}
               >
-                Ukážka registrácie →
+                Ukážka registrácie <ArrowRight size={20} weight="bold" aria-hidden="true" />
               </button>
             </>
           )}

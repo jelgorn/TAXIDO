@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { session } from "@/lib/api/session";
-import type { PaymentMethod } from "@/lib/api/payments";
 import Image from "next/image";
 import { Feedback } from "./Feedback";
 import { feedback } from "../../lib/feedback";
@@ -31,7 +30,7 @@ function GatewayOpening() {
 export function QuoteCheckout({ opening, pickup, dest, state, onCalculate, onAccept, onStep, onBook, checkoutMessage, profileMessage, onProfile }: {
   opening: boolean; pickup: React.ReactNode; dest: React.ReactNode; state: ReturnType<PendingRide["snapshot"]>;
   onCalculate: () => void; onAccept: () => void; onStep: (n: number) => void;
-  onBook: (method: PaymentMethod) => void; checkoutMessage: string; profileMessage: string; onProfile: () => void;
+  onBook: () => void; checkoutMessage: string; profileMessage: string; onProfile: () => void;
 }) {
   const intent = state.intent!, quote = state.quote;
   const {accountId,generation}=intent;
@@ -116,7 +115,7 @@ export function QuoteCheckout({ opening, pickup, dest, state, onCalculate, onAcc
       {!opening && state.status === "quoted" && <button className="btn wide" onClick={event => { if (event.detail <= 1) onAccept(); }}>Odsúhlasiť aktuálnu cenu{quote ? ` ${euros.format(quote.breakdown.grossTotal)}` : ""}</button>}
       {opening && <GatewayOpening />}
       {!opening && state.status === "accepted" && cardReady && !profileMessage && <button className="btn wide"
-        aria-describedby="verified-ride-price" onClick={event => { if (event.detail <= 1) onBook("CARD"); }}>Pokračovať k platbe</button>}
+        aria-describedby="verified-ride-price" onClick={event => { if (event.detail <= 1) onBook(); }}>Pokračovať k platbe</button>}
       {!opening && !quote && !cardReady && paymentStatus !== "checking" && <p className="small">Cenu môžete overiť aj počas výpadku platby.</p>}
       {profileMessage && <><Feedback tone="warning">{profileMessage}</Feedback><button className={state.status === "accepted" ? "btn wide" : "textbtn"}
         onClick={onProfile}>Doplniť zákaznícky profil v účte</button></>}

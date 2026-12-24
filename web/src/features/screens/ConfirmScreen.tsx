@@ -47,12 +47,12 @@ function BackendConfirm() {
   return <>{progress}<QuoteCheckout opening={opening} pickup={<CheckoutPoint label={pickup} point={points.pickup} kind="nástup" />}
     dest={<CheckoutPoint label={dest} point={points.dropoff} kind="cieľ" />} state={checkoutState} onCalculate={() => void checkout.calculate()}
     onAccept={() => checkout.accept()} onStep={n => { if (n !== 3) go("ride", String(n)); }}
-    onBook={method => {
+    onBook={() => {
       const q = checkout.snapshot().quote;
       if (q) {
         openGatewayRef.current = true;
         setHandoff(true);
-        void bookingCreation.create(q, () => { checkout.expire(); return checkout.snapshot().status === "accepted" && checkout.snapshot().quote === q && checkout.observeSession(); },method);
+        void bookingCreation.create(q, () => { checkout.expire(); return checkout.snapshot().status === "accepted" && checkout.snapshot().quote === q && checkout.observeSession(); });
       }
     }}
     checkoutMessage={bookingState.status === "idle" ? bookingState.message : ""}

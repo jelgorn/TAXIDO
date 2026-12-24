@@ -1,4 +1,5 @@
 "use client";
+import { ArrowRight } from "@phosphor-icons/react";
 import { useExperience } from "@/features/experience/ExperienceProvider";
 import { SUPPORT_EMAIL, bugReportMail, supportMail } from "@/lib/support";
 const faqs = [
@@ -80,9 +81,9 @@ export function HelpScreen() {
           <span className="pill">Podpora</span>
           <h2 className="sectiongap">Napíšte nám email.</h2>
           <p className="sub">Podporu riešime iba emailom. Pri probléme s jazdou uveďte jej dátum a trasu.</p>
-          <a className="btn wide sectiongap" href={supportMail("TAXIDO – podpora")}>Napísať podpore →</a>
-          <a className="btn outline wide sectiongap" href={bugReportMail}>Nahlásiť problém →</a>
-          <button className="btn wide sectiongap" onClick={() => go("rides")}>Zobraziť vlastné jazdy →</button>
+          <a className="btn wide sectiongap" href={supportMail("TAXIDO – podpora")}>Napísať podpore <ArrowRight size={20} weight="bold" aria-hidden="true" /></a>
+          <a className="btn outline wide sectiongap" href={bugReportMail}>Nahlásiť problém <ArrowRight size={20} weight="bold" aria-hidden="true" /></a>
+          <button className="btn wide sectiongap" onClick={() => go("rides")}>Zobraziť vlastné jazdy <ArrowRight size={20} weight="bold" aria-hidden="true" /></button>
         </> : <>
         <span className="pill">Sme tu pre vás</span>
         <h2
@@ -127,15 +128,15 @@ export function HelpScreen() {
               <span>Vaša správa</span>
               <textarea required placeholder="Ako vám môžeme pomôcť?" />
             </label>
-            <button className="btn wide">Pripraviť požiadavku →</button>
+            <button className="btn wide">Pripraviť požiadavku <ArrowRight size={20} weight="bold" aria-hidden="true" /></button>
           </form>
         ) : (
           <>
             <button className="btn wide sectiongap" onClick={() => go("rides")}>
-              Vybrať jazdu →
+              Vybrať jazdu <ArrowRight size={20} weight="bold" aria-hidden="true" />
             </button>
             <button className="textbtn" onClick={() => setSupport(true)}>
-              Mám všeobecnú otázku →
+              Mám všeobecnú otázku <ArrowRight size={20} weight="bold" aria-hidden="true" />
             </button>
           </>
         )}

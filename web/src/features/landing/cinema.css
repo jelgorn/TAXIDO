@@ -14,35 +14,6 @@
       display: block;
     }
   }
-  & .direct-link {
-    background: var(--yellow);
-    color: #111;
-    padding-inline: 18px;
-    border-radius: 32px;
-    font-size: 14px;
-  }
-  & header:has(.direct-link) .login {
-    background: transparent;
-    color: inherit;
-    padding: 0;
-  }
-  & .direct-link:hover {
-    background: #ffe666;
-  }
-  @media (max-width: 1190px) {
-    & header:has(.direct-link) .login {
-      display: none;
-    }
-  }
-  @media (max-width: 540px) {
-    & .direct-link {
-      padding-inline: 12px;
-      font-size: 13px;
-    }
-    & header:has(.direct-link) .wordmark {
-      width: 85px;
-    }
-  }
   & .marketing {
     & :is(.opening, .driver-intro, .perspective, .cut) {
       position: relative;

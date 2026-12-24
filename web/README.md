@@ -48,7 +48,7 @@ backendu).
 
 ## Assety
 
-Verejné zdrojové URL a SHA-256 pôvodných assetov (vrátane písma Lato) zaznamenáva `docs/assets.json`.
+Verejné zdrojové URL a SHA-256 pôvodných assetov zaznamenáva `docs/assets.json`.
 
 ## Testy
 

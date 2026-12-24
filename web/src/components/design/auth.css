@@ -1,0 +1,187 @@
+/* Sign-in, registration and recovery. Colors, type, .panel, .action and .text come from the landing styles. */
+.tx-home {
+  & .auth-form {
+    animation: none; /* a fade would drop the text below the contrast minimum */
+    width: min(100%, 560px);
+    margin-inline: auto;
+    padding-block: 24px 56px;
+    gap: 20px;
+  }
+  & .auth-heading {
+    display: grid;
+    gap: 10px;
+  }
+  & .auth-heading h1 {
+    font-size: clamp(38px, 4.2vw, 60px);
+    line-height: 1.04;
+    letter-spacing: -0.06em;
+  }
+  & .auth-heading h1 span {
+    display: block;
+  }
+  & .auth-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border-bottom: 1px solid var(--line);
+  }
+  & .auth-tabs button {
+    min-height: 48px;
+    margin-bottom: -1px;
+    border-bottom: 3px solid transparent;
+    color: var(--sub);
+    font-size: 16px;
+  }
+  & .auth-tabs button[aria-selected="true"] {
+    border-color: var(--yellow);
+    color: var(--ink);
+    font-weight: 800;
+  }
+  & .auth-form-area,
+  & .auth-fields {
+    display: grid;
+    gap: 14px;
+  }
+  & .auth-form input::placeholder {
+    color: var(--sub);
+    opacity: 1;
+  }
+  & .password-field > div {
+    position: relative;
+  }
+  & .password-field:has(button) input {
+    padding-right: 84px;
+  }
+  & .password-field button {
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    padding-inline: 12px;
+    border-radius: 8px;
+    font-size: 13px;
+  }
+  & .has-error input {
+    box-shadow: 0 0 0 2px var(--error);
+  }
+  & .password-rules {
+    display: grid;
+    gap: 12px;
+    padding: 16px;
+    border-radius: 13px;
+    background: var(--mist);
+    font-size: 13px;
+  }
+  & .password-rules-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  & .password-meter {
+    display: flex;
+    gap: 4px;
+  }
+  & .password-meter i {
+    flex: 1;
+    height: 4px;
+    border-radius: 4px;
+    background: var(--line);
+    transition: background var(--fast);
+  }
+  & .password-meter .met {
+    background: var(--yellow);
+  }
+  & .password-rules ul {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 12px;
+  }
+  & .password-rules li {
+    display: flex;
+    gap: 8px;
+    color: var(--sub);
+  }
+  & .password-rules li.met {
+    color: var(--ink);
+    font-weight: 800;
+  }
+  & .password-tip {
+    font-weight: 550;
+  }
+  & .check {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    min-height: 44px;
+  }
+  & .check input {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    accent-color: var(--ink);
+  }
+  & .auth-form :is(small, .check, .feedback) button {
+    display: inline;
+    min-height: 24px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  & .auth-fields > .text,
+  & .auth-legal {
+    justify-self: start;
+  }
+  & .auth-form .feedback {
+    margin: 0;
+  }
+  & .auth-form .feedback[data-tone="info"] {
+    --feedback-color: var(--info);
+    --feedback-surface: var(--info-background);
+  }
+  & .auth-divider {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    color: var(--sub);
+    font-size: 13px;
+  }
+  & .auth-divider:before,
+  & .auth-divider:after {
+    content: "";
+    flex: 1;
+    border-top: 1px solid var(--line);
+  }
+  & .google-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    height: 54px;
+    border: 1px solid var(--line);
+    border-radius: 13px;
+    font-size: 16px;
+  }
+  & .google-button:hover {
+    background: var(--mist);
+  }
+  & .auth-image {
+    display: none;
+  }
+  @media (min-width: 1024px) {
+    & .auth {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      min-height: calc(100dvh - 87px);
+    }
+    & .auth-form {
+      align-content: center;
+      padding: 40px 24px 64px;
+    }
+    & .auth-image {
+      display: block;
+      position: relative;
+      background: #101010;
+    }
+    & .auth-image img {
+      object-fit: cover;
+      object-position: 67% center;
+    }
+  }
+}

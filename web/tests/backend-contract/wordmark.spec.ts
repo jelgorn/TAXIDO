@@ -56,8 +56,8 @@ for (const width of widths) {
 
       await page.goto("/prihlasenie");
       const brand = header.getByRole("link", { name: "TAXIDO – úvod" });
-      await expect(header).toHaveCSS("height", width <= 1023 ? "76px" : "88px");
-      await expectWordmark(brand, tone, 110);
+      await expect(header).toHaveCSS("height", width < 1024 ? "73px" : "87px");
+      await expectWordmark(brand, tone, width <= 540 ? 85 : wide);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       await brand.press("Enter");
       await expect(page).toHaveURL("/");

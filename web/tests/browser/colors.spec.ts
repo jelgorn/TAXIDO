@@ -118,19 +118,20 @@ for (const dark of [false, true]) {
     await page.goto("/prihlasenie");
     await applyThemeClass(page, dark);
     const button = page.getByRole("button", { name: "Prihlásiť sa", exact: false }).last();
-    await expect(button).toHaveCSS("color", dark ? "rgb(17, 17, 17)" : "rgb(255, 255, 255)");
-    await expect(button).toHaveCSS("background-color", dark ? "rgb(255, 210, 0)" : "rgb(17, 17, 17)");
+    // The landing action button is yellow with black text in both themes.
+    await expect(button).toHaveCSS("color", "rgb(17, 17, 17)");
+    await expect(button).toHaveCSS("background-color", "rgb(255, 210, 0)");
     await button.focus();
-    await expect(button).toHaveCSS("outline-color", dark ? "rgb(255, 210, 0)" : "rgb(117, 97, 0)");
+    await expect(button).toHaveCSS("outline-color", dark ? "rgb(250, 250, 250)" : "rgb(18, 18, 18)");
     await button.hover();
-    await expect(button).toHaveCSS("background-color", dark ? "rgb(255, 230, 77)" : "rgb(38, 38, 38)");
+    await expect(button).toHaveCSS("background-color", "rgb(255, 223, 73)");
     await page.mouse.down();
-    await expect(button).toHaveCSS("background-color", dark ? "rgb(217, 178, 0)" : "rgb(64, 64, 64)");
+    await expect(button).toHaveCSS("transform", "matrix(0.96, 0, 0, 0.96, 0, 0)");
     await page.mouse.move(0, 0);
     await page.mouse.up();
     await button.evaluate((element: HTMLButtonElement) => { element.disabled = true; });
-    await expect(button).toHaveCSS("background-color", dark ? "rgb(38, 38, 38)" : "rgb(229, 229, 229)");
-    await expect(button).toHaveCSS("color", dark ? "rgb(163, 163, 163)" : "rgb(82, 82, 82)");
+    await expect(button).toHaveCSS("opacity", "0.6");
+    await expect(button).toHaveCSS("cursor", "default");
 
     await page.goto("/jazda/vyber");
     await applyThemeClass(page, dark);

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { ArrowRight } from "@phosphor-icons/react";
 import { apiMessage } from "@/lib/api/client";
 import { CustomerProfileStore, initialProfile } from "@/lib/api/customer-profile";
 import { session, sessionMessages } from "@/lib/api/session";
@@ -79,7 +80,7 @@ export function AccountScreen() {
                 go("auth");
               }}
             >
-              Odhlásiť sa →
+              Odhlásiť sa <ArrowRight size={20} weight="bold" aria-hidden="true" />
             </button>
           </>
         ) : accountTab === "Nastavenia" ? (
@@ -183,12 +184,12 @@ export function AccountScreen() {
                     go("auth");
                   }}
                 >
-                  Zmeniť heslo →
+                  Zmeniť heslo <ArrowRight size={20} weight="bold" aria-hidden="true" />
                 </button>
               </>
             )}
             <button type="submit" className="btn sectiongap" disabled={disabled}>
-              Uložiť zmeny →
+              Uložiť zmeny <ArrowRight size={20} weight="bold" aria-hidden="true" />
             </button>
           </form>
         )}

@@ -63,7 +63,7 @@ for(const width of [375,1440])test("production public pages, navigation targets,
     if (path === "/ucet") {
       const signIn = page.getByRole("main").getByRole("button", { name: "Prihlásenie", exact: true });
       await expect(signIn).toBeEnabled();
-      await expect(signIn).toHaveCSS("background-color", "rgb(17, 17, 17)");
+      await expect(signIn).toHaveCSS("background-color", "rgb(255, 210, 0)");
     }
     expect((await new AxeBuilder({page}).include("main").analyze()).violations,path).toEqual([]);
   }
@@ -105,7 +105,7 @@ for (const dark of [false, true]) test(`account sign-in keeps contrast through s
   for (const row of samples) {
     expect([row.color, row.background]).toEqual(row.disabled
       ? dark ? ["rgb(163, 163, 163)", "rgb(38, 38, 38)"] : ["rgb(82, 82, 82)", "rgb(229, 229, 229)"]
-      : dark ? ["rgb(17, 17, 17)", "rgb(255, 210, 0)"] : ["rgb(255, 255, 255)", "rgb(17, 17, 17)"]);
+      : ["rgb(17, 17, 17)", "rgb(255, 210, 0)"]);
   }
 });
 
@@ -121,11 +121,11 @@ test("public CTAs navigate truthfully and no support/recruitment submit action c
   await page.getByLabel("Vyhľadať v častých otázkach").fill("účtenku");await expect(page.locator("main details")).toHaveCount(1);
   await page.getByRole("button",{name:"Zobraziť vlastné jazdy",exact:false}).click();await expect(page).toHaveURL(/moje-jazdy$/);
   await page.goto("/pravne");await page.getByRole("button",{name:"Ochrana osobných údajov",exact:true}).click();await expect(page).toHaveURL(/pravne\/sukromie$/);
-  await page.getByRole("button",{name:"Cookies",exact:true}).click();await expect(page).toHaveURL(/pravne\/cookies$/);
-  await expect(page.locator("main")).toContainText("taxido.booking-recovery.v1");
+  await page.getByRole("main").getByRole("button",{name:"Cookies",exact:true}).click();await expect(page).toHaveURL(/pravne\/cookies$/);
+  await expect(page.locator("main")).toContainText("taxido.booking-recovery.v2");
   await page.getByRole("button",{name:"Otvoriť cookie banner",exact:false}).click();await expect(page.locator(".cookie-notice")).toBeVisible();
   await page.getByRole("button",{name:"Rozumiem, pokračovať",exact:false}).click();
-  await page.getByRole("link",{name:"Aktívna jazda",exact:true}).click();await expect(page).toHaveURL(/aktivna-jazda$/);
+  await page.getByRole("contentinfo").getByRole("button",{name:"Aktívna jazda",exact:true}).click();await expect(page).toHaveURL(/aktivna-jazda$/);
   await expect(page.getByRole("heading",{name:"Prihláste sa a pozrite si svoje jazdy"})).toBeVisible();expect(state.writes).toBe(0);
   expect((await page.goto("/moje-jazdy/1"))!.status()).toBe(404);
 });

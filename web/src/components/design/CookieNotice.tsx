@@ -167,7 +167,7 @@ export function CookieInformation() {
         <h2>Prihlásenie a ochrana požiadaviek</h2>
         <p>Spring nastavuje cookies autentifikačnej session a CSRF ochrany. Ich platnosť a nastavenia riadi server. Toto potvrdenie bannera ich nezapína ani nevypína; odhlásenie musí potvrdiť server.</p>
         <h2>Obnova výsledku objednávky a platobného zámeru</h2>
-        <p>sessionStorage obsahuje technický záznam taxido.booking-recovery.v1 pre aktuálnu kartu: identifikátory účtu, zákazníka, ponuky a prípadnej objednávky, pôvodný kľúč požiadavky a jej kontrolný odtlačok. Pomáha overiť neistý výsledok bez vytvorenia druhej objednávky. Záznam neobsahuje heslo, session token, GPS vzorku ani zákaznícky kontakt.</p>
+        <p>sessionStorage obsahuje technický záznam taxido.booking-recovery.v2 pre aktuálnu kartu: identifikátory účtu, zákazníka, ponuky a prípadnej objednávky, pôvodný kľúč požiadavky a jej kontrolný odtlačok. Pomáha overiť neistý výsledok bez vytvorenia druhej objednávky. Záznam neobsahuje heslo, session token, GPS vzorku ani zákaznícky kontakt.</p>
         <p>Po 24 hodinách sa neoverený záznam zmení na blokujúci údaj, ktorý bráni nebezpečnému opakovaniu. Úložisko je viazané na kartu prehliadača; jeho zmazanie môže znemožniť bezpečnú obnovu pôvodného výsledku.</p>
       </>}
       <h2>Čo sa ukladá do prehliadača?</h2>

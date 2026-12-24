@@ -1,16 +1,17 @@
 "use client";
 import { usePathname } from "next/navigation";
 import { useExperience } from "@/features/experience/ExperienceProvider";
+import { useNight } from "@/lib/theme";
+import { SiteFooter } from "./SiteFooter";
 import { SiteHeader } from "./SiteHeader";
 import { pageForPath } from "@/lib/routes";
 import { DriverAccountNotice } from "./DriverAccountNotice";
-export function TaxidoFrame({
-  children,
-  footer,
-}: {
-  children: React.ReactNode;
-  footer: React.ReactNode;
-}) {
+import "@/features/landing/preview.css";
+import "@/features/landing/marketing.css";
+import "@/features/landing/motion.css";
+import "./site.css";
+export function TaxidoFrame({ children }: { children: React.ReactNode }) {
+  const night = useNight();
   const { backendEnabled, paymentLocked, searchActive, go, authSession } = useExperience();
   const pathname = usePathname() ?? "/";
   const page = pageForPath(pathname);
@@ -19,8 +20,11 @@ export function TaxidoFrame({
   // The web orders rides for customers only; driver accounts work in the Driver app.
   const driverOrdering = backendEnabled && !paymentLocked && (page === "ride" || page === "confirm")
     && !!authSession.identity?.roles.includes("DRIVER");
-  if (page === "home") return <>{recoveryNotice}{children}</>;
+  // The landing and sign-in screens bring their own shell.
+  if (page === "home" || page === "auth") return <>{recoveryNotice}{children}</>;
   return (
+    <div className="site">
+    <div className="tx-home" data-night={night}><SiteHeader /></div>
     <div
       className={
         "tax" + (backendEnabled && ["ride", "confirm", "active", "rides"].includes(page) ? " customer-experience" : "") +
@@ -30,13 +34,13 @@ export function TaxidoFrame({
       }
     >
       <div className="shell">
-        <SiteHeader />
         <main id="main-content">
           {recoveryNotice}
           {driverOrdering ? <DriverAccountNotice /> : !(paymentLocked && page === "ride") && children}
         </main>
-        {!searchActive && footer}
       </div>
+    </div>
+    {!searchActive && <div className="tx-home" data-night={night}><SiteFooter /></div>}
     </div>
   );
 }

@@ -27,12 +27,13 @@ export const targets = {
   login: routes.login,
   account: routes.account,
   history: routes.rides,
+  active: routes.active,
   home: routes.home,
 } as const;
 export type Target = keyof typeof targets;
 
 export const directory: [string, [string, Target][]][] = [
-  ["Cestovanie", [["Objednať jazdu", "objednat"], ["Pre cestujúcich", "pre-cestujucich"], ["TAXIDO Customer", "customer"], ["Kategórie vozidiel", "vozidla"], ["Dostupnosť služby", "dostupnost"]]],
+  ["Cestovanie", [["Objednať jazdu", "objednat"], ["Aktívna jazda", "active"], ["Pre cestujúcich", "pre-cestujucich"], ["TAXIDO Customer", "customer"], ["Kategórie vozidiel", "vozidla"], ["Dostupnosť služby", "dostupnost"]]],
   ["Partnerstvo", [["Pre vodičov", "pre-vodicov"], ["Registrácia vodiča", "registracia-vodica"], ["TAXIDO Driver", "driver"]]],
   ["Podpora", [["Centrum pomoci", "pomoc"], ["Kontakt", "kontakt"], ["Nahlásiť problém", "problem"], ["Podmienky používania", "pravne"], ["Ochrana súkromia", "sukromie"], ["Cookies", "cookies"], ["Odstránenie účtu", "odstranenie-uctu"]]],
 ];

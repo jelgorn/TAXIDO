@@ -36,7 +36,7 @@ for (const mapEnabled of [false, true]) {
         await accept(page);
         await page.evaluate(scheme => document.documentElement.classList.toggle("dark", scheme === "dark"), colorScheme);
         await expect(page.locator("body")).toHaveCSS("background-color",
-          colorScheme === "dark" ? "rgb(17, 17, 17)" : "rgb(250, 250, 250)");
+          colorScheme === "dark" ? "rgb(17, 17, 17)" : "rgb(255, 255, 255)");
         expect(mapBootstraps).toBe(mapEnabled ? 1 : 0);
         const metrics = page.locator(".checkout-distance");
         await expect(metrics).toContainText("96,783 km");
@@ -143,24 +143,24 @@ test("BOOKING FIXTURE unresolved recovery blocks a replacement intent across nav
   expect(s.posts).toBe(1);expect(s.keys).toEqual([key]);
 });
 
-for(const width of [390,768,1440])test('PAYMENT FIXTURE method choice, durable CARD binding and status at '+width,async({page})=>{
- const s=await fixture(page);s.cardEnabled=true;s.method='CARD';await page.setViewportSize({width,height:900});await accept(page);
+for(const width of [390,768,1440])test('PAYMENT FIXTURE durable CARD binding and status at '+width,async({page})=>{
+ const s=await fixture(page);s.cardEnabled=true;await page.setViewportSize({width,height:900});await accept(page);
  await expect(page.getByRole('radio', { name: 'Platba kartou' })).toBeChecked();expect(s.posts).toBe(0);
  await page.getByRole('button',{name:'Pokračovať k platbe',exact:true}).click();await expect(searching(page)).toBeVisible();expect(s.posts).toBe(1);
  await expect(page).toHaveURL(detailUrl);await expect(page.getByRole("group",{name:"Stav platby"}).getByRole("status")).toHaveText("SANDBOX · Suma je rezervovaná na karte.");
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);expect((await new AxeBuilder({page}).include('main').analyze()).violations).toEqual([]);
 });
-test('PAYMENT FIXTURE lost CARD acknowledgement retains the original method and key until GET recovers it',async({page})=>{
+test('PAYMENT FIXTURE lost CARD acknowledgement retains the original intent key until GET recovers it',async({page})=>{
  const s=await fixture(page);s.lose=true;s.hideReads=true;
  await page.clock.install();await accept(page);await expect(page.getByRole('radio',{name:'Platba kartou'})).toBeChecked();
  await create(page).click();await expect(verifying(page)).toBeVisible();await expect.poll(()=>s.intentReads).toBe(1);
  const pending=await page.evaluate(key=>JSON.parse(sessionStorage.getItem(key)!).records[0], RECOVERY_KEY);
- expect(pending.paymentMethod).toBe('CARD');expect(pending.idempotencyKey).toBe(s.keys[0]);
+ expect(pending.idempotencyKey).toBe(s.keys[0]);
  s.hideReads=false;await page.reload();await expect(searching(page)).toBeVisible();expect(s.keys).toEqual([pending.idempotencyKey]);
 });
 test('PAYMENT FIXTURE private capability off never offers usable CARD',async({page})=>{
  const s=await fixture(page);s.cardEnabled=false;await accept(page);const card=page.getByRole('radio', { name: 'Platba kartou' });await expect(card).toBeDisabled();await expect(card).not.toBeChecked();await expect(create(page)).toHaveCount(0);await expect(page.getByText("Platba kartou momentálne nie je dostupná.",{exact:false})).toBeVisible();expect(s.posts).toBe(0);
- await expect(page.locator("main")).not.toContainText("Hotovosť");await expect(page.getByRole("button",{name:"Hotovosť · nedostupná",exact:true})).toHaveCount(0);expect(s.posts).toBe(0);
+ expect(s.posts).toBe(0);
 });
 
 for(const [status,message] of [["REJECTED","Platba sa nepodarila."],["UNKNOWN","Overujeme platbu"],["EXPIRED","Platnosť platby vypršala."]] as const)test('PAYMENT INTENT '+status+' has no Booking before server confirmation',async({page})=>{

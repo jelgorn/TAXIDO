@@ -306,6 +306,6 @@ test("pickup map failure leaves a compact panel with cancellation and help", asy
   await expect(page.getByRole("link",{name:"Aktívna jazda",exact:true})).toHaveAttribute("aria-current","page");
   await page.getByRole("link",{name:"Právne informácie"}).click();
   await expect(page).toHaveURL(/\/pravne$/);
-  await expect(page.locator("footer .privacy-settings-trigger")).toBeVisible();
+  await expect(page.getByRole("contentinfo").getByRole("button", { name: "Nastavenia cookies", exact: true })).toBeVisible();
   expect(state.posts).toBe(1);
 });

@@ -48,8 +48,8 @@ test("real HTTPS login, secure cookies/CSRF, historical detail/history and missi
   }
   expect(await page.evaluate(() => /__Host-TAXIDO_(SESSION|REFRESH)=/.test(document.cookie))).toBe(false);
   const forbidden = await page.evaluate(async quoteId => {
-    const response = await fetch("/api/v1/bookings", { method: "POST", credentials: "same-origin", redirect: "error",
-      headers: { "Content-Type": "application/json", "X-XSRF-TOKEN": "invalid" }, body: JSON.stringify({ quoteId, paymentMethod: "CASH" }) });
+    const response = await fetch("/api/v1/payment-intents", { method: "POST", credentials: "same-origin", redirect: "error",
+      headers: { "Content-Type": "application/json", "X-XSRF-TOKEN": "invalid" }, body: JSON.stringify({ intentId: crypto.randomUUID(), quoteId }) });
     return response.status;
   }, fixture.completedBooking);
   expect(forbidden).toBe(403);
@@ -60,14 +60,14 @@ test("real HTTPS login, secure cookies/CSRF, historical detail/history and missi
   await expect(page).toHaveURL(new RegExp("/moje-jazdy/" + fixture.completedBooking + "$"));
   await expect(page.locator(".payment-panel").getByRole("heading", { name: "Jazda dokončená", exact: true })).toBeVisible();
   await page.getByText("Údaje objednávky",{exact:true}).click(); await expect(page.locator("dd").filter({ hasText: /^Jazda dokončená$/ })).toBeVisible();
-  await expect(page.getByRole("group",{name:"Stav platby"}).getByText("Hotovosť",{exact:true})).toBeVisible();
+  await expect(page.getByRole("group",{name:"Stav platby"}).getByText("Platba kartou",{exact:true})).toBeVisible();
   await expect(page.getByRole("button", { name: "Zrušiť objednávku", exact: true })).toHaveCount(0);
   const missingId = crypto.randomUUID();
   const missing = page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/bookings/" + missingId);
   await page.goto("/moje-jazdy/" + missingId); expect((await missing).status()).toBe(404);
   await expect(page.getByRole("heading", { name: "Jazda dokončená", exact: true })).toHaveCount(0);
 });
-for (const width of [390, 768, 1440]) test("loopback Google Routes pricing/category/quote and inert CASH at " + width, async ({ page }) => {
+for (const width of [390, 768, 1440]) test("loopback Google Routes pricing/category/quote and unavailable card at " + width, async ({ page }) => {
   const external: string[] = [];
   page.on("request", request => { if (new URL(request.url()).origin !== "https://127.0.0.1:8443") external.push(new URL(request.url()).origin); });
   await page.setViewportSize({ width, height: 900 }); await login(page);
@@ -88,17 +88,8 @@ for (const width of [390, 768, 1440]) test("loopback Google Routes pricing/categ
   const quoteResponse = await quoteReply; expect(quoteResponse.status()).toBe(201);
   const quote = await quoteResponse.json() as PriceQuote;
   expect(quote.tariff.vehicleCategory).toBe("BUSINESS"); expect(quote.route.provider).toMatch(/^fixture_google_/);
-  const csrf = (await page.context().cookies()).find(c => c.name === "__Host-XSRF-TOKEN")!;
-  const cash = await page.evaluate(async ({ quoteId, csrf, key }) => {
-    const response = await fetch("/api/v1/bookings", { method: "POST", credentials: "same-origin", redirect: "error",
-      headers: { "Content-Type": "application/json", "X-XSRF-TOKEN": csrf, "Idempotency-Key": key },
-      body: JSON.stringify({ quoteId, paymentMethod: "CASH" }) });
-    return { status: response.status, body: await response.json() };
-  }, { quoteId: quote.quoteId, csrf: csrf.value, key: crypto.randomUUID() });
-  expect(cash.status).toBe(409); expect(cash.body.code).toBe("CASH_NOT_SUPPORTED");
   await expect(page.locator(".payment-grand strong")).toHaveText(money(quote.breakdown.grossTotal));
   await page.getByRole("button", { name: /^Odsúhlasiť aktuálnu cenu/ }).click();
-  await expect(page.locator("main")).not.toContainText("Hotovosť");
   await expect(page.getByText("Platba kartou momentálne nie je dostupná.", { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: "Pokračovať k platbe", exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

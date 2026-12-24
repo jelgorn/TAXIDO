@@ -160,7 +160,6 @@ test("preview preserves route/category across login and history while card check
     .last()
     .click();
   await expect(page).toHaveURL(/\/jazda\/potvrdenie$/);
-  await expect(page.getByRole("radio", { name: "Hotovosť" })).toHaveCount(0);
   await expect(page.getByText("Platba kartou momentálne nie je dostupná.",{exact:false})).toBeVisible();
   await expect(page.getByRole("button", { name: "Pokračovať k platbe", exact:true })).toHaveCount(0);
   await page.locator("header").getByRole("link", { name: "Prihlásiť sa", exact: true }).click();
@@ -342,7 +341,7 @@ test("account controls, driver form, help search/support and legal routes", asyn
     .getByRole("button", { name: "Ochrana osobných údajov", exact: true })
     .click();
   await expect(page).toHaveURL(/pravne\/sukromie$/);
-  await page.getByRole("button", { name: "Cookies", exact: true }).click();
+  await page.getByRole("main").getByRole("button", { name: "Cookies", exact: true }).click();
   await expect(page).toHaveURL(/pravne\/cookies$/);
   await expect(page.locator(".cookie-information input")).toHaveCount(0);
 });

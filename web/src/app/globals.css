@@ -1,6 +1,5 @@
 @import 'tailwindcss';
 
-
 @custom-variant dark (&:is(.dark *));
 
 body {
@@ -61,7 +60,9 @@ body {
   --neutral-1000: #000000;
   --brand: #ffd200;
   --on-brand: var(--neutral-950);
-  --background: var(--neutral-50);
+  --brand-hover: #ffdf49;
+  --brand-pressed: #e8bf00;
+  --background: var(--neutral-0);
   --foreground: var(--neutral-950);
   --card: var(--neutral-0);
   --surface-raised: var(--neutral-100);
@@ -74,10 +75,10 @@ body {
   --muted-foreground: var(--neutral-600);
   --accent: #fff8c2;
   --accent-foreground: #443900;
-  --focus-color: #756100;
+  --focus-color: var(--neutral-950);
   --selection-mark: var(--brand);
   --selection-mark-foreground: var(--on-brand);
-  --border: var(--neutral-300);
+  --border: #dedede;
   --input: var(--neutral-500);
   --success: #166534;
   --success-background: #dcfce7;
@@ -191,10 +192,7 @@ body {
 
 /* Next.js keeps the generated page geometry without a Vite #root wrapper. */
 body>div{width:100%;}
-
-.tax .footlinks a{font-size:11px}.tax .textbtn{text-decoration:none}.tax .logo{display:block;text-decoration:none}.tax header nav a{white-space:nowrap}
-
-.tx .footer-col a{font:inherit}.tx .auth-nav-button{text-decoration:none}.tx .brand{display:inline-flex}
+.tax .textbtn{text-decoration:none}
 
 .wordmark { display: block; width: 110px; aspect-ratio: 923 / 232; }
 .wordmark img { display: block; width: 100%; height: auto; }

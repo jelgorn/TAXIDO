@@ -17,13 +17,13 @@ export function DriverSearch({ booking, state, flow, children }: {
   flow: BookingDetail;
   children: React.ReactNode;
 }) {
-  const { bookingId, paymentMethod, price, stops } = booking;
+  const { bookingId, price, stops } = booking;
   const { setSearchId } = useExperience();
   useLayoutEffect(() => {
     setSearchId(bookingId);
     return () => setSearchId(null);
   }, [bookingId, setSearchId]);
-  const { summary, authorized, loading } = usePaymentSummary({ bookingId, paymentMethod, ...price }, true);
+  const { summary, authorized, loading } = usePaymentSummary({ bookingId, ...price }, true);
   const online = useOnline();
   const searching = online && !state.stale && !state.cancelUncertain && authorized;
   const heading = !online ? "Ste offline" : state.cancelUncertain ? "Overujeme zrušenie" :

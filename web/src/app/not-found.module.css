@@ -1,22 +1,10 @@
-:global(.tax):has(.content) > :global(.shell) {
-  display: flex;
-  flex-direction: column;
-  min-height: 100svh;
-}
-
-:global(.tax):has(.content) > :global(.shell) > header {
-  flex-shrink: 0;
-  height: 88px;
-}
-
-:global(.tax):has(.content) > :global(.shell) > :is(footer, :global(.note)),
-:global(.tax):has(.content) > :global(.shell) > header > :is(:global(.site-menu), :global(.site-menu-toggle)) {
-  display: none;
-}
-
-:global(.tax):has(.content) > :global(.shell) > main {
+:global(.site):has(.content) > :global(.tax) {
   display: grid;
-  flex: 1;
+  align-items: center;
+}
+
+:global(.site):has(.content) :is(footer, nav, :global(.tools), :global(.note)) {
+  display: none;
 }
 
 .content {
@@ -42,7 +30,7 @@
 
 .copy .code {
   font-size: clamp(112px, 13vw, 192px);
-  font-weight: 900;
+  font-weight: 800;
   letter-spacing: -0.035em;
   line-height: 0.9;
   margin: 0 0 28px;
@@ -81,14 +69,13 @@
   transition: none;
 }
 
-:global(.tax):has(.content) :is(:global(.logo), .action):focus-visible {
+.content .action:focus-visible {
   outline: 3px solid var(--ring);
   outline-offset: 4px;
 }
 
 @media (max-width: 767px) {
-  :global(.tax):has(.content) > :global(.shell) > header {
-    height: 76px;
+  :global(.site):has(.content) header > div {
     justify-content: center;
   }
 

@@ -26,7 +26,8 @@ test("identity accepts reordered additive responses and projects only verified f
 });
 
 test("payment intent reads the documented recovery flags and ignores unrelated metadata", () => {
-  const { providerState, checkoutResolved, ...baseline } = fixture("payment-intent");
+  const { providerState, checkoutResolved, method, ...baseline } = fixture("payment-intent");
+  assert.equal(method, "CARD");
   assert.equal(providerState, null);
   assert.equal(checkoutResolved, false);
   const parse = (value: unknown) => intentFrom(value, baseline.intentId, baseline.quoteId);

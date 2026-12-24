@@ -55,11 +55,12 @@ export async function capture(page: Page, info: TestInfo, row: Capture) {
   });
   const viewport = page.viewportSize()!;
   const theme = await page.locator("html").evaluate(html => html.classList.contains("dark") ? "Forced .dark" : "Light");
-  const wordmarks = page.locator(".wordmark");
+  // The payment wait shows no footer, so only rendered marks count.
+  const wordmarks = page.locator(".wordmark:visible");
   const tone = theme === "Light" ? "light" : "dark";
   await expect(wordmarks.first()).toBeVisible();
   // Every mark shows the theme asset, except in the landing header, which is black in both themes.
-  const landingHeader = ".tx-home header .wordmark";
+  const landingHeader = ".tx-home:has(.opening) header .wordmark";
   await expect(page.locator(`${landingHeader} img:visible[src$="-dark.webp"]`)).toHaveCount(await page.locator(landingHeader).count());
   await expect(page.locator(`.wordmark:not(${landingHeader}) img:visible[src$="-${tone}.webp"]`))
     .toHaveCount(await wordmarks.count() - await page.locator(landingHeader).count());
