@@ -139,7 +139,8 @@ def main(customer, driver, customer_avd, driver_avd, customer_apk_root, driver_a
             driver_log_name = 'driver-restart-instrumentation.log'
             driver_process, driver_log = start_driver('restoresTheRideAfterProcessReplacementAndTakesTheNext', driver_log_name, series_suite)
             check_customer(10, waiting.communicate(timeout=600)[0])
-            check_customer(11, subprocess.run(customer_ride(11), capture_output=True, timeout=600).stdout)
+            for ride in range(11, 21):
+                check_customer(ride, subprocess.run(customer_ride(ride), capture_output=True, timeout=600).stdout)
         for method in methods:
             result = adb(customer, 'shell', 'am', 'instrument', '-w', '-r', *mode, '-e', 'class',
                 'eu.taxido.customer.CrossAppE2eDeviceTest#' + method, 'eu.taxido.customer.debug.test/androidx.test.runner.AndroidJUnitRunner', timeout=300)

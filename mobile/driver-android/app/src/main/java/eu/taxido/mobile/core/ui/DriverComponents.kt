@@ -276,7 +276,7 @@ fun DriverFeedback(kind: String, message: String? = null) {
     }
     val palette = DriverStyle.palette
     val (surface, text) = when (kind) {
-        "server" -> palette.scheme.errorContainer to palette.scheme.onErrorContainer
+        "server", "operation" -> palette.scheme.errorContainer to palette.scheme.onErrorContainer
         "connection", "gps", "expired" -> palette.warningSurface to palette.warning
         else -> palette.scheme.surfaceVariant to palette.scheme.onSurfaceVariant
     }
@@ -285,7 +285,7 @@ fun DriverFeedback(kind: String, message: String? = null) {
         DriverIcon(when (kind) {
             "connection" -> DriverIcons.offline
             "gps" -> DriverIcons.locationOff
-            "server" -> DriverIcons.error
+            "server", "operation" -> DriverIcons.error
             else -> DriverIcons.info
         }, 20, text); DriverText(label, 13, color = text)
     }

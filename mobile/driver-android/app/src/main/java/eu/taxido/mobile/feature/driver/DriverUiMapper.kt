@@ -6,6 +6,7 @@ import eu.taxido.mobile.feature.driver.*
 import eu.taxido.mobile.feature.driver.DriverDestination
 import eu.taxido.mobile.feature.driver.vehicleReady
 import eu.taxido.mobile.feature.offers.*
+import eu.taxido.mobile.feature.recovery.recoveryOperation
 import eu.taxido.mobile.feature.ride.*
 import eu.taxido.mobile.core.model.Identity
 import eu.taxido.mobile.core.network.Failure
@@ -58,6 +59,7 @@ fun DriverState.toDriverUiState(destination: DriverDestination, identity: Identi
     }
     val offer = detail?.takeIf { phase == DriverPage.OFFER && it.offerId == selectedId && fresh }
     val visibleFailure = failure ?: offerFailure.takeIf { phase == DriverPage.OFFER }
+    val operationFailure = operationError?.takeIf { pending == null && visibleFailure == null }
     val remaining = offer?.remaining(now, elapsedNanos) ?: Duration.ZERO
     val expired = offer?.effectiveStatus == OfferStatus.EXPIRED || offer?.actionable == true && remaining <= Duration.ZERO
     fun stop(kind: String): String = displayedRide?.stops?.firstOrNull { it.kind == kind }?.address() ?: "—"
@@ -101,11 +103,12 @@ fun DriverState.toDriverUiState(destination: DriverDestination, identity: Identi
             busy -> "Overujeme stav jazdy…"; else -> "" },
         arrivalOutcome = displayedRide?.let { arrivalOutcome(it) } ?: ArrivalOutcome.GPS_UNAVAILABLE,
         enabled = when(phase) { DriverPage.OFFER -> visibleFailure == null && canDecideOffer() && offer?.canDecline(now, elapsedNanos) == true; DriverPage.PICKUP,DriverPage.ARRIVED,DriverPage.ACTIVE -> canPrepareRide(); DriverPage.COMPLETED, DriverPage.ABORTED, DriverPage.CANCELLED -> pending == null && !busy; else -> canChangePresence() },
-        feedback = when { pending != null -> "pending"; expired -> "expired"; visibleFailure == Failure.NETWORK -> "connection"; visibleFailure != null -> "server"; !fresh && displayedRide == null -> "checking"; else -> "" },
+        feedback = when { pending != null -> "pending"; expired -> "expired"; visibleFailure == Failure.NETWORK -> "connection"; visibleFailure != null -> "server"; operationFailure != null -> "operation"; !fresh && displayedRide == null -> "checking"; else -> "" },
         feedbackMessage = when {
             pending != null -> PENDING_COMMAND_MESSAGE
             expired -> "Čas na prijatie ponuky uplynul."
             visibleFailure != null -> readinessFailure(visibleFailure)
+            operationFailure != null -> operationMessage(operationFailure)
             else -> null
         },
         homeReadinessIssue = if (phase == DriverPage.OFFLINE || phase == DriverPage.ONLINE) homeReadinessIssue() else null,
@@ -130,6 +133,10 @@ fun DriverState.toDriverUiState(destination: DriverDestination, identity: Identi
 }
 
 internal const val PENDING_COMMAND_MESSAGE = "Poslednú zmenu sa zatiaľ nepodarilo potvrdiť. Zostáva uložená, overte jej výsledok."
+
+private fun operationMessage(error: OperationError): String = error.operation?.let {
+    "Akcia „${recoveryOperation(it, error.online)}“ sa nepodarila. ${driverFailure(error.failure)}"
+} ?: driverFailure(error.failure)
 
 private fun DriverState.homeReadinessIssue(): HomeReadinessIssue? = when {
     pending != null -> HomeReadinessIssue(PENDING_COMMAND_MESSAGE, ReadinessAction.RECOVERY)

@@ -272,14 +272,16 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
         record(10, "rideRestoredAfterMillis", now() - started)
         shot("08-ride-restored-after-process-replacement")
         assertNull(storedOperation())
+        // Location sharing is not restored silently after a process death; the ride screen offers to resume it.
+        privacy.stage = "series-10-resume"
+        assertFalse(app.currentShift?.state?.value?.active == true)
+        waitText("Zdieľanie polohy je vypnuté.")
+        click("Obnoviť polohu")
+        compose.waitUntil(30_000) { app.currentShift?.state?.value?.status == eu.taxido.mobile.core.location.ShiftStatus.RUNNING }
+        record(10, "locationResumedFromRideScreen", true)
         complete(c, 10)
-        // Location sharing is not restored silently after a process death.
-        privacy.stage = "series-11-resume"
-        val resumedAutomatically = app.currentShift?.state?.value?.active == true
-        record(11, "shiftResumedByItself", resumedAutomatically)
-        if (!resumedAutomatically) { consent(); }
         record(11, "scenario", "cleanAfterReplacement")
-        waiting(c, 11); accept(c, 11); drive(11); complete(c, 11)
+        for (ride in 11..20) { waiting(c, ride); accept(c, ride); drive(ride); complete(c, ride) }
         File(context.noBackupFilesDir, "i25-c-driver-results.json").writeText(
             JSONObject().put("status", "PASS").put("consecutiveRidesInFirstProcess", 9).put("rides", rides).toString())
         File(context.noBackupFilesDir, "series-replacement.json").delete()

@@ -11,6 +11,7 @@ import eu.taxido.mobile.core.network.MobileHttpApi
 import eu.taxido.mobile.core.security.androidSessionStore
 import eu.taxido.mobile.core.security.AndroidAtomicBlob
 import eu.taxido.mobile.core.security.AndroidSecretKeyProvider
+import eu.taxido.mobile.feature.offers.AccountCommandStore
 import eu.taxido.mobile.feature.offers.DriverCommands
 import eu.taxido.mobile.feature.offers.EncryptedCommandStore
 import java.io.File
@@ -41,9 +42,12 @@ class TaxidoApplication : Application() {
             mapPreviewEnabled = BuildConfig.DEBUG && resources.getBoolean(R.bool.driver_demo_map),
             trace = if (BuildConfig.DEBUG) ({ message -> android.util.Log.d("TaxidoLocation", message); Unit }) else null).also { currentShift = it }
     }
-    val driverCommands by lazy { DriverCommands(EncryptedCommandStore(
-        AndroidAtomicBlob(File(noBackupFilesDir, "driver-command.v1")), AndroidSecretKeyProvider("taxido.driver-command.v1")),
-        Dispatchers.IO) }
+    val driverCommands by lazy {
+        val keys = AndroidSecretKeyProvider("taxido.driver-command.v1")
+        fun journal(name: String) = EncryptedCommandStore(AndroidAtomicBlob(File(noBackupFilesDir, name)), keys)
+        val shared = journal("driver-command.v1")
+        DriverCommands({ account -> AccountCommandStore(account, shared, journal("driver-command-$account.v1")) }, Dispatchers.IO)
+    }
     /** A hint only: the session coordinator decides whether a failing read is worth retrying now. */
     private fun observeConnectivity() {
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {

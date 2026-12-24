@@ -1,5 +1,6 @@
 package eu.taxido.mobile.feature.driver
 
+import eu.taxido.mobile.core.location.ShiftState
 import eu.taxido.mobile.core.auth.SessionState
 import eu.taxido.mobile.core.auth.SessionStatus
 import eu.taxido.mobile.core.model.Identity
@@ -75,3 +76,11 @@ fun DriverState.incomingOfferId(destination: DriverDestination, now: Instant, el
         offers?.items?.firstOrNull {
             (destination != DriverDestination.ACTIVE_RIDE || it.bookingId != completedBookingId) && it.canRespond(now, elapsedNanos)
         }?.offerId else null
+
+/** A new process, or Android stopping the service, leaves an online driver without tracking until they resume it. */
+internal fun DriverState.needsLocationResume(serviceAvailable: Boolean, service: ShiftState): Boolean =
+    serviceAvailable && !service.active && profile?.online == true
+
+/** An explicit start is dropped by an unresolved change, a failed read, or a ride that leaves the driver offline. */
+internal fun DriverState.abandonsLocationStart(): Boolean =
+    !busy && (pending != null || failure != null || active != null && profile?.online != true)

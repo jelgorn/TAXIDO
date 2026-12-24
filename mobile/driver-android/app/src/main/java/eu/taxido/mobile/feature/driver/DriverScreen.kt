@@ -409,13 +409,14 @@ private fun ColumnScope.AvailabilityContent(ui: DriverUiState, actions: DriverAc
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
         DriverText(issue?.message ?: when {
-            ui.feedback.isNotEmpty() -> "Overujeme dostupnosť…"
+            ui.feedback.isNotEmpty() && ui.feedback != "operation" -> "Overujeme dostupnosť…"
             online -> "Čakáte na objednávky"
             ui.availabilityNotice != null -> ui.availabilityNotice
             else -> "Prejdite online a prijímajte objednávky."
         }, 15, color = colors.onSurfaceVariant, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             // Stable handle for the integration gate; the wording may change.
             .then(if (issue?.action == ReadinessAction.RECOVERY) Modifier.testTag("driver-pending-command") else Modifier))
+        if (ui.feedback == "operation") DriverFeedback(ui.feedback, ui.feedbackMessage)
         ui.confirmedEarningsToday?.let {
             DriverText("Dnes potvrdené v testovacej evidencii · $it", 14, color = colors.onSurfaceVariant)
         }

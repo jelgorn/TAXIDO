@@ -354,7 +354,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
     }
     LaunchedEffect(pendingStart, state.fresh, state.busy, state.pending, state.failure, state.active,
         state.profile, state.vehicle, permissionState, lifecycleState) {
-        if (pendingStart && !state.busy && (state.pending != null || state.failure != null || state.active != null)) {
+        if (pendingStart && state.abandonsLocationStart()) {
             pendingStart = false
             return@LaunchedEffect
         }
@@ -542,6 +542,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             feedback = if (profileFailed && state.failure == null) "server" else mapped.feedback,
             feedbackMessage = if (profileFailed && state.failure == null) "Profil sa nepodarilo načítať." else mapped.feedbackMessage)
         val home = presentation.page == DriverPage.OFFLINE || presentation.page == DriverPage.ONLINE
+        val locationStopped = state.needsLocationResume(model.shift != null && activity != null, service)
         val visiblePresentation = if (presentation.page in setOf(DriverPage.PICKUP, DriverPage.ARRIVED, DriverPage.ACTIVE)) {
             val locationProblem = DriverLocationService.problem(context)
             val permissionMissing = !preciseLocationGranted
@@ -549,12 +550,16 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             presentation.copy(locationWarning = when {
                 permissionMissing -> "Aplikácia nemá prístup k presnej polohe. Pokyny navigácie ju potrebujú."
                 locationDisabled -> "Poloha zariadenia je vypnutá. Pokyny navigácie ju potrebujú."
+                locationStopped -> "Zdieľanie polohy je vypnuté."
                 service.status == ShiftStatus.NETWORK -> "Aktuálnu polohu sa nepodarilo odoslať."
                 automaticRideTracking && rideTracking.receipt != null && state.rideFresh -> "Poloha sa zdieľa so zákazníkom."
                 automaticRideTracking && rideTracking.active -> locationLabel(rideTracking.status)
                 else -> ""
-            }, locationRecovery = permissionMissing || locationDisabled, locationRecoveryLabel =
-                if (permissionMissing) "Povoliť presnú polohu" else "Zapnúť polohu")
+            }, locationRecovery = permissionMissing || locationDisabled || locationStopped, locationRecoveryLabel = when {
+                permissionMissing -> "Povoliť presnú polohu"
+                locationDisabled -> "Zapnúť polohu"
+                else -> "Obnoviť polohu"
+            })
         } else if (home && nested == null) {
             val locationIssue = when (DriverLocationService.problem(context)) {
                 LocationStatus.DENIED -> HomeReadinessIssue("Povoľte prístup k presnej polohe.", ReadinessAction.PERMISSION)
@@ -616,7 +621,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         val screenPresentation = visiblePresentation.copy(routePreview = demoMap, profilePhoto = profilePhoto,
             arrivalLocationChecking = checkingArrivalLocation, arrivalLocationResult = arrivalLocationResult
                 ?.takeIf { (outcome, _) -> outcome == null || outcome == visiblePresentation.arrivalOutcome }?.second)
-        val guidanceUsesOwnLocation = showGuidance && !automaticRideTracking && preciseLocationGranted
+        val guidanceUsesOwnLocation = showGuidance && !automaticRideTracking && preciseLocationGranted && !locationStopped
         DriverScreen(if (guidanceUsesOwnLocation) screenPresentation.copy(locationWarning = "", locationRecovery = false)
             else screenPresentation, DriverActions(
             navigate = { page -> navigate(when(page) {
@@ -660,7 +665,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 }
             }, gps = {
                 if (presentation.page == DriverPage.OFFER && liveOffer && canRecoverOfferLocation && !recoveringOfferLocation) locationAttempt++
-                else beginSetup(start = presentation.page in setOf(DriverPage.ONLINE, DriverPage.OFFER))
+                else beginSetup(start = locationStopped || presentation.page in setOf(DriverPage.ONLINE, DriverPage.OFFER))
             },
             navigation = model::navigate,
             recenter = if (hasMap) ({ recenterToken++ }) else null,

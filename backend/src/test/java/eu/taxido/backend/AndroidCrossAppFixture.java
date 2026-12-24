@@ -113,7 +113,7 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
         env.routing.legMeters=2000;
         customerEmail="i25-c-customer-"+env.suffix+"@example.test";
         owner=env.client();customerAccount=owner.register(customerEmail);
-        int intentCount=series?12:termination?4:2;
+        int intentCount=series?21:termination?4:2;
         GoPayTestConfiguration.admit(env,List.of(customerAccount),10000,intentCount,intentCount,10000L*intentCount,"CONTROLLED_DUAL_APK_ONLY");
         owner.call("POST","/customers/me",Map.of("firstName","Žofia","lastName","Testová","phoneNumber","+421900000025","preferredLanguage","sk"),201);
         require(env.sql.queryForObject("SELECT count(*) FROM taxido.identity_role_grant_audit WHERE source='LOCAL_BOOTSTRAP'",Integer.class)==1);
@@ -729,18 +729,18 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
             return Map.of("verified",true);
         }
         if(step.equals("final")) {
-            require(seriesVerified==11 && seriesBookings.size()==11 && lostCompleteReplies.get()==1 && refusedWhileOffline.get()>0);
-            require(count("booking","true")==11 && count("booking","status='COMPLETED'")==11);
-            require(count("dispatch_capacity_reservation","status='ACTIVE'")==0 && count("dispatch_capacity_reservation","true")==11);
-            require(count("sandbox_driver_earning","true")==11 && count("gopay_operation","kind='CAPTURE'")==11);
+            require(seriesVerified==20 && seriesBookings.size()==20 && lostCompleteReplies.get()==1 && refusedWhileOffline.get()>0);
+            require(count("booking","true")==20 && count("booking","status='COMPLETED'")==20);
+            require(count("dispatch_capacity_reservation","status='ACTIVE'")==0 && count("dispatch_capacity_reservation","true")==20);
+            require(count("sandbox_driver_earning","true")==20 && count("gopay_operation","kind='CAPTURE'")==20);
             require(env.sql.queryForObject("SELECT bool_and(taxido.booking_lifecycle_violation(id) IS NULL) FROM taxido.booking",Boolean.class));
             // Later rides and replayed commands changed no earlier lifecycle timestamp.
             for(UUID id:seriesBookings)require(seriesTimestamps.get(id).equals(lifecycle(id)));
             List<Map<String,Object>> posted=new ArrayList<>();
             for(UUID id:seriesBookings)posted.add(Map.of("arrive",posted(id,"arrive"),"start",posted(id,"start"),"complete",posted(id,"complete")));
             require(posted(seriesBookings.get(7),"complete")==2);
-            evidence.put("stateRecoverySeries",Map.of("rides",11,"postsPerRide",posted,"refusedWhileOffline",refusedWhileOffline.get(),
-                    "lostCompleteReplies",lostCompleteReplies.get(),"captures",11,"earnings",11,"activeReservations",0,
+            evidence.put("stateRecoverySeries",Map.of("rides",20,"postsPerRide",posted,"refusedWhileOffline",refusedWhileOffline.get(),
+                    "lostCompleteReplies",lostCompleteReplies.get(),"captures",20,"earnings",20,"activeReservations",0,
                     "onePerRideAssignStartComplete",true,"lifecycleTimestampsUnchanged",true));
             return Map.of("verified",true);
         }
@@ -883,7 +883,7 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
             Files.writeString(manifest,fixture.env.mapper.writeValueAsString(Map.of("email",fixture.driver.email(),"otherEmail",fixture.other.email(),"customerEmail",fixture.customerEmail,
                 "foreignCustomerEmail","i22-customer-b-"+fixture.env.suffix+"@example.test","password",fixture.env.password,"controlKey",fixture.controlKey)));
             Runtime.getRuntime().addShutdownHook(new Thread(fixture.stop::countDown));System.out.println("ISOLATED_I25_C_READY");
-            fixture.stop.await(45,TimeUnit.MINUTES);
+            fixture.stop.await(90,TimeUnit.MINUTES);
             require(fixture.env.sql.queryForList(
                     "SELECT version::int FROM taxido.flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY version::int",
                     Integer.class).equals(java.util.stream.IntStream.rangeClosed(1,70).boxed().toList()));
