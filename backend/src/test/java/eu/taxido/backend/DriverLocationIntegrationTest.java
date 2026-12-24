@@ -260,7 +260,7 @@ class DriverLocationIntegrationTest {
                 body->call(admin,"POST","/admin/pricing/tariffs",body,201).get("id").asString());
         call(admin,"POST","/admin/pricing/tariffs/"+tariff+"/activate",null,200);
         var quote=call(customer,"POST","/quotes",Map.of("serviceType","TAXI","vehicleCategory","ECONOMY","pickup",Map.of("latitude",48.1,"longitude",17.1),"dropoff",Map.of("latitude",48.4,"longitude",17.4)),201);
-        var created=GoPayCardFixture.create(quote.get("quoteId").asString(),UUID.randomUUID().toString(),customer.id(),(path,body,key)->request("POST",path.substring("/api/v1".length()),mapper.writeValueAsString(body),customer,new LinkedHashMap<>(),null,key),app.getBean(eu.taxido.backend.payments.application.GoPayLifecycle.class),mapper);assertThat(created.statusCode()).isEqualTo(201);
+        var created=GoPayCardFixture.create(quote.get("quoteId").asString(),UUID.randomUUID().toString(),customer.id(),(path,body,key)->request("POST",path.substring("/api/v1".length()),mapper.writeValueAsString(body),customer,new LinkedHashMap<>(),null,key),app.getBean(eu.taxido.backend.payments.application.GoPayLifecycle.class),mapper);assertThat(created.statusCode()).isEqualTo(200);
         String id=mapper.readTree(created.body()).get("bookingId").asString();var offer=mapper.valueToTree(eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(app,UUID.fromString(id),driverId));
         call(driver,"POST","/drivers/me/offers/"+offer.get("offerId").asString()+"/accept",null,200);return id;
     }

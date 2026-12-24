@@ -10,15 +10,15 @@
 
 ## Platobná hranica po TAXIDO-GOPAY-02
 
-Nové CASH je zakázané aplikáciou aj DB. CARD checkout zostáva vypnutý pre nepotvrdené GoPay
+Platí sa iba kartou. Checkout zostáva vypnutý pre nepotvrdené GoPay
 v3/preauthorization schopnosti a chýbajúce Sandbox overenie; bez aktivovaného checkoutu nemožno
-objednať novú jazdu. Staré CASH/DEMO jazdy a finančné dáta zostávajú read-only históriou.
+objednať novú jazdu. Staré DEMO jazdy a finančné dáta zostávajú read-only históriou.
 Syntetické `-DemoPayments`, `-AutomaticRide`, `-FullDemo`/`-VerifyFullJourney` nie sú platobný gate.
 Aktuálny [payment kontrakt](../architecture/web-payment-intent-lifecycle.md), [Sandbox runbook](../operations/gopay-sandbox.md)
 a [STATUS](../STATUS.md) majú prednosť pred historickými payment/earnings checkpointmi nižšie.
 Tento dokument ani migrácie neautorizujú reset perzistentných dát, public tunnel alebo live activation.
 
-Staršie CASH/DEMO launch recipes nižšie nie sú návodom na dnešný CARD-only Full-App gate.
+Staršie DEMO launch recipes nižšie nie sú návodom na dnešný CARD-only Full-App gate.
 Aktuálny izolovaný tok opisuje [web README](../../web/README.md) a výsledky [STATUS](../STATUS.md).
 Ich mock AUTHORIZED/CAPTURE queued nie je live finančný gate ani oprávnenie resetovať perzistentnú DB.
 
@@ -105,7 +105,7 @@ Z druhého terminálu počas manuálneho behu:
 ```
 
 `Inspect` otvorí `psql` s runtime rolou a predvolenými read-only transakciami. Príklady dotazov
-sú `SELECT id,status,payment_method FROM taxido.booking;` a
+sú `SELECT id,status FROM taxido.booking;` a
 `SELECT booking_id,driver_earning,currency FROM taxido.driver_earning;`. Ukončite `\q`.
 STOP ukončí aplikácie a zastaví Compose. Dáta ostávajú na named volume.
 
@@ -117,7 +117,7 @@ chránené konfiguračné súbory. Na nasledujúcom štarte vznikne prázdna DB 
 ```
 
 `-VerifyFullJourney` je voliteľná automatizovaná kontrola pre nepoužitú perzistentnú DB.
-Pôvodné CASH/CARD synthetic settlement scenáre sú zachované ako historické testy; aktuálny runner ich odmietne do doplnenia GoPay lifecycle.
+Aktuálny runner syntetický settlement odmietne do doplnenia GoPay lifecycle.
 
 ### Lokálne TAXIDO DEMO s Google API a GoPay Sandbox
 
@@ -385,7 +385,7 @@ v tej istej perzistentnej DB. Web-only launcher sám Android nespúšťa. Pri sa
 existujúceho APK zachovajte súkromné userdata a `adb reverse tcp:18130 tcp:18160`; APK musí
 mať prázdnu Navigation/Firebase konfiguráciu. Navigačné SDK sa tým neaktivuje. Existujúce
 ACCEPT → ARRIVE → START → COMPLETE a Zárobky fungujú aj pri nedostupnej navigačnej trase.
-Nejde o overenie navádzania, fyzickej jazdy ani inkasa hotovosti.
+Nejde o overenie navádzania, ani fyzickej jazdy.
 
 Pri `NO_NEARBY_DRIVER` kontrolujte skutočné pravidlá backendu: aktívny overený účet s DRIVER
 rolou, schválený online vodič, aktívne priradené schválené vozidlo správnej kategórie,
@@ -399,7 +399,7 @@ kandidát nepotvrdzuje zdravie dispatch workeru. Automatická ponuka má respons
 20 s; prijmite ju v APK aj s potvrdením pred vypršaním. Neoslabujte TTL ani eligibility.
 
 Web používa živé Places a Compute Routes; dispatch Matrix ETA a sadzby tohto lokálneho
-dema zostávajú syntetické. Po TAXIDO-GOPAY-01 CASH dokončenie nevytvorí nový syntetický zárobok ani potvrdenie úhrady.
+dema zostávajú syntetické. Dokončenie jazdy nevytvorí nový syntetický zárobok ani potvrdenie úhrady.
 Výsledky a limity sú v [STATUS](../STATUS.md).
 
 <a id="driver-map-demo-01"></a>
@@ -468,7 +468,7 @@ host nástroj používa [oficiálne geo fix longitude latitude](https://develope
 Neexportuje ani neukladá Google Routes odpovede. Použite vlastnú alebo oprávnene získanú trasu;
 Google geometriu neprekladajte do trvalých GPX súborov bez overenia príslušných data-use podmienok.
 
-Manuálna jazda: držte GPS pri nástupe → Driver ONLINE/consent → Customer Places/Routes/quote/CASH
+Manuálna jazda: držte GPS pri nástupe → Driver ONLINE/consent → Customer Places/Routes/quote/platba kartou
 → automatická ponuka → v APK ACCEPT/ARRIVE/START → spustite prehrávanie → na konci v APK COMPLETE.
 Overte Customer históriu, Driver Zárobky, jeden ledger záznam, províziu a RELEASED kapacitu.
 GPS nikdy nemení booking stav. Ride tracking vyžaduje vlastný aktívny gate; táto konfigurácia
@@ -548,8 +548,8 @@ $demoDirectory = 'C:/Temp/taxido-demo01-manual-1' # nový ASCII adresár mimo re
 ```
 
 Sadzba v príklade je výslovne syntetický podiel provízie pre izolovaný beh. Launcher použije
-nemennú verziu `DEMO01_SYNTHETIC` v novej DB. Bez `-Interactive` spustí dva automatizované
-Playwright/APK scenáre a overí ich na tej istej inštancii. V oboch režimoch sa build webu pripravuje
+nemennú verziu `DEMO01_SYNTHETIC` v novej DB. Bez `-Interactive` spustí automatizovaný
+Playwright/APK scenár a overí ho na tej istej inštancii. V oboch režimoch sa build webu pripravuje
 v chránenom adresári z aktuálnych zdrojových súborov. Launcher nevytvára trvalý DB volume.
 
 Keď launcher oznámi pripravený web, otvorte `https://127.0.0.1:8443` a viditeľný emulátor.
@@ -569,12 +569,12 @@ a neposielajte do logov. Prvý Driver začína OFFLINE so schváleným vozidlom.
 syntetický profil. Druhý Driver ostane OFFLINE.
 
 1. Na webe zadajte súradnice vyzdvihnutia `48.1, 17.1` a cieľa `48.2, 17.2`.
-   Vyberte Economy, overte a odsúhlaste serverovú cenu. Vyberte CASH a vytvorte objednávku; CARD sa neponúka.
+   Vyberte Economy, overte a odsúhlaste serverovú cenu. Objednávku možno vytvoriť iba platbou kartou, teda len so zapnutým checkoutom.
 2. V APK sa prihláste ako Driver. Prejdite online, povoľte polohu a potvrďte spustenie zdieľania.
    Runner dodáva syntetickú GPS polohu pri vyzdvihnutí. Počkajte na SYSTEM ponuku z AD03, otvorte ju a prijmite.
 3. V APK potvrďte príchod, začatie a dokončenie. Web zobrazí stav jazdy a históriu.
    Nový syntetický zárobok ani potvrdená úhrada nevznikajú. Historické Zárobky ostávajú čitateľné.
-4. ADMIN demo authorize/settle/reconcile už neexistujú. COMPLETE ani CASH nepreukazujú prijatie peňazí.
+4. ADMIN demo authorize/settle/reconcile už neexistujú. COMPLETE nepreukazuje prijatie peňazí.
    Skutočné GoPay Sandbox E2E možno overiť až po provisioningu, implementácii durable lifecycle a public HTTPS callbacku.
 
 Pre ďalšiu jazdu vytvorte novú objednávku a obnovte zdieľanie polohy, ak bolo vypnuté. Čistý reset
@@ -650,7 +650,7 @@ migračnou rolou do jednorazovej databázy.
 | Assignment | HTTP ADMIN | Platné vehicle-assignments po Fleet väzbách |
 | Online | **Interný DriverService.setOnline**, reálne autentifikovaný aktuálny ADMIN principal | Existujúca autorizácia a audit; bez SQL update alebo nového endpointu |
 | Tarifa | HTTP ADMIN | Vytvorenie a aktivácia regionCode DEMO |
-| Quote a Booking | HTTP CUSTOMER | Nemenná ponuka, SEARCHING, CASH, ownership, retry |
+| Quote a Booking | HTTP CUSTOMER | Nemenná ponuka, platba kartou, SEARCHING, ownership, retry |
 | Offer | **Interný DispatchService.offer(bookingId, driverId)** | Reálne eligibility/Fleet/assignment/state kontroly, transakcia a audit |
 | Prijatie a lifecycle | HTTP DRIVER | ASSIGNED → ARRIVED → IN_PROGRESS → COMPLETED |
 | Druhá jazda | HTTP CUSTOMER + interný offer + HTTP DRIVER | Rovnaký Driver/Vehicle znovu rezervované po COMPLETE commite |
@@ -707,7 +707,7 @@ Po príprave ADMIN, vodiča, vozidla, Fleet a tarify v poradí vyššie:
 | POST /api/v1/admin/pricing/tariffs | Pozri nižšie | 201; id |
 | POST /api/v1/admin/pricing/tariffs/{id}/activate | Bez tela | 200 |
 | POST /api/v1/quotes | pickup, dropoff, stops, serviceType TAXI, vehicleCategory ECONOMY | 201; quoteId |
-| POST /api/v1/bookings | quoteId, paymentMethod CASH; nový Idempotency-Key | 201; bookingId, SEARCHING; identický retry 201 s rovnakým snapshotom |
+| POST /api/v1/payment-intents | intentId, quoteId; nový Idempotency-Key | 200; stav intentu, bookingId až po autorizácii platby; identický retry vráti ten istý intent |
 | GET /api/v1/bookings/{id} | CUSTOMER session | 200 vlastník; iný CUSTOMER 404 |
 | GET /api/v1/drivers/me/offers | DRIVER session | 200; adresné ponuky |
 | POST /api/v1/drivers/me/offers/{offerId}/accept | prázdny JSON | 200 ASSIGNED; retry bez druhej rezervácie |
@@ -728,8 +728,8 @@ $quoteBody = @{pickup=@{latitude=48.1;longitude=17.1};dropoff=@{latitude=48.3;lo
     stops=@(@{latitude=48.2;longitude=17.2});serviceType='TAXI';vehicleCategory='ECONOMY'} | ConvertTo-Json -Depth 5
 $quote = Invoke-RestMethod -Method Post -Uri "$base/api/v1/quotes" -Headers $customerHeaders -ContentType application/json -Body $quoteBody
 $createHeaders = @{Authorization=$customerHeaders.Authorization;'Idempotency-Key'=[guid]::NewGuid().ToString()}
-$bookingBody = @{quoteId=$quote.quoteId;paymentMethod='CASH'} | ConvertTo-Json
-$booking = Invoke-RestMethod -Method Post -Uri "$base/api/v1/bookings" -Headers $createHeaders -ContentType application/json -Body $bookingBody
+$intentBody = @{intentId=[guid]::NewGuid().ToString();quoteId=$quote.quoteId} | ConvertTo-Json
+$intent = Invoke-RestMethod -Method Post -Uri "$base/api/v1/payment-intents" -Headers $createHeaders -ContentType application/json -Body $intentBody
 ```
 
 **Demo trasa je vymyslená:** GoogleRoutesMock vráti 1 000 m / 60 s na každý leg, spolu 2 000 m / 120 s pre
@@ -738,7 +738,7 @@ pickup → via → dropoff. Konzervatívna syntetická bunka má otvorený rozsa
 nepredstavuje skutočnú trasu, coverage ani cenu taxislužby.
 
 Po Complete aj ABORT sa kontroluje release audit, čas a pôvodné receipts. Cena, quote a kontaktný
-snapshot sa nemenia. CASH nie je PAID: neexistuje platobné spracovanie ani automatické vyúčtovanie.
+snapshot sa nemenia. COMPLETED neznamená PAID.
 
 ## Samostatný Compose / Spring Boot JAR
 

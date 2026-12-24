@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { bookingFixture } from "./booking.ts";
 import { quoteOwner } from "./quote.ts";
 export const id = (i:number)=>"55555555-5555-4555-8555-"+i.toString().padStart(12,"0");
-export const item = (i:number)=>({bookingId:id(i),quoteId:id(i+100),status:"SEARCHING",createdAt:"2026-01-01T00:00:00Z",paymentMethod:"CASH",vehicleCategory:"ECONOMY",currency:"EUR",grossTotal:11});
+export const item = (i:number)=>({bookingId:id(i),quoteId:id(i+100),status:"SEARCHING",createdAt:"2026-01-01T00:00:00Z",vehicleCategory:"ECONOMY",currency:"EUR",grossTotal:11});
 export async function fixture(page:Page, authenticated = true, consent = true) {
   const state={authenticated,items:[] as ReturnType<typeof item>[],nextCursor:null as string|null,fail:0,reads:0,writes:0,pending:null as Promise<void>|null};
   if (consent) await page.addInitScript(()=>localStorage.setItem("taxido.privacy-notice.v1",JSON.stringify({version:1,savedAt:Date.now()})));

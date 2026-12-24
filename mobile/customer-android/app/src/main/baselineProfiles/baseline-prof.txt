@@ -7734,7 +7734,6 @@ Leu/taxido/customer/core/network/AuthException;
 Leu/taxido/customer/core/network/AuthJson;
 Leu/taxido/customer/core/network/BookingRequest$Assignment;
 Leu/taxido/customer/core/network/BookingRequest$Cancel;
-Leu/taxido/customer/core/network/BookingRequest$Create;
 Leu/taxido/customer/core/network/BookingRequest$Detail;
 Leu/taxido/customer/core/network/BookingRequest$DriverLocation;
 Leu/taxido/customer/core/network/BookingRequest$List;
@@ -11353,7 +11352,6 @@ PLeu/taxido/customer/feature/booking/BookingListItem;->equals(Ljava/lang/Object;
 PLeu/taxido/customer/feature/booking/BookingListItem;->getCategory()Leu/taxido/customer/feature/route/VehicleCategory;
 PLeu/taxido/customer/feature/booking/BookingListItem;->getCreatedAt()Ljava/time/Instant;
 PLeu/taxido/customer/feature/booking/BookingListItem;->getGross()Ljava/math/BigDecimal;
-PLeu/taxido/customer/feature/booking/BookingListItem;->getPaymentMethod()Ljava/lang/String;
 PLeu/taxido/customer/feature/booking/BookingListItem;->getStatus()Leu/taxido/customer/feature/booking/BookingStatus;
 PLeu/taxido/customer/feature/booking/BookingListItem;->getStops()Ljava/util/List;
 PLeu/taxido/customer/feature/booking/BookingRouteLabel;-><clinit>()V

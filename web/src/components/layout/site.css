@@ -1,0 +1,50 @@
+/* Application pages: the landing header and footer around the .tax content. */
+.site {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background: var(--background);
+}
+.site > .tx-home {
+  flex: none;
+  min-height: 0;
+}
+.site > .tax {
+  flex: 1;
+  min-height: 0;
+}
+.tx-home {
+  & header .login {
+    min-height: 44px;
+    font-weight: 700;
+  }
+  & nav a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: 700;
+    white-space: nowrap;
+    border-block: 3px solid transparent;
+  }
+  & nav a:is(:hover, [aria-current="page"]) {
+    border-bottom-color: var(--yellow);
+  }
+  & a:focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 3px;
+  }
+  @media (max-width: 1023px) {
+    & nav.open {
+      display: grid;
+      position: absolute;
+      inset: 100% 0 auto;
+      padding: 8px 7% 20px;
+      background: var(--paper);
+      border-bottom: 1px solid var(--line);
+    }
+    & nav.open a {
+      min-height: 52px;
+      font-size: 17px;
+    }
+  }
+}

@@ -42,7 +42,7 @@ Flyway schema history je technická evidencia nástroja, nie ďalšia doménová
 [Bootstrap](../../backend/docker/postgres/bootstrap.sql) vytvára schému a roly; `public` nie je aplikačný namespace.
 Použitý lokálny/testovací PostgreSQL je podľa [Compose](../../backend/compose.yaml) 17.11; verzia nasadenej DB je UNKNOWN.
 
-Čítať treba celé poradie, nie iba prvé CREATE TABLE. Napríklad V10 pôvodne povoľuje iba CASH, V28 pridáva CARD,
+Čítať treba celé poradie, nie iba prvé CREATE TABLE. Napríklad V10 pôvodne povoľuje iba CASH, V28 pridáva CARD, V71 necháva iba CARD,
 V29 vyžaduje intent pre nový CARD a V30 mení guard pre schválené mazanie intentov.
 Typy, presné názvy constraints/indexov, delete actions a oprávnenia určuje SQL; tento prehľad nie je jeho kópia.
 
@@ -63,6 +63,7 @@ Typy, presné názvy constraints/indexov, delete actions a oprávnenia určuje S
 | V42 | Obmedzená oprava pending identity e-mailu; reset last_requested_at pre 60 s resend cooldown |
 | V51 | Explicitná verzia JSONB cenových snapshotov a booking creation receipt |
 | V52 | Dôkaz bezpečného legacy DEMO výberu, izolácia cleanupu a konečná kontrola termínu sandbox admission. [Platobný kontrakt](web-payment-intent-lifecycle.md#legacy-intent-retention-v52). |
+| V71 | Platba iba kartou: CHECK constraints prijímajú len CARD, zaniká V36 guard hotovosti a `legacy_cash_booking`. Dáta sa nemažú; prípadný hotovostný riadok migráciu zastaví. |
 
 Kandidát V52 nahrádza telá `taxido.cleanup_payment_intents` a `taxido.reserve_staging_sandbox_quote` pri zachovaní vlastníkov, ACL, podpisov funkcií a auditu. Fyzické väzby k intentu zahŕňajú jeho eventy, booking, payment record, GoPay payment a reconcile request. GoPay operácie, observations, audity, notification buckets a sandbox rezervácie sú odvodené cez provider parent alebo jeho identitu. Booking sa kontroluje aj cez spoločný quote. Sandbox approval môže rezervovať quote bez priameho FK na quote alebo intent. Cleanup pri `READ COMMITTED` kontroluje oba identifikátory pod zdieľaným zámkom. Admission získa write lock pred riadkom approval a budgetom a po zápise overí všetky tri termíny. Všetky existujúce constraints a triggery ostávajú v platnosti. [Finálne overenie](../STATUS.md).
 
@@ -216,7 +217,7 @@ erDiagram
 
 Existuje aj opačný nullable UNIQUE FK `booking.payment_intent_id` na intent. Obrázok ho nekreslí druhýkrát;
 V29 deferred triggers kontrolujú vzájomný binding všetkých troch záznamov aj úspešnú autorizáciu.
-Neúspešný nový intent nemusí a nesmie automaticky vytvoriť Booking. CASH a historické CARD záznamy nemožno
+Neúspešný nový intent nemusí a nesmie automaticky vytvoriť Booking. Historické CARD záznamy nemožno
 interpretovať ako povinne patriace k intentu. `legacy_card_booking` má PK/FK na Booking a zachováva pre-V29 výnimky.
 
 ### Lokácia a push
@@ -450,7 +451,7 @@ status from the existing receipt, provider and operation joins over immutable ea
 [Settlement contract](web-payment-intent-lifecycle.md#pay-08-confirmed-settlement-and-status-replay)
 
 V36–V39 are append-only changes after the existing V35 head. Existing migration contents remain
-unchanged. New CASH is rejected and existing CASH rows frozen. PaymentIntent retains consent and
+unchanged. PaymentIntent retains consent and
 quote ownership, with generated EUR cents and a GOPAY mode. Provider snapshots, fenced operations,
 S2S observations, coalesced notification hints, append-only revision audit and reconciliation request
 identities extend that owner. Existing PaymentRecord/Event distinguish AUTHORIZED, CAPTURED,

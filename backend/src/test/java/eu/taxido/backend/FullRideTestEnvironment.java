@@ -209,7 +209,7 @@ final class FullRideTestEnvironment implements AutoCloseable {
         JsonNode cardBooking(String quote,String key) throws Exception {
             UUID owner=UUID.fromString(call("GET","/web/auth/me",null,200).get("accountId").asString());
             var receipt=GoPayCardFixture.create(quote,key,owner,(path,body,requestKey)->send("POST",path.substring("/api/v1".length()),body,requestKey,false),app.getBean(eu.taxido.backend.payments.application.GoPayLifecycle.class),mapper);
-            if(receipt.statusCode()!=201)throw new AssertionError("Verified CARD fixture receipt: expected 201, got "+receipt.statusCode());
+            if(receipt.statusCode()!=200)throw new AssertionError("Verified CARD fixture receipt: expected 200, got "+receipt.statusCode());
             return mapper.readTree(receipt.body());
         }
         UUID register(String email) throws Exception {

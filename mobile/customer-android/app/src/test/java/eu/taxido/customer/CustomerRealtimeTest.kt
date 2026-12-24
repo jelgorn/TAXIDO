@@ -33,7 +33,7 @@ class CustomerRealtimeTest {
         var shared = true
         // The read offers a position once, then nothing: the stream is refused right after it.
         bookings.reply = { if (shared) driverPosition(clock.plusMillis(testScheduler.currentTime)).also { shared = false } else "" }
-        val receipt = """{"bookingId":"$bookingId","method":"CASH","currency":"EUR","amount":2.46,"mode":"NONE","status":"UNRECORDED"}"""
+        val receipt = """{"bookingId":"$bookingId","currency":"EUR","amount":2.46,"mode":"GOPAY","environment":"SANDBOX","status":"AUTHORIZED"}"""
         val row = """{"booking":${lifecycleBody("ASSIGNED")},"payment":$receipt,"assignment":${assignmentBody()}}"""
         val assigned = snapshot.replace("\"bookings\":[]", "\"bookings\":[$row]")
         val attempts = mutableListOf<UUID?>()
@@ -95,7 +95,7 @@ class CustomerRealtimeTest {
             reads++
             if (shared) driverPosition(clock.plusMillis(testScheduler.currentTime)) else ""
         }
-        val receipt = """{"bookingId":"$bookingId","method":"CASH","currency":"EUR","amount":2.46,"mode":"NONE","status":"UNRECORDED"}"""
+        val receipt = """{"bookingId":"$bookingId","currency":"EUR","amount":2.46,"mode":"GOPAY","environment":"SANDBOX","status":"AUTHORIZED"}"""
         val row = """{"booking":${lifecycleBody("ASSIGNED")},"payment":$receipt,"assignment":${assignmentBody()}}"""
         val assigned = snapshot.replace("\"bookings\":[]", "\"bookings\":[$row]")
         val attempts = mutableListOf<UUID?>()
@@ -142,7 +142,7 @@ class CustomerRealtimeTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         fun now() = clock.plusMillis(testScheduler.currentTime)
         val bookings = BookingApi().apply { reply = { driverPosition(now()) } }
-        val receipt = """{"bookingId":"$bookingId","method":"CASH","currency":"EUR","amount":2.46,"mode":"NONE","status":"UNRECORDED"}"""
+        val receipt = """{"bookingId":"$bookingId","currency":"EUR","amount":2.46,"mode":"GOPAY","environment":"SANDBOX","status":"AUTHORIZED"}"""
         val row = """{"booking":${lifecycleBody("ASSIGNED")},"payment":$receipt,"assignment":${assignmentBody()}}"""
         val assigned = snapshot.replace("\"bookings\":[]", "\"bookings\":[$row]")
         var refused = 0
@@ -189,7 +189,7 @@ class CustomerRealtimeTest {
             if (failingRead) throw AuthException(Failure.UNAVAILABLE)
             driverPosition(now())
         } }
-        val receipt = """{"bookingId":"$bookingId","method":"CASH","currency":"EUR","amount":2.46,"mode":"NONE","status":"UNRECORDED"}"""
+        val receipt = """{"bookingId":"$bookingId","currency":"EUR","amount":2.46,"mode":"GOPAY","environment":"SANDBOX","status":"AUTHORIZED"}"""
         val row = """{"booking":${lifecycleBody("ASSIGNED")},"payment":$receipt,"assignment":${assignmentBody()}}"""
         val assigned = snapshot.replace("\"bookings\":[]", "\"bookings\":[$row]")
         var streams = 0
@@ -275,7 +275,7 @@ class CustomerRealtimeTest {
                 snapshots++
                 if (snapshots <= 2) return snapshot
                 reconciliation.await()
-                val receipt = """{"bookingId":"$bookingId","method":"CASH","currency":"EUR","amount":2.46,"mode":"NONE","status":"UNRECORDED"}"""
+                val receipt = """{"bookingId":"$bookingId","currency":"EUR","amount":2.46,"mode":"GOPAY","environment":"SANDBOX","status":"AUTHORIZED"}"""
                 val row = """{"booking":${lifecycleBody(status)},"payment":$receipt,"assignment":${assignmentBody()}}"""
                 return snapshot.replace(cursor, next).replace("\"bookings\":[]", "\"bookings\":[$row]")
             }
@@ -359,7 +359,7 @@ class CustomerRealtimeTest {
         }
         val bookings = BookingApi(base)
         bookings.reply = { driverPosition(clock.plusMillis(testScheduler.currentTime)) }
-        val receipt = """{"bookingId":"$bookingId","method":"CASH","currency":"EUR","amount":2.46,"mode":"NONE","status":"UNRECORDED"}"""
+        val receipt = """{"bookingId":"$bookingId","currency":"EUR","amount":2.46,"mode":"GOPAY","environment":"SANDBOX","status":"AUTHORIZED"}"""
         val row = """{"booking":${lifecycleBody("ASSIGNED")},"payment":$receipt,"assignment":${assignmentBody()}}"""
         val attempts = mutableListOf<Pair<UUID?, String>>()
         var protectedFrames = Channel<CustomerFrame>(Channel.UNLIMITED)
@@ -528,9 +528,9 @@ class CustomerRealtimeTest {
         val cancel = BookingRequest.Cancel(bookingId)
         val attempts = mutableListOf<UUID?>()
         var payment = "AUTHORIZED"
-        fun receipt(status: String) = """{"bookingId":"$bookingId","method":"CARD","currency":"EUR","amount":2.46,
+        fun receipt(status: String) = """{"bookingId":"$bookingId","currency":"EUR","amount":2.46,
             "mode":"GOPAY","environment":"SANDBOX","status":"$status"}"""
-        fun booking(status: String) = lifecycleBody(status).replace("\"CASH\"", "\"CARD\"")
+        fun booking(status: String) = lifecycleBody(status)
         // The account checkpoint can still carry a tracking binding when the detail GET has moved on.
         val row = """{"booking":${booking("ASSIGNED")},"payment":${receipt("AUTHORIZED")},"assignment":${assignmentBody()}}"""
         val assigned = active.replace("\"bookings\":[]", "\"bookings\":[$row]")
@@ -914,7 +914,7 @@ class CustomerRealtimeTest {
                 val api = object : AuthApi by bookings {
                     override suspend fun activeCustomerSnapshot(access: String, epoch: Long): String {
                         snapshots++
-                        val receipt = """{"bookingId":"$bookingId","method":"CASH","currency":"EUR","amount":2.46,"mode":"NONE","status":"UNRECORDED"}"""
+                        val receipt = """{"bookingId":"$bookingId","currency":"EUR","amount":2.46,"mode":"GOPAY","environment":"SANDBOX","status":"AUTHORIZED"}"""
                         val row = """{"booking":$booking,"payment":$receipt,"assignment":$assignment}"""
                         if (status == "COMPLETED") return snapshot
                         return snapshot.replace("\"bookings\":[]", "\"bookings\":[$row]")

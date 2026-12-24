@@ -19,7 +19,7 @@ data class BookingRouteLabel(val position: Int, val kind: String, val name: Stri
 data class BookingContact(val name: String, val phone: String) { override fun toString() = "BookingContact[redacted]" }
 data class BookingView(val id: UUID, val customerId: UUID, val quoteId: UUID, val status: BookingStatus, val createdAt: Instant,
     val contact: BookingContact, val price: BookingPrice, val stops: List<BookingStop>, val arrivedAt: Instant? = null,
-    val startedAt: Instant? = null, val completedAt: Instant? = null, val abortedAt: Instant? = null, val paymentMethod: String = "CASH", val payment: BookingPayment? = null,
+    val startedAt: Instant? = null, val completedAt: Instant? = null, val abortedAt: Instant? = null, val payment: BookingPayment? = null,
     val driver: BookingDriver? = null, val vehicle: BookingVehicle? = null, val rating: Int? = null,
     val abortedByDriver: Boolean = false, val routeGeometry: BookingRouteGeometry? = null) {
     override fun toString() = "BookingView[redacted]"
@@ -38,7 +38,7 @@ data class BookingVehicle(val id: UUID, val brand: String, val model: String, va
 data class BookingPayment(val mode: String, val status: String, val environment: String?, val reconciliation: String? = null) {
     override fun toString() = "BookingPayment[redacted]"
 }
-data class BookingListItem(val id: UUID, val quoteId: UUID, val status: BookingStatus, val createdAt: Instant, val category: VehicleCategory, val gross: BigDecimal, val paymentMethod: String = "CASH", val stops: List<BookingRouteLabel> = emptyList()) {
+data class BookingListItem(val id: UUID, val quoteId: UUID, val status: BookingStatus, val createdAt: Instant, val category: VehicleCategory, val gross: BigDecimal, val stops: List<BookingRouteLabel> = emptyList()) {
     override fun toString() = "BookingListItem[redacted]"
 }
 data class BookingPage(val items: List<BookingListItem>, val nextCursor: String?) { override fun toString() = "BookingPage[redacted]" }
@@ -87,7 +87,6 @@ object BookingJson {
     }
     fun view(body: String): BookingView = parsed {
         val root = Json.parseToJsonElement(body).jsonObject
-        require(root.text("paymentMethod") in setOf("CASH", "CARD"))
         val price = root.getValue("price").jsonObject
         require(price.text("currency") == "EUR")
         val money = BookingPrice(price.uuid("tariffVersionId"), VehicleCategory.valueOf(price.text("vehicleCategory")),
@@ -132,11 +131,11 @@ object BookingJson {
         val times = listOfNotNull(created, arrived, started, completed, aborted)
         require(times.zipWithNext().all { (a, b) -> !b.isBefore(a) })
         val payment = root["payment"]?.takeUnless { it == JsonNull }?.jsonObject?.let { receipt ->
-            require(receipt.uuid("bookingId") == root.uuid("bookingId") && receipt.text("method") == root.text("paymentMethod") && receipt.text("currency") == "EUR")
+            require(receipt.uuid("bookingId") == root.uuid("bookingId") && receipt.text("currency") == "EUR")
             require(receipt.amount("amount").compareTo(money.gross) == 0)
-            val mode = receipt.text("mode"); require(mode in setOf("GOPAY", "DEMO", "NONE"))
+            val mode = receipt.text("mode"); require(mode in setOf("GOPAY", "DEMO"))
             val environment = receipt["environment"]?.takeUnless { it == JsonNull }?.let { receipt.text("environment") }
-            require(if (mode == "GOPAY") environment in setOf("SANDBOX", "PRODUCTION") && root.text("paymentMethod") == "CARD" else environment == null)
+            require(if (mode == "GOPAY") environment in setOf("SANDBOX", "PRODUCTION") else environment == null)
             val paymentStatus = receipt.text("status"); require(paymentStatus.matches(Regex("[A-Z_]{1,64}")))
             if (paymentStatus == "CAPTURED") require(mode == "GOPAY" && status == BookingStatus.COMPLETED && receipt.optionalInstant("authorizedAt") != null && receipt.optionalInstant("settledAt") != null)
             val reconciliation = receipt.present("reconciliation")?.let {
@@ -172,7 +171,7 @@ object BookingJson {
             it.boolean
         } ?: false
         BookingView(id, root.uuid("customerId"), root.uuid("quoteId"), status, created,
-            BookingContact(name, phone), money, stops, arrived, started, completed, aborted, root.text("paymentMethod"), payment, driver, vehicle, rating,
+            BookingContact(name, phone), money, stops, arrived, started, completed, aborted, payment, driver, vehicle, rating,
             abortedByDriver, geometry)
     }
     fun page(body: String): BookingPage = parsed {
@@ -181,7 +180,7 @@ object BookingJson {
             require(it.isString && it.content.length in 1..512 && it.content.all { c -> c in '!'..'~' }) }.content }
         val items = root.getValue("items").jsonArray; require(items.size <= 20)
         val parsed = items.map { element ->
-            val item = element.jsonObject; require(item.text("paymentMethod") in setOf("CASH", "CARD") && item.text("currency") == "EUR")
+            val item = element.jsonObject; require(item.text("currency") == "EUR")
             val stops = item["stops"]?.takeUnless { it == JsonNull }?.jsonArray?.let { points ->
                 require(points.isEmpty() || points.size in 2..10)
                 points.mapIndexed { index, point ->
@@ -193,7 +192,7 @@ object BookingJson {
                     BookingRouteLabel(index, kind, stop.placeText("name"), stop.placeText("formattedAddress"))
                 }
             }.orEmpty()
-            BookingListItem(item.uuid("bookingId"), item.uuid("quoteId"), item.status(), item.instant("createdAt"), VehicleCategory.valueOf(item.text("vehicleCategory")), item.amount("grossTotal"), item.text("paymentMethod"), stops)
+            BookingListItem(item.uuid("bookingId"), item.uuid("quoteId"), item.status(), item.instant("createdAt"), VehicleCategory.valueOf(item.text("vehicleCategory")), item.amount("grossTotal"), stops)
         }
         require(parsed.map { it.id }.distinct().size == parsed.size)
         BookingPage(parsed, cursor)

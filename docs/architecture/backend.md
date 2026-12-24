@@ -105,7 +105,7 @@ Tento dokument vlastní vnútornú architektúru. [Overview](overview.md) vlastn
 PostgreSQL 17/PostGIS je povinný priestorový engine od V34.
 V35 ponecháva automatické SYSTEM offers a ruší manuálny ADMIN dispatch/read/takeover/abort.
 Historické ABORTED a pôvodné audity zostávajú čitateľné. Nové Bookings sú iba CARD po serverom
-overenej GoPay autorizácii; legacy CASH a DEMO zostávajú historické reads/exaktné receipts.
+overenej GoPay autorizácii; DEMO platby zostávajú historické reads.
 Durable GoPay worker, callback/status observations a finančné operácie sú implementované, predvolene OFF.
 AUTHORIZED nie je CAPTURED; COMPLETE iba frontuje CAPTURE, nie vykonaný settlement alebo earnings.
 V41 je `V41__customer_ride_details.sql`; skutočnú Flyway identitu kontroluje Full-App fixture/provenance test.
@@ -310,7 +310,7 @@ Nie je samostatná DB/transakcia pre každý doménový modul.
 |---|---|---|
 | A. Web alebo mobile login/refresh | Identity overí credentials/stav, uloží session/refresh; účet a rodina sa zamykajú pri rotácii. Email verification/reset majú vlastné rate limits a expiry | RefreshSessionIntegrationTest a HTTP testy v sekcii 7; OIDC/email sú samostatné konfiguračné cesty |
 | B. POST quotes | [QuoteService](../../backend/src/main/java/eu/taxido/backend/pricing/application/QuoteService.java) má NEVER: overený routing mimo DB transakcie; potom lock/revalidácia účtu a tarify, výpočet a uloženie serverového snapshotu/expiry | RoutingQuoteIntegrationTest; vyžaduje použiteľný routing a tarifu; verejný odhad nenahrádza quote |
-| C. POST bookings | [BookingService](../../backend/src/main/java/eu/taxido/backend/bookings/application/BookingService.java) má READ_COMMITTED; zamkne účet, overí request hash/replay, profil/kontakt a quote; uloží Booking/stops/CREATE audit/replay receipt. UNIQUE quote a durable receipt dopĺňajú aplikačné kontroly | BookingCreationIntegrationTest; Nový CARD iba cez aktuálne autorizovaný intent; CASH iba historické reads/replay |
+| C. Vznik Bookingu | [BookingService](../../backend/src/main/java/eu/taxido/backend/bookings/application/BookingService.java) má READ_COMMITTED; zamkne účet, overí request hash/replay, profil/kontakt a quote; uloží Booking/stops/CREATE audit/replay receipt. UNIQUE quote a durable receipt dopĺňajú aplikačné kontroly | BookingCreationIntegrationTest; vzniká iba cez aktuálne autorizovaný intent, verejný create endpoint neexistuje |
 
 MANDATORY metódy Bookings/Payments spájajú súvisiace zápisy v jednej caller transakcii.
 Zlyhanie deferred receipts pri commite musí zrušiť celú mutáciu; nejde o eventual consistency oddelených commitov.
@@ -487,7 +487,7 @@ meranie izolácie a stav hostového overenia eviduje [STATUS](../STATUS.md).
 
 I. [PaymentIntentService](../../backend/src/main/java/eu/taxido/backend/payments/application/PaymentIntentService.java)
 a [GoPayLifecycle](../../backend/src/main/java/eu/taxido/backend/payments/application/GoPayLifecycle.java)
-používajú durable V36–V39 provider/outbox/observation/audit. Nový CASH je zakázaný; CARD capability
+používajú durable V36–V39 provider/outbox/observation/audit. Checkout capability
 je default false a povoľuje sa iba explicitne overenému Sandbox lifecycle. Callback je verejný GET
 id hint; finančnú autoritu má autentifikovaný v3 status. AUTHORIZED a platný pôvodný quote založia
 jediný Booking; COMPLETED frontuje capture, cancellation/expiry/abort void, ADMIN approval full refund.
@@ -590,7 +590,7 @@ predchádzajúce sekcie uchovávajú svoj pôvodný rozsah kontroly. Aktuálne o
 Dispatch a Payments volajú iba application hranicu EarningsService; Earnings neimportuje Dispatch ani cudzie repositories.
 
 `DispatchService.completeRide()` po overení prijatej rezervácie, dokončení Bookingu a release receipte
-volá `EarningsService.completed()` v rovnakej povinnej transakcii. Cena/metóda/mena pochádzajú z BookingPaymentAccess,
+volá `EarningsService.completed()` v rovnakej povinnej transakcii. Cena a mena pochádzajú z BookingPaymentAccess,
 vodič/vozidlo/ponuka z prijatej rezervácie, nie z dnešného administratívneho priradenia alebo HTTP sumy.
 Chyba ledgeru rollbackne COMPLETE, audit aj release. Rovnaký COMPLETE možno po oprave opakovať;
 úspešný replay existujúcu položku nemení. Jazdy dokončené pri vypnutom flagu ani pred V31 sa spätne neakruujú.
@@ -600,8 +600,8 @@ nezapisuje (demo platby boli nahradené GoPay), takže nové demo zárobky ostá
 GoPay jazdy používajú samostatný sandbox ledger; potvrdenie sa odvodzuje z `payment_record` v stave `CAPTURED`.
 
 Zárobok má stav `EARNING_RECORDED` alebo `PAYMENT_CONFIRMED_DEMO` odvodený z nemenných eventov.
-COMPLETED je stav jazdy, nie finančné potvrdenie. CASH neznamená príjem hotovosti platformou;
-CARD aj CASH DEMO potvrdenie je simulácia, nie prevod do banky, payout ani disponibilný zostatok.
+COMPLETED je stav jazdy, nie finančné potvrdenie.
+DEMO potvrdenie je simulácia, nie prevod do banky, payout ani disponibilný zostatok.
 Driver share = gross booking amount − platform commission; nejde o čistý príjem po dani alebo bankových poplatkoch.
 Ledger nemení pôvodný tarifný net/VAT/gross snapshot a nepridáva daňové ani fleet payout pravidlá.
 
@@ -614,7 +614,7 @@ výlučne explicitný test double. Obchodná sadzba a driver payouts zostávajú
 | GET API | Kontrakt |
 |---|---|
 | `/api/v1/drivers/me/earnings/summary` | `currency`, `totalCompletedRides`, `grossRideValue`, `totalPlatformCommission`, `totalDriverEarnings`, `pendingDemoConfirmation`, `confirmedDemoEarnings` |
-| `/api/v1/drivers/me/earnings?page=0&size=20` | `items`, `page`, `size`, `hasMore`; item: `earningId`, `bookingId`, `completedAt`, `paymentMethod`, `currency`, `grossAmount`, `platformCommission`, `driverEarning`, `status` |
+| `/api/v1/drivers/me/earnings?page=0&size=20` | `items`, `page`, `size`, `hasMore`; item: `earningId`, `bookingId`, `completedAt`, `currency`, `grossAmount`, `platformCommission`, `driverEarning`, `status` |
 
 API vyžaduje živú session, aktívnu DRIVER rolu a dnešný APPROVED profil; online/aktívne vozidlo nie sú podmienkou čítania histórie.
 ADMIN nemá výnimku. Owner sa berie zo session, `driverId` query ho neprepíše, neexistuje foreign detail endpoint.
@@ -635,7 +635,7 @@ Syntetický príklad kontraktu (nie skutočné zúčtovanie ani obchodná sadzba
 ```
 
 ```json
-{"items":[{"earningId":"00000000-0000-4000-8000-000000000001","bookingId":"00000000-0000-4000-8000-000000000002","completedAt":"2026-11-06T12:00:00Z","paymentMethod":"CASH","currency":"EUR","grossAmount":10.00,"platformCommission":1.00,"driverEarning":9.00,"status":"EARNING_RECORDED"}],"page":0,"size":20,"hasMore":false}
+{"items":[{"earningId":"00000000-0000-4000-8000-000000000001","bookingId":"00000000-0000-4000-8000-000000000002","completedAt":"2026-11-06T12:00:00Z","currency":"EUR","grossAmount":10.00,"platformCommission":1.00,"driverEarning":9.00,"status":"EARNING_RECORDED"}],"page":0,"size":20,"hasMore":false}
 ```
 
 Android integrácia EARN-02 zostáva mimo tejto zmeny. Schválenie komerčnej provízie, právne/daňové účtovanie,

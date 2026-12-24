@@ -83,7 +83,7 @@ class BookingCreateE2eDeviceTest {
         click("Kam cestujete?"); compose.closeSearch(compose.activity.window.decorView); click("Nástup"); fixturePoint("48.1", "17.1"); click("Cieľ"); fixturePoint("48.2", "17.2")
         // The binding offer for the selected category opens checkout by itself.
         click("Pokračovať ku kategórii"); click("Vybrať Economy"); waitText("Potvrďte svoju jazdu"); waitText("1,23\u00A0€ s DPH")
-        compose.onNodeWithText("Platba kartou cez GoPay").assertExists(); compose.onNodeWithText("Hotovosť").assertDoesNotExist()
+        compose.onNodeWithText("Platba kartou cez GoPay").assertExists()
         control(c, "/counts").let { assertEquals(0, it.getInt("posts")); assertEquals(0, it.getInt("intents")); assertEquals(1, it.getInt("quotes")) }
         control(c, "/loss"); privacy.stage = "i25-a-committed-loss"
         click("Pokračovať k platbe"); waitText("Výsledok pôvodnej objednávky nie je potvrdený.")
@@ -97,7 +97,7 @@ class BookingCreateE2eDeviceTest {
         login(c.getString("otherEmail"), c.getString("password")); compose.onNodeWithText("Overiť objednávku").assertDoesNotExist()
         // No booking exists before authorization, so the foreign resource is the intent; the foreign booking is checked after it is created.
         control(c, "/reads")
-        try { auth.payment(PaymentIntentRequest.Read(pending.intentId!!), auth.state.value.epoch); fail("Foreign payment intent exposed") }
+        try { auth.payment(PaymentIntentRequest.Read(pending.intentId), auth.state.value.epoch); fail("Foreign payment intent exposed") }
         catch (error: AuthException) { assertEquals(Failure.NOT_FOUND, error.failure) }
         control(c, "/hide-reads")
         assertNull(androidBookingStore(context).load(auth.state.value.identity!!.accountId))
@@ -132,7 +132,7 @@ class BookingCreateE2eDeviceTest {
         control(c, "/authorize/${restored.intentId}"); control(c, "/assert-booked")
         compose.waitUntil(60000) { bookings().state.value.booking != null }; waitText("Hľadáme dostupného vodiča.")
         val booking = bookings().state.value.booking!!
-        assertEquals(BookingStatus.SEARCHING, booking.status); assertEquals("CARD", booking.paymentMethod); assertEquals(restored.quoteId, booking.quoteId)
+        assertEquals(BookingStatus.SEARCHING, booking.status); assertEquals(restored.quoteId, booking.quoteId)
         assertEquals(control(c, "/booking").getString("bookingId"), booking.id.toString())
         assertNull(androidBookingStore(context).load(account))
         privacy.stage = "i25-a-foreign-booking"

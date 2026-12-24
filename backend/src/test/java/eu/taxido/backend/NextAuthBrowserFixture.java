@@ -47,7 +47,7 @@ public final class NextAuthBrowserFixture {
                     return;
                 }
                 AssignmentSqlCounter.http.incrementAndGet();
-                boolean bookingCreate=publicRides && (path.equals("/api/v1/bookings") || path.equals("/api/v1/payment-intents")) && http.getMethod().equals("POST");
+                boolean bookingCreate=publicRides && path.equals("/api/v1/payment-intents") && http.getMethod().equals("POST");
                 boolean bookingRead=publicRides && (path.startsWith("/api/v1/bookings") || path.startsWith("/api/v1/payment-intents/")) && http.getMethod().equals("GET");
                 if(bookingCreate) BookingBrowserFixture.posts.incrementAndGet();
                 if(bookingRead) {
@@ -128,7 +128,7 @@ public final class NextAuthBrowserFixture {
             postgres.start();
             var flyway=Flyway.configure().dataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword).defaultSchema("taxido").createSchemas(false).cleanDisabled(true).load();
             flyway.migrate();
-            if(!flyway.info().current().getVersion().getVersion().equals("70")) throw new IllegalStateException("Expected V70");
+            if(!flyway.info().current().getVersion().getVersion().equals("71")) throw new IllegalStateException("Expected V71");
             var sql=new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword));
             String[] runtime={"--spring.datasource.url="+postgres.getJdbcUrl(),"--spring.datasource.password="+appPassword,
                 "--server.address=127.0.0.1","--server.port=18160","--taxido.identity.web.development-http="+!httpsGate,

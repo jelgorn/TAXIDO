@@ -84,7 +84,7 @@ class DispatchAcceptanceIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("12").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(58);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(59);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
         Files.writeString(coverage,"""
                 {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
@@ -858,7 +858,7 @@ class DispatchAcceptanceIntegrationTest {
         assertAssigned(o.offerId());assertThat(bookings.expireDueBatch()).isZero();assertThat(dispatch.reconcileBatch()).isZero();
     }
     @Test void runtimeReservationPrivilegesAndV13ValidationProtectHistory() throws Exception {
-        var o=offer();assertThat(accept(o.offerId(),driver).statusCode()).isEqualTo(200);assertThat(flyway.info().current().getVersion().toString()).isEqualTo("70");assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();
+        var o=offer();assertThat(accept(o.offerId(),driver).statusCode()).isEqualTo(200);assertThat(flyway.info().current().getVersion().toString()).isEqualTo("71");assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();
         for(String sql:List.of("UPDATE taxido.dispatch_capacity_reservation SET status='RELEASED',released_at=created_at","UPDATE taxido.dispatch_capacity_reservation SET driver_id=driver_id","DELETE FROM taxido.dispatch_capacity_reservation","TRUNCATE taxido.dispatch_capacity_reservation","ALTER TABLE taxido.dispatch_capacity_reservation ADD bad integer","UPDATE taxido.booking_transition_audit SET reservation_id=reservation_id"))assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         assertAssigned(o.offerId());
     }
@@ -1028,7 +1028,6 @@ class DispatchAcceptanceIntegrationTest {
     private DataAccessResourceFailureException failure() {return new DataAccessResourceFailureException("sensitive dispatch SQL");}
     private int count(String table) {return runtime.queryForObject("SELECT count(*) FROM taxido."+table,Integer.class);}
     private String key() {return UUID.randomUUID().toString();}
-    private Map<String,Object> body(String q) {return Map.of("quoteId",q,"paymentMethod","CASH");}
     private String createQuote(Actor actor,boolean stops) throws Exception {
         var input=new HashMap<String,Object>();input.put("pickup",Map.of("latitude",48.1,"longitude",17.1));input.put("dropoff",Map.of("latitude",48.4,"longitude",17.4));input.put("serviceType","TAXI");input.put("vehicleCategory","ECONOMY");
         var response=post("/api/v1/quotes",input,actor,null);assertThat(response.statusCode()).isEqualTo(201);return tree(response).get("quoteId").asString();

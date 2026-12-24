@@ -14,7 +14,7 @@ import tools.jackson.databind.ObjectMapper;
 /** Genuine pre-V36 synthetic ledger import; no application mock, provider call or live financial claim. */
 final class HistoricalEarningsFixture {
     record Driver(UUID account,UUID id,UUID vehicle,String email) { }
-    record Entry(UUID booking,UUID driver,String method,String paymentStatus) { }
+    record Entry(UUID booking,UUID driver,String paymentStatus) { }
     final UUID admin=UUID.randomUUID(),customer=UUID.randomUUID(),profile=UUID.randomUUID(),tariff=UUID.randomUUID();
     final Driver driver=driver("one"),foreign=driver("foreign");
     final List<Entry> entries=new ArrayList<>();
@@ -25,8 +25,8 @@ final class HistoricalEarningsFixture {
     private static byte[] key() {byte[] result=new byte[32];new java.security.SecureRandom().nextBytes(result);return result;}
     void seed(JdbcTemplate db) {
         seed(db,()->{
-            for(String status:List.of("UNSETTLED","DEMO_SUCCEEDED","DEMO_REJECTED","UNKNOWN"))ride(db,driver,"CASH",status);
-            ride(db,driver,"CARD","DEMO_AUTHORIZED");ride(db,foreign,"CASH","DEMO_SUCCEEDED");
+            for(String status:List.of("DEMO_AUTHORIZED","DEMO_SUCCEEDED","DEMO_REJECTED","UNKNOWN","DEMO_SUCCEEDED"))ride(db,driver,status);
+            ride(db,foreign,"DEMO_SUCCEEDED");
         });
         beforeUpgrade=fingerprint(db);
     }
@@ -36,7 +36,7 @@ final class HistoricalEarningsFixture {
         for (int offset=0;offset<count;offset+=50) {
             int batch=Math.min(50,count-offset);
             tx.executeWithoutResult(ignored->{
-                for (int i=0;i<batch;i++) ride(db,driver,"CASH","DEMO_SUCCEEDED",CREATED.plusSeconds(6L*(entries.size()+1)));
+                for (int i=0;i<batch;i++) ride(db,driver,"DEMO_SUCCEEDED",CREATED.plusSeconds(6L*(entries.size()+1)));
             });
         }
     }
@@ -60,29 +60,25 @@ final class HistoricalEarningsFixture {
         db.update("INSERT INTO taxido.identity_account VALUES (?,?,'ACTIVE',?,?)",id,email,stamp(CREATED),stamp(CREATED));
         db.update("INSERT INTO taxido.identity_credentials VALUES (?,'{pbkdf2@SpringSecurity_v5_8}SQL_FIXTURE_NOT_AUTHENTICATABLE')",id);db.update("INSERT INTO taxido.identity_account_role VALUES (?,?)",id,role);
     }
-    private void ride(JdbcTemplate db,Driver d,String method,String status) {
-        ride(db,d,method,status,CREATED.plusSeconds(60L*(entries.size()+1)));
+    private void ride(JdbcTemplate db,Driver d,String status) {
+        ride(db,d,status,CREATED.plusSeconds(60L*(entries.size()+1)));
     }
-    private void ride(JdbcTemplate db,Driver d,String method,String status,Instant at) {
-        UUID booking=UUID.randomUUID(),quote=UUID.randomUUID(),payment=UUID.randomUUID(),reference=UUID.randomUUID(),intent=method.equals("CARD")?UUID.randomUUID():null;
+    private void ride(JdbcTemplate db,Driver d,String status,Instant at) {
+        UUID booking=UUID.randomUUID(),quote=UUID.randomUUID(),payment=UUID.randomUUID(),reference=UUID.randomUUID(),intent=UUID.randomUUID();
         Instant completed=at.plusSeconds(4);
         String snapshot="{\"quoteId\":\""+quote+"\",\"ownerAccountId\":\""+customer+"\",\"tariff\":{\"id\":\""+tariff+"\",\"vehicleCategory\":\"ECONOMY\",\"serviceType\":\"TAXI\"},\"currency\":\"EUR\",\"createdAt\":\""+at+"\",\"expiresAt\":\""+at.plusSeconds(300)+"\",\"breakdown\":{\"netTotal\":6,\"vatTotal\":1.38,\"grossTotal\":7.38}}";
         db.update("INSERT INTO taxido.pricing_quote(id,owner_account_id,tariff_version_id,created_at,expires_at,currency,net_total,vat_total,gross_total,snapshot) VALUES (?,?,?,?,?,'EUR',6,1.38,7.38,?::jsonb)",quote,customer,tariff,stamp(at),stamp(at.plusSeconds(300)),snapshot);
-        if(intent!=null) {
-            db.update("INSERT INTO taxido.payment_intent(id,owner_account_id,quote_id,tariff_version_id,amount,currency,status,created_at,expires_at,key_hash,adapter_reference) VALUES (?,?,?,?,7.38,'EUR','PENDING_AUTHORIZATION',?,?,?,?)",intent,customer,quote,tariff,stamp(at),stamp(at.plusSeconds(300)),key(),reference);
-            intentEvent(db,intent,"CREATE",null,at);
-            db.update("UPDATE taxido.payment_intent SET status='UNKNOWN',revision=1 WHERE id=?",intent);intentEvent(db,intent,"AUTHORIZE_STARTED",null,at);
-            db.update("UPDATE taxido.payment_intent SET status='AUTHORIZED',authorized_at=?,revision=2 WHERE id=?",stamp(at),intent);intentEvent(db,intent,"AUTHORIZE_RESULT","SUCCESS",at);
-        }
-        db.update("INSERT INTO taxido.booking(id,customer_id,owner_account_id,quote_id,status,payment_method,created_at,contact_name,contact_phone,tariff_version_id,vehicle_category,currency,net_total,vat_total,gross_total,quote_snapshot,search_deadline,payment_intent_id) VALUES (?,?,?,?,'SEARCHING',?,?,'Historical Fixture','+421900000000',?,'ECONOMY','EUR',6,1.38,7.38,?::jsonb,?,?)",booking,profile,customer,quote,method,stamp(at),tariff,snapshot,stamp(at.plusSeconds(600)),intent);
+        db.update("INSERT INTO taxido.payment_intent(id,owner_account_id,quote_id,tariff_version_id,amount,currency,status,created_at,expires_at,key_hash,adapter_reference) VALUES (?,?,?,?,7.38,'EUR','PENDING_AUTHORIZATION',?,?,?,?)",intent,customer,quote,tariff,stamp(at),stamp(at.plusSeconds(300)),key(),reference);
+        intentEvent(db,intent,"CREATE",null,at);
+        db.update("UPDATE taxido.payment_intent SET status='UNKNOWN',revision=1 WHERE id=?",intent);intentEvent(db,intent,"AUTHORIZE_STARTED",null,at);
+        db.update("UPDATE taxido.payment_intent SET status='AUTHORIZED',authorized_at=?,revision=2 WHERE id=?",stamp(at),intent);intentEvent(db,intent,"AUTHORIZE_RESULT","SUCCESS",at);
+        db.update("INSERT INTO taxido.booking(id,customer_id,owner_account_id,quote_id,status,payment_method,created_at,contact_name,contact_phone,tariff_version_id,vehicle_category,currency,net_total,vat_total,gross_total,quote_snapshot,search_deadline,payment_intent_id) VALUES (?,?,?,?,'SEARCHING','CARD',?,'Historical Fixture','+421900000000',?,'ECONOMY','EUR',6,1.38,7.38,?::jsonb,?,?)",booking,profile,customer,quote,stamp(at),tariff,snapshot,stamp(at.plusSeconds(600)),intent);
         var bookings=new BookingRepository(db,new ObjectMapper());bookings.audit(booking,customer,at);
         for(int n=0;n<2;n++)db.update("INSERT INTO taxido.booking_stop(id,booking_id,position,kind,latitude,longitude) VALUES (?,?,?,?,?,?)",UUID.randomUUID(),booking,n,n==0?"PICKUP":"DROPOFF",48.1+n*.1,17.1+n*.1);
-        db.update("INSERT INTO taxido.payment_record(id,booking_id,method,mode,quote_id,tariff_version_id,amount,currency,status,created_at,intent_id) VALUES (?,?,?,'DEMO',?,?,7.38,'EUR','UNSETTLED',?,?)",payment,booking,method,quote,tariff,stamp(at),intent);
+        db.update("INSERT INTO taxido.payment_record(id,booking_id,method,mode,quote_id,tariff_version_id,amount,currency,status,created_at,intent_id) VALUES (?,?,'CARD','DEMO',?,?,7.38,'EUR','UNSETTLED',?,?)",payment,booking,quote,tariff,stamp(at),intent);
         paymentEvent(db,payment,"CREATE","UNSETTLED","INTERNAL_UAT",reference,at);
-        if(intent!=null) {
-            db.update("UPDATE taxido.payment_record SET status='DEMO_AUTHORIZED',authorized_at=?,revision=1 WHERE id=?",stamp(at),payment);paymentEvent(db,payment,"AUTHORIZE","DEMO_AUTHORIZED","INTENT_BINDING",reference,at);
-            db.update("UPDATE taxido.payment_intent SET status='BOOKING_CREATED',booking_id=?,revision=3 WHERE id=?",booking,intent);intentEvent(db,intent,"BOOKING_CREATED",null,at);
-        }
+        db.update("UPDATE taxido.payment_record SET status='DEMO_AUTHORIZED',authorized_at=?,revision=1 WHERE id=?",stamp(at),payment);paymentEvent(db,payment,"AUTHORIZE","DEMO_AUTHORIZED","INTENT_BINDING",reference,at);
+        db.update("UPDATE taxido.payment_intent SET status='BOOKING_CREATED',booking_id=?,revision=3 WHERE id=?",booking,intent);intentEvent(db,intent,"BOOKING_CREATED",null,at);
         UUID offer=UUID.randomUUID(),reservation=UUID.randomUUID();UUID assignment=db.queryForObject("SELECT id FROM taxido.driver_vehicle_assignment WHERE driver_id=?",UUID.class,d.id());
         db.update("INSERT INTO taxido.dispatch_offer(id,booking_id,driver_id,vehicle_id,assignment_id,status,created_at,expires_at,route_preview,vehicle_category) VALUES (?,?,?,?,?,'OFFERED',?,?,'[{\"position\":0,\"kind\":\"PICKUP\",\"latitude\":48.1,\"longitude\":17.1},{\"position\":1,\"kind\":\"DROPOFF\",\"latitude\":48.2,\"longitude\":17.2}]','ECONOMY')",offer,booking,d.id(),d.vehicle(),assignment,stamp(at),stamp(at.plusSeconds(120)));
         offerAudit(db,offer,d.id(),null,"OFFERED","SYSTEM",at);
@@ -97,12 +93,12 @@ final class HistoricalEarningsFixture {
         UUID earning=UUID.randomUUID();
         db.update("INSERT INTO taxido.driver_earning(id,earning_account_id,booking_id,reservation_id,driver_id,vehicle_id,accepted_offer_id,quote_id,tariff_version_id,payment_method,gross_amount,currency,policy_version,commission_rate,rounding,platform_commission,driver_earning,completed_at,created_at) SELECT ?,a.id,b.id,r.id,r.driver_id,r.vehicle_id,r.accepted_offer_id,b.quote_id,b.tariff_version_id,b.payment_method,b.gross_total,b.currency,'SYNTHETIC_HISTORY_V1',.12345678,'HALF_UP',round(b.gross_total*.12345678,2),b.gross_total-round(b.gross_total*.12345678,2),b.completed_at,b.completed_at FROM taxido.booking b JOIN taxido.dispatch_capacity_reservation r ON r.booking_id=b.id JOIN taxido.earning_account a ON a.driver_id=r.driver_id WHERE b.id=?",earning,booking);
         db.update("INSERT INTO taxido.earning_event VALUES (?,?,1,'EARNING_RECORDED',?,NULL,NULL)",UUID.randomUUID(),earning,stamp(completed));
-        if(!status.equals("UNSETTLED") && !status.equals("DEMO_AUTHORIZED")) {
+        if(!status.equals("DEMO_AUTHORIZED")) {
             db.update("UPDATE taxido.payment_record SET status=?,settled_at=?,revision=revision+1 WHERE id=?",status,status.equals("DEMO_SUCCEEDED")?stamp(completed):null,payment);
             UUID event=paymentEvent(db,payment,"SETTLE",status,"DEMO_ADAPTER",reference,completed);
             if(status.equals("DEMO_SUCCEEDED"))new eu.taxido.backend.earnings.repository.EarningsRepository(db).confirm(booking,payment,event,completed);
         }
-        entries.add(new Entry(booking,d.id(),method,status));
+        entries.add(new Entry(booking,d.id(),status));
     }
     private void intentEvent(JdbcTemplate db,UUID intent,String operation,String outcome,Instant at) {db.update("INSERT INTO taxido.payment_intent_event(id,intent_id,revision,operation,status,outcome,actor_account_id,occurred_at,key_hash,adapter_reference) SELECT ?,id,revision,?,status,?,owner_account_id,?,?,adapter_reference FROM taxido.payment_intent WHERE id=?",UUID.randomUUID(),operation,outcome,stamp(at),key(),intent);}
     private UUID paymentEvent(JdbcTemplate db,UUID payment,String operation,String status,String source,UUID reference,Instant at) {UUID id=UUID.randomUUID();db.update("INSERT INTO taxido.payment_event(id,payment_id,revision,operation,status,actor_account_id,source,key_hash,occurred_at,adapter_reference) SELECT ?,id,revision,?,?,?, ?,?,?,? FROM taxido.payment_record WHERE id=?",id,operation,status,customer,source,key(),stamp(at),reference,payment);return id;}

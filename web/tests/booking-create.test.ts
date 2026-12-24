@@ -4,7 +4,7 @@ import { BookingCreation } from "../src/features/booking/create-booking.ts";
 import { BookingRecovery, RECOVERY_KEY, RETENTION_MS } from "../src/features/booking/recovery.ts";
 import { WebSession } from "../src/lib/api/session.ts";
 import { ApiError, SpringClient } from "../src/lib/api/client.ts";
-import { bookingFrom, type BookingItem, bookingApi } from "../src/lib/api/bookings.ts";
+import { bookingFrom, bookingApi } from "../src/lib/api/bookings.ts";
 import { quoteFrom } from "../src/lib/api/quotes.ts";
 import { intentApi, intentFrom } from "../src/lib/api/payment-intents.ts";
 import { customerApi } from "../src/lib/api/customer-profile.ts";
@@ -37,7 +37,6 @@ function recoveryView(t: { after: (f: () => void) => void }) {
   };
 }
 class Memory { value: string | null = null; getItem() { return this.value; } setItem(_key: string,value: string) { this.value = value; } }
-function item(): BookingItem { const b = bookingFrom(bookingFixture()); return { bookingId: b.bookingId, quoteId: b.quoteId, status: b.status, createdAt: b.createdAt, paymentMethod: "CASH", vehicleCategory: b.price.vehicleCategory, currency: "EUR", grossTotal: b.price.grossTotal }; }
 function intent(id: string, status = "BOOKING_CREATED") {
   const q = quote(); return intentFrom({ intentId:id, quoteId:q.quoteId, method:"CARD", mode:"GOPAY", environment:"SANDBOX", gwUrl:null,
     amount:q.breakdown.grossTotal, currency:"EUR", status, createdAt:q.createdAt, expiresAt:q.expiresAt, authorizedAt:q.createdAt,
@@ -47,10 +46,10 @@ function intent(id: string, status = "BOOKING_CREATED") {
 async function setup(t: { after: (f: () => void) => void }, overrides: Partial<typeof intentApi> = {}, profiles: typeof customerApi = { ...customerApi, get: async () => profile }, memory = new Memory(), bookingOverrides: Partial<typeof bookingApi> = {}, preflight?: () => Promise<void>) {
   const owner = new WebSession(transport), journal = new BookingRecovery(()=>memory); let posts = 0;
   const detail:typeof bookingApi.detail = (owner,id,account,current,signal,guard)=>{
-    const read=()=>bookingOverrides.detail?.(owner,id,account,current,signal) ?? Promise.resolve(bookingFrom({...bookingFixture(),paymentMethod:"CARD"}));
+    const read=()=>bookingOverrides.detail?.(owner,id,account,current,signal) ?? Promise.resolve(bookingFrom(bookingFixture()));
     return guard ? guard(read) : read();
   };
-  const api = { ...bookingApi, create: async () => { throw Error("new CARD must use PaymentIntent"); }, list: async () => ({ items: [item()], nextCursor: null }), ...bookingOverrides, detail };
+  const api = { ...bookingApi, ...bookingOverrides, detail };
   const create: typeof intentApi.create = async (id,q,key,account,current,signal,beforeSend) => {
     if (preflight) await preflight();
     if (!current()) throw new ApiError(0,"SESSION_CHANGED");
@@ -89,25 +88,18 @@ test("reload of uncertain create keeps the original key and does not mutate auto
 test("explicit replay keeps key/payload, ignores historical receipt status and GETs current status", async t => {
   let fail = true; const keys: string[] = [];
   const s = await setup(t,{ create: async (id,_q,key) => { keys.push(key); if(fail) throw new ApiError(0,"NETWORK"); return intent(id); },
-    read: async () => {throw new ApiError(0,"NETWORK");} },undefined,undefined,{ detail: async () => bookingFrom({ ...bookingFixture(), paymentMethod:"CARD",status: "CANCELLED" }) });
+    read: async () => {throw new ApiError(0,"NETWORK");} },undefined,undefined,{ detail: async () => bookingFrom({ ...bookingFixture(), status: "CANCELLED" }) });
   await s.flow.create(quote(),()=>true); fail = false; await s.flow.replay();
   assert.equal(keys.length,2); assert.equal(keys[0],keys[1]); assert.equal(s.flow.snapshot().booking!.status,"CANCELLED");
 });
-test("historical CASH discovery keeps bounded ACTIVE/HISTORY pages and never treats no match as absence", async t => {
-  let pages = 0; const scopes: string[] = []; const memory=new Memory(), journal=new BookingRecovery(()=>memory);
-  journal.save({accountId:quoteOwner,customerId:bookingCustomer,quoteId:quote().quoteId,idempotencyKey:crypto.randomUUID(),paymentMethod:"CASH",createdAt:new Date().toISOString(),state:"pending",digest:"a".repeat(64)});
-  const s = await setup(t,{},undefined,memory,{list:async(_o,scope)=>{scopes.push(scope);pages++;return {items:[item()].map(i=>({...i,quoteId:crypto.randomUUID()})),nextCursor:"a".repeat(38)+pages};}});
-  await s.flow.recover(); assert.equal(pages,6); assert.deepEqual(scopes,["ACTIVE","ACTIVE","ACTIVE","HISTORY","HISTORY","HISTORY"]); assert.equal(s.flow.snapshot().status,"uncertain"); assert.equal(s.posts(),0);
-});
-
 test("known intent with failed first Booking GET stays uncertain and later uses only GET", async t => {
-  let fail=true; const s=await setup(t,{},undefined,undefined,{detail:async()=>{if(fail)throw new ApiError(503,"DB");return bookingFrom({...bookingFixture(),paymentMethod:"CARD"});}});
+  let fail=true; const s=await setup(t,{},undefined,undefined,{detail:async()=>{if(fail)throw new ApiError(503,"DB");return bookingFrom(bookingFixture());}});
   await s.flow.create(quote(),()=>true);assert.equal(s.flow.snapshot().status,"uncertain");assert.ok(retained(s.journal).bookingId);
   fail=false;await s.flow.recover();assert.equal(s.flow.snapshot().status,"confirmed");assert.equal(s.posts(),1);
 });
 
 test("foreign/mismatched booking data never becomes confirmed", async t => {
-  const s=await setup(t,{},undefined,undefined,{detail:async()=>bookingFrom({...bookingFixture(),paymentMethod:"CARD",customerId:crypto.randomUUID()})});
+  const s=await setup(t,{},undefined,undefined,{detail:async()=>bookingFrom({...bookingFixture(),customerId:crypto.randomUUID()})});
   await s.flow.create(quote(),()=>true);assert.equal(s.flow.snapshot().status,"uncertain");assert.equal(s.flow.snapshot().booking,null);
 });
 
@@ -130,7 +122,7 @@ test("logout discards private RAM and delayed response; metadata is inert and re
 });
 test("bounded recovery schema isolates accounts, purges expired identifiers and blocks corrupt records", () => {
   const memory = new Memory(); let now = Date.now(); const journal = new BookingRecovery(()=>memory,()=>now);
-  const r = { accountId: quoteOwner, customerId: bookingCustomer, quoteId: quoteFixture().quoteId, idempotencyKey: crypto.randomUUID(), paymentMethod: "CASH" as const, createdAt: new Date(now).toISOString(), state: "pending" as const, digest: "a".repeat(64) };
+  const r = { accountId: quoteOwner, customerId: bookingCustomer, quoteId: quoteFixture().quoteId, idempotencyKey: crypto.randomUUID(), intentId: crypto.randomUUID(), createdAt: new Date(now).toISOString(), state: "pending" as const, digest: "a".repeat(64) };
   journal.save(r); assert.equal(journal.load(crypto.randomUUID()),null); assert.equal(journal.load(quoteOwner)!.state,"pending");
   assert.throws(()=>journal.save({ ...r,idempotencyKey:crypto.randomUUID() })); now += RETENTION_MS+1;
   assert.equal(journal.load(quoteOwner)!.state,"expired"); assert.doesNotMatch(memory.value!,new RegExp(r.quoteId));
@@ -172,8 +164,8 @@ for (const failure of [new DOMException("deadline","TimeoutError"),new DOMExcept
 }
 test("four account slots remain bounded without evicting unresolved keys",()=>{
   const memory=new Memory(), journal=new BookingRecovery(()=>memory);
-  for(let i=0;i<4;i++)journal.save({accountId:crypto.randomUUID(),customerId:bookingCustomer,quoteId:quoteFixture().quoteId,idempotencyKey:crypto.randomUUID(),paymentMethod:"CASH",createdAt:new Date().toISOString(),state:"pending",digest:"a".repeat(64)});
-  assert.throws(()=>journal.save({accountId:crypto.randomUUID(),customerId:bookingCustomer,quoteId:quoteFixture().quoteId,idempotencyKey:crypto.randomUUID(),paymentMethod:"CASH",createdAt:new Date().toISOString(),state:"pending",digest:"a".repeat(64)}));assert.equal(JSON.parse(memory.value!).records.length,4);
+  for(let i=0;i<4;i++)journal.save({accountId:crypto.randomUUID(),customerId:bookingCustomer,quoteId:quoteFixture().quoteId,idempotencyKey:crypto.randomUUID(),intentId:crypto.randomUUID(),createdAt:new Date().toISOString(),state:"pending",digest:"a".repeat(64)});
+  assert.throws(()=>journal.save({accountId:crypto.randomUUID(),customerId:bookingCustomer,quoteId:quoteFixture().quoteId,idempotencyKey:crypto.randomUUID(),intentId:crypto.randomUUID(),createdAt:new Date().toISOString(),state:"pending",digest:"a".repeat(64)}));assert.equal(JSON.parse(memory.value!).records.length,4);
 });
 
 test("quote expiry while profile GET refreshes the session prevents a journal entry and financial POST", async t => {

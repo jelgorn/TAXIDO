@@ -17,8 +17,8 @@ for(const width of [390,1280])test(`customer persisted route, historical driver 
   if(path.endsWith("/csrf"))return r.fulfill({headers:{"set-cookie":"X=token; Path=/; SameSite=Lax"},json:{headerName:"X-XSRF-TOKEN",cookieName:"X"}});
   if(path.includes("/auth/"))return r.fulfill({json:{accountId:quoteOwner,email:"fixture@example.test",roles:["CUSTOMER"]}});
   if(path.endsWith("/rating")){expect(r.request().method()).toBe("POST");expect(r.request().postDataJSON()).toEqual({stars:4});expect(r.request().headers()["x-xsrf-token"]).toBe("token");rating=4;posts++;return r.fulfill({json:detail()});}
-  if(path==="/api/v1/bookings")return r.fulfill({json:{items:new URL(r.request().url()).searchParams.get("scope")==="HISTORY"?[{bookingId:id,quoteId:b.quoteId,status:"COMPLETED",createdAt:b.createdAt,paymentMethod:"CASH",vehicleCategory:b.price.vehicleCategory,currency:"EUR",grossTotal:b.price.grossTotal,stops:detail().stops.map(s=>({position:s.position,kind:s.kind,name:s.name,formattedAddress:s.formattedAddress}))}]:[],nextCursor:null}});
-  if(path.endsWith("/payment"))return r.fulfill({json:{paymentId:null,bookingId:id,method:"CASH",mode:"NONE",status:"UNRECORDED",amount:b.price.grossTotal,currency:"EUR",createdAt:b.createdAt,authorizedAt:null,settledAt:null,environment:null}});
+  if(path==="/api/v1/bookings")return r.fulfill({json:{items:new URL(r.request().url()).searchParams.get("scope")==="HISTORY"?[{bookingId:id,quoteId:b.quoteId,status:"COMPLETED",createdAt:b.createdAt,vehicleCategory:b.price.vehicleCategory,currency:"EUR",grossTotal:b.price.grossTotal,stops:detail().stops.map(s=>({position:s.position,kind:s.kind,name:s.name,formattedAddress:s.formattedAddress}))}]:[],nextCursor:null}});
+  if(path.endsWith("/payment"))return r.fulfill({json:{paymentId:"77777777-7777-4777-8777-777777777777",bookingId:id,mode:"GOPAY",environment:"SANDBOX",status:"AUTHORIZED",amount:b.price.grossTotal,currency:"EUR",createdAt:b.createdAt,authorizedAt:b.createdAt,settledAt:null}});
   return r.fulfill({json:detail()});
  });
  await page.goto(`/moje-jazdy/${id}`);
@@ -52,7 +52,7 @@ test("ABORTED detail displays its historical participants without active trackin
   const path=new URL(r.request().url()).pathname;
   if(path.includes("/auth/"))return r.fulfill({json:{accountId:quoteOwner,email:"fixture@example.test",roles:["CUSTOMER"]}});
   if(path.endsWith("/assignment") || path.endsWith("/driver-location") || path.endsWith("/rating"))throw new Error(`Unexpected terminal ride request: ${path}`);
-  if(path.endsWith("/payment"))return r.fulfill({json:{paymentId:null,bookingId:id,method:"CASH",mode:"NONE",status:"UNRECORDED",amount:b.price.grossTotal,currency:"EUR",createdAt:b.createdAt,authorizedAt:null,settledAt:null,environment:null}});
+  if(path.endsWith("/payment"))return r.fulfill({json:{paymentId:"77777777-7777-4777-8777-777777777777",bookingId:id,mode:"GOPAY",environment:"SANDBOX",status:"AUTHORIZED",amount:b.price.grossTotal,currency:"EUR",createdAt:b.createdAt,authorizedAt:b.createdAt,settledAt:null}});
   return r.fulfill({json:detail});
  });
  await page.goto(`/moje-jazdy/${id}`);

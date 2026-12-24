@@ -88,7 +88,7 @@ fun DriverState.toDriverUiState(destination: DriverDestination, identity: Identi
         },
         tripEstimate = tripEstimate,
         offerPrice = offer?.payment?.takeIf { offer.actionable && !expired }?.let {
-            eu.taxido.mobile.feature.earnings.formatEarnings(it.amount) + if (it.method == "CARD") " · platba kartou" else " · platba v hotovosti"
+            eu.taxido.mobile.feature.earnings.formatEarnings(it.amount)
         },
         pickupPoint = unnamed("PICKUP"), destinationPoint = unnamed("DROPOFF"),
         offerPickupArea = area("PICKUP"), offerDestinationArea = area("DROPOFF"),

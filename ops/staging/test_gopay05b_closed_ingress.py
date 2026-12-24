@@ -29,7 +29,7 @@ class Peer:
         elif path == "/api/v1/web/auth/me" and expected == 200:
             data = {"email": "customer@example.test", "accountId": "customer-account", "roles": ["CUSTOMER"]}
         elif path == "/api/v1/payments/methods":
-            data = {"card": self.card, "cash": False, "provider": "GOPAY"}
+            data = {"card": self.card, "provider": "GOPAY"}
         elif path.startswith("/api/v1/quotes/") and not private:
             data = {"quoteId": path.rsplit("/", 1)[1], "ownerAccountId": self.owner}
             if not self.quote_exists:

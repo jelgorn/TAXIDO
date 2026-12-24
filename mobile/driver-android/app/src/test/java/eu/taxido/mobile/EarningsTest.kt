@@ -14,8 +14,8 @@ import org.junit.Test
 
 internal object EarningsFixture {
     const val summary = """{"currency":"EUR","totalCompletedRides":1,"grossRideValue":10.00,"totalPlatformCommission":1.00,"totalDriverEarnings":9.00,"pendingDemoConfirmation":9.00,"confirmedDemoEarnings":0.00}"""
-    const val item = """{"earningId":"00000000-0000-4000-8000-000000000001","bookingId":"00000000-0000-4000-8000-000000000002","completedAt":"2026-11-06T12:00:00Z","paymentMethod":"CASH","currency":"EUR","grossAmount":10.00,"platformCommission":1.00,"driverEarning":9.00,"status":"EARNING_RECORDED"}"""
-    const val sandboxItem = """{"bookingId":"00000000-0000-4000-8000-000000000002","completedAt":"2026-11-26T12:00:00Z","grossAmount":2.46,"platformCommission":0.25,"driverEarning":2.21,"adjustment":-2.21,"netDriverEarning":0.00,"currency":"EUR","paymentMethod":"CARD","environment":"SANDBOX","policyVersion":1,"commissionRate":0.10000000,"commissionBasis":"GROSS_TOTAL","rounding":"HALF_UP","paymentStatus":"REFUNDED","status":"REFUNDED"}"""
+    const val item = """{"earningId":"00000000-0000-4000-8000-000000000001","bookingId":"00000000-0000-4000-8000-000000000002","completedAt":"2026-11-06T12:00:00Z","currency":"EUR","grossAmount":10.00,"platformCommission":1.00,"driverEarning":9.00,"status":"EARNING_RECORDED"}"""
+    const val sandboxItem = """{"bookingId":"00000000-0000-4000-8000-000000000002","completedAt":"2026-11-26T12:00:00Z","grossAmount":2.46,"platformCommission":0.25,"driverEarning":2.21,"adjustment":-2.21,"netDriverEarning":0.00,"currency":"EUR","environment":"SANDBOX","policyVersion":1,"commissionRate":0.10000000,"commissionBasis":"GROSS_TOTAL","rounding":"HALF_UP","paymentStatus":"REFUNDED","status":"REFUNDED"}"""
     const val sandboxTotals = """{"totalCompletedRides":1,"grossRideValue":0.00,"totalPlatformCommission":0.00,"totalDriverEarnings":0.00,"pendingEarnings":0.00,"confirmedEarnings":0.00,"reconciliationRequired":0,"refundedRides":1}"""
     const val sandboxSummary = """{"currency":"EUR","timeZone":"Europe/Bratislava","date":"2026-11-26","allTime":$sandboxTotals,"day":$sandboxTotals}"""
     fun body(item: String = this.item, page: Int = 0, more: Boolean = false, size: Int = 20) =
@@ -52,9 +52,8 @@ class EarningsTest {
         assertEquals(BigDecimal("9.00"), totals.totalDriverEarnings)
         assertEquals(BigDecimal("9.00"), page.items.single().driverEarning)
         assertEquals(EarningsStatus.EARNING_RECORDED, page.items.single().status)
-        val confirmed = fixture.item.replace("CASH", "CARD").replace("EARNING_RECORDED", "PAYMENT_CONFIRMED_DEMO")
+        val confirmed = fixture.item.replace("EARNING_RECORDED", "PAYMENT_CONFIRMED_DEMO")
         val card = EarningsJson.page(fixture.body(confirmed), 0, 20).items.single()
-        assertEquals(EarningsPaymentMethod.CARD, card.paymentMethod)
         assertEquals(EarningsStatus.PAYMENT_CONFIRMED_DEMO, card.status)
         assertEquals("9,00 €", formatEarnings(card.driverEarning).replace('\u00a0', ' '))
         assertEquals(0, EarningsJson.page(fixture.body(""), 0, 20).items.size)
@@ -74,7 +73,7 @@ class EarningsTest {
     }
 
     @Test fun sandboxHistoryUsesTheTermsAndAmountsOfEachPolicyVersion() {
-        val v2 = """{"bookingId":"00000000-0000-4000-8000-000000000003","completedAt":"2026-11-27T12:00:00Z","grossAmount":13.00,"platformCommission":0.65,"driverEarning":12.35,"adjustment":0.00,"netDriverEarning":12.35,"currency":"EUR","paymentMethod":"CARD","environment":"SANDBOX","policyVersion":2,"commissionRate":0.05000000,"commissionBasis":"GROSS_TOTAL","rounding":"HALF_UP","paymentStatus":"CAPTURED","status":"CONFIRMED"}"""
+        val v2 = """{"bookingId":"00000000-0000-4000-8000-000000000003","completedAt":"2026-11-27T12:00:00Z","grossAmount":13.00,"platformCommission":0.65,"driverEarning":12.35,"adjustment":0.00,"netDriverEarning":12.35,"currency":"EUR","environment":"SANDBOX","policyVersion":2,"commissionRate":0.05000000,"commissionBasis":"GROSS_TOTAL","rounding":"HALF_UP","paymentStatus":"CAPTURED","status":"CONFIRMED"}"""
         val rows = EarningsJson.page(fixture.body(item = "$v2,${fixture.sandboxItem}"), 0, 20, sandbox = true).items
         assertEquals(listOf(2, 1), rows.map { it.sandbox?.policyVersion })
         assertEquals(listOf(BigDecimal("0.05000000"), BigDecimal("0.10000000")), rows.map { it.sandbox?.rate })
@@ -90,7 +89,7 @@ class EarningsTest {
             protocol { EarningsJson.summary(bad) }
         }
         for (bad in listOf(fixture.body(fixture.item.replace("EARNING_RECORDED", "PAID_OUT")),
-            fixture.body(fixture.item.replace("CASH", "OTHER")), fixture.body(fixture.item.replace("000000000001", "1")),
+            fixture.body(fixture.item.replace("000000000001", "1")),
             fixture.body(fixture.item.replace("2026-11-06", "2026-11-31")), fixture.body(fixture.item.replace("EUR", "USD")),
             fixture.body(fixture.item.dropLast(1) + ""","phoneNumber":"synthetic"}"""),
             fixture.body("${fixture.item},${fixture.item}"), fixture.body(page = 1), fixture.body(size = 21),

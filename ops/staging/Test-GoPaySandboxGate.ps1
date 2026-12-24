@@ -38,7 +38,7 @@ function Invoke-RestMethod {
     $expectedHost=if($private){'127.0.0.1'}else{'sandbox.example.test'}
     if(([uri]$Uri).Host -ne $expectedHost){throw 'Wrong private or public request origin'}
     if($MaximumRedirection -ne 0){throw 'Redirect enabled'}
-    if($path -eq '/payments/methods'){return @{cash=$false;card=!$global:taxidoGateTest.journalAdmission;provider='GOPAY'}}
+    if($path -eq '/payments/methods'){return @{card=!$global:taxidoGateTest.journalAdmission;provider='GOPAY'}}
     if($path -eq '/quotes'){return @{quoteId=[guid]::NewGuid();breakdown=@{grossTotal=7.38};expiresAt=[DateTimeOffset]::UtcNow.AddMinutes(5)}}
     if($path -match '^/quotes/([^/]+)$'){return @{quoteId=$Matches[1];currency='EUR';breakdown=@{grossTotal=7.38};expiresAt=$global:taxidoGateTest.quoteExpiry}}
     if($path -eq '/payment-intents'){

@@ -238,7 +238,6 @@ class CrossAppE2eDeviceTest {
             click("Pokračovať"); waitText("2,46\u00A0€ s DPH")
         }
         waitText("Potvrďte svoju jazdu")
-        compose.onNodeWithText("Hotovosť").assertDoesNotExist()
         compose.onNodeWithText("Platba kartou cez GoPay").assertExists()
         // The gateway opens by itself after the intent exists; keep the external browser out of the test, the provider is synthetic.
         val gatewayMonitor = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().addMonitor(

@@ -58,7 +58,7 @@ class CustomerRedesignDeviceTest {
         val shell = CustomerShellViewModel()
         val identity = Identity(id, "synthetic@example.test", setOf(Role.CUSTOMER))
         val session = mutableStateOf(SessionState(SessionStatus.AUTHENTICATED, identity, 1))
-        val item = BookingListItem(id, id, BookingStatus.ASSIGNED, now, VehicleCategory.ECONOMY, "2.46".toBigDecimal(), "CARD")
+        val item = BookingListItem(id, id, BookingStatus.ASSIGNED, now, VehicleCategory.ECONOMY, "2.46".toBigDecimal())
         compose.setContent { Host {
             val navigation by shell.navigation.collectAsState()
             CustomerAppShell(session.value, navigation, shell, {}, {}, {},
@@ -109,7 +109,7 @@ class CustomerRedesignDeviceTest {
     private fun detail(status: BookingStatus) = BookingView(id, id, id, status, now,
         BookingContact("Syntetický zákazník", "+421900000025"),
         BookingPrice(id, VehicleCategory.ECONOMY, "2.00".toBigDecimal(), ".46".toBigDecimal(), "2.46".toBigDecimal()),
-        listOf(BookingStop(0, "PICKUP", syntheticPoint().coordinates), BookingStop(1, "DROPOFF", syntheticPoint("48.2", "17.2").coordinates)), paymentMethod = "CARD")
+        listOf(BookingStop(0, "PICKUP", syntheticPoint().coordinates), BookingStop(1, "DROPOFF", syntheticPoint("48.2", "17.2").coordinates)))
 
     @Test fun everyRidePhaseHasAnAccessibleStateAndOnlySearchingCanCancel() {
         val state = mutableStateOf(RideState())
@@ -146,7 +146,7 @@ class CustomerRedesignDeviceTest {
         compose.setContent { Host { RideListScreen(state.value, scope.value, { opened = it }, { scope.value = it }, {}, {}, {}) } }
         compose.onNodeWithText("Zatiaľ žiadne jazdy").assertIsDisplayed()
         capture("rides-empty-light-font100")
-        val trip = BookingListItem(id, id, BookingStatus.ASSIGNED, now, VehicleCategory.ECONOMY, "2.46".toBigDecimal(), "CARD")
+        val trip = BookingListItem(id, id, BookingStatus.ASSIGNED, now, VehicleCategory.ECONOMY, "2.46".toBigDecimal())
         compose.runOnIdle { state.value = RideState(loaded = true, items = listOf(trip)) }
         capture("rides-active-light-font100")
         compose.onNodeWithContentDescription("Detail jazdy").performScrollTo().performClick()

@@ -11,7 +11,6 @@ import java.util.UUID
 import kotlinx.serialization.json.*
 
 enum class EarningsStatus { EARNING_RECORDED, PAYMENT_CONFIRMED_DEMO, PENDING, CONFIRMED, UNKNOWN, REVIEW, VOIDED, REFUNDED }
-enum class EarningsPaymentMethod { CASH, CARD }
 
 data class EarningsSummary(
     val currency: String,
@@ -32,7 +31,6 @@ data class DriverEarning(
     val earningId: UUID,
     val bookingId: UUID,
     val completedAt: Instant,
-    val paymentMethod: EarningsPaymentMethod,
     val currency: String,
     val grossAmount: BigDecimal,
     val platformCommission: BigDecimal,
@@ -111,7 +109,7 @@ object EarningsJson {
     private fun item(value: JsonObject): DriverEarning {
         require("phoneNumber" !in value && "contact" !in value)
         return DriverEarning(DriverJson.uuid(value.text("earningId")), DriverJson.uuid(value.text("bookingId")),
-            DriverJson.instant(value.text("completedAt")), EarningsPaymentMethod.valueOf(value.text("paymentMethod")),
+            DriverJson.instant(value.text("completedAt")),
             value.currency(), value.money("grossAmount", 18), value.money("platformCommission", 18),
             value.money("driverEarning", 18), EarningsStatus.valueOf(value.text("status"))).also {
             require(it.grossAmount.signum() > 0 && it.grossAmount == it.platformCommission + it.driverEarning)
@@ -125,7 +123,7 @@ object EarningsJson {
 
     private fun sandboxItem(value: JsonObject): DriverEarning {
         require("phoneNumber" !in value && "contact" !in value)
-        require(value.text("environment") == "SANDBOX" && value.text("paymentMethod") == "CARD")
+        require(value.text("environment") == "SANDBOX")
         require(value.text("commissionBasis") == "GROSS_TOTAL" && value.text("rounding") == "HALF_UP")
         val booking = DriverJson.uuid(value.text("bookingId"))
         val rate = value.getValue("commissionRate").jsonPrimitive.also {
@@ -141,7 +139,7 @@ object EarningsJson {
         val paymentStatus = value.text("paymentStatus").also {
             require(it in setOf("UNSETTLED", "AUTHORIZED", "CAPTURED", "VOIDED", "REFUNDED", "RECONCILIATION_REQUIRED"))
         }
-        return DriverEarning(booking, booking, DriverJson.instant(value.text("completedAt")), EarningsPaymentMethod.CARD,
+        return DriverEarning(booking, booking, DriverJson.instant(value.text("completedAt")),
             value.currency(), value.money("grossAmount", 18), value.money("platformCommission", 18),
             value.money("driverEarning", 18), status, SandboxEarningTerms(version, rate, paymentStatus,
                 adjustment, value.money("netDriverEarning", 18))).also {

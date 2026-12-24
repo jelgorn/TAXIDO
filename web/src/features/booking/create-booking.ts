@@ -106,7 +106,7 @@ export class BookingCreation {
     }
     if (window.navigator?.onLine === false) return;
     const { record } = this.state;
-    if (this.readFlight || !record?.intentId || record.readAttempt || !this.canRecoverAutomatically(this.state)) return;
+    if (this.readFlight || !record || record.readAttempt || !this.canRecoverAutomatically(this.state)) return;
     const timing = this.timing(record);
     const due = Math.max(this.now(), timing.nextCheckAt, timing.retryAfterUntil);
     if (due < Date.parse(record.createdAt) + recoveryWindow)
@@ -116,7 +116,6 @@ export class BookingCreation {
     return automaticStatuses.includes(state.status) || state.status === "confirmed" && !state.booking && !state.checking;
   }
   private noteRead(record: RecoveryRecord, failed = false) {
-    if (!record.intentId) return;
     const timing = this.timing(record), now = this.now();
     if (!failed) {
       timing.failures = 0;
@@ -152,8 +151,7 @@ export class BookingCreation {
       && this.owner.snapshot().generation === s.generation && this.owner.snapshot().identity?.accountId === s.identity?.accountId;
     return { accountId: s.identity.accountId, controller, signal: controller.signal, current };
   }
-  async create(quote: PriceQuote, accepted: () => boolean, paymentMethod: "CASH" | "CARD" = "CARD") {
-    if (paymentMethod != "CARD") return;
+  async create(quote: PriceQuote, accepted: () => boolean) {
     if (!["idle","profile"].includes(this.state.status) || !accepted() || Date.parse(quote.expiresAt) <= this.now()) return;
     const b = this.binding(); if (quote.ownerAccountId !== b.accountId) return;
     this.publish({ ...initialBooking, status: "creating", message: "Pripravujeme platbu a overujeme profil…" });
@@ -170,7 +168,7 @@ export class BookingCreation {
       const digest = await priceDigest(quote.quoteId,quotePrice(quote));
       if (!b.current()) return;
       if (!accepted() || Date.parse(quote.expiresAt) <= this.now()) { this.publish({ ...initialBooking, message: "Ponuka už nie je odsúhlasená alebo platná. Vyžiadajte a odsúhlaste novú cenu." }); return; }
-      const record: RecoveryRecord = { accountId: b.accountId, customerId: profile.customerId, quoteId: quote.quoteId, idempotencyKey: crypto.randomUUID(), paymentMethod, ...(paymentMethod === "CARD" ? { intentId: crypto.randomUUID() } : {}), createdAt: new Date(this.now()).toISOString(), state: "pending", digest };
+      const record: RecoveryRecord = { accountId: b.accountId, customerId: profile.customerId, quoteId: quote.quoteId, idempotencyKey: crypto.randomUUID(), intentId: crypto.randomUUID(), createdAt: new Date(this.now()).toISOString(), state: "pending", digest };
       await this.send(record,b,() => accepted() && Date.parse(quote.expiresAt) > this.now());
     } catch (error) {
       if (!b.current()) return;
@@ -178,7 +176,7 @@ export class BookingCreation {
     }
   }
   private async validate(booking: Booking, record: RecoveryRecord) {
-    if (booking.paymentMethod !== record.paymentMethod || booking.quoteId !== record.quoteId || booking.customerId !== record.customerId || record.bookingId && record.bookingId !== booking.bookingId || await priceDigest(booking.quoteId,booking.price) !== record.digest) throw new ApiError(502,"BOOKING_MISMATCH");
+    if (booking.quoteId !== record.quoteId || booking.customerId !== record.customerId || record.bookingId && record.bookingId !== booking.bookingId || await priceDigest(booking.quoteId,booking.price) !== record.digest) throw new ApiError(502,"BOOKING_MISMATCH");
   }
   private async send(record: RecoveryRecord, b: ReturnType<BookingCreation["binding"]>, accepted?: () => boolean) {
     if (!accepted && !this.retained(record)) return;
@@ -189,20 +187,12 @@ export class BookingCreation {
       delivery = "POSSIBLY_SENT";
     });
     try {
-      if (record.intentId) {
-        const intent = await this.intents.create(record.intentId,record.quoteId,record.idempotencyKey,b.accountId,() => b.current() && (!accepted || accepted()),b.signal,persistBeforeSend);
-        if (b.current()) {
-          // Give the browser the handoff before a protected status read can write an in-flight marker.
-          if (intent.status === "PENDING_AUTHORIZATION" && intent.gwUrl) this.noteRead(record);
-          await this.acceptIntent(intent,record,b);
-        }
-        return;
+      const intent = await this.intents.create(record.intentId,record.quoteId,record.idempotencyKey,b.accountId,() => b.current() && (!accepted || accepted()),b.signal,persistBeforeSend);
+      if (b.current()) {
+        // Give the browser the handoff before a protected status read can write an in-flight marker.
+        if (intent.status === "PENDING_AUTHORIZATION" && intent.gwUrl) this.noteRead(record);
+        await this.acceptIntent(intent,record,b);
       }
-      const receipt = await this.api.create(record.quoteId,record.idempotencyKey,b.accountId,() => b.current() && (!accepted || accepted()),b.signal,record.paymentMethod);
-      await this.validate(receipt,record); if (!b.current()) return;
-      const known: RecoveryRecord = { ...record, state: "known", bookingId: receipt.bookingId };
-      this.journal.save(known); this.publish({ ...this.state, record: known, booking: null, status: "checking", message: "Overujeme objednávku…" });
-      await this.discover(known,b);
     } catch (error) {
       if (!b.current()) return;
       if (delivery === "POSSIBLY_SENT") await this.discover(record,b);
@@ -214,7 +204,7 @@ export class BookingCreation {
   private retained(record: RecoveryRecord) {
     try {
       const saved = this.journal.load(record.accountId);
-      if (!saved || saved.state === "expired" || saved.idempotencyKey !== record.idempotencyKey || saved.quoteId !== record.quoteId || saved.intentId !== record.intentId || saved.paymentMethod !== record.paymentMethod || saved.digest !== record.digest) throw new Error();
+      if (!saved || saved.state === "expired" || saved.idempotencyKey !== record.idempotencyKey || saved.quoteId !== record.quoteId || saved.intentId !== record.intentId || saved.digest !== record.digest) throw new Error();
       return saved;
     } catch {
       this.publish({ ...initialBooking, status: "blocked", message: "Údaje objednávky sa nedajú obnoviť. Pred ďalším pokusom kontaktujte podporu." }); return null;
@@ -222,31 +212,9 @@ export class BookingCreation {
   }
   private async discover(record: RecoveryRecord, b: ReturnType<BookingCreation["binding"]>, previous?: State) {
     try {
-      if (record.intentId) {
-        const intent = await this.intents.read(this.owner,record.intentId,record.quoteId,b.accountId,b.current,b.signal,this.guardRead(record,b));
-        if (b.current()) await this.acceptIntent(intent,record,b);
-        if (b.current()) this.noteRead(record);
-        return;
-      }
-      let id = record.bookingId;
-      if (!id) {
-        for (const scope of ["ACTIVE","HISTORY"] as const) {
-          let cursor: string | null = null; const seen = new Set<string>();
-          for (let page = 0; page < 3; page++) {
-            const result = await this.api.list(this.owner,scope,cursor,b.accountId,b.current,b.signal); if (!b.current()) return;
-            id = result.items.find(i => i.quoteId === record.quoteId)?.bookingId; if (id) break;
-            if (!result.nextCursor) break;
-            if (seen.has(result.nextCursor)) throw new ApiError(502,"INVALID_BOOKING_LIST");
-            seen.add(result.nextCursor); cursor = result.nextCursor;
-          }
-          if (id) break;
-        }
-      }
-      if (!id) throw new ApiError(0,"BOOKING_NOT_CONFIRMED");
-      const booking = await this.api.detail(this.owner,id,b.accountId,b.current,b.signal);
-      await this.validate(booking,record); if (!b.current()) return;
-      const known: RecoveryRecord = { ...record, state: "known", bookingId: booking.bookingId }; this.journal.save(known);
-      this.publish({ status: "confirmed", record: known, booking, message: "" });
+      const intent = await this.intents.read(this.owner,record.intentId,record.quoteId,b.accountId,b.current,b.signal,this.guardRead(record,b));
+      if (b.current()) await this.acceptIntent(intent,record,b);
+      if (b.current()) this.noteRead(record);
     } catch (error) {
       if (!b.current()) return;
       const apiError = error instanceof ApiError ? error : undefined;
@@ -303,13 +271,13 @@ export class BookingCreation {
     this.publish({ ...terminal, record, booking, intent, message:terminalMessage(record,status), readError });
   }
   async reconcile() {
-    if (this.state.status !== "verifying" || !this.state.record?.intentId) return;
+    if (this.state.status !== "verifying" || !this.state.record) return;
     const saved=this.retained(this.state.record);
     if (!saved || saved.terminalIntent || saved.readAttempt || this.now() < this.timing(saved).retryAfterUntil) return;
     const b=this.binding(), record={...saved,reconcileKey:saved.reconcileKey ?? crypto.randomUUID()};
     try {
       this.journal.save(record);this.publish({...this.state,record,status:"checking",message:"Overujeme platbu…"});
-      const intent=await this.intents.reconcile(record.intentId!,record.quoteId,record.reconcileKey,b.accountId,b.current,b.signal);
+      const intent=await this.intents.reconcile(record.intentId,record.quoteId,record.reconcileKey,b.accountId,b.current,b.signal);
       if(b.current()) await this.acceptIntent(intent,record,b);
     } catch {if(b.current())await this.discover(record,b);}
   }

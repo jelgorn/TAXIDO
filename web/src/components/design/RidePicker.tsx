@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { ArrowRight, Clock } from "@phosphor-icons/react";
 import { Feedback } from "./Feedback";
 import { RouteFields, RouteStops } from "./RouteControls";
 import { useEffect, useRef, useState } from "react";
@@ -163,7 +164,7 @@ export function RidePicker({
                 {searchNotice && <Feedback tone="error">{searchNotice}</Feedback>}
                 {backendEnabled ? <p className="small route-departure">Odchod teraz</p> : <div className="departure-choice">
                   <span className="clock-icon" aria-hidden="true">
-                    ◷
+                    <Clock size={22} />
                   </span>
                   <div>
                     <b>Odchod teraz</b>
@@ -177,7 +178,7 @@ export function RidePicker({
                 {(!backendEnabled || !logged) && <button className="btn wide" type="submit" disabled={backendEnabled && (!verifiedRoute || paymentLocked)}
                   onClick={event => { if (backendEnabled && event.detail > 1) event.preventDefault(); }}
                   aria-describedby={routeHint ? "route-confirmation-hint" : undefined}>
-                  {backendEnabled ? "Zobraziť ceny" : "Zobraziť jazdy"} <span aria-hidden="true">→</span>
+                  {backendEnabled ? "Zobraziť ceny" : "Zobraziť jazdy"} <ArrowRight size={20} weight="bold" aria-hidden="true" />
                 </button>}
               </form>
             </section>;
@@ -275,7 +276,7 @@ export function RidePicker({
                   </b>
                 </div>
                 <button className="btn" onClick={() => changeStep(3)}>
-                    Potvrdenie a platba <span aria-hidden="true">→</span>
+                    Potvrdenie a platba <ArrowRight size={20} weight="bold" aria-hidden="true" />
                 </button>
               </div>
               <p className="small">
@@ -297,7 +298,7 @@ export function RidePicker({
             </div>
             {result && <OfferValidity key={estimate.validUntil} validUntil={estimate.validUntil} label="Odhad" />}
             <button className="btn" disabled={!selected || paymentLocked} onClick={event => { if (event.detail <= 1) changeStep(3); }}>
-              Pokračovať <span aria-hidden="true">→</span>
+              Pokračovať <ArrowRight size={20} weight="bold" aria-hidden="true" />
             </button>
           </>}
         </section>}

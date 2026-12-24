@@ -5,6 +5,6 @@ import java.time.Instant;
 import java.util.UUID;
 
 public record SandboxEarningView(UUID bookingId,Instant completedAt,BigDecimal grossAmount,BigDecimal platformCommission,
-        BigDecimal driverEarning,BigDecimal adjustment,BigDecimal netDriverEarning,String currency,String paymentMethod,
+        BigDecimal driverEarning,BigDecimal adjustment,BigDecimal netDriverEarning,String currency,
         String environment,int policyVersion,BigDecimal commissionRate,String commissionBasis,String rounding,
         String paymentStatus,String status) { }

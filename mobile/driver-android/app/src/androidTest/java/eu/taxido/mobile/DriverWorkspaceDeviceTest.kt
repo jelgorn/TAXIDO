@@ -1014,11 +1014,11 @@ class DriverWorkspaceDeviceTest {
                 path.endsWith("/customer-contact") -> """{"bookingId":"$booking","customer":{"name":"Test customer","phoneNumber":"+421900000000"}}"""
                 path.endsWith("/bookings/history/$booking") -> {
                     val status = completionPaymentStatus ?: throw AuthException(Failure.NOT_FOUND)
-                    """{"ride":{"bookingId":"$booking","status":"COMPLETED","createdAt":"$time","arrivedAt":"$time","startedAt":"$time","endedAt":"$time","vehicleCategory":"ECONOMY","grossTotal":2.46,"currency":"EUR","paymentMethod":"CARD"},"vehicle":null,"payment":{"status":"$status","mode":"GOPAY","environment":"SANDBOX","reconciliation":null}}"""
+                    """{"ride":{"bookingId":"$booking","status":"COMPLETED","createdAt":"$time","arrivedAt":"$time","startedAt":"$time","endedAt":"$time","vehicleCategory":"ECONOMY","grossTotal":2.46,"currency":"EUR"},"vehicle":null,"payment":{"status":"$status","mode":"GOPAY","environment":"SANDBOX","reconciliation":null}}"""
                 }
                 path.endsWith("/earnings/sandbox/$booking") -> {
                     if (completionPaymentStatus != "CAPTURED") throw AuthException(Failure.NOT_FOUND)
-                    """{"bookingId":"$booking","completedAt":"$time","grossAmount":2.46,"platformCommission":0.25,"driverEarning":2.21,"adjustment":0.00,"netDriverEarning":2.21,"currency":"EUR","paymentMethod":"CARD","environment":"SANDBOX","policyVersion":1,"commissionRate":0.10000000,"commissionBasis":"GROSS_TOTAL","rounding":"HALF_UP","paymentStatus":"CAPTURED","status":"CONFIRMED"}"""
+                    """{"bookingId":"$booking","completedAt":"$time","grossAmount":2.46,"platformCommission":0.25,"driverEarning":2.21,"adjustment":0.00,"netDriverEarning":2.21,"currency":"EUR","environment":"SANDBOX","policyVersion":1,"commissionRate":0.10000000,"commissionBasis":"GROSS_TOTAL","rounding":"HALF_UP","paymentStatus":"CAPTURED","status":"CONFIRMED"}"""
                 }
                 path.endsWith("/offers") -> """{"items":[${if (offerVisible && closedOffer != "NOT_FOUND") offerDetailBody() else ""}],"page":0,"size":20,"hasNext":false}"""
                 path.endsWith("/$offer") -> {

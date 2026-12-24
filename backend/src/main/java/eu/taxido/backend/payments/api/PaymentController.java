@@ -13,7 +13,7 @@ public class PaymentController {
     private final GoPayLifecycle goPay;
     public PaymentController(PaymentService payments,GoPayLifecycle goPay) {this.payments=payments;this.goPay=goPay;}
     @GetMapping("/api/v1/payments/methods")
-    ResponseEntity<Methods> methods() {return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Methods(false,payments.cardAdvertised(),"GOPAY"));}
+    ResponseEntity<Methods> methods() {return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Methods(payments.cardAdvertised(),"GOPAY"));}
     @GetMapping("/api/v1/bookings/{id}/payment")
     ResponseEntity<PaymentView> read(@PathVariable UUID id) {return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(payments.own(id));}
     @PostMapping(value="/api/v1/admin/bookings/{id}/refund",consumes=MediaType.APPLICATION_JSON_VALUE)
@@ -32,6 +32,6 @@ public class PaymentController {
         return ResponseEntity.status(result.outcome().equals("QUEUED")?202:200).cacheControl(CacheControl.noStore()).body(result);
     }
     public record ReviewRequest(String reason,String evidenceReference,Long providerPaymentId) { }
-    public record Methods(boolean cash,boolean card,String provider) { }
+    public record Methods(boolean card,String provider) { }
     public record Empty() { }
 }

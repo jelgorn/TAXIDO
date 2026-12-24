@@ -227,8 +227,8 @@ def validate_full_app_fixture(fixture):
                         for k, limit in (('latitude', 90), ('longitude', 180))) for p in route)):
             raise RuntimeError('Approved simulated route must contain two finite WGS84 points')
     identity = fixture.get('identity', {})
-    if type(identity.get('migration')) is not int or identity['migration'] != 70:
-        raise RuntimeError('Full-app requires validated V70 database provenance')
+    if type(identity.get('migration')) is not int or identity['migration'] != 71:
+        raise RuntimeError('Full-app requires validated V71 database provenance')
     if (fixture.get('backend') != 'http://127.0.0.1:18160' or fixture.get('control') != 'http://127.0.0.1:18161'
             or fixture.get('controlledCard') != 'TEST_CLASSPATH_ONLY_NO_HOSTED_CHECKOUT'
             or identity.get('driverId') != fixture['driverId']
@@ -690,9 +690,8 @@ def main(args):
                 raise RuntimeError('DEMO-01 browser gate failed; inspect protected browser log')
             proofs = [json.loads(p.read_text(encoding='utf-8')) for p in
                       (manifest.parent / 'booking-create-browser-results').rglob('demo01-evidence.json')]
-            if ({p['ride']['payment_method'] for p in proofs} != {'CASH', 'CARD'} or len(proofs) != 2
-                    or any(p['identity'] != shared_identity or p['web'] != 'PASS' or p['android'] != 'PASS' for p in proofs)):
-                raise RuntimeError('Both browser/APK proofs must identify the same Spring and PostgreSQL instance')
+            if len(proofs) != 1 or any(p['identity'] != shared_identity or p['web'] != 'PASS' or p['android'] != 'PASS' for p in proofs):
+                raise RuntimeError('The browser/APK proof must identify the same Spring and PostgreSQL instance')
             launch('Ste offline')
             previous = kill_process()
             launch('Ste offline')
@@ -702,7 +701,7 @@ def main(args):
             instrument('persisted-ledger-and-account-switch',
                 'eu.taxido.mobile.LiveDriverDeviceTest#fullDemoRestartAndForeignDriverIsolation',
                 1, ('-e', 'demo01', 'yes'))
-            results.append({'scenario': 'shared-cash-card', 'status': 'PASS', 'browserExitCode': browser_exit,
+            results.append({'scenario': 'shared-card', 'status': 'PASS', 'browserExitCode': browser_exit,
                             'oldPid': int(previous), 'newPid': int(current[0]), 'rides': proofs})
         elif args.test_class:
             extra = ('-e', 'drv02aRecovery', 'yes', '-e', 'operation', args.operation) if args.gate == 'drv02c' else ()

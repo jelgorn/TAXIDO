@@ -52,16 +52,7 @@ test("Web CARD intent/recovery → SYSTEM offer → real Driver APK lifecycle �
   await page.getByRole("button", { name: /^Odsúhlasiť aktuálnu cenu/ }).click();
   await expect(page.getByText("Platba kartou", { exact: true })).toBeVisible();
   await expect(page.getByRole("img", { name: "GoPay", exact: true })).toBeVisible();
-  await expect(page.getByRole("main")).not.toContainText("Hotovosť");
   await expect(page.getByRole("button", { name: "Pokračovať k platbe", exact: true })).toBeEnabled();
-  const csrf = (await context.cookies()).find(cookie => cookie.name === "__Host-XSRF-TOKEN")!;
-  const cash = await page.evaluate(async ({ quoteId, csrf, key }) => {
-    const response = await fetch("/api/v1/bookings", { method: "POST", credentials: "same-origin", redirect: "error",
-      headers: { "Content-Type": "application/json", "X-XSRF-TOKEN": csrf, "Idempotency-Key": key },
-      body: JSON.stringify({ quoteId, paymentMethod: "CASH" }) });
-    return { status: response.status, body: await response.json() };
-  }, { quoteId: quote.quoteId, csrf: csrf.value, key: crypto.randomUUID() });
-  expect(cash.status).toBe(409); expect(cash.body.code).toBe("CASH_NOT_SUPPORTED");
   expect((await control()).bookings).toBe(0); expect((await control()).intents).toBe(0); expect(intentPosts).toBe(0);
   const create = page.waitForRequest(r => new URL(r.url()).pathname === "/api/v1/payment-intents" && r.method() === "POST");
   const created = page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/payment-intents" && r.request().method() === "POST");
@@ -72,7 +63,7 @@ test("Web CARD intent/recovery → SYSTEM offer → real Driver APK lifecycle �
   expect(intentPosts).toBe(1);
   await (await statusRead).finished();
   await page.waitForFunction(() => {
-    const journal = JSON.parse(sessionStorage.getItem("taxido.booking-recovery.v1") ?? '{"records":[]}');
+    const journal = JSON.parse(sessionStorage.getItem("taxido.booking-recovery.v2") ?? '{"records":[]}');
     return journal.records.length === 1 && !journal.records[0].readAttempt;
   });
   await page.reload(); await expect(page.getByRole("heading", { name: "Overujeme platbu", exact: true })).toBeVisible();
@@ -108,6 +99,6 @@ test("Web CARD intent/recovery → SYSTEM offer → real Driver APK lifecycle �
   writeFileSync(join(process.env.TAXIDO_NEXT_AUTH_PRIVATE!, "full-app-browser-evidence.json"), JSON.stringify({
     status: "PASS", bookingId, identity: fixture.identity, states: ["SEARCHING", "ASSIGNED", "ARRIVED", "IN_PROGRESS", "COMPLETED"],
     financialResult: proof.financialResult, externalRequests: external.length, history: "PASS", originalIntentReplay: "PASS",
-    cardOnly: "PASS", cashRejection: "CASH_NOT_SUPPORTED", intentPosts, paymentStatus: "AUTHORIZED_NOT_SETTLED",
+    intentPosts, paymentStatus: "AUTHORIZED_NOT_SETTLED",
   }, null, 2) + "\n");
 });

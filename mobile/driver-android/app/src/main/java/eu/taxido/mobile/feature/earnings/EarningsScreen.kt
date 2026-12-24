@@ -320,8 +320,6 @@ private fun EarningEntry(earning: DriverEarning, time: DateTimeFormatter) {
             .fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
                 DriverText(time.format(earning.completedAt), 15)
-                if (earning.sandbox == null) DriverText(if (earning.paymentMethod == EarningsPaymentMethod.CASH) "Hotovosť" else "Karta", 13,
-                    color = DriverStyle.muted)
                 DriverText(earningStatus(earning.status), 13, color = DriverStyle.muted)
             }
             DriverText(formatEarnings(earning.sandbox?.netDriverEarning ?: earning.driverEarning), 17, true)

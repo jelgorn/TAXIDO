@@ -91,7 +91,7 @@ class BookingCreationIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("9").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(61);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(62);
         // Fixture setup runs on the test thread. Reuse its connection across JDBC statements.
         migrationSource=new SingleConnectionDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD,true);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
@@ -110,6 +110,7 @@ class BookingCreationIntegrationTest {
     @Autowired private ObjectMapper mapper;
     @Autowired private MutableClock clock;
     @Autowired private BookingService bookings;
+    @Autowired private org.springframework.transaction.PlatformTransactionManager transactions;
     @Autowired private PricingRepository prices;
     @Autowired private eu.taxido.backend.payments.infrastructure.GoPayPaymentGateway provider;
     private eu.taxido.backend.payments.infrastructure.GoPayPaymentGateway.State providerState;
@@ -155,13 +156,14 @@ class BookingCreationIntegrationTest {
     }
 
     @Test void quoteFromLocalGoogleRoutesCreatesSearchingCardBookingWithAllSnapshotsAndAudit() throws Exception {
-        var response=create(quote,key(),customer);assertThat(response.statusCode()).isEqualTo(201);var b=tree(response);String id=b.get("bookingId").asString();
+        var created=create(quote,key(),customer);assertThat(created.statusCode()).isEqualTo(200);assertThat(tree(created).get("status").asString()).isEqualTo("BOOKING_CREATED");
+        String id=tree(created).get("bookingId").asString();var response=get(id,customer);assertThat(response.statusCode()).isEqualTo(200);var b=tree(response);
         assertThat(b.get("quoteId").asString()).isEqualTo(quote);assertThat(b.get("status").asString()).isEqualTo("SEARCHING");
-        assertThat(b.get("paymentMethod").asString()).isEqualTo("CARD");assertThat(b.get("contact").get("name").asString()).isEqualTo("Test Customer");
+        assertThat(b.has("paymentMethod")).isFalse();assertThat(b.get("contact").get("name").asString()).isEqualTo("Test Customer");
         assertThat(b.get("contact").get("phoneNumber").asString()).isEqualTo("+421900123456");
         assertThat(b.get("price").get("grossTotal").asDecimal()).isEqualByComparingTo("1.23");assertThat(b.get("price").get("currency").asString()).isEqualTo("EUR");
-        assertThat(response.headers().firstValue("location")).contains(API+"/"+id);assertThat(response.headers().firstValue("cache-control")).contains("no-store");
-        var expected=(tools.jackson.databind.node.ObjectNode)b.deepCopy();expected.set("payment",tree(request("GET",API+"/"+id+"/payment",null,customer.token(),null,null,new LinkedHashMap<>())));assertThat(tree(get(id,customer))).isEqualTo(expected);assertCounts(1,2,1,1);assertThat(ROUTING.calls.get()).isEqualTo(1);
+        assertThat(response.headers().firstValue("cache-control")).contains("no-store");
+        assertThat(b.get("payment")).isEqualTo(tree(getPath(API+"/"+id+"/payment",customer)));assertCounts(1,2,1,1);assertThat(ROUTING.calls.get()).isEqualTo(1);
         assertThat(runtime.queryForObject("SELECT actor_account_id FROM taxido.booking_transition_audit",UUID.class)).isEqualTo(customer.id());
         assertThat(runtime.queryForObject("SELECT previous_state FROM taxido.booking_transition_audit",String.class)).isNull();
         assertThat(runtime.queryForObject("SELECT b.quote_snapshot=q.snapshot FROM taxido.booking b JOIN taxido.pricing_quote q ON q.id=b.quote_id",Boolean.class)).isTrue();
@@ -178,7 +180,11 @@ class BookingCreationIntegrationTest {
         String quoteJson=runtime.queryForObject("SELECT snapshot::text FROM taxido.pricing_quote",String.class);
         String receiptJson=runtime.queryForObject("SELECT response_snapshot::text FROM taxido.booking_creation_idempotency",String.class);
         assertThat(mapper.readTree(quoteJson).has("route")).isFalse();
-        assertThat(mapper.readTree(receiptJson).get("stops").size()).isZero();
+        var receipt=mapper.readTree(receiptJson);
+        for(String field:List.of("bookingId","customerId","quoteId","status","createdAt","contact"))assertThat(receipt.get(field)).isEqualTo(b.get(field));
+        assertThat(receipt.get("price").get("grossTotal").asDecimal()).isEqualByComparingTo(b.get("price").get("grossTotal").asDecimal());
+        assertThat(receipt.get("paymentMethod").asString()).isEqualTo("CARD");
+        assertThat(receipt.get("stops").size()).isZero();
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote_route",Integer.class)).isOne();
     }
 
@@ -204,13 +210,14 @@ class BookingCreationIntegrationTest {
     @Test void corruptCreationReceiptCannotReturnDataOrCreateADuplicateBooking() throws Exception {
         String requestKey=key();
         var created=create(quote,requestKey,customer);
-        assertThat(created.statusCode()).isEqualTo(201);
+        assertThat(created.statusCode()).isEqualTo(200);
+        UUID intentId=UUID.fromString(tree(created).get("intentId").asString());
+        var transaction=new org.springframework.transaction.support.TransactionTemplate(transactions);
+        var replay=transaction.execute(tx->bookings.createAuthorizedCard(UUID.fromString(quote),intentId));
+        assertThat(replay.bookingId().toString()).isEqualTo(tree(created).get("bookingId").asString());assertCounts(1,2,1,1);
         migration.update("UPDATE taxido.booking_creation_idempotency SET response_snapshot=response_snapshot-'price'");
-        UUID intentId=UUID.nameUUIDFromBytes((customer.id()+":"+requestKey).getBytes(StandardCharsets.UTF_8));
-        var replay=post(API,Map.of("quoteId",quote,"paymentMethod","CARD"),customer,intentId.toString());
-        assertThat(replay.statusCode()).isEqualTo(503);
-        assertThat(tree(replay).get("code").asString()).isEqualTo("BOOKINGS_UNAVAILABLE");
-        assertThat(replay.body()).doesNotContain("Test Customer");
+        assertThatThrownBy(()->transaction.execute(tx->bookings.createAuthorizedCard(UUID.fromString(quote),intentId)))
+                .isInstanceOf(DataRetrievalFailureException.class).hasMessage("Invalid stored booking creation receipt.");
         assertCounts(1,2,1,1);
     }
 
@@ -254,7 +261,7 @@ class BookingCreationIntegrationTest {
     }
     @Test void foreignQuoteIs404AndCannotBeConsumedByAnotherCustomer() throws Exception {
         var response=create(quote,key(),other);assertThat(response.statusCode()).isEqualTo(404);assertThat(tree(response).get("code").asString()).isEqualTo("QUOTE_NOT_FOUND");
-        assertCounts(0,0,0,0);assertThat(create(quote,key(),customer).statusCode()).isEqualTo(201);
+        assertCounts(0,0,0,0);assertThat(create(quote,key(),customer).statusCode()).isEqualTo(200);
     }
     @Test void expiryAtExactBoundaryRejectsNewBooking() throws Exception {
         var q=tree(getPath("/api/v1/quotes/"+quote,customer));clock.now=Instant.parse(q.get("expiresAt").asString());
@@ -271,50 +278,47 @@ class BookingCreationIntegrationTest {
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.payment_intent WHERE quote_id=?",Integer.class,quoteId)).isZero();
         assertCounts(0,0,0,0);
     }
-    @ParameterizedTest @ValueSource(strings={"CASH","CARD","ONLINE","cash",""})
-    void unsupportedPaymentNeverSimulatesSuccessfulPayment(String method) throws Exception {
-        assertThat(post(API,Map.of("quoteId",quote,"paymentMethod",method),customer,key()).statusCode()).isEqualTo(java.util.Set.of("CASH","CARD").contains(method)?409:400);assertCounts(0,0,0,0);
+    @Test void bookingCannotBeCreatedDirectlyWithoutAPaymentIntent() throws Exception {
+        assertThat(post(API,Map.of("quoteId",quote),customer,key()).statusCode()).isEqualTo(403);assertCounts(0,0,0,0);
     }
     @ParameterizedTest @ValueSource(strings={"customerId","driverId","vehicleId","price","currency","tariffVersionId","status","pickup","stops","paid"})
     void clientCannotOverrideQuoteOrBookingAuthority(String field) throws Exception {
-        var input=new HashMap<String,Object>(body(quote));input.put(field,"untrusted");assertThat(post(API,input,customer,key()).statusCode()).isEqualTo(400);assertCounts(0,0,0,0);
+        var input=new HashMap<String,Object>(body(quote));input.put(field,"untrusted");assertThat(post("/api/v1/payment-intents",input,customer,key()).statusCode()).isEqualTo(400);assertCounts(0,0,0,0);
     }
     @Test void immutableContactAndPriceDoNotChangeAfterProfileEditOrTariffRetirement() throws Exception {
-        var created=tree(create(quote,key(),customer));String id=created.get("bookingId").asString();
+        String id=tree(create(quote,key(),customer)).get("bookingId").asString();var original=tree(get(id,customer));
         assertThat(request("PATCH","/api/v1/customers/me",Map.of("firstName","Updated","lastName","Name","phoneNumber","+421900654321"),customer.token(),null,null,new LinkedHashMap<>()).statusCode()).isEqualTo(200);
         assertThat(post(TARIFFS+"/"+tariffId+"/retire",null,admin,null).statusCode()).isEqualTo(200);
-        var expected=(tools.jackson.databind.node.ObjectNode)created.deepCopy();
-        expected.set("payment",tree(request("GET",API+"/"+id+"/payment",null,customer.token(),null,null,new LinkedHashMap<>())));
-        assertThat(tree(get(id,customer))).isEqualTo(expected);assertThat(runtime.queryForObject("SELECT contact_name FROM taxido.booking",String.class)).isEqualTo("Test Customer");
+        assertThat(tree(get(id,customer))).isEqualTo(original);assertThat(runtime.queryForObject("SELECT contact_name FROM taxido.booking",String.class)).isEqualTo("Test Customer");
     }
     @Test void pickupAndDropoffCoordinatesAndOrderAreCopiedFromAuthoritativeQuote() throws Exception {
-        var q=createQuote(customer,false);var b=tree(create(q,key(),customer));var stops=b.get("stops");assertThat(stops.size()).isEqualTo(2);
+        var q=createQuote(customer,false);var b=tree(get(tree(create(q,key(),customer)).get("bookingId").asString(),customer));var stops=b.get("stops");assertThat(stops.size()).isEqualTo(2);
         assertThat(stops.get(0).get("position").asInt()).isZero();assertThat(stops.get(0).get("latitude").asDecimal()).isEqualByComparingTo("48.1");
         assertThat(stops.get(1).get("position").asInt()).isEqualTo(1);assertThat(stops.get(1).get("latitude").asDecimal()).isEqualByComparingTo("48.4");
         assertThat(stops.get(0).get("kind").asString()).isEqualTo("PICKUP");assertThat(stops.get(1).get("kind").asString()).isEqualTo("DROPOFF");
-        assertThat(tree(get(b.get("bookingId").asString(),customer)).get("stops")).isEqualTo(stops);assertCounts(1,2,1,1);
+        assertCounts(1,2,1,1);
     }
     @Test void sameKeyAndSemanticRequestReturnExactOriginalResultOnlyOnce() throws Exception {
         String key=key();var first=create(quote,key,customer);var second=create(quote,key,customer);
-        assertThat(first.statusCode()).isEqualTo(201);assertThat(second.statusCode()).isEqualTo(201);assertThat(second.body()).isEqualTo(first.body());assertCounts(1,2,1,1);
+        assertThat(first.statusCode()).isEqualTo(200);assertThat(second.statusCode()).isEqualTo(200);assertThat(second.body()).isEqualTo(first.body());assertCounts(1,2,1,1);
         assertThat(runtime.queryForObject("SELECT octet_length(key_hash) FROM taxido.booking_creation_idempotency",Integer.class)).isEqualTo(32);
     }
     @Test void retryAfterQuoteExpiryAndContactChangeStillReturnsOriginalResponse() throws Exception {
         String key=key();var original=create(quote,key,customer);request("PATCH","/api/v1/customers/me",Map.of("firstName","Different"),customer.token(),null,null,new LinkedHashMap<>());
-        clock.now=clock.now.plusSeconds(360);var retried=create(quote,key,customer);assertThat(retried.statusCode()).isEqualTo(201);assertThat(retried.body()).isEqualTo(original.body());assertCounts(1,2,1,1);
+        clock.now=clock.now.plusSeconds(360);var retried=create(quote,key,customer);assertThat(retried.statusCode()).isEqualTo(200);assertThat(retried.body()).isEqualTo(original.body());assertCounts(1,2,1,1);
     }
     @Test void sameKeyWithDifferentQuoteConflictsWithoutConsumingSecondQuote() throws Exception {
-        String key=key(),secondQuote=createQuote(customer,false);assertThat(create(quote,key,customer).statusCode()).isEqualTo(201);
+        String key=key(),secondQuote=createQuote(customer,false);assertThat(create(quote,key,customer).statusCode()).isEqualTo(200);
         var conflict=create(secondQuote,key,customer);assertThat(conflict.statusCode()).isEqualTo(409);assertThat(tree(conflict).get("code").asString()).isEqualTo("IDEMPOTENCY_CONFLICT");
-        assertThat(create(secondQuote,key(),customer).statusCode()).isEqualTo(201);assertCounts(2,4,2,2);
+        assertThat(create(secondQuote,key(),customer).statusCode()).isEqualTo(200);assertCounts(2,4,2,2);
     }
     @Test void anotherKeyCannotConsumeTheSameQuoteAgain() throws Exception {
-        assertThat(create(quote,key(),customer).statusCode()).isEqualTo(201);var response=create(quote,key(),customer);assertThat(response.statusCode()).isEqualTo(409);
+        assertThat(create(quote,key(),customer).statusCode()).isEqualTo(200);var response=create(quote,key(),customer);assertThat(response.statusCode()).isEqualTo(409);
         assertThat(tree(response).get("code").asString()).isEqualTo("QUOTE_ALREADY_USED");assertCounts(1,2,1,1);
     }
     @Test void idempotencyKeysAreScopedToAccountAndOperation() throws Exception {
         String shared=key(),otherQuote=createQuote(other,false);
-        assertThat(create(quote,shared,customer).statusCode()).isEqualTo(201);assertThat(create(otherQuote,shared,other).statusCode()).isEqualTo(201);assertCounts(2,4,2,2);
+        assertThat(create(quote,shared,customer).statusCode()).isEqualTo(200);assertThat(create(otherQuote,shared,other).statusCode()).isEqualTo(200);assertCounts(2,4,2,2);
     }
     @ParameterizedTest @ValueSource(strings={"", "short", "key with spaces rejected", "one,two"})
     void invalidOrMissingIdempotencyHeaderIsControlled400(String value) throws Exception {
@@ -322,20 +326,20 @@ class BookingCreationIntegrationTest {
         assertThat(create(quote,"x".repeat(129),customer).statusCode()).isEqualTo(400);assertCounts(0,0,0,0);
     }
     @Test void duplicateHeaderValuesAreRejected() throws Exception {
-        var r=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+API)).header("Authorization","Bearer "+customer.token()).header("Content-Type","application/json")
+        var r=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/payment-intents")).header("Authorization","Bearer "+customer.token()).header("Content-Type","application/json")
                 .header("Idempotency-Key",key()).header("Idempotency-Key",key()).POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body(quote)))).build();
         try(var client=HttpClient.newHttpClient()) {assertThat(client.send(r,HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(400);}assertCounts(0,0,0,0);
     }
     @Test void parallelSameKeyRetriesReplayOneBooking() throws Exception {
         String key=key();var responses=race(()->create(quote,key,customer),()->create(quote,key,customer));
-        assertThat(responses).allSatisfy(r->assertThat(r.statusCode()).isEqualTo(201));assertThat(responses.get(0).body()).isEqualTo(responses.get(1).body());assertCounts(1,2,1,1);
+        assertThat(responses).allSatisfy(r->assertThat(r.statusCode()).isEqualTo(200));assertThat(responses.get(0).body()).isEqualTo(responses.get(1).body());assertCounts(1,2,1,1);
     }
     @Test void parallelDifferentKeysOnOneQuoteHaveOneWinner() throws Exception {
-        var responses=race(()->create(quote,key(),customer),()->create(quote,key(),customer));assertThat(responses.stream().map(HttpResponse::statusCode).toList()).containsExactlyInAnyOrder(201,409);assertCounts(1,2,1,1);
+        var responses=race(()->create(quote,key(),customer),()->create(quote,key(),customer));assertThat(responses.stream().map(HttpResponse::statusCode).toList()).containsExactlyInAnyOrder(200,409);assertCounts(1,2,1,1);
     }
     @Test void parallelDifferentQuotesOnOneKeyHaveOneWinnerAndNoLostIdempotency() throws Exception {
         String key=key(),secondQuote=createQuote(customer,false);var responses=race(()->create(quote,key,customer),()->create(secondQuote,key,customer));
-        assertThat(responses.stream().map(HttpResponse::statusCode).toList()).containsExactlyInAnyOrder(201,409);assertCounts(1,2,1,1);
+        assertThat(responses.stream().map(HttpResponse::statusCode).toList()).containsExactlyInAnyOrder(200,409);assertCounts(1,2,1,1);
     }
     @ParameterizedTest @ValueSource(strings={"booking","stop","audit","idempotency"})
     void everyCreationStageRollsBackAndAllowsSafeRetryAfterFailure(String stage) throws Exception {
@@ -346,7 +350,7 @@ class BookingCreationIntegrationTest {
         if(stage.equals("idempotency")) doAnswer(i->{if(failed.compareAndSet(false,true)) throw failure();return i.callRealMethod();}).when(repository).complete(any(),any(),any(),any());
         String key=key();assertThatThrownBy(()->create(quote,key,customer)).isInstanceOf(DataAccessResourceFailureException.class);assertCounts(0,0,0,0);assertThat(runtime.queryForObject("SELECT status FROM taxido.payment_intent",String.class)).isEqualTo("AUTHORIZED");
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote WHERE id=?",Integer.class,UUID.fromString(quote))).isEqualTo(1);
-        assertThat(create(quote,key,customer).statusCode()).isEqualTo(201);assertCounts(1,2,1,1);
+        assertThat(create(quote,key,customer).statusCode()).isEqualTo(200);assertCounts(1,2,1,1);
     }
     @Test void clientLosingHttpResponseCanRetryAfterCommitWithoutDuplication() throws Exception {
         String key=key();UUID intentId=UUID.nameUUIDFromBytes((customer.id()+":"+key).getBytes(StandardCharsets.UTF_8));byte[] bytes=mapper.writeValueAsString(Map.of("intentId",intentId,"quoteId",quote)).getBytes(StandardCharsets.UTF_8);
@@ -357,7 +361,7 @@ class BookingCreationIntegrationTest {
             assertThat(count("payment_intent")).isEqualTo(1);
             // Close without reading any HTTP response: the caller never learns the creation result.
         }
-        var retried=create(quote,key,customer);assertThat(retried.statusCode()).isEqualTo(201);assertCounts(1,2,1,1);
+        var retried=create(quote,key,customer);assertThat(retried.statusCode()).isEqualTo(200);assertCounts(1,2,1,1);
         assertThat(tree(retried).get("bookingId").asString()).isEqualTo(runtime.queryForObject("SELECT id::text FROM taxido.booking",String.class));
     }
     @Test void foreignBookingAndMissingBookingAreIndistinguishable404() throws Exception {
@@ -371,8 +375,8 @@ class BookingCreationIntegrationTest {
     }
     @Test void cookieBookingRequiresCsrfAndExistingRoleProtection() throws Exception {
         csrf();assertThat(request("POST","/api/v1/web/auth/login",Map.of("email",customer.email(),"password",PASSWORD),null,null,jar.get(cookies.csrfCookieName()),jar).statusCode()).isEqualTo(204);
-        assertThat(request("POST",API,body(quote),null,key(),null,jar).statusCode()).isEqualTo(403);csrf();String key=key();
-        assertThat(request("POST",API,body(quote),null,key,"invalid",jar).statusCode()).isEqualTo(403);
+        assertThat(request("POST","/api/v1/payment-intents",body(quote),null,key(),null,jar).statusCode()).isEqualTo(403);csrf();String key=key();
+        assertThat(request("POST","/api/v1/payment-intents",body(quote),null,key,"invalid",jar).statusCode()).isEqualTo(403);
         UUID intentId=UUID.randomUUID();var created=request("POST","/api/v1/payment-intents",Map.of("intentId",intentId,"quoteId",quote),null,key,jar.get(cookies.csrfCookieName()),jar);assertThat(created.statusCode()).isEqualTo(200);goPayWorker.runBatch();goPayWorker.runBatch();String id=tree(request("GET","/api/v1/payment-intents/"+intentId,null,null,null,null,jar)).get("bookingId").asString();
         assertThat(request("GET",API+"/"+id,null,null,null,null,jar).statusCode()).isEqualTo(200);
         assertThat(request("GET",API+"/"+id,null,customer.token(),null,null,jar).statusCode()).isEqualTo(400);assertCounts(1,2,1,1);
@@ -385,7 +389,7 @@ class BookingCreationIntegrationTest {
         assertThat(getPath(API+"/"+id+"/dispatch",other).statusCode()).isEqualTo(403);
     }
     @Test void v10UpgradeRepeatAndRuntimeCanOnlyAppendBookingHistory() throws Exception {
-        create(quote,key(),customer);assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("70");
+        create(quote,key(),customer);assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("71");
         for(String table:List.of("booking","booking_stop","booking_transition_audit","booking_creation_idempotency")) {
             for(String sql:List.of("DELETE FROM taxido."+table,"TRUNCATE taxido."+table,"DROP TABLE taxido."+table,"ALTER TABLE taxido."+table+" ADD bad integer")) assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         }
@@ -407,12 +411,12 @@ class BookingCreationIntegrationTest {
     }
 
 
-    @Test void demoCardPersistsRealMethodSnapshotAndAuthorizationAndOwnerScopedRead() throws Exception {
+    @Test void cardPersistsPaymentSnapshotAndAuthorizationAndOwnerScopedRead() throws Exception {
         
         var response=processedIntent(key(),key(),customer);assertThat(response.statusCode()).isEqualTo(200);
         String id=tree(response).get("bookingId").asString();
         var payment=getPath(API+"/"+id+"/payment",customer);assertThat(payment.statusCode()).isEqualTo(200);assertThat(payment.headers().firstValue("Cache-Control")).contains("no-store");
-        assertThat(tree(payment).get("status").asString()).isEqualTo("AUTHORIZED");assertThat(tree(payment).get("method").asString()).isEqualTo("CARD");
+        assertThat(tree(payment).get("status").asString()).isEqualTo("AUTHORIZED");assertThat(tree(payment).has("method")).isFalse();
         assertThat(tree(payment).get("amount").asDecimal()).isEqualByComparingTo(tree(response).get("amount").asDecimal());
         assertThat(getPath(API+"/"+id+"/payment",other).statusCode()).isEqualTo(404);assertThat(getPath(API+"/"+id+"/payment",driver).statusCode()).isEqualTo(403);
         assertThat(bookings.dispatchRead(UUID.fromString(id)).orElseThrow().paymentAuthorized()).isTrue();
@@ -441,9 +445,9 @@ class BookingCreationIntegrationTest {
         assertThat(post(path,Map.of(),customer,key).body()).isEqualTo(result.body());assertCounts(1,2,1,1);
         org.mockito.Mockito.verify(provider,org.mockito.Mockito.times(1)).create(any(),org.mockito.ArgumentMatchers.anyLong(),org.mockito.ArgumentMatchers.anyString());
     }
-    @Test void retiredDemoApiCannotSettleVerifiedCardOrAdvertiseCash() throws Exception {
+    @Test void retiredDemoApiCannotSettleVerifiedCardAndMethodsAdvertiseOnlyCard() throws Exception {
         String id=tree(create(quote,key(),customer)).get("bookingId").asString();
-        var methods=tree(getPath("/api/v1/payments/methods",customer));assertThat(methods.get("cash").asBoolean()).isFalse();assertThat(methods.get("card").asBoolean()).isTrue();
+        var methods=tree(getPath("/api/v1/payments/methods",customer));assertThat(mapper.convertValue(methods,Map.class)).isEqualTo(Map.of("card",true,"provider","GOPAY"));
         assertThat(post("/api/v1/admin/demo-payments/"+id+"/settle",Map.of(),admin,key()).statusCode()).isEqualTo(404);
         assertThat(count("payment_record")).isEqualTo(1);assertThat(tree(getPath(API+"/"+id+"/payment",customer)).get("status").asString()).isEqualTo("AUTHORIZED");
     }
@@ -510,8 +514,7 @@ class BookingCreationIntegrationTest {
         assertThatThrownBy(()->migration.execute("UPDATE taxido.payment_intent_event SET outcome='SUCCESS'")).isInstanceOf(DataAccessException.class);
         assertCounts(1,2,1,1);
     }
-    @Test void newCardCannotBypassIntentAndUncertainQuoteCannotBecomeCash() throws Exception {
-        assertThat(post(API,Map.of("quoteId",quote,"paymentMethod","CARD"),customer,key()).statusCode()).isEqualTo(409);
+    @Test void uncertainQuoteCannotStartAnotherIntent() throws Exception {
         providerState=eu.taxido.backend.payments.infrastructure.GoPayPaymentGateway.State.CREATED;processedIntent(key(),key(),customer);
         assertThat(create(quote,key(),customer).statusCode()).isEqualTo(409);assertCounts(0,0,0,0);
     }
@@ -572,7 +575,7 @@ class BookingCreationIntegrationTest {
     private void assertCounts(int booking,int stops,int audit,int idem) {assertThat(count("booking")).isEqualTo(booking);assertThat(count("booking_stop")).isEqualTo(stops);assertThat(count("booking_transition_audit")).isEqualTo(audit);assertThat(count("booking_creation_idempotency")).isEqualTo(idem);}
     private int count(String table) {return runtime.queryForObject("SELECT count(*) FROM taxido."+table,Integer.class);}
     private String key() {return UUID.randomUUID().toString();}
-    private Map<String,Object> body(String q) {return Map.of("quoteId",q,"paymentMethod","CASH");}
+    private Map<String,Object> body(String q) {return Map.of("intentId",key(),"quoteId",q);}
     private String createQuote(Actor actor,boolean stops) throws Exception {
         var input=new HashMap<String,Object>();input.put("pickup",Map.of("latitude",48.1,"longitude",17.1));input.put("dropoff",Map.of("latitude",48.4,"longitude",17.4));input.put("serviceType","TAXI");input.put("vehicleCategory","ECONOMY");
         var response=post("/api/v1/quotes",input,actor,null);assertThat(response.statusCode()).isEqualTo(201);return tree(response).get("quoteId").asString();

@@ -55,7 +55,7 @@ class EarningsPeriodDeviceTest {
     private val history = EarningsPage(listOf("22.10", "12.35", "31.20").mapIndexed { index, amount ->
         val booking = UUID(1, 9L - index)
         DriverEarning(booking, booking, today.minusDays(index.toLong()).atTime(LocalTime.of(15 - index, 20)).toInstant(ZoneOffset.UTC),
-            EarningsPaymentMethod.CARD, "EUR", BigDecimal(amount), BigDecimal("0.00"), BigDecimal(amount), EarningsStatus.CONFIRMED,
+            "EUR", BigDecimal(amount), BigDecimal("0.00"), BigDecimal(amount), EarningsStatus.CONFIRMED,
             SandboxEarningTerms(1, BigDecimal("0.00"), "CAPTURED", BigDecimal("0.00"), BigDecimal(amount)))
     }, 0, 20, false)
     private val content = EarningsState.Ready(days.values.toList().total().copy(sandbox = SandboxEarningsScope(today, days.getValue(today), 0)),

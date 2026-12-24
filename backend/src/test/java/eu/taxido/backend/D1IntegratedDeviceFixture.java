@@ -39,7 +39,7 @@ final class D1IntegratedDeviceFixture extends AndroidActiveRideDeviceFixture {
     @Override Object operation(String path) throws Exception {
         if(path.startsWith("/d1/book/")) {
             require(first==null);first=current=UUID.fromString(path.substring("/d1/book/".length()));
-            require(count("booking","id=? AND status='SEARCHING' AND payment_method='CASH'",first)==1);
+            require(count("booking","id=? AND status='SEARCHING'",first)==1);
             require(count("booking","true")==1);
             quoteSnapshot=env.sql.queryForObject("SELECT to_jsonb(q)::text FROM taxido.pricing_quote q JOIN taxido.booking b ON b.quote_id=q.id WHERE b.id=?",String.class,first);
             return Map.of("adopted",true);

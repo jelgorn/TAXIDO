@@ -108,7 +108,7 @@ for (const change of ["edit", "clear", "navigation", "logout", "account"]) test(
     } else if (change === "clear") {
       await page.getByRole("button", { name: "Odstrániť cieľ", exact: true }).click();
     } else if (change === "navigation") {
-      await page.getByRole("link", { name: "Pomoc", exact: true }).first().click(); await expect(page).toHaveURL(/pomoc$/); await page.goBack();
+      await page.getByRole("banner").getByRole("link", { name: "Pomoc a podpora", exact: true }).click(); await expect(page).toHaveURL(/pomoc$/); await page.goBack();
     } else {
       state.logged = change === "account"; state.account = "22222222-2222-4222-8222-222222222222";
       await page.evaluate(kind => { const channel = new BroadcastChannel("taxido-web-session"); channel.postMessage(kind); channel.close(); }, change === "logout" ? "logout" : "changed");

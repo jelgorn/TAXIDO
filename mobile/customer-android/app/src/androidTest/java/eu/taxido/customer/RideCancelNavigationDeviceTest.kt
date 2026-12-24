@@ -44,7 +44,7 @@ class RideCancelNavigationDeviceTest {
     private val created = "2026-10-29T12:00:00Z"
 
     private fun detail(id: UUID, status: String) = """{"bookingId":"$id","customerId":"33e4567e-e89b-12d3-a456-426614174000",
-        "quoteId":"$quoteId","status":"$status","paymentMethod":"CASH","createdAt":"$created",
+        "quoteId":"$quoteId","status":"$status","createdAt":"$created",
         "contact":{"name":"Test","phoneNumber":"+421900000001"},
         "price":{"tariffVersionId":"53e4567e-e89b-12d3-a456-426614174000","vehicleCategory":"ECONOMY","currency":"EUR","netTotal":2.00,"vatTotal":0.46,"grossTotal":2.46},
         "stops":[{"position":0,"kind":"PICKUP","latitude":48.1,"longitude":17.1},{"position":1,"kind":"DROPOFF","latitude":48.2,"longitude":17.2}]}"""
@@ -69,7 +69,7 @@ class RideCancelNavigationDeviceTest {
                     detailB -> detail(b, "EXPIRED")
                     active -> """{"items":[],"nextCursor":null}"""
                     history -> """{"items":[{"bookingId":"$a","quoteId":"$quoteId","status":"CANCELLED","createdAt":"$created",
-                        "paymentMethod":"CASH","vehicleCategory":"ECONOMY","currency":"EUR","grossTotal":2.46}],"nextCursor":null}"""
+                        "vehicleCategory":"ECONOMY","currency":"EUR","grossTotal":2.46}],"nextCursor":null}"""
                     else -> error("Unexpected booking request")
                 }
             }

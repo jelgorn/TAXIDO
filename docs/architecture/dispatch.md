@@ -18,7 +18,7 @@ Booking/Offer/Reservation zostávajú autoritami business stavu. `automatic_disp
 
 ## Transakcie a recovery
 
-1. Bounded discovery nájde SEARCHING booking s budúcim nenulovým deadline a trvalo overenou GoPay CARD autorizáciou; historické CASH sa iba čítajú a nevstupujú do nového dispatchu. Obnovuje aj splatný AUTO workflow.
+1. Bounded discovery nájde SEARCHING booking s budúcim nenulovým deadline a trvalo overenou GoPay CARD autorizáciou. Obnovuje aj splatný AUTO workflow.
 2. Krátka REQUIRES_NEW transakcia zamkne Booking SKIP LOCKED a následne workflow SKIP LOCKED. Nový náhodný owner + zvýšená generácia + DB lease určujú jediný aktuálny claim. Pri objednávke s historickou ponukou a bez workflow vznikne TERMINAL stav s dôvodom MANUAL_HISTORY. Existujúci MANUAL_TAKEOVER ostáva mimo automatickej koordinácie.
 3. `prepareAutomatic` pod business lockmi overí skutočný Booking a všetky jeho ponuky. Neakčná fyzická OFFERED sa najprv bezpečne uzavrie cez existujúcu reconciliation logiku. Ak ešte existuje akčná ponuka, nastaví WAITING_OFFER a nič ďalšie neposiela.
 4. Bez akčnej ponuky skontroluje deadline, response window, maximálny počet evaluation a vek workflow. Zapíše začiatok evaluation. Booking bez deadline je fail-closed; historická semantika Bookings sa nemení.

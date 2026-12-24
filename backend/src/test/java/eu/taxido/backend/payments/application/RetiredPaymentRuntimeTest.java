@@ -35,9 +35,8 @@ class RetiredPaymentRuntimeTest {
     @Test void noNewDispatchOrBindingCanImportHistoricalSyntheticAuthorization() {
         var repository=mock(PaymentRepository.class);var bookings=mock(BookingPaymentAccess.class);var accounts=mock(IdentityAccountAccess.class);
         var service=new PaymentService(repository,bookings,accounts,mock(eu.taxido.backend.payments.repository.GoPayOperationRepository.class),mock(eu.taxido.backend.payments.infrastructure.GoPayConfiguration.class),mock(NativeCheckoutAdmission.class));
-        assertThat(service.cardEnabled()).isFalse();assertThat(service.dispatchAuthorized(UUID.randomUUID(),"CASH")).isFalse();
-        assertThat(service.dispatchAuthorized(UUID.randomUUID(),"CARD")).isFalse();
-        assertThatThrownBy(()->service.bindAuthorized(UUID.randomUUID(),"ignored",new AuthorizedIntentAccess.Authorization(UUID.randomUUID(),java.time.Instant.now(),UUID.randomUUID())))
+        assertThat(service.cardEnabled()).isFalse();assertThat(service.dispatchAuthorized(UUID.randomUUID())).isFalse();
+        assertThatThrownBy(()->service.bindAuthorized(UUID.randomUUID(),new AuthorizedIntentAccess.Authorization(UUID.randomUUID(),java.time.Instant.now(),UUID.randomUUID())))
                 .isInstanceOf(PaymentException.class);
         verify(repository).authorized(any());verifyNoMoreInteractions(repository);verifyNoInteractions(bookings,accounts);
         assertThat(PaymentRepository.authorizedBookingsSql()).contains("mode='GOPAY'");

@@ -40,7 +40,7 @@ class CoveredCheckoutDeviceTest {
         val gateway = PaymentIntent(UUID.randomUUID(), UUID.randomUUID(), "2.46".toBigDecimal(), PaymentIntentStatus.PENDING_AUTHORIZATION,
             now, now.plusSeconds(300), null, null, 1, URI("https://gw.sandbox.gopay.com/gw/v3/checkout?token=controlled-not-opened"), "SANDBOX")
         val booking = BookingJson.view("""{"bookingId":"${UUID.randomUUID()}","customerId":"${UUID.randomUUID()}","quoteId":"${gateway.quoteId}",
-            "status":"SEARCHING","paymentMethod":"CASH","createdAt":"$now","contact":{"name":"Test","phoneNumber":"+421900000001"},
+            "status":"SEARCHING","createdAt":"$now","contact":{"name":"Test","phoneNumber":"+421900000001"},
             "price":{"tariffVersionId":"${UUID.randomUUID()}","vehicleCategory":"ECONOMY","currency":"EUR","netTotal":2.00,"vatTotal":0.46,"grossTotal":2.46},
             "stops":[{"position":0,"kind":"PICKUP","latitude":48.1,"longitude":17.1},{"position":1,"kind":"DROPOFF","latitude":48.2,"longitude":17.2}]}""")
         val state = mutableStateOf(BookingState(ready = true, cardAvailable = true, busy = true, committing = true))

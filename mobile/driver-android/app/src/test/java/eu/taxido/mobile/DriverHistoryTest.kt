@@ -21,7 +21,7 @@ class DriverHistoryTest {
     private fun ride(id: UUID) = """
         {"bookingId":"$id","status":"COMPLETED","createdAt":"2026-11-26T10:00:00Z",
         "arrivedAt":"2026-11-26T10:01:00Z","startedAt":"2026-11-26T10:02:00Z","endedAt":"2026-11-26T10:10:00Z",
-        "vehicleCategory":"ECONOMY","grossTotal":12.70,"currency":"EUR","paymentMethod":"CARD","trip":{"distanceMeters":2200,"durationSeconds":600}}
+        "vehicleCategory":"ECONOMY","grossTotal":12.70,"currency":"EUR","trip":{"distanceMeters":2200,"durationSeconds":600}}
     """.trimIndent()
     private fun page(items: String, number: Int, more: Boolean) =
         DriverHistoryJson.page("""{"items":[$items],"page":$number,"size":10,"hasMore":$more}""", number, 10)

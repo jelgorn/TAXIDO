@@ -12,7 +12,7 @@ Komponenty: **BE** backend, **DB** migrácie, **WEB** Next.js, **CA** Customer A
 | Profil zákazníka; profil, vozidlo a presence vodiča; onboarding a fleet správa | BE, DB, WEB, CA, DA | Zapnuté v uvedenom owner rozsahu |
 | Verzované tarify a serverová cenová ponuka (quote) | BE, DB, WEB, CA | Opt-in; bez schválenej tarify sa neúčtuje |
 | Anonymné odhady pre štyri kategórie | BE, WEB, CA | Predvolene OFF |
-| Jazda A → B (bez medzizastávok), booking, storno, história, hodnotenie | BE, DB, WEB, CA, DA | Zapnuté; CARD-only, CASH len historické čítanie |
+| Jazda A → B (bez medzizastávok), booking, storno, história, hodnotenie | BE, DB, WEB, CA, DA | Zapnuté; platba iba kartou |
 | Automatický sekvenčný dispatch, ponuky, kapacita, expirácie | BE, DB, DA | Predvolene OFF (workery a flagy) |
 | PostGIS/GiST vyhľadávanie a zóny | BE, DB | PostGIS povinný; zóny OFF |
 | ARRIVE/START/COMPLETE, ABORTED, geofence s manuálnou výnimkou, recovery | BE, DB, DA | S dispatchom |

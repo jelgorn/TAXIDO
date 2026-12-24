@@ -28,16 +28,12 @@ public class PaymentService implements eu.taxido.backend.notifications.applicati
                 && "AUTHORIZED".equals(p.status())).orElseThrow(()->new IllegalStateException("Missing authorized Sandbox payment")).paymentId();
     }
     public boolean cardAdvertised() {return cardEnabled() && config.scenarioAJournal()==null && admission.available(accounts.requireAuthenticatedAccount());}
-    public boolean dispatchAuthorized(UUID booking,String method) {return "CARD".equals(method) && repository.authorized(booking);}
+    public boolean dispatchAuthorized(UUID booking) {return repository.authorized(booking);}
     @Override public boolean hasVerifiedStatus(UUID booking,String status) {
         return repository.find(booking,false).filter(p->"GOPAY".equals(p.mode()) && status.equals(p.status())).isPresent();
     }
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
-    public void created(UUID booking,String key) {
-        throw cardUnavailable();
-    }
-    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
-    public void bindAuthorized(UUID booking,String key,AuthorizedIntentAccess.Authorization authorization) {
+    public void bindAuthorized(UUID booking,AuthorizedIntentAccess.Authorization authorization) {
         if(!cardEnabled() && !stagingSandboxEnabled())throw cardUnavailable();
         var b=bookings.read(booking,null,false);
         repository.bind(b,authorization,b.createdAt());
@@ -45,7 +41,7 @@ public class PaymentService implements eu.taxido.backend.notifications.applicati
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
     public void lifecycle(UUID booking,String status) {
         var b=bookings.read(booking,null,false);
-        if(!b.method().equals("CARD") || !b.status().equals(status))return;
+        if(!b.status().equals(status))return;
         var bound=repository.boundIntent(booking);if(bound.isEmpty())return;
         var p=operations.provider(bound.get(),true);
         if(p.authorized()==null || p.captured()!=null || p.voided()!=null)return;
@@ -80,15 +76,15 @@ public class PaymentService implements eu.taxido.backend.notifications.applicati
     }
     @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public PaymentView own(UUID booking) {
-        UUID owner=accounts.requireAuthenticatedAccount();accounts.requireActiveCustomer(owner);var b=bookings.read(booking,owner,false);
+        UUID owner=accounts.requireAuthenticatedAccount();accounts.requireActiveCustomer(owner);bookings.read(booking,owner,false);
         return repository.find(booking,false).map(payment->"GOPAY".equals(payment.mode())?payment.withReconciliation(reconciliation(booking)):payment)
-                .orElseGet(()->new PaymentView(null,booking,b.method(),"NONE","UNRECORDED",b.amount(),b.currency(),b.createdAt(),null,null,null));
+                .orElseThrow();
     }
     /** Trusted Dispatch read after historical driver attribution. No provider operation or payment identifiers. */
     public HistoryReceipt historyReceipt(UUID booking) {
         return repository.find(booking,false).map(payment->new HistoryReceipt(payment.status(),payment.mode(),payment.environment(),
                         reconciliation(booking)))
-                .orElseGet(()->new HistoryReceipt("UNRECORDED","NONE",null,null));
+                .orElseThrow();
     }
     private String reconciliation(UUID booking) {return repository.boundIntent(booking).map(operations::historyReconciliation).orElse(null);}
     /** Trusted SQL projection for dispatch to intersect with its own reservation attribution. */

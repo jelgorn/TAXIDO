@@ -2,37 +2,26 @@
 @media(max-width:760px){.tax .real-route-map{height:360px;min-height:360px}}
 
 .tax .map-selection-controls{padding:12px;background:var(--card);display:flex;flex-wrap:wrap;gap:8px;color:var(--mute);font-size:13px}.tax .map-selection-controls button{min-height:44px}.tax .map-selection-controls [aria-pressed=true]{border-color:var(--selected-indicator);background:var(--card);color:var(--foreground)}.tax .map-selection-controls p{width:100%;line-height:1.5}
-.tax .driver-tracking-map{margin-top:16px;min-width:0}.tax .driver-map-canvas{width:100%;height:440px;margin:12px 0;border-radius:12px;overflow:hidden}.tax .driver-tracking-map button{min-height:44px}.tax .driver-tracking-map p{line-height:1.6}.tax .driver-tracking-map time{font-variant-numeric:tabular-nums}
+.tax .driver-tracking-map{margin-top:16px;min-width:0}.tax .driver-tracking-map>p{color:var(--mute);font-size:14px}.tax .driver-tracking-map>.btn{margin-top:12px}.tax .driver-map-canvas{width:100%;height:440px;margin:12px 0;border-radius:12px;overflow:hidden}.tax .driver-tracking-map button{min-height:44px}.tax .driver-tracking-map p{line-height:1.6}.tax .driver-tracking-map time{font-variant-numeric:tabular-nums}
 @media(max-width:768px){.tax .driver-map-canvas{height:360px}}
 
 .tax .route-input-content .place-search{margin:0;width:100%}.tax .route-input-content .place-search>div{width:100%;min-width:0}
 
 .tax .place-search .place-detail:empty{display:none}
 
-:is(.tax,.tx) :is(gmp-basic-place-autocomplete,gmp-place-details-compact) {
+.tax :is(gmp-basic-place-autocomplete,gmp-place-details-compact) {
   color-scheme:light;width:100%;min-width:0;max-width:100%;
 }
-.dark :is(.tax,.tx) :is(gmp-basic-place-autocomplete,gmp-place-details-compact) { color-scheme:dark; }
-:is(.tax,.tx) .route-input-content .place-search [hidden] { display:none; }
-:is(.tax,.tx) .place-detail:empty { display:none; }
-:is(.tax,.tx) .place-detail { cursor:pointer;overflow-wrap:anywhere; }
-:is(.tax,.tx) .address-edit, :is(.tax,.tx) .route-icon {
+.dark .tax :is(gmp-basic-place-autocomplete,gmp-place-details-compact) { color-scheme:dark; }
+.tax .route-input-content .place-search [hidden] { display:none; }
+.tax .place-detail:empty { display:none; }
+.tax .place-detail { cursor:pointer;overflow-wrap:anywhere; }
+.tax .address-edit, .tax .route-icon {
   min-height:44px;background:transparent;color:var(--foreground);border:0;cursor:pointer;
 }
-:is(.tax,.tx) .address-edit { text-align:left;font-size:14px;font-weight:600; }
-:is(.tax,.tx) .route-icon { display:grid;place-items:center;min-width:44px;font-size:22px;border-radius:50%; }
-:is(.tax,.tx) .route-icon:hover { background:var(--muted); }
-.tx .live-booking .route-input-content { min-width:0;width:100%; }
-.tx .live-booking .route-input { align-items:start;overflow:visible; }
-.tx .live-booking .editor-marker { margin-top:12px; }
-.tx .live-booking .route-map-empty,.tx .live-booking p { font-size:13px;overflow-wrap:anywhere; }
-.tx .live-booking .btn:disabled { cursor:default; }
-.tx .live-booking .route-editor { margin-block:18px; }
-.tx .live-booking .route-inputs { gap:12px; }
-.tx .live-booking .route-editor { padding:14px 8px;gap:4px;grid-template-columns:minmax(0,1fr) 44px; }
-.tx .live-booking .route-swap { width:44px; }
-.tx .live-booking .route-swap span { display:none; }
-.tx .live-booking .route-input-content input { min-height:44px; }
-:is(.tx,.tax) .route-input-content :is(.point-feedback,.point-status) { margin:4px 0;font-size:13px; }
-:is(.tx,.tax) .route-input-content .textbtn { min-height:44px; }
-.tx .live-booking fieldset { border:0;margin:0;padding:0;min-width:0; }
+.tax .address-edit { text-align:left;font-size:14px;font-weight:600; }
+.tax .route-icon { display:grid;place-items:center;min-width:44px;font-size:22px;border-radius:50%; }
+.tax .route-icon:hover { background:var(--muted); }
+
+.tax .route-input-content :is(.point-feedback,.point-status) { margin:4px 0;font-size:13px; }
+.tax .route-input-content .textbtn { min-height:44px; }

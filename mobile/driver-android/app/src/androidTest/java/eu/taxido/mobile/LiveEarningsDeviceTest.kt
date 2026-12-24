@@ -32,7 +32,6 @@ class LiveEarningsDeviceTest {
         compose.onNodeWithTag("earnings-total").assertTextEquals(amount)
         assertAmount("earnings-pending", amount)
         reveal("Čaká na potvrdenie").assertIsDisplayed()
-        reveal("Hotovosť").assertIsDisplayed()
         assertTrue(control(fixture, "/earnings-settle").getBoolean("confirmed"))
         refreshAction().performClick()
         await("Za celé obdobie")

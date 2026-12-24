@@ -26,7 +26,7 @@ class DriverHistoryDeviceTest {
     private val id = UUID.fromString("10000000-0000-4000-8000-000000000001")
     private val now = Instant.parse("2026-11-26T08:10:00Z")
     private val ride = DriverHistoryRide(id, "COMPLETED", now, null, null, now, "ECONOMY", BigDecimal("12.70"),
-        "EUR", "CARD", RideTrip(BigDecimal("2500"), BigDecimal("600")))
+        "EUR", RideTrip(BigDecimal("2500"), BigDecimal("600")))
     private val page = DriverHistoryPage(listOf(ride), 0, 10, true)
 
     @Test fun loadingEmptyRetryAndPagingUseTheSameHistoryScreen() {

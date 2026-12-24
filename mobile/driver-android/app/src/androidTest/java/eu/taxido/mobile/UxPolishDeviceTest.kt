@@ -53,7 +53,7 @@ class UxPolishDeviceTest {
         compose.onNodeWithTag("earnings-list").performScrollToNode(hasText("Zatiaľ bez zárobkov"))
         capture("earnings-empty")
         val amount=BigDecimal("9.00")
-        val entry=DriverEarning(UUID.randomUUID(),UUID.randomUUID(),Instant.parse("2026-11-24T10:00:00Z"),EarningsPaymentMethod.CARD,"EUR",BigDecimal("10.00"),BigDecimal("1.00"),amount,EarningsStatus.EARNING_RECORDED)
+        val entry=DriverEarning(UUID.randomUUID(),UUID.randomUUID(),Instant.parse("2026-11-24T10:00:00Z"),"EUR",BigDecimal("10.00"),BigDecimal("1.00"),amount,EarningsStatus.EARNING_RECORDED)
         compose.runOnIdle { state.value = EarningsState.Ready(EarningsSummary("EUR",1,BigDecimal("10.00"),BigDecimal("1.00"),amount,amount,zero), EarningsPage(listOf(entry),0,20,false)) }
         compose.onNodeWithTag("earnings-list").performScrollToIndex(0)
         compose.onNodeWithText("Dnes").assertDoesNotExist(); compose.onNodeWithText("Tento týždeň").assertDoesNotExist()

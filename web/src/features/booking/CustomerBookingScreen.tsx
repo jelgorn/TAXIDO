@@ -2,6 +2,7 @@
 import { Feedback } from "@/components/design/Feedback";
 import { SessionUnavailable } from "@/features/experience/SessionUnavailable";
 import Link from "next/link";
+import { ArrowClockwise } from "@phosphor-icons/react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useExperience } from "@/features/experience/ExperienceProvider";
 import { CustomerBookingList, emptyList } from "./customer-booking-list";
@@ -31,7 +32,7 @@ export function CustomerBookingScreen({ activeOnly = false }: { activeOnly?: boo
   return <div className="customer-bookings">
     <div className="booking-toolbar">{!activeOnly && <div className="tabs" role="group" aria-label="Rozsah objednávok">
       {(["ACTIVE","HISTORY"] as const).map(scope=><button key={scope} className={state.scope===scope?"active":""} aria-pressed={state.scope===scope} onClick={()=>flow.select(scope)}>{scope==="ACTIVE"?"Aktuálne jazdy":"História jázd"}</button>)}
-    </div>}<button className="textbtn booking-list-refresh" aria-label="Obnoviť zoznam" disabled={state.busy} onClick={()=>flow.refresh()}><span aria-hidden="true">↻</span><span>Obnoviť zoznam</span></button></div>
+    </div>}<button className="textbtn booking-list-refresh" aria-label="Obnoviť zoznam" disabled={state.busy} onClick={()=>flow.refresh()}><ArrowClockwise size={20} aria-hidden="true" /><span>Obnoviť zoznam</span></button></div>
     <section className="panel" aria-label={state.scope==="ACTIVE"?"Aktuálne jazdy":"História jázd"} aria-busy={state.busy}>
       {state.message && <Feedback tone={state.stale ? "warning" : "info"}>{state.message}</Feedback>}
       {state.stale && state.items.length>0 && <p className="note">Zobrazené jazdy nemusia byť aktuálne.</p>}

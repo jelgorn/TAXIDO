@@ -14,7 +14,7 @@ import {rideOptionsFixture} from "./fixtures/ride-options.ts";
 test("persisted labels survive detail/list validation and missing addresses are explicit",()=>{
  const b=bookingFixture();const labels=b.stops.map(s=>({...s,name:null,formattedAddress:"Hodžovo námestie",placeId:null,source:"MAP",verification:"UNVERIFIED"}));
  assert.equal(stopLabel(bookingFrom({...b,stops:labels}).stops[0]),"Hodžovo námestie");
- const item={bookingId:b.bookingId,quoteId:b.quoteId,status:b.status,createdAt:b.createdAt,paymentMethod:b.paymentMethod,...b.price,stops:labels};
+ const item={bookingId:b.bookingId,quoteId:b.quoteId,status:b.status,createdAt:b.createdAt,...b.price,stops:labels};
  assert.equal(stopLabel(bookingPageFrom({items:[item],nextCursor:null}).items[0].stops?.[0]),"Hodžovo námestie");
  assert.equal(stopLabel(bookingFrom(b).stops[0]),`${b.stops[0].latitude}, ${b.stops[0].longitude}`);
  assert.equal(placeLabelFrom({source:null,verification:null}).source,"UNKNOWN");

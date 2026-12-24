@@ -72,7 +72,7 @@ test("REAL public pages expose honest support/recruitment/legal states through H
     await expect(page.locator("body")).not.toContainText(/Martin K\.|BA 123 XY|7,50 €|Nevytvára skutočné objednávky|Náhľad beží v MagicPath/);
     if(["/pre-vodicov","/pomoc"].includes(path)) {
       await expect(page.locator("main form")).toHaveCount(0);
-      await expect(page.getByRole("heading",{name:/Odosielanie .* zatiaľ nie je dostupné/})).toBeVisible();
+      await expect(page.getByRole("heading",{name:path==="/pomoc"?"Napíšte nám email.":"Žiadosť o registráciu vodiča"})).toBeVisible();
     }
   }
 });

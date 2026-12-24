@@ -100,7 +100,7 @@ function CurrentLegal({ tab }: { tab: string }) {
       <p>Nové jazdy podporujú iba kartu cez GoPay, ak je checkout dostupný. Autorizácia karty ešte nepotvrdzuje inkaso. Účtenky a daňové doklady nie sú dostupné; vrátenie platby rieši podpora.</p>
       <p>Cena ani objednávka nezaručujú prijatie vodičom. Stav, priradenie vozidla a dostupná aktuálna poloha vychádzajú zo servera. Meno, kontakt a čas príchodu vodiča nie sú overené.</p>
       <h3>Otvorené prevádzkové a právne informácie</h3>
-      <p>Prevádzkovateľ musí potvrdiť svoju identifikáciu a kontakty, dostupnosť služby, zmluvné vzťahy, cenové a storno pravidlá, reklamácie a riešenie sporov. Online podpora a náborové žiadosti zatiaľ nie sú dostupné.</p>
+      <p>Prevádzkovateľ musí potvrdiť svoju identifikáciu a kontakty, dostupnosť služby, zmluvné vzťahy, cenové a storno pravidlá, reklamácie a riešenie sporov. Podpora a žiadosti vodičov prebiehajú emailom.</p>
     </> : tab === "Ochrana osobných údajov" ? <>
       <h3>Údaje používané existujúcimi funkciami</h3>
       <p>Autentifikácia používa email a serverovú session. Zákaznícky profil obsahuje meno, priezvisko, telefónne číslo a preferovaný jazyk. Overená trasa, ponuka a objednávka sa spracúvajú serverom.</p>

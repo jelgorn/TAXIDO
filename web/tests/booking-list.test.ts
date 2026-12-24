@@ -7,7 +7,7 @@ import { WebSession } from "../src/lib/api/session.ts";
 import { quoteOwner } from "./fixtures/quote.ts";
 const id=(i:number)=>"55555555-5555-4555-8555-"+i.toString().padStart(12,"0");
 const cursor="A".repeat(39),cursor2="B".repeat(39);
-const item=(i=1,status:BookingItem["status"]="SEARCHING"):BookingItem=>({bookingId:id(i),quoteId:id(i+100),status,createdAt:"2026-01-01T00:00:00Z",paymentMethod:"CASH",vehicleCategory:"ECONOMY",currency:"EUR",grossTotal:10});
+const item=(i=1,status:BookingItem["status"]="SEARCHING"):BookingItem=>({bookingId:id(i),quoteId:id(i+100),status,createdAt:"2026-01-01T00:00:00Z",vehicleCategory:"ECONOMY",currency:"EUR",grossTotal:10});
 const tick=()=>new Promise<void>(r=>setImmediate(r));
 async function setup(t:{after:(fn:()=>void)=>void},list?:typeof bookingApi.list) {
   let accountId=quoteOwner;const identity=()=>({accountId,email:"fixture@example.test",roles:["CUSTOMER"] as ("CUSTOMER")[]});

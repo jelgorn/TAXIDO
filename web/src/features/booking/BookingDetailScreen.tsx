@@ -4,6 +4,7 @@ import { feedback } from "@/lib/feedback";
 import { SessionUnavailable } from "@/features/experience/SessionUnavailable";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { ArrowRight } from "@phosphor-icons/react";
 import { useExperience } from "@/features/experience/ExperienceProvider";
 import { BookingDetail, emptyDetail, statusLabels, terminal } from "./booking-detail";
 import { publicVehicles } from "@/components/design/RidePicker";
@@ -63,7 +64,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
         onClick={event => { if (event.detail <= 1) void flow.cancel(); }}>Áno, požiadať o zrušenie</button>
     </div>
   </FeedbackDialog>;
-  if (b?.status === "SEARCHING" && b.paymentMethod === "CARD") return <DriverSearch
+  if (b?.status === "SEARCHING") return <DriverSearch
     key={authSession.generation+":"+b.bookingId} booking={b} state={state} flow={flow}>
     {confirmation}
   </DriverSearch>;
@@ -80,7 +81,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
         <ol className="ride-stop-list">{b.stops.map(stop=><li key={stop.position}><strong>{stop.kind === "PICKUP" ? unstarted ? "Plánovaný nástup" : "Nástup" : stop.kind === "DROPOFF" ? unstarted || b.status === "ABORTED" ? "Plánovaný cieľ" : "Cieľ" : "Zastávka"}</strong><span>{stopLabel(stop)}</span>{stop.name && stop.formattedAddress && <small>{stop.formattedAddress}</small>}</li>)}</ol>
 
       </section><section aria-label="Platba za jazdu"><h2>Cena a platba</h2><p className="ride-detail-price"><strong>{new Intl.NumberFormat("sk-SK",{style:"currency",currency:b.price.currency}).format(b.price.grossTotal)}</strong></p>
-        <PaymentSummary bookingId={b.bookingId} paymentMethod={b.paymentMethod} grossTotal={b.price.grossTotal} currency={b.price.currency} />
+        <PaymentSummary bookingId={b.bookingId} grossTotal={b.price.grossTotal} currency={b.price.currency} />
         <p className="ride-category"><span>Kategória</span><strong>{publicVehicles.find(v=>v.category===b.price.vehicleCategory)?.name}</strong></p>
       </section></div>
       {assigned(b.status) && (!state.assignment || state.stale) && <p>Údaje o priradenom vozidle zatiaľ nie sú dostupné.</p>}
@@ -93,7 +94,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
       {state.tracking && <section className="note" aria-label="Sledovanie vodiča"><p role="status">{state.locationMessage}</p>{point && state.assignment && !state.busy && !state.stale && <><h3>Poloha vodiča</h3><details><summary>Podrobnosti polohy</summary><p>Čas vzorky: <time dateTime={point.observedAt}>{new Date(point.observedAt).toLocaleString("sk-SK")}</time></p><p>Presnosť: {point.accuracyMeters} m</p></details></>}
         {assigned(b.status) && <DriverTrackingMap key={authSession.generation+":"+b.bookingId} stops={state.assignment && !state.stale ? b.stops : []} location={state.assignment && !state.stale && !state.busy ? point : null} />}
       </section>}
-      <Link className="textbtn ride-detail-help" href="/pomoc">Pomoc s touto jazdou <span aria-hidden="true">→</span></Link>
+      <Link className="textbtn ride-detail-help" href="/pomoc">Pomoc s touto jazdou <ArrowRight size={20} weight="bold" aria-hidden="true" /></Link>
       <details className="ride-technical"><summary>Údaje objednávky</summary>
       <section className="ride-timeline"><h2>Priebeh jazdy</h2><ol>{(["createdAt","arrivedAt","startedAt","completedAt","abortedAt"] as const).map(k=>b[k] && <li key={k}><strong>{{createdAt:"Objednávka vytvorená",arrivedAt:"Vodič dorazil",startedAt:"Začiatok jazdy",completedAt:"Jazda dokončená",abortedAt:"Jazda ukončená"}[k]}</strong><time dateTime={b[k]}>{new Date(b[k]!).toLocaleString("sk-SK")}</time></li>)}</ol></section>
       <dl><dt>Číslo objednávky</dt><dd>{b.bookingId}</dd><dt>Stav objednávky</dt><dd>{statusLabels[b.status]}</dd></dl><ol>{b.stops.map(stop=><li key={stop.position}>{stop.kind === "PICKUP" ? "Vyzdvihnutie" : stop.kind === "DROPOFF" ? "Cieľ" : "Zastávka"}: {stopLabel(stop)}</li>)}</ol>
@@ -102,7 +103,6 @@ export function BookingDetailScreen({ id }: { id: string }) {
       </details>
     </>}
     <div className="ride-detail-actions"><button className={waitingForPayment ? "btn" : "btn outline"} disabled={state.busy} onClick={()=>void flow.refresh()}>Obnoviť stav</button>
-    {b?.status === "SEARCHING" && !state.stale && <button className="textbtn" disabled={state.busy} onClick={()=>flow.confirmCancel()}>Zrušiť objednávku</button>}
     {b && terminal(b.status) && !waitingForPayment && <Link className="btn" href="/jazda">Objednať ďalšiu jazdu</Link>}</div>
     {confirmation}
   </section>;

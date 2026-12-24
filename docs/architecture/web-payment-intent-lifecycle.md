@@ -74,14 +74,10 @@ is needed. The historical WEB-PAY-02 description below refers to that stored rec
 
 ### Existing activation boundary
 
-TAXIDO-GOPAY-02 explicitly removes CASH for every new Booking. The application rejects it
-with `409 CASH_NOT_SUPPORTED`; V36 rejects new CASH inserts even for the migration role and
-freezes existing CASH rows. Exact committed receipt replay and owned history reads remain.
-Historical CASH, DEMO receipts, audits and earnings are never reclassified as real card money.
-
-DRV-REAL-01 originally retained a disabled CASH button. The owner’s WEB-UX02 direction removes
-unsupported payment choices from the current customer presentation. No new CASH handler,
-capability or booking/payment request exists; historical CASH reads/recovery remain intact.
+TAXIDO accepts card payment only. A Booking is created by the backend from an authorized intent;
+there is no public booking-create endpoint and no payment method in API requests or responses.
+Since V71 PostgreSQL accepts only CARD records. Historical DEMO receipts, audits and earnings are
+never reclassified as real card money.
 
 ### FULL-APP-E2E-01: controlled CARD test boundary
 
@@ -105,50 +101,11 @@ the payment remains **controlled AUTHORIZED**, with one READY CAPTURE operation.
 is not scheduled and no CAPTURE/VOID/REFUND is executed, including by the controlled provider.
 This is not real GoPay PAID/CAPTURED or Sandbox scenario B. [Results](../STATUS.md).
 
-### WEB-SEC-01: proposed isolated CASH workflow (not activated)
-
-**SUPERSEDED by the owner's FULL-APP-E2E-01 direction on 2026-11-18: do not implement
-CASH-LOCAL-01. New CASH remains forbidden.** The proposal below is retained as historical
-context, not an active implementation task or activation authority.
-
-Checked against the WIP on 2026-11-18. New CASH is currently **unsupported**, beyond the
-disabled button: `BookingCreation.create` returns for CASH, `BookingService.create` rejects
-it, V36 rejects inserts and freezes old CASH, `PaymentService.created` rejects the old
-creation path, and booking/dispatch eligibility SQL admits only verified GoPay CARD.
-Removing the frontend guard alone cannot produce a valid dispatched ride.
-
-The earlier **CASH-LOCAL-01** proposal was limited to a fresh disposable local
-database, loopback Spring/Next/OSRM and the existing Driver APK:
-
-1. Add a default-OFF CASH capability restricted to the isolated local/test instance. A new
-   Flyway migration must preserve V1–V40 checksums and frozen `legacy_cash_booking` rows,
-   and require an operator-provisioned database capability that the runtime role cannot
-   create or enable. Production and the preserved V40 financial database remain disabled.
-2. Permit the existing owned quote → Booking transaction only when both local capability
-   checks pass. Preserve customer/profile validation, quote TTL and single use, amount
-   snapshot, account-scoped idempotency, audit and transaction boundaries. Do not create a
-   GoPay intent or financial operation. `PaymentSummary` can use the existing NONE/UNRECORDED
-   owner-read fallback; CASH completion must not claim PAID or create DEMO earnings.
-3. Extend the established booking/payment eligibility relation to explicitly admitted local
-   CASH bookings, including automatic discovery, acceptance and search expiry. Preserve
-   the normal SYSTEM offer, ownership, GPS freshness, capacity and lifecycle constraints.
-   Existing legacy CASH records remain read-only and ineligible for new dispatch.
-4. Advertise `cash=true` only for that isolated capability. Bind the existing checkout button
-   to `BookingCreation` and `bookingApi.create` using the original durable quote/method/key
-   journal; retain GET reconciliation and explicit original retry. Keep CARD/GoPay closed.
-5. Extend the isolated HTTPS browser/APK runner to execute a new CASH booking through
-   real OSRM, SYSTEM dispatch, Android ACCEPT/ARRIVE/START/COMPLETE, then browser detail
-   and history. Assert one booking/assignment/terminal transition, no financial operations,
-   duplicate-request safety, ownership and restart/network recovery. No SQL assignment,
-   imported completed row or simulated UI can serve as evidence for this new workflow.
-
-WEB-SEC-01 implements none of this activation. Its historical browser data is an explicit
-pre-V36 import in a disposable DB, used only to verify current owner reads and presentation.
-It does not prove a new CASH booking or a Customer → Driver completed ride.
+### Checkout activation
 
 Checkout remains **OFF**. The owner confirmed Sandbox v3/preauthorization/capture/void support on
 2026-11-14; actual provider capability and public HTTPS callbacks remain unverified. `/api/v1/payments/methods`
-returns `cash=false`, `provider=GOPAY`, and `card=false` by default. Explicit Sandbox checkout
+returns `provider=GOPAY` and `card=false` by default. Explicit Sandbox checkout
 also requires enabled transport, enabled worker, confirmed v3 capabilities and a verification
 reference. Production checkout is rejected by configuration in this task. Syntax validation or
 a verification-reference string does not prove delivery, live verification or commercial approval.
@@ -201,7 +158,7 @@ There is one established Booking creation path. The worker calls its trusted aut
 entry point without impersonating a browser/session. Creation atomically revalidates active
 CUSTOMER, contact, immutable accepted quote/TTL, current authenticated AUTHORIZED proof and
 uniqueness, then writes Booking/stops/receipt/payment/audit and binds the intent exactly once.
-Direct new `POST /bookings` CARD cannot bypass an intent. The worker's internal receipt key is
+There is no `POST /bookings`. The worker's internal receipt key is
 the intent UUID; client intent request keys retain their own account-scoped identity.
 
 Quote TTL is unchanged: owned quotes default to PT5M; public estimates have their existing
@@ -339,7 +296,7 @@ session rotation boundaries remain; no general public payment mutation is introd
 
 | Route | Contract |
 | --- | --- |
-| GET `/api/v1/payments/methods` | `{cash,card,provider}` capability; no user-supplied activation |
+| GET `/api/v1/payments/methods` | `{card,provider}` capability; no user-supplied activation |
 | POST `/api/v1/payment-intents` | `{intentId,quoteId}` + Idempotency-Key; 200 persisted snapshot, asynchronous work |
 | GET `/api/v1/payment-intents/{id}` | Owned DB snapshot, no provider POST |
 | POST `/api/v1/payment-intents/{id}/reconcile` | `{}` + owned request key; bounded 30/min admission; schedules status only |
@@ -351,8 +308,7 @@ session rotation boundaries remain; no general public payment mutation is introd
 | GET `/api/v1/payments/gopay/notifications?id=...` | Exact public v3 hint receiver; schedules status and returns 200 without business proof |
 
 Intent/receipt projections include `environment` (SANDBOX/PRODUCTION for GOPAY, null for historical
-DEMO/NONE). Intent includes nullable validated `gwUrl`. Clients clearly label Sandbox. NONE/CASH
-means unrecorded historical payment, never a new checkout method or collection confirmation.
+DEMO). Intent includes nullable validated `gwUrl`. Clients clearly label Sandbox.
 
 The [official v3 notification contract](https://doc.gopay.com/) is a GET with numeric `id`,
 followed by authenticated status inquiry; it is not a signed v4 JSON webhook. This implementation
@@ -383,15 +339,14 @@ No PAN, CVV, OAuth token/secret or raw sensitive provider payload is persisted o
 Web uses its existing account-scoped same-tab journal. It saves intent/key before POST, opens only
 the validated hosted URL, then independently GETs on recovery/focus/return and polls only while
 visible (bounded foreground interval). No return query parameter authorizes anything. New checkout
-has one card action or a localized unavailable state; legacy CASH recovery can only replay its
-original request. Owner/generation guards discard delayed responses after account switches.
+has one card action or a localized unavailable state. Owner/generation guards discard delayed responses after account switches.
 
 Customer Android registers typed requests in MobileHttpApi/AuthRepository. New commands save
-schema-2 CARD recovery ciphertext before POST; schema-1 legacy CASH remains readable. AES-GCM,
+schema-2 recovery ciphertext before POST, the only schema they read. AES-GCM,
 AAD, Keystore/session/file identities and independent APK ownership are unchanged. Chrome Custom
 Tabs (AndroidX Browser 1.10.0) opens only the validated environment URL. Foreground return and
 bounded resumed polling independently read the owned server status; no WebView or deep-link success.
-Historical CARD/CASH detail/list labels are accurate. No local Booking construction is authority.
+No local Booking construction is authority.
 
 Configuration, real Sandbox execution, operational reconciliation and rollback are in the
 [Sandbox runbook](../operations/gopay-sandbox.md). Gate results/source identity belong to
@@ -456,7 +411,6 @@ Account locks serialize competing requests from the same owner. Unique quote/req
 - `POST /api/v1/payment-intents`: `{intentId, quoteId}`, one Idempotency-Key, CUSTOMER, 200 current intent with no-store and Location.
 - `GET /api/v1/payment-intents/{id}`: owner-scoped read; foreign/missing returns 404; no mutation.
 - `POST /api/v1/payment-intents/{id}/reconcile`: `{}`, CUSTOMER, one key, explicit reconciliation/binding recovery.
-- New direct CARD `/bookings` requests return CARD_INTENT_REQUIRED. Existing completed legacy creation receipts remain replayable under the existing demo capability policy.
 - Backend-only ADMIN `GET /api/v1/admin/demo-payment-intents/backlog` and `POST .../cleanup`. No admin rewrite is exposed by Next.
 
 All mutation routes retain live session validation and existing web CSRF. Next rewrites and the shared client's idempotency allowlist include only exact customer intent routes. No client outcome switch, card entry, fake bank/3DS page or real PSP integration exists.
@@ -481,7 +435,7 @@ Backlog endpoint returns count and oldest creation timestamp per status, includi
 
 V29 copies only IDs of actual pre-migration CARD Bookings to a read-only legacy registry. It does not modify Booking snapshots, statuses, payment values or events. Existing rejected/UNKNOWN CARD can continue through supported administrative reconciliation/authorization, cancellation, expiry and recovery rules. No direct status repair or DELETE is introduced. Migration tests preserve V28 rejected, UNKNOWN and authorized CARD financial rows byte-for-byte apart from new nullable columns, then exercise supported cancellation.
 
-Dispatch algorithm is unchanged. The new Booking does not exist before authorization, so offers/reservations cannot be attached to failed attempts. A successful bound Booking uses existing authorized-payment readiness checks. CASH readiness and legacy CARD blocks remain. Existing settlement stays explicit ADMIN demo-only and idempotent.
+Dispatch algorithm is unchanged. The new Booking does not exist before authorization, so offers/reservations cannot be attached to failed attempts. A successful bound Booking uses existing authorized-payment readiness checks. Legacy CARD blocks remain. Existing settlement stays explicit ADMIN demo-only and idempotent.
 
 ## Production limits
 

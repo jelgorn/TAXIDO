@@ -4,16 +4,19 @@ import AxeBuilder from "@axe-core/playwright";
 import { fixture, id, item } from "../fixtures/production-pages.ts";
 test("landing blocks unverified text without geocoding or a price request",async({page})=>{
   const state=await fixture(page,false);await page.route("**/map-config.json",r=>r.fulfill({json:{enabled:false}}));await page.goto("/");
+  await expect(page.getByRole("main").getByRole("button",{name:"Objednať jazdu"}).first()).toBeVisible();
+  await expect(page.getByLabel("Miesto vyzdvihnutia",{exact:true})).toHaveCount(0);
+  await page.getByRole("banner").getByRole("button",{name:"Objednať jazdu",exact:true}).click();await expect(page).toHaveURL("/jazda");
   await expect(page.locator(".demo-route")).toHaveCount(0);
-  await expect(page.locator(".booking datalist")).toHaveCount(0);
+  await expect(page.locator(".route-form-panel datalist")).toHaveCount(0);
   await page.getByLabel("Miesto vyzdvihnutia",{exact:true}).fill("<script>neoverené miesto</script>");
   await page.getByLabel("Cieľ cesty",{exact:true}).fill("Iný neoverený cieľ");
-  await expect(page.locator(".booking").getByRole("button",{name:"Zobraziť ceny",exact:true})).toBeDisabled();
-  await expect(page).toHaveURL("/");
+  await expect(page.locator(".route-form-panel").getByRole("button",{name:"Zobraziť ceny",exact:true})).toBeDisabled();
+  await expect(page).toHaveURL("/jazda");
   await expect(page.getByLabel("Miesto vyzdvihnutia",{exact:true})).toHaveValue("<script>neoverené miesto</script>");
   await expect(page.getByLabel("Cieľ cesty",{exact:true})).toHaveValue("Iný neoverený cieľ");
   await expect(page.getByRole("button",{name:"Zobraziť ceny",exact:true})).toBeDisabled();
-  await expect(page).toHaveURL("/");expect(state.writes).toBe(0);
+  await expect(page).toHaveURL("/jazda");expect(state.writes).toBe(0);
   await expect(page.locator(".route-map-empty").getByRole("status")).toHaveText("Mapa je vypnutá. Vyhľadávanie adries nie je dostupné.");
 });
 
@@ -60,7 +63,7 @@ for(const width of [375,1440])test("production public pages, navigation targets,
     if (path === "/ucet") {
       const signIn = page.getByRole("main").getByRole("button", { name: "Prihlásenie", exact: true });
       await expect(signIn).toBeEnabled();
-      await expect(signIn).toHaveCSS("background-color", "rgb(17, 17, 17)");
+      await expect(signIn).toHaveCSS("background-color", "rgb(255, 210, 0)");
     }
     expect((await new AxeBuilder({page}).include("main").analyze()).violations,path).toEqual([]);
   }
@@ -102,24 +105,27 @@ for (const dark of [false, true]) test(`account sign-in keeps contrast through s
   for (const row of samples) {
     expect([row.color, row.background]).toEqual(row.disabled
       ? dark ? ["rgb(163, 163, 163)", "rgb(38, 38, 38)"] : ["rgb(82, 82, 82)", "rgb(229, 229, 229)"]
-      : dark ? ["rgb(17, 17, 17)", "rgb(255, 210, 0)"] : ["rgb(255, 255, 255)", "rgb(17, 17, 17)"]);
+      : ["rgb(17, 17, 17)", "rgb(255, 210, 0)"]);
   }
 });
 
 test("public CTAs navigate truthfully and no support/recruitment submit action collects personal data",async({page})=>{
   const state=await fixture(page,false);await page.goto("/pre-vodicov");
-  await page.getByRole("link",{name:"Informácie o spolupráci",exact:false}).click();
-  await expect(page.locator("#driver-registration")).toContainText("Odosielanie záujmu zatiaľ nie je dostupné.");
+  await page.getByRole("link",{name:"Ako sa stať vodičom",exact:false}).click();
+  await expect(page.locator("#driver-registration")).toContainText("Žiadosť o registráciu vodiča");
+  await expect(page.locator("#driver-registration").getByRole("link",{name:"Vytvoriť účet",exact:false})).toHaveAttribute("href","/registracia");
+  await expect(page.locator('a[href^="mailto:"]',{hasText:"Poslať žiadosť"})).toHaveCount(0);
   await expect(page.locator("main form, main input, main textarea, main select")).toHaveCount(0);
   await page.goto("/pomoc");await expect(page.locator("main form, main textarea, main select")).toHaveCount(0);
+  for(const name of ["Napísať podpore","Nahlásiť problém"]) await expect(page.getByRole("main").getByRole("link",{name,exact:false})).toHaveAttribute("href",/^mailto:podpora@example\.invalid\?subject=/);
   await page.getByLabel("Vyhľadať v častých otázkach").fill("účtenku");await expect(page.locator("main details")).toHaveCount(1);
   await page.getByRole("button",{name:"Zobraziť vlastné jazdy",exact:false}).click();await expect(page).toHaveURL(/moje-jazdy$/);
   await page.goto("/pravne");await page.getByRole("button",{name:"Ochrana osobných údajov",exact:true}).click();await expect(page).toHaveURL(/pravne\/sukromie$/);
-  await page.getByRole("button",{name:"Cookies",exact:true}).click();await expect(page).toHaveURL(/pravne\/cookies$/);
-  await expect(page.locator("main")).toContainText("taxido.booking-recovery.v1");
+  await page.getByRole("main").getByRole("button",{name:"Cookies",exact:true}).click();await expect(page).toHaveURL(/pravne\/cookies$/);
+  await expect(page.locator("main")).toContainText("taxido.booking-recovery.v2");
   await page.getByRole("button",{name:"Otvoriť cookie banner",exact:false}).click();await expect(page.locator(".cookie-notice")).toBeVisible();
   await page.getByRole("button",{name:"Rozumiem, pokračovať",exact:false}).click();
-  await page.getByRole("link",{name:"Aktívna jazda",exact:true}).click();await expect(page).toHaveURL(/aktivna-jazda$/);
+  await page.getByRole("contentinfo").getByRole("button",{name:"Aktívna jazda",exact:true}).click();await expect(page).toHaveURL(/aktivna-jazda$/);
   await expect(page.getByRole("heading",{name:"Prihláste sa a pozrite si svoje jazdy"})).toBeVisible();expect(state.writes).toBe(0);
   expect((await page.goto("/moje-jazdy/1"))!.status()).toBe(404);
 });

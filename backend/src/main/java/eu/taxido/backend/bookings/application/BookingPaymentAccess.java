@@ -16,5 +16,5 @@ public class BookingPaymentAccess implements eu.taxido.backend.notifications.app
         return repository.ownRideTrackingStatus(booking,owner).filter(status::equals).isPresent();
     }
     public void requireUnusedQuote(UUID quote) {if(repository.quoteUsed(quote))throw new BookingException(org.springframework.http.HttpStatus.CONFLICT,"QUOTE_ALREADY_USED","Price quote was already used by a booking.");}
-    public record Snapshot(UUID id,UUID owner,String method,String status,UUID quoteId,UUID tariffVersionId,BigDecimal amount,String currency,Instant createdAt,Instant completedAt) { }
+    public record Snapshot(UUID id,UUID owner,String status,UUID quoteId,UUID tariffVersionId,BigDecimal amount,String currency,Instant createdAt,Instant completedAt) { }
 }

@@ -11,9 +11,9 @@
 
 ## Decision
 
-New rides support CARD through GoPay hosted checkout only. CASH is rejected in the application
-and PostgreSQL for all new bookings. Historical CASH and DEMO facts remain readable and immutable;
-an exact existing receipt may be replayed without new business mutations.
+Rides are paid by card through GoPay hosted checkout only. TAXIDO has no cash payment: the API and
+clients carry no payment method, and since V71 PostgreSQL accepts only CARD records. Historical DEMO
+card facts remain readable and immutable.
 
 Extend the existing PaymentIntent and Booking owners. Persist consent and leased provider work
 before HTTP, use authenticated GoPay v3 status observations as financial authority, and bind one
@@ -31,7 +31,7 @@ authority. Browser returns and Android deep links cannot authorize payments or r
 
 ## Consequences and approvals still required
 
-With checkout OFF, neither new CASH nor CARD is available. This intentionally blocks new bookings.
+With checkout OFF, new bookings are intentionally blocked.
 Existing consented card work can continue reconciliation/compensation when the worker is enabled;
 turning off new checkout must not abandon a possible hold or captured payment.
 

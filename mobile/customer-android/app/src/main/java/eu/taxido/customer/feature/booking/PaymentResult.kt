@@ -44,13 +44,11 @@ internal fun PaymentIntent.illustration(): Int? = when (status) {
 private val reviewStatuses = setOf("UNKNOWN", "RECONCILIATION_REQUIRED", "REVIEW")
 
 /**
- * Maps only the server receipt (BookingPayment) to customer text. Returns null when the booking has no card
- * payment (cash). "Zaplatené kartou" is produced exclusively for a fresh, CAPTURED GoPay receipt on a COMPLETED ride
- * without an open reconciliation.
+ * Maps only the server receipt (BookingPayment) to customer text. "Zaplatené kartou" is produced exclusively
+ * for a fresh, CAPTURED GoPay receipt on a COMPLETED ride without an open reconciliation.
  */
-internal fun BookingView.paymentResult(fresh: Boolean): PaymentResult? {
+internal fun BookingView.paymentResult(fresh: Boolean): PaymentResult {
     val receipt = payment
-    if (paymentMethod != "CARD" && receipt?.mode != "DEMO") return null
     val sandbox = receipt?.environment == "SANDBOX"
     fun result(kind: PaymentResultKind, headline: String, body: String) = PaymentResult(kind, headline, body, sandbox)
     val unconfirmed = result(PaymentResultKind.UNCONFIRMED, "Platba nie je potvrdená", "Úhrada nie je potvrdená. Načítajte aktuálny platobný stav.")
@@ -75,11 +73,11 @@ internal fun BookingView.paymentResult(fresh: Boolean): PaymentResult? {
 
 /** True while a COMPLETED card ride has no final settlement: the server, not the client, decides when it ends. */
 internal fun BookingView.awaitsPaymentOutcome(): Boolean = status == BookingStatus.COMPLETED &&
-    paymentResult(true)?.kind in setOf(PaymentResultKind.PROCESSING, PaymentResultKind.UNDER_REVIEW, PaymentResultKind.UNCONFIRMED)
+    paymentResult(true).kind in setOf(PaymentResultKind.PROCESSING, PaymentResultKind.UNDER_REVIEW, PaymentResultKind.UNCONFIRMED)
 
 @Composable
 internal fun PaymentResultSection(detail: BookingView, fresh: Boolean, modifier: Modifier = Modifier) {
-    val result = detail.paymentResult(fresh) ?: return
+    val result = detail.paymentResult(fresh)
     Column(modifier) {
         result.illustration?.let { TaxidoIllustration(it, Modifier.align(Alignment.CenterHorizontally), 88.dp) }
         if (result.sandbox) TaxidoFormFeedback("GoPay Sandbox · testovací platobný stav")

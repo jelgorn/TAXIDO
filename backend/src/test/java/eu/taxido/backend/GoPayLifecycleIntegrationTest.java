@@ -890,9 +890,8 @@ class GoPayLifecycleIntegrationTest {
         return result.statusCode();
     }
 
-    @Test void cashIsRejectedAndPaymentIntentsRemainOwnedAndCsrfProtected() throws Exception {
+    @Test void paymentIntentsRemainOwnedAndCsrfProtected() throws Exception {
         UUID quote=quote();
-        assertThat(customer.send("POST","/bookings",Map.of("quoteId",quote,"paymentMethod","CASH"),UUID.randomUUID().toString(),false).statusCode()).isEqualTo(409);
         UUID id=create(quote,UUID.randomUUID().toString());
         customer.call("GET","/admin/payments/gopay/intents/"+id,null,403);
         var evidence=admin.call("GET","/admin/payments/gopay/intents/"+id,null,200);assertThat(evidence.get("environment").asString()).isEqualTo("SANDBOX");assertThat(evidence.has("gwUrl")).isFalse();
@@ -1454,7 +1453,7 @@ class GoPayLifecycleIntegrationTest {
         assertThat(env.sql.queryForObject(recovery,Boolean.class,booking)).isFalse();
         var earning=driver.call("GET","/drivers/me/earnings/sandbox/"+booking,null,200);
         var earningFields=new String[]{"bookingId","completedAt","grossAmount","platformCommission","driverEarning","adjustment",
-                "netDriverEarning","currency","paymentMethod","environment","policyVersion","commissionRate","commissionBasis",
+                "netDriverEarning","currency","environment","policyVersion","commissionRate","commissionBasis",
                 "rounding","paymentStatus","status"};
         assertThat(earning.propertyNames()).containsExactlyInAnyOrder(earningFields);
         var page=driver.call("GET","/drivers/me/earnings/sandbox",null,200);

@@ -33,8 +33,8 @@ public class EarningsRepository {
                 INSERT INTO taxido.driver_earning(id,earning_account_id,booking_id,reservation_id,driver_id,vehicle_id,accepted_offer_id,
                     quote_id,tariff_version_id,payment_method,gross_amount,currency,policy_version,commission_rate,rounding,
                     platform_commission,driver_earning,completed_at,created_at)
-                SELECT ?,id,?,?,?,?,?,?,?,?,?,?,?,?,'HALF_UP',?,?,?,? FROM taxido.earning_account WHERE driver_id=? AND account_id=?
-                """,id,booking.id(),reservation,driver,vehicle,offer,booking.quoteId(),booking.tariffVersionId(),booking.method(),booking.amount(),booking.currency(),policy.version(),policy.rate(),commission,booking.amount().subtract(commission),Timestamp.from(booking.completedAt()),Timestamp.from(now),driver,owner);
+                SELECT ?,id,?,?,?,?,?,?,?,'CARD',?,?,?,?,'HALF_UP',?,?,?,? FROM taxido.earning_account WHERE driver_id=? AND account_id=?
+                """,id,booking.id(),reservation,driver,vehicle,offer,booking.quoteId(),booking.tariffVersionId(),booking.amount(),booking.currency(),policy.version(),policy.rate(),commission,booking.amount().subtract(commission),Timestamp.from(booking.completedAt()),Timestamp.from(now),driver,owner);
         jdbc.update("INSERT INTO taxido.earning_event(id,earning_id,sequence,type,occurred_at) VALUES (?,?,1,'EARNING_RECORDED',?)",UUID.randomUUID(),id,Timestamp.from(now));
     }
     public void confirm(UUID booking,UUID payment,UUID event,Instant at) {
@@ -61,7 +61,7 @@ public class EarningsRepository {
                 FROM taxido.driver_earning e JOIN taxido.earning_account a ON a.id=e.earning_account_id
                 LEFT JOIN taxido.earning_event v ON v.earning_id=e.id AND v.sequence=2 WHERE a.driver_id=?
                 ORDER BY e.completed_at DESC,e.id DESC LIMIT ? OFFSET ?
-                """,(rs,row)->new EarningView(rs.getObject("id",UUID.class),rs.getObject("booking_id",UUID.class),rs.getTimestamp("completed_at").toInstant(),rs.getString("payment_method"),rs.getString("currency"),rs.getBigDecimal("gross_amount"),rs.getBigDecimal("platform_commission"),rs.getBigDecimal("driver_earning"),rs.getString("status")),driver,limit,offset);
+                """,(rs,row)->new EarningView(rs.getObject("id",UUID.class),rs.getObject("booking_id",UUID.class),rs.getTimestamp("completed_at").toInstant(),rs.getString("currency"),rs.getBigDecimal("gross_amount"),rs.getBigDecimal("platform_commission"),rs.getBigDecimal("driver_earning"),rs.getString("status")),driver,limit,offset);
     }
 
     public boolean hasSandboxCommissionPolicy(short version) {
@@ -74,9 +74,9 @@ public class EarningsRepository {
                 INSERT INTO taxido.sandbox_earning_terms(booking_id,payment_id,booked_at,activated_at,activation_reference,
                     policy_version,commission_rate,commission_basis,rounding,gross_amount,currency,payment_method,environment)
                 SELECT ?,?,?,?,?,version,rate,basis,rounding,?,currency,payment_method,environment
-                FROM taxido.sandbox_commission_policy WHERE version=? AND currency=? AND payment_method=?
+                FROM taxido.sandbox_commission_policy WHERE version=? AND currency=?
                 """,booking.id(),payment,Timestamp.from(booking.createdAt()),Timestamp.from(policy.activatedAt()),
-                policy.reference(),booking.amount(),policy.version(),booking.currency(),booking.method());
+                policy.reference(),booking.amount(),policy.version(),booking.currency());
         if(admitted!=1) throw new IllegalStateException("Selected Sandbox commission policy does not apply to the booking.");
     }
     public Optional<SandboxTerms> sandboxTerms(UUID booking) {
@@ -107,7 +107,7 @@ public class EarningsRepository {
         var adjustment=("REFUNDED".equals(status) || "VOIDED".equals(status))?earning.negate():BigDecimal.ZERO.setScale(2);
         return new SandboxEarningView(r.getObject("booking_id",UUID.class),r.getTimestamp("completed_at").toInstant(),
                 r.getBigDecimal("gross_amount"),r.getBigDecimal("platform_commission"),earning,adjustment,earning.add(adjustment),
-                r.getString("currency"),r.getString("payment_method"),r.getString("environment"),r.getInt("policy_version"),
+                r.getString("currency"),r.getString("environment"),r.getInt("policy_version"),
                 r.getBigDecimal("commission_rate"),r.getString("commission_basis"),r.getString("rounding"),r.getString("payment_status"),status);
     }
     public SandboxEarningsSummary.Totals sandboxTotals(UUID driver,Instant from,Instant until) {

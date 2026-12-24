@@ -70,9 +70,7 @@ internal fun BookingListItem.destinationText(): String =
 /** The list only carries the authoritative gross total; it is shown for completed rides only. */
 internal fun BookingListItem.priceText(): String? =
     if (status == BookingStatus.COMPLETED) formatEuro(gross) else null
-/** Category plus chosen payment method. The method is a choice, never a statement that the fare was paid. */
-internal fun BookingListItem.metaText(): String =
-    "${category.displayName()} │ ${if (paymentMethod == "CARD") "Karta" else "Hotovosť"}"
+internal fun BookingListItem.metaText(): String = category.displayName()
 
 @Composable
 fun BookingHistoryRow(item: BookingListItem, open: () -> Unit) {

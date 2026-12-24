@@ -91,7 +91,7 @@ class AutomaticOrchestrationIntegrationTest {
             var expires=java.time.Instant.parse(firstView.get("expiresAt").asString());
             assertThat(expires).isEqualTo(created.plusSeconds(15));
             assertThat(java.time.Instant.parse(firstView.get("serverNow").asString())).isBetween(created,expires);
-            var cashQuote=quoteSnapshot(live,id);
+            var firstQuote=quoteSnapshot(live,id);
             acceptAcrossDeadline(live,firstDriver,first);
             until(20,()->live.offers(id)==2);
             assertThat(live.env.sql.queryForObject("SELECT count(*) FROM taxido.dispatch_capacity_reservation WHERE booking_id=?",Integer.class,id)).isZero();
@@ -100,8 +100,8 @@ class AutomaticOrchestrationIntegrationTest {
             realDriver(live,c,second).client().call("POST","/drivers/me/offers/"+second+"/decline",null,200);
             until(()->live.offers(id)==3);
             UUID third=live.env.sql.queryForObject("SELECT id FROM taxido.dispatch_offer WHERE booking_id=? AND status='OFFERED'",UUID.class,id);
-            var cashDriver=realDriver(live,c,third);
-            cashDriver.client().call("POST","/drivers/me/offers/"+third+"/accept",null,200);
+            var thirdDriver=realDriver(live,c,third);
+            thirdDriver.client().call("POST","/drivers/me/offers/"+third+"/accept",null,200);
             assertThat(live.env.sql.queryForList("SELECT status FROM taxido.dispatch_offer WHERE booking_id=? ORDER BY created_at",String.class,id))
                     .containsExactly("EXPIRED","DECLINED","ACCEPTED");
             assertThat(live.env.sql.queryForObject("SELECT count(DISTINCT driver_id) FROM taxido.dispatch_offer WHERE booking_id=?",Integer.class,id)).isEqualTo(3);
@@ -112,7 +112,7 @@ class AutomaticOrchestrationIntegrationTest {
                     +"FROM taxido.dispatch_offer o JOIN taxido.booking b ON b.id=o.booking_id WHERE o.id=?",Double.class,third);
             System.out.printf(Locale.ROOT,"Dispatch scheduling %s: timeout %.3fs, decline %.3fs, matching %.3fs, matrix %d calls/%d elements%n",
                     "POSTGIS",timeout,decline,matched,live.matrix.calls.get(),elements);
-            completeAndSettle(live,cashDriver,id,cashQuote);
+            completeAndSettle(live,thirdDriver,id,firstQuote);
             UUID card=live.booking("CARD");
             var cardQuote=quoteSnapshot(live,card);
             until(()->live.offers(card)==1);

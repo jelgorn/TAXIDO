@@ -26,7 +26,6 @@ internal fun BookingView.routeLines(): List<CompletedRideStopLine> = stops.map {
 }
 
 internal fun BookingView.priceText() = formatEuro(price.gross)
-internal fun BookingView.paymentMethodText() = if (paymentMethod == "CARD") "Karta" else "Hotovosť"
 
 @Composable
 internal fun CompletedRideSection(title: String, carded: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
@@ -54,16 +53,12 @@ internal fun CompletedRideRouteSection(detail: BookingView) = CompletedRideSecti
     })
 }
 
-/** Price and payment: ride completion, chosen method and confirmed settlement are kept apart. */
+/** Price and payment: ride completion and confirmed settlement are kept apart. */
 @Composable
 internal fun CompletedRidePaymentSection(detail: BookingView, fresh: Boolean) = CompletedRideSection("Platba a kategória") {
     CompletedRidePair("Cena objednávky vrátane DPH", detail.priceText())
-    CompletedRidePair("Zvolená platba", detail.paymentMethodText())
     CompletedRidePair("Kategória", detail.price.category.displayName())
     PaymentResultSection(detail, fresh, Modifier.padding(top = 8.dp))
-    if (detail.paymentResult(fresh)?.kind != PaymentResultKind.PAID)
-        Text("Spôsob platby neznamená potvrdenú úhradu.", fontSize = 12.sp, color = LocalTaxidoColors.current.mutedForeground,
-            modifier = Modifier.padding(top = 8.dp))
 }
 
 @Composable

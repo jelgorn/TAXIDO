@@ -43,7 +43,7 @@ final class Demo01Fixture {
             return Map.of("armed", true);
         }
         if (parts[0].equals("phase") && (parts.length == 3 || parts.length == 4)
-                && Set.of("CASH", "CARD").contains(parts[1]) && PHASES.contains(parts[2])) {
+                && parts[1].equals("CARD") && PHASES.contains(parts[2])) {
             String key = parts[1] + "/" + parts[2];
             if (parts.length == 4) {
                 UUID id = UUID.fromString(parts[3]);

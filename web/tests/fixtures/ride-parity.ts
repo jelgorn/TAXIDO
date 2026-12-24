@@ -25,9 +25,9 @@ export async function rideParityFixture(page:Page,scenario="driver-vehicle",now=
    if(state.fail)return r.fulfill({status:state.fail,json:{code:"FIXTURE_RATING_REJECTED"}});
    state.rating=stars;if(state.lost)return r.abort("failed");return r.fulfill({json:detail()});
   }
-  if(path==="/api/v1/bookings")return r.fulfill({json:{items:[{bookingId:b.bookingId,quoteId:b.quoteId,status:u.searchParams.get("scope")==="HISTORY"?"COMPLETED":"ASSIGNED",createdAt:b.createdAt,paymentMethod:"CASH",vehicleCategory:b.price.vehicleCategory,currency:"EUR",grossTotal:b.price.grossTotal,stops:detail().stops.map((s,i)=>({position:s.position,kind:s.kind,name:i?"Testovací cieľ":"Testovací nástup",formattedAddress:null}))}],nextCursor:null}});
+  if(path==="/api/v1/bookings")return r.fulfill({json:{items:[{bookingId:b.bookingId,quoteId:b.quoteId,status:u.searchParams.get("scope")==="HISTORY"?"COMPLETED":"ASSIGNED",createdAt:b.createdAt,vehicleCategory:b.price.vehicleCategory,currency:"EUR",grossTotal:b.price.grossTotal,stops:detail().stops.map((s,i)=>({position:s.position,kind:s.kind,name:i?"Testovací cieľ":"Testovací nástup",formattedAddress:null}))}],nextCursor:null}});
   if(path.endsWith("/assignment"))return r.fulfill({json:{bookingId:b.bookingId,status:"ASSIGNED",driverId:quoteOwner,vehicle:detail().vehicle}});
-  if(path.endsWith("/payment"))return r.fulfill({json:{paymentId:null,bookingId:b.bookingId,method:"CASH",mode:"NONE",status:"UNRECORDED",amount:b.price.grossTotal,currency:"EUR",createdAt:b.createdAt,authorizedAt:null,settledAt:null,environment:null}});
+  if(path.endsWith("/payment"))return r.fulfill({json:{paymentId:"77777777-7777-4777-8777-777777777777",bookingId:b.bookingId,mode:"GOPAY",environment:"SANDBOX",status:"AUTHORIZED",amount:b.price.grossTotal,currency:"EUR",createdAt:b.createdAt,authorizedAt:b.createdAt,settledAt:null}});
   if(path===`/api/v1/bookings/${b.bookingId}`)return r.fulfill({status:state.readFailure?503:200,json:state.readFailure?{code:"FIXTURE_OUTAGE"}:detail()});
   return r.fulfill({status:404,json:{code:"FIXTURE_NOT_FOUND"}});
  });

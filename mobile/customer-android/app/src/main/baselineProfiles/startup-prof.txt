@@ -13382,7 +13382,6 @@ Leu/taxido/customer/core/network/BookingRequest;
 SPLeu/taxido/customer/core/network/BookingRequest;->getMethod()Ljava/lang/String;
 Leu/taxido/customer/core/network/BookingRequest$Assignment;
 Leu/taxido/customer/core/network/BookingRequest$Cancel;
-Leu/taxido/customer/core/network/BookingRequest$Create;
 Leu/taxido/customer/core/network/BookingRequest$Detail;
 Leu/taxido/customer/core/network/BookingRequest$DriverLocation;
 Leu/taxido/customer/core/network/BookingRequest$List;

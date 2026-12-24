@@ -107,15 +107,13 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
             is BookingRequest.DriverLocation -> "/api/v1/bookings/${request.id}/driver-location"
             else -> "/api/v1/bookings"
         }
-        val create = request as? BookingRequest.Create
         val list = request as? BookingRequest.List
         val body = when (request) {
-            is BookingRequest.Create -> AuthJson.body("quoteId" to request.quoteId.toString(), "paymentMethod" to "CASH")
             is BookingRequest.Rate -> """{"stars":${request.stars}}"""
             else -> null
         }
         return send(request.method, path, body,
-            access, epoch, if (create != null) setOf(201) else if (request is BookingRequest.DriverLocation) setOf(200, 204) else setOf(200), create?.key, list)
+            access, epoch, if (request is BookingRequest.DriverLocation) setOf(200, 204) else setOf(200), list = list)
     }
 
     override suspend fun bookingDriverImage(id: java.util.UUID, access: String, epoch: Long): ByteArray =

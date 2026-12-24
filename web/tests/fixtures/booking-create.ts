@@ -4,7 +4,7 @@ import { rideOptionsFixture } from "./ride-options.ts";
 import { quoteFixture, quoteOwner } from "./quote.ts";
 import { bookingFixture, bookingCustomer } from "./booking.ts";
 export async function fixture(page: Page, now = Date.now) {
-  const state = { paymentStatus:"AUTHORIZED", paymentMode:"GOPAY", methodFailure:false, gwUrl:null as string|null, intentId:"", ownerExpired:false, refreshOffline:false, refreshGate:null as Promise<void>|null, refreshes:0, intentReads:0, intentStatus:"BOOKING_CREATED", checkoutResolved:true, providerState:null as string|null,cardEnabled:true, method:"CARD" as "CASH"|"CARD", posts: 0, created: false, lose: false, hideReads: false, badDetail: false, missingProfile: false, csrfFailure: false, status: "SEARCHING", keys: [] as string[] };
+  const state = { paymentStatus:"AUTHORIZED", paymentMode:"GOPAY", methodFailure:false, gwUrl:null as string|null, intentId:"", ownerExpired:false, refreshOffline:false, refreshGate:null as Promise<void>|null, refreshes:0, intentReads:0, intentStatus:"BOOKING_CREATED", checkoutResolved:true, providerState:null as string|null,cardEnabled:true, posts: 0, created: false, lose: false, hideReads: false, badDetail: false, missingProfile: false, csrfFailure: false, status: "SEARCHING", keys: [] as string[] };
   const control = {
     csrfGate: null as Promise<void> | null, csrfHoldAt: 0, csrfRequests: 0, readGate: null as Promise<void> | null,
     retryAfter: null as string | null, retryStatus:429, intentData401: false, profileData401: false, quoteId: quoteFixture().quoteId,
@@ -16,7 +16,7 @@ export async function fixture(page: Page, now = Date.now) {
   await page.route("**/api/v1/**",async route=>{
     const req = route.request(), path = new URL(req.url()).pathname;
     if(path==="/api/v1/payments/methods" && state.methodFailure)return route.fulfill({status:503,json:{code:"UNAVAILABLE"}});
-    if(path==="/api/v1/payments/methods")return route.fulfill({json:{cash:false,card:state.cardEnabled,provider:"GOPAY"}});
+    if(path==="/api/v1/payments/methods")return route.fulfill({json:{card:state.cardEnabled,provider:"GOPAY"}});
     if(path.startsWith("/api/v1/payment-intents")) {
       if(req.method()==="POST") {
         const headers=await req.allHeaders();expect(headers["x-xsrf-token"]).toBe("token");expect(headers.authorization).toBeUndefined();state.posts++;state.keys.push(headers["idempotency-key"]);
@@ -34,7 +34,7 @@ export async function fixture(page: Page, now = Date.now) {
       return route.fulfill({json:{intentId:state.intentId,quoteId:control.quoteId,method:"CARD",mode:"GOPAY",environment:"SANDBOX",gwUrl:state.gwUrl,amount:b.price.grossTotal,currency:"EUR",status:state.intentStatus,createdAt:b.createdAt,expiresAt:q.expiresAt,authorizedAt:state.created || state.intentStatus==="AUTHORIZED"?b.createdAt:null,bookingId:state.created?b.bookingId:null,revision:state.created?3:2,
         checkoutResolved:state.checkoutResolved && ["REJECTED","EXPIRED"].includes(state.intentStatus),providerState:state.providerState}});
     }
-    if(path.endsWith("/payment")){const b=bookingFixture(now());return route.fulfill({json:{paymentId:quoteOwner,bookingId:b.bookingId,method:state.method,mode:state.paymentMode,environment:state.paymentMode==="DEMO"?null:"SANDBOX",status:state.paymentStatus,amount:b.price.grossTotal,currency:"EUR",createdAt:b.createdAt,authorizedAt:b.createdAt,settledAt:["CAPTURED","REFUNDED","DEMO_SUCCEEDED"].includes(state.paymentStatus)?b.createdAt:null}});}
+    if(path.endsWith("/payment")){const b=bookingFixture(now());return route.fulfill({json:{paymentId:quoteOwner,bookingId:b.bookingId,mode:state.paymentMode,environment:state.paymentMode==="DEMO"?null:"SANDBOX",status:state.paymentStatus,amount:b.price.grossTotal,currency:"EUR",createdAt:b.createdAt,authorizedAt:b.createdAt,settledAt:["CAPTURED","REFUNDED","DEMO_SUCCEEDED"].includes(state.paymentStatus)?b.createdAt:null}});}
     if(path.endsWith("/csrf")) {
       if (++control.csrfRequests === control.csrfHoldAt) await control.csrfGate;
       return route.fulfill({headers:state.csrfFailure?{}:{"set-cookie":"X=token; Path=/; SameSite=Lax"},json:{headerName:"X-XSRF-TOKEN",cookieName:state.csrfFailure?"Missing":"X"}});
@@ -65,17 +65,13 @@ export async function fixture(page: Page, now = Date.now) {
       const quote = quotes.get(path.split("/").at(-1)!);
       return route.fulfill(quote ? {json:quote} : {status:404,json:{code:"QUOTE_NOT_FOUND"}});
     }
-    if(path==="/api/v1/bookings" && req.method()==="POST") {
-      state.posts++; expect(req.postDataJSON()).toEqual({quoteId:quoteFixture().quoteId,paymentMethod:state.method}); const headers = await req.allHeaders(); expect(headers["x-xsrf-token"]).toBe("token"); expect(headers.authorization).toBeUndefined(); state.keys.push(headers["idempotency-key"]); state.created = true;
-      if(state.lose) return route.abort("failed"); return route.fulfill({status:201,json:{...bookingFixture(now()),paymentMethod:state.method}});
-    }
     if(path.startsWith("/api/v1/bookings") && req.method()==="GET") {
       if(state.hideReads) return route.fulfill({status:503,json:{code:"FIXTURE_UNAVAILABLE"}});
       const base = bookingFixture(now()), time = base.createdAt;
-      const b = {...base,quoteId:control.quoteId,status:state.status,paymentMethod:state.method,
+      const b = {...base,quoteId:control.quoteId,status:state.status,
         ...(["IN_PROGRESS","COMPLETED"].includes(state.status) ? {arrivedAt:time,startedAt:time} : {}),
         ...(state.status === "COMPLETED" ? {completedAt:time} : {})};
-      if(path==="/api/v1/bookings") return route.fulfill({json:{items:state.created?[{bookingId:b.bookingId,quoteId:b.quoteId,status:b.status,createdAt:b.createdAt,paymentMethod:state.method,...b.price}]:[],nextCursor:null}});
+      if(path==="/api/v1/bookings") return route.fulfill({json:{items:state.created?[{bookingId:b.bookingId,quoteId:b.quoteId,status:b.status,createdAt:b.createdAt,...b.price}]:[],nextCursor:null}});
       return route.fulfill({json:state.badDetail?{...b,customerId:"99999999-9999-4999-8999-999999999999"}:b});
     }
     return route.fulfill({status:404,json:{code:"UNEXPECTED_ENDPOINT"}});

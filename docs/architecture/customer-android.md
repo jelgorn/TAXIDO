@@ -253,7 +253,7 @@ Route a quote kontrakt.
 
 [BookingScreen](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/BookingScreen.kt)
 ponúka CARD checkout cez capability `GET /api/v1/payments/methods`. Bez potvrdeného GoPay/card capability
-zostáva nová objednávka nedostupná (`GOPAY_CHECKOUT_DISABLED`), bez CASH fallbacku.
+zostáva nová objednávka nedostupná (`GOPAY_CHECKOUT_DISABLED`).
 [BookingViewModel](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/BookingViewModel.kt)
 a procesový [BookingCommands](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/BookingCommands.kt)
 blokujú súbežný príkaz, overujú účet, profil, draft/quote/expiry a nevyriešený predchádzajúci zámer.
@@ -263,25 +263,21 @@ blokujú súbežný príkaz, overujú účet, profil, draft/quote/expiry a nevyr
    a [AndroidBookingStore](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/security/AndroidBookingStore.kt)
    používajú AtomicFile v `noBackupFilesDir`, vlastný Keystore alias a AES-GCM viazané na účet.
    Ciphertext version byte a AAD `TAXIDO/customer-booking/v1/<account>` zostávajú v1;
-   **JSON schema 1** je legacy CASH, **schema 2** je CARD. Verzia ciphertextu nie je verzia JSON modelu.
+   klient číta iba **JSON schema 2**. Verzia ciphertextu nie je verzia JSON modelu.
    Poškodený alebo nedostupný store blokuje create; `createdAt` nespúšťa automatické TTL mazanie.
 2. **Server vlastní vytvorenie.** Nový CARD ide cez `POST /api/v1/payment-intents` so stabilnými
    ID/quote/kľúčom. Hosted checkout používa Custom Tabs. Až serverové overenie GoPay autorizácie
    môže trusted bindingom vytvoriť Booking; redirect ani lokálny klient nepotvrdzuje platbu či jazdu.
 3. **GET-first recovery.** Restore vykoná iba čítanie intentu. Klient kontroluje intent/quote,
    amount, owner/customer a známu Booking väzbu. Po `BOOKING_CREATED` uloží RECEIVED s ID,
-   načíta autorizovaný Booking detail a overí quote, metódu, customer a amount. Až po úspešnom
+   načíta autorizovaný Booking detail a overí quote, customer a amount. Až po úspešnom
    detaile a vyčistení store publikuje overenú objednávku. Nejednoznačnosť zostáva pending.
 4. **Explicitný replay.** Znovu začne GET recovery. Ak už Booking našiel, neposiela nový create.
    Pri `UNKNOWN` vyžaduje explicitnú reconcile operáciu; inak môže použiť pôvodný intent create
    s pôvodným kľúčom. Restore nikdy automaticky neopakuje finančný POST. REJECTED/EXPIRED
    intent sa uzavrie podľa validovaného serverového výsledku, nie podľa lokálneho timeoutu.
 
-Schema V1 zostáva čitateľná pre historické CASH recovery: známe Booking ID vedie na GET detail,
-inak bounded discovery ACTIVE aj HISTORY (najviac desať strán po 20 položiek na scope).
-Aktuálny parser akceptuje CASH aj CARD. Neúplný, prázdny alebo nejednoznačný zoznam nepreukazuje,
-že Booking nevznikol; historický replay nesmie vytvoriť nový CASH Booking. Vymazanie APK/store neruší serverovú objednávku.
-Pôvodný CASH checkpoint I25-A je historická referencia.
+Vymazanie APK alebo store neruší serverovú objednávku.
 
 ```mermaid
 flowchart TD
@@ -404,7 +400,7 @@ vybrať nezávislý bod na mape alebo polohu zariadenia.
 
 Customer Android má durable CARD intent, capability kontrolu, hosted checkout cez Custom Tabs a GET-first recovery.
 [BookingJson](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/Booking.kt)
-číta historické CASH aj CARD detaily/zoznamy; nové CASH zostáva zakázané backendom a DB.
+číta detaily a zoznamy jázd; platobnú metódu API ani klient nerozlišujú.
 Predvolene vypnutý GoPay checkout nemá lokálny bypass. AUTHORIZED nie je CAPTURED a dokončenie jazdy
 iba frontuje serverový CAPTURE; APK neimplementuje settlement, refund ani finančnú autoritu.
 Presný serverový lifecycle a default-OFF podmienky vlastní [payment referencia](web-payment-intent-lifecycle.md).
@@ -436,7 +432,7 @@ a výsledky behov do STATUS. [Register](../README.md), [governance](../GOVERNANC
 
 Customer Android UI ani session/Keystore owners sa touto úlohou nemenia. Ručný parser
 `feature/booking/Booking.kt` číta pomenované polia JsonObject a nové polia ignoruje;
-existujúce stop súradnice, poradie, price, lifecycle timestamps a paymentMethod ostávajú rovnaké.
+existujúce stop súradnice, poradie, price a lifecycle timestamps ostávajú rovnaké.
 Backend detail navyše poskytuje stop `name/formattedAddress/placeId/source/verification`, `driver`,
 `vehicle`, `payment`, `rating`; zoznam navyše `stops` (adresný súhrn bez súradníc). Aktuálne Android dátové triedy tieto nové
 údaje nemapujú a aktuálne quote requesty neposielajú `labels`, takže nové mobilné jazdy bez
@@ -498,7 +494,7 @@ Home začína cieľovou adresou, potom miesto nástupu potvrdí existujúci Rout
 existujúci jednorazový provider až cez natívne oprávnenie. Chýbajúca mapa má kompaktný textový fallback
 s prístupnou cestou do plánovania. Chýbajúci Places provider neumožní predstierať overenú adresu.
 Mapové body, quote validácia, serverové ceny a GoPay CARD-only zámer/recovery
-zostávajú pôvodné. Nové UI nezbiera PAN/CVC/expiráciu ani neobsahuje demo wallet alebo CASH voľbu.
+zostávajú pôvodné. Nové UI nezbiera PAN/CVC/expiráciu ani neobsahuje demo wallet.
 
 Detail oddeľuje stav, potvrdené body, vozidlo a platbu. Pôvodný CUST-UI-02 checkpoint ešte nečítal
 textové adresy. Aktuálna korekcia Mojich jázd nižšie mapuje existujúce serverové `name` a

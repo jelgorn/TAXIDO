@@ -170,8 +170,8 @@ class BookingPaymentRecoveryHttpTest {
             val original = fixture.seed()
             server.enqueue(error(404, "INTENT_NOT_FOUND"))
             server.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build())
-            server.enqueue(json(200, cardIntentBody(original.intentId!!)))
-            server.enqueue(json(200, bookingBody().replace("\"CASH\"", "\"CARD\"")))
+            server.enqueue(json(200, cardIntentBody(original.intentId)))
+            server.enqueue(json(200, bookingBody()))
             val commands = BookingCommands(auth, fixture.store())
             val epoch = auth.state.value.epoch
             assertEquals(bookingId, commands.replay(epoch).booking?.id)
@@ -192,15 +192,15 @@ class BookingPaymentRecoveryHttpTest {
             val commands = BookingCommands(auth, fixture.store())
             val epoch = auth.state.value.epoch
             val original = fixture.seed()
-            server.enqueue(json(200, cardIntentBody(original.intentId!!)))
-            server.enqueue(json(200, bookingBody().replace("\"CASH\"", "\"CARD\"")))
+            server.enqueue(json(200, cardIntentBody(original.intentId)))
+            server.enqueue(json(200, bookingBody()))
             assertEquals(bookingId, commands.replay(epoch).booking?.id)
             fixture.expectRead(original)
             fixture.expectDetail()
             assertNull(fixture.store().load(customer.accountId))
 
             val expired = fixture.seed()
-            server.enqueue(json(200, cardIntentBody(expired.intentId!!, "EXPIRED")))
+            server.enqueue(json(200, cardIntentBody(expired.intentId, "EXPIRED")))
             val result = commands.replay(epoch)
             assertEquals(true, result.payment?.checkoutResolved)
             assertNull(result.pending)
@@ -395,7 +395,7 @@ class BookingPaymentRecoveryHttpTest {
     }
 
     private companion object {
-        fun cardMethods() = json(200, """{"cash":false,"card":true,"provider":"GOPAY"}""")
+        fun cardMethods() = json(200, """{"card":true,"provider":"GOPAY"}""")
         fun error(status: Int, code: String) = json(status, """{"status":$status,"code":"$code"}""")
         fun json(status: Int, body: String) =
             MockResponse.Builder().code(status).addHeader("Content-Type", "application/json").body(body).build()

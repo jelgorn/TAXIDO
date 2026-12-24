@@ -62,7 +62,7 @@ fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState,
         onDispose { lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(state.pending?.intentId, lifecycle) {
-        if (state.pending?.intentId != null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+        if (state.pending != null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             pollingPaused = false
             pollCheckout(model::restore) { pollingPaused = true }
         }
@@ -208,7 +208,7 @@ private fun BookingReceipt(booking: BookingView) {
             style = TaxidoType.stepHeading, modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite })
         Spacer(Modifier.height(TaxidoSpacing.base))
         Text("${formatEuro(booking.price.gross)} s DPH", style = TaxidoType.price)
-        Text("${if (booking.paymentMethod == "CARD") "Karta" else "Hotovosť"} · ${booking.price.category.displayName()}")
+        Text(booking.price.category.displayName())
         Text("Hľadáme vodiča. Čas príchodu zatiaľ nepoznáme.")
     }
 }

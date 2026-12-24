@@ -13,7 +13,7 @@ import kotlinx.serialization.json.*
 data class DriverHistoryRide(
     val bookingId: UUID, val status: String, val createdAt: Instant, val arrivedAt: Instant?,
     val startedAt: Instant?, val endedAt: Instant, val vehicleCategory: String, val grossTotal: BigDecimal,
-    val currency: String, val paymentMethod: String, val trip: RideTrip?,
+    val currency: String, val trip: RideTrip?,
     // Streets without house numbers; the server never sends the Driver an exact past address.
     val pickupStreet: String? = null, val destinationStreet: String? = null,
 )
@@ -56,7 +56,6 @@ object DriverHistoryJson {
         val receipt = DriverHistoryPayment(payment.text("status"), payment.text("mode"),
             payment.optional("environment"), payment.optional("reconciliation"))
         require(when (receipt.mode) {
-            "NONE" -> receipt.status == "UNRECORDED" && receipt.environment == null && receipt.reconciliation == null
             "DEMO" -> receipt.status in demoStatuses && receipt.environment == null && receipt.reconciliation == null
             "GOPAY" -> receipt.status in goPayStatuses && receipt.environment in setOf("SANDBOX", "PRODUCTION") &&
                 receipt.reconciliation in setOf(null, "REVIEW", "UNKNOWN")
@@ -76,7 +75,7 @@ object DriverHistoryJson {
             DriverJson.instant(value.text("endedAt")),
             VehicleCategory.valueOf(value.text("vehicleCategory")).name, amount,
             value.text("currency").also { require(it == "EUR") },
-            value.text("paymentMethod").also { require(it in setOf("CASH", "CARD")) }, ActiveRideJson.trip(value),
+            ActiveRideJson.trip(value),
             value["pickupStreet"]?.let { value.optional("pickupStreet") },
             value["destinationStreet"]?.let { value.optional("destinationStreet") })
     }

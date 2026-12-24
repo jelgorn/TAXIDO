@@ -58,7 +58,7 @@ class GoPayBProductionRuntimeIT {
                 String token=env.mapper.readTree(login.body()).get("accessToken").asString();
                 response=http.send(HttpRequest.newBuilder(URI.create(base+"/payments/methods")).header("Authorization","Bearer "+token).GET().build(),HttpResponse.BodyHandlers.ofString());
                 assertThat(response.statusCode()).isEqualTo(200);
-                var methods=env.mapper.readTree(response.body());assertThat(methods.get("card").asBoolean()).isFalse();assertThat(methods.get("cash").asBoolean()).isFalse();
+                var methods=env.mapper.readTree(response.body());assertThat(methods.get("card").asBoolean()).isFalse();assertThat(methods.has("cash")).isFalse();
                 Thread.sleep(2200);
                 String text=Files.readString(log);
                 for(String worker:List.of("AutomaticDispatchWorker","BookingExpirationWorker","DispatchReconciliationWorker","GoPayWorker"))assertThat(text).contains(worker+" matched:");

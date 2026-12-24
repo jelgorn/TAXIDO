@@ -14,7 +14,7 @@ import org.junit.Test
 class BookingViewModelTest {
     @Test fun preparingNextRideCannotRestorePreviousConfirmedBookingFromLateRead() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler); Dispatchers.setMain(dispatcher)
-        val api = BookingApi(); api.reply = { bookingBody().replace("\"CASH\"", "\"CARD\"") }
+        val api = BookingApi(); api.reply = { bookingBody() }
         val auth = AuthRepository(api, MemorySession()); auth.login(customer.email, "synthetic-password")
         val store = BookingMemoryStore()
         store.save(PendingBooking(customer.accountId, bookingQuote, UUID.randomUUID().toString(), Instant.now(),
@@ -26,7 +26,7 @@ class BookingViewModelTest {
             api.reply = { withContext(NonCancellable) { held.await() } }
             model.restore(); runCurrent(); assertTrue(model.state.value.busy)
             model.prepare(); runCurrent(); assertNull(model.state.value.booking)
-            held.complete(bookingBody().replace("\"CASH\"", "\"CARD\"")); runCurrent()
+            held.complete(bookingBody()); runCurrent()
             assertNull(model.state.value.booking)
             model.restore(); runCurrent()
             assertTrue(model.state.value.ready); assertTrue(model.state.value.cardAvailable)

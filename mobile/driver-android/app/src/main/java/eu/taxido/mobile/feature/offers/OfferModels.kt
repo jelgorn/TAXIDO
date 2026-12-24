@@ -8,7 +8,7 @@ import java.util.UUID
 enum class OfferStatus { OFFERED, ACCEPTED, DECLINED, EXPIRED, REVOKED }
 data class AreaPoint(val position: Int, val kind: String, val latitude: Double, val longitude: Double)
 data class OfferTripEstimate(val durationMinutes: Int, val distanceKilometers: Int)
-data class OfferPayment(val amount: java.math.BigDecimal, val currency: String, val method: String)
+data class OfferPayment(val amount: java.math.BigDecimal, val currency: String)
 data class OfferView(val offerId: UUID, val bookingId: UUID, val vehicleId: UUID, val status: OfferStatus,
     val effectiveStatus: OfferStatus, val actionable: Boolean, val createdAt: Instant, val expiresAt: Instant,
     val respondedAt: Instant?, val reasonCode: String?, val unavailabilityReason: String?, val vehicleCategory: VehicleCategory,

@@ -38,7 +38,7 @@ class BookingCreationReceiptV2Test {
                 new BookingView.Stop(1, "DROPOFF", new BigDecimal("48.1501234"), new BigDecimal("17.1105678")));
         var price = new BookingView.Price(UUID.randomUUID(), "ECONOMY", "EUR", new BigDecimal("1.01"),
                 new BigDecimal("0.23"), new BigDecimal("1.24"));
-        return new BookingView(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "SEARCHING", "CARD",
+        return new BookingView(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "SEARCHING",
                 Instant.parse("2026-11-30T12:00:00Z"), null, null, null, null,
                 new BookingView.Contact("Synthetic Fixture", "+421900000000"), price, stops);
     }

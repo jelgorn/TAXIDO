@@ -41,10 +41,10 @@ class PaymentRecoveryDeviceTest {
         val id = UUID.randomUUID(); val quote = UUID.randomUUID(); val now = Instant.now()
         val api = object : AuthApi by base {
             override suspend fun payment(request: PaymentIntentRequest, access: String, epoch: Long): String {
-                if (request == PaymentIntentRequest.Methods) return """{"cash":false,"card":true,"provider":"GOPAY"}"""
+                if (request == PaymentIntentRequest.Methods) return """{"card":true,"provider":"GOPAY"}"""
                 if (request !is PaymentIntentRequest.Read) { mutations.incrementAndGet(); error("Unexpected financial mutation") }
                 assertEquals(id, request.id); reads.incrementAndGet()
-                return """{"intentId":"$id","quoteId":"$quote","method":"CARD","mode":"GOPAY","environment":"SANDBOX","amount":7.38,"currency":"EUR","status":"${if(canceled) "REJECTED" else "UNKNOWN"}","createdAt":"$now","expiresAt":"${now.plusSeconds(300)}","authorizedAt":null,"bookingId":null,"revision":1,"gwUrl":"https://gw.sandbox.gopay.com/gw/v3/checkout?token=controlled-not-opened","providerState":"${if(canceled) "CANCELED" else "CREATED"}","checkoutResolved":$canceled}"""
+                return """{"intentId":"$id","quoteId":"$quote","mode":"GOPAY","environment":"SANDBOX","amount":7.38,"currency":"EUR","status":"${if(canceled) "REJECTED" else "UNKNOWN"}","createdAt":"$now","expiresAt":"${now.plusSeconds(300)}","authorizedAt":null,"bookingId":null,"revision":1,"gwUrl":"https://gw.sandbox.gopay.com/gw/v3/checkout?token=controlled-not-opened","providerState":"${if(canceled) "CANCELED" else "CREATED"}","checkoutResolved":$canceled}"""
             }
         }
         val auth = AuthRepository(api, RouteTestStore()); runBlocking { auth.login("synthetic@example.test", "synthetic-password") }

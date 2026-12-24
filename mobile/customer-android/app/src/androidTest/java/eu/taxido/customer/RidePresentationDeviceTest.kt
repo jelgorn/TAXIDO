@@ -44,7 +44,7 @@ class RidePresentationDeviceTest {
         }
     }
     @Test fun identityPaymentAndRatingStayReachableWithLongTextAndLargeFont() {
-        val ready = detail(BookingStatus.COMPLETED).copy(paymentMethod = "CARD",
+        val ready = detail(BookingStatus.COMPLETED).copy(
             payment = BookingPayment("GOPAY", "CAPTURED", "SANDBOX", "REVIEW"),
             driver = BookingDriver(UUID.randomUUID(), "Testovací vodič s mimoriadne dlhým menom a priezviskom".repeat(2),
                 false, "4.50".toBigDecimal(), 2),
@@ -141,7 +141,7 @@ class RidePresentationDeviceTest {
     }
     @Test fun abortedRideAndPaymentReleaseAreSeparateAtTwoHundredPercent() {
         val cancelled = detail(BookingStatus.ABORTED).copy(abortedAt = now, abortedByDriver = true,
-            paymentMethod = "CARD", payment = BookingPayment("GOPAY", "AUTHORIZED", "SANDBOX"))
+            payment = BookingPayment("GOPAY", "AUTHORIZED", "SANDBOX"))
         var home = false
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {

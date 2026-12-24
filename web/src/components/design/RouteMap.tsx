@@ -35,7 +35,7 @@ export function RouteMap({ active = false }: { active?: boolean }) {
           <path d="M74 0L100 142L144 324L189 422" />
           <path d="M0 151L133 168L208 199L375 195" />
         </g>
-        <g fill="var(--map-label)" fontFamily="Lato,Arial" fontSize="12">
+        <g fill="var(--map-label)" fontFamily="Manrope Variable,Arial" fontSize="12">
           <text x="270" y="73" letterSpacing="3">
             STARÉ MESTO
           </text>
@@ -87,7 +87,7 @@ export function RouteMap({ active = false }: { active?: boolean }) {
           stroke="var(--map-route-outline)"
           strokeWidth="3"
         />
-        <g className="map-stop-labels" fontFamily="Lato,Arial" fontSize="12" fontWeight="700">
+        <g className="map-stop-labels" fontFamily="Manrope Variable,Arial" fontSize="12" fontWeight="700">
           <rect x="174" y="102" width="173" height="30" rx="6" fill="var(--map-marker-contrast)" />
           <text x="190" y="122" fill="var(--map-marker)">
             Hodžovo námestie

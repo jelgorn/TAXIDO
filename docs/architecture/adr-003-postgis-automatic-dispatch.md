@@ -47,7 +47,7 @@ Implementáciu a aktiváciu vlastní [matica](../FEATURE_MATRIX.md), vykonané o
 CLEANUP-15 spresnenie následných rozhodnutí (2026-11-21): zmienka o DEMO settlement vyššie
 patrí rozhodnutiu zo 7. novembra. Nové syntetické platby/earnings neskôr vyradilo
 [ADR-004](adr-004-card-only-gopay.md); súčasný [CARD-only lifecycle](web-payment-intent-lifecycle.md)
-a [STATUS](../STATUS.md) neobnovujú manuálny dispatch ani nové CASH.
+a [STATUS](../STATUS.md) neobnovujú manuálny dispatch.
 
 GOOGLE-ROUTING-02 (2026-12-11) zapája existujúci Matrix adaptér do spoločného DEMO presetu s
 Compute Routes. PostGIS naďalej vyberá vhodných kandidátov pred volaním Matrixu a potvrdený pickup

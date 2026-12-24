@@ -54,12 +54,11 @@ class RideDetailCompatibilityTest {
             put("placeId", JsonNull); put("source", "MAP"); put("verification", "UNVERIFIED")
         }
         val enriched = JsonObject(original + mapOf(
-            "paymentMethod" to JsonPrimitive("CARD"),
             "stops" to JsonArray(original.getValue("stops").jsonArray.map { JsonObject(it.jsonObject + labels) }),
             "driver" to buildJsonObject { put("displayName", "Testovací vodič"); put("ratingCount", 0); put("ratingAverage", JsonNull) },
             "vehicle" to buildJsonObject { put("registrationNumber", "TEST001"); put("color", "Biela") },
             "payment" to buildJsonObject {
-                put("bookingId", original.getValue("bookingId")); put("method", "CARD"); put("amount", JsonPrimitive("2.46".toBigDecimal())); put("currency", "EUR")
+                put("bookingId", original.getValue("bookingId")); put("amount", JsonPrimitive("2.46".toBigDecimal())); put("currency", "EUR")
                 put("status", "AUTHORIZED"); put("mode", "GOPAY"); put("environment", "SANDBOX")
             },
             "rating" to JsonNull
@@ -67,7 +66,7 @@ class RideDetailCompatibilityTest {
         val parsed = BookingJson.view(enriched.toString())
         assertEquals("Adresa vybraná zákazníkom", parsed.stops.first().formattedAddress)
         assertEquals("AUTHORIZED", parsed.payment!!.status); assertEquals("SANDBOX", parsed.payment.environment)
-        assertEquals(BookingJson.view(bookingBody().replace("\"CASH\"", "\"CARD\"")),
+        assertEquals(BookingJson.view(bookingBody()),
             parsed.copy(stops = parsed.stops.map { it.copy(name = null, formattedAddress = null) }, payment = null))
         for (receipt in listOf(enriched.toString().replace("\"amount\":2.46", "\"amount\":2.47"),
             enriched.toString().replace("\"currency\":\"EUR\"", "\"currency\":\"CZK\""),

@@ -1,0 +1,190 @@
+.tx-home {
+  --reveal: 620ms cubic-bezier(0.16, 1, 0.3, 1);
+  & .locations .stop:focus-within .marker {
+    animation: land 340ms var(--spring);
+    box-shadow: 0 0 0 5px #ffd20050;
+  }
+  & .locations .stop {
+    animation: slide-copy var(--reveal) backwards;
+  }
+  & .locations .stop:nth-child(2) {
+    animation-delay: 90ms;
+  }
+  & .locations .stop:focus-within {
+    z-index: 2;
+  }
+  & .marketing h1 {
+    animation: headline-in var(--reveal);
+  }
+  & .marketing .showcase {
+    position: relative;
+  }
+  & .story-track {
+    display: none;
+  }
+  & header {
+    view-transition-name: taxido-nav;
+  }
+  & header {
+    transition:
+      color 0.28s,
+      background-color 0.28s;
+  }
+  & header .round svg {
+    transition: rotate 0.4s var(--spring);
+  }
+  & header .round:hover svg {
+    rotate: 22deg;
+  }
+  & dialog[open] {
+    animation: sheet-open 0.32s var(--ease);
+  }
+  & dialog[open]::backdrop {
+    animation: shade 0.22s;
+  }
+  & .directory button {
+    transition: translate 0.24s var(--spring);
+  }
+  & .directory button:hover {
+    translate: 5px 0;
+  }
+  & .faq button[aria-expanded="true"] + div p {
+    animation: slide-copy 0.42s var(--ease);
+  }
+  & .action {
+    position: relative;
+    overflow: hidden;
+  }
+  & .action:after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    transform: translateX(-110%) skewX(-18deg);
+    background: #fff3;
+    pointer-events: none;
+  }
+  & .action:hover:after {
+    transform: translateX(110%) skewX(-18deg);
+    transition: transform 0.52s var(--ease);
+  }
+  & main:not(:has(.hero)) {
+    animation: page-in 0.32s var(--ease);
+  }
+  @media (min-height: 700px) and (prefers-reduced-motion: no-preference) {
+    & .marketing .showcase {
+      --bar: 87px;
+      --scene: calc(100svh - var(--bar));
+      --interval: 30svh;
+      padding-block: 0;
+      min-height: calc(var(--scene) + (var(--steps) - 1) * var(--interval));
+    }
+    & .story-frame {
+      display: grid;
+      align-items: center;
+      min-height: var(--scene);
+      position: sticky;
+      top: var(--bar);
+    }
+    & .story-track {
+      display: flex;
+      position: absolute;
+      inset-inline: 0;
+      pointer-events: none;
+      top: calc(50svh - var(--bar) - var(--interval) / 2);
+      flex-direction: column;
+    }
+    & .story-track span {
+      height: var(--interval);
+    }
+  }
+  @media (max-width: 1023px) {
+    & .marketing .showcase {
+      --bar: 73px;
+    }
+  }
+  @supports (animation-timeline: view()) {
+    & .marketing .story img {
+      animation: cruise linear both;
+      animation-timeline: view();
+      animation-range: cover 0% cover 100%;
+    }
+    & .marketing .story {
+      overflow: hidden;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    & *,
+    & *:after,
+    & *:before {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+}
+@keyframes land {
+  from {
+    scale: 0.75;
+    opacity: 0;
+  }
+}
+@keyframes slide-copy {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+    clip-path: inset(0 0 88%);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes sheet-open {
+  from {
+    opacity: 0.5;
+    transform: translateY(22px);
+    clip-path: inset(10% 0 0 0 round 24px);
+  }
+}
+@keyframes headline-in {
+  from {
+    letter-spacing: -0.085em;
+    clip-path: inset(0 0 95%);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes page-in {
+  from {
+    translate: 0 6px;
+  }
+}
+@keyframes draw-bar {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes shade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes cruise {
+  from {
+    scale: 1.05;
+    translate: -1.5% 0;
+  }
+  to {
+    scale: 1.05;
+    translate: 1.5% 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-group(taxido-nav) {
+    animation-duration: 0.32s;
+    animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 0.22s;
+  }
+}

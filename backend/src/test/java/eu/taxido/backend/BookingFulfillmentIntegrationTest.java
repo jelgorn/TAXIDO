@@ -76,7 +76,7 @@ class BookingFulfillmentIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("11").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(59);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(60);
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
         Files.writeString(coverage,"""
                 {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
@@ -317,7 +317,7 @@ class BookingFulfillmentIntegrationTest {
         var input=new HashMap<String,Object>();input.put("pickup",Map.of("latitude",48.1,"longitude",17.1));input.put("dropoff",Map.of("latitude",48.4,"longitude",17.4));input.put("serviceType","TAXI");input.put("vehicleCategory","ECONOMY");
         input.put("labels",List.of(Map.of("name","Nástup","formattedAddress","Adresa vybraná zákazníkom","source","MAP"),Map.of("source","MAP")));
         var q=post("/api/v1/quotes",input,customer,null);assertThat(q.statusCode()).isEqualTo(201);
-        var created=create(tree(q).get("quoteId").asString(),key(),customer);assertThat(created.statusCode()).isEqualTo(201);String id=tree(created).get("bookingId").asString();
+        var created=create(tree(q).get("quoteId").asString(),key(),customer);assertThat(created.statusCode()).isEqualTo(200);String id=tree(created).get("bookingId").asString();
         var jar=cookieLogin(customer);
         var detail=request("GET",API+"/"+id,null,null,null,null,jar);assertThat(detail.statusCode()).isEqualTo(200);
         var stop=tree(detail).get("stops").get(0);
@@ -528,7 +528,7 @@ class BookingFulfillmentIntegrationTest {
         assertThat(complete().statusCode()).isEqualTo(200);denied(getPath(assignment(),customer));denied(getPath(CONTACT,driver));
         assertThat(getPath(API+"/"+bookingId,customer).statusCode()).isEqualTo(200);assertThat(ok(API+"?scope=HISTORY",customer).get("items").get(0).get("status").asString()).isEqualTo("COMPLETED");
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.dispatch_capacity_reservation WHERE status='ACTIVE'",Integer.class)).isZero();
-        Files.writeString(Path.of("target/i15-http-e2e.txt"),"PASS: disposable PostgreSQL 17; synthetic identities/session bootstrap; real HTTP customer profile/quote/CASH booking and ADMIN tariff/onboarding/approval/assignment; I12 ONLINE, I13 queue/candidates, I14 create, pre-accept assignment/contact denied, DRIVER accept, owner vehicle and assigned-driver immutable contact, foreign actors denied, HTTP ARRIVE/START/COMPLETE, terminal fulfillment denied, original detail/history retained; no trusted offer bridge or paid provider.\n");
+        Files.writeString(Path.of("target/i15-http-e2e.txt"),"PASS: disposable PostgreSQL 17; synthetic identities/session bootstrap; real HTTP customer profile/quote/CARD booking and ADMIN tariff/onboarding/approval/assignment; I12 ONLINE, I13 queue/candidates, I14 create, pre-accept assignment/contact denied, DRIVER accept, owner vehicle and assigned-driver immutable contact, foreign actors denied, HTTP ARRIVE/START/COMPLETE, terminal fulfillment denied, original detail/history retained; no trusted offer bridge or paid provider.\n");
     }
     private void startAfterArrival()throws Exception {assertThat(post("/api/v1/drivers/me/bookings/"+bookingId+"/start",Map.of(),driver,null).statusCode()).isEqualTo(200);}
     @ParameterizedTest @ValueSource(strings={"ASSIGNED","ARRIVED","IN_PROGRESS"}) void bothReadsUseActiveAcceptedContext(String status)throws Exception {
@@ -611,7 +611,7 @@ class BookingFulfillmentIntegrationTest {
         // The streets are present only when the stored address proves them.
         assertThat(ride.propertyNames().stream().filter(name->!name.equals("pickupStreet") && !name.equals("destinationStreet")).toList())
                 .containsExactlyInAnyOrder("bookingId","status","createdAt","arrivedAt","startedAt",
-                        "endedAt","vehicleCategory","grossTotal","currency","paymentMethod","trip");
+                        "endedAt","vehicleCategory","grossTotal","currency","trip");
         assertThat(ride.get("trip").propertyNames()).containsExactlyInAnyOrder("distanceMeters","durationSeconds");
     }
     @Test void customerAndDriverCookiesUseExistingTransportWithoutCsrfForGet()throws Exception {
@@ -740,7 +740,6 @@ class BookingFulfillmentIntegrationTest {
     private DataAccessResourceFailureException failure() {return new DataAccessResourceFailureException("sensitive dispatch SQL");}
     private int count(String table) {return runtime.queryForObject("SELECT count(*) FROM taxido."+table,Integer.class);}
     private String key() {return UUID.randomUUID().toString();}
-    private Map<String,Object> body(String q) {return Map.of("quoteId",q,"paymentMethod","CASH");}
     private String createQuote(Actor actor,boolean stops) throws Exception {
         var input=new HashMap<String,Object>();input.put("pickup",Map.of("latitude",48.1,"longitude",17.1));input.put("dropoff",Map.of("latitude",48.4,"longitude",17.4));input.put("serviceType","TAXI");input.put("vehicleCategory","ECONOMY");
         var response=post("/api/v1/quotes",input,actor,null);assertThat(response.statusCode()).isEqualTo(201);return tree(response).get("quoteId").asString();
