@@ -34,8 +34,10 @@ fun DriverState.canShowRecoveryIntent(accountId: UUID): Boolean = pending?.accou
 fun DriverState.canRetryRecovery(accountId: UUID): Boolean =
     pending?.operation?.isOfferDecision == false && canShowRecoveryIntent(accountId) && !busy
 
-fun recoveryOperation(intent: PendingCommand): String = when (intent.operation) {
-    DriverOperation.PRESENCE -> if (intent.online == true) "Prejsť ONLINE" else "Prejsť OFFLINE"
+fun recoveryOperation(intent: PendingCommand): String = recoveryOperation(intent.operation, intent.online)
+
+fun recoveryOperation(operation: DriverOperation, online: Boolean?): String = when (operation) {
+    DriverOperation.PRESENCE -> if (online == true) "Prejsť ONLINE" else "Prejsť OFFLINE"
     DriverOperation.ACCEPT -> "Prijať ponuku"
     DriverOperation.DECLINE -> "Odmietnuť ponuku"
     DriverOperation.ARRIVE -> "Potvrdiť príchod"

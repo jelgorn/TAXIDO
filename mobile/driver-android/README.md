@@ -17,12 +17,17 @@ nevytvára potvrdenia. Jazda je jedna preprava z bodu A do bodu B.
   čítania a príkazy naďalej vyžadujú server. Odmietnuté oprávnenie, neplatný protokol alebo neúspešná rotácia
   zostávajú fail-closed; neistý refresh token sa neopakuje.
 - `DriverCommands` beží na `Dispatchers.IO` a pod jedným mutexom (čítanie, Keystore, atómový zápis, čistenie).
+- Journal nedokončeného príkazu je per účet: spoločný súbor patrí účtu, ktorý v ňom má zápis, ďalší účet používa
+  vlastný `driver-command-<accountId>.v1`. Cudzí zápis sa nečíta, neblokuje ani nemaže.
+- Odmietnutá zmena zostáva viditeľná (`operationError`), aj keď ďalšie čítanie uspeje; zmizne novým pokusom alebo
+  keď server ukáže, že jej príčina pominula.
 - Pri neistom ACCEPT použi **Obnova príkazu → Overiť výsledok**. ARRIVE/START po skončení jazdy čítajú vlastný
   terminálny doklad; COMPLETE ponúka výslovné zopakovanie pôvodného príkazu.
 
 ## Poloha počas ONLINE služby
 
-Jeden `DriverShift`, jeden GPS owner a foreground service. Prihlásenie, boot ani nový proces nezapnú GPS.
+Jeden `DriverShift`, jeden GPS owner a foreground service. Prihlásenie, boot ani nový proces nezapnú GPS; po reštarte
+procesu alebo zastavení služby obrazovka jazdy aj domov ponúknu výslovnú akciu **Obnoviť polohu**.
 Samotné ONLINE ani bežiaci FGS nepotvrdzujú čerstvú polohu; potvrdiť ju môže iba server. Po ACCEPT/ARRIVE/START
 sa upload viaže na autorizovaný booking; po COMPLETE sa služba vráti k dispatchu. Stop/OFFLINE/logout/revokácia
 zber zrušia. Ride tracking je explicitný debug/UAT opt-in, release OFF

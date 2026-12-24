@@ -33,8 +33,9 @@ internal data class CommandResult(val pending: PendingCommand? = null, val profi
 }
 
 /** Serializes Driver command admission and access to the durable intent. */
-class DriverCommands(private val store: PendingCommandStore,
+class DriverCommands(private val storeFor: (UUID) -> PendingCommandStore,
     private val storageContext: CoroutineContext = Dispatchers.IO) {
+    constructor(store: PendingCommandStore, storageContext: CoroutineContext = Dispatchers.IO) : this({ store }, storageContext)
     private val operations = Mutex()
     private val lock = Mutex()
     suspend fun hasPending(repository: DriverRepository): Boolean = pendingIfIdle(repository) != false
@@ -44,7 +45,7 @@ class DriverCommands(private val store: PendingCommandStore,
         if (operations.isLocked || !lock.tryLock()) return@withContext null
         try {
             if (operations.isLocked) return@withContext null
-            val intent = store.load()
+            val intent = own(repository)
             repository.checkSession()
             intent?.let(found)
             intent != null
@@ -60,7 +61,7 @@ class DriverCommands(private val store: PendingCommandStore,
     }
     private fun own(repository: DriverRepository): PendingCommand? {
         repository.checkSession()
-        return store.load()?.takeIf { it.accountId == repository.identity.accountId }
+        return storeFor(repository.identity.accountId).load()?.takeIf { it.accountId == repository.identity.accountId }
     }
     internal suspend fun restore(repository: DriverRepository,
         beginRideObservation: (() -> RideObservationFence)? = null): CommandResult = withContext(storageContext) {
@@ -76,6 +77,7 @@ class DriverCommands(private val store: PendingCommandStore,
         checkAuthority: (() -> Unit)? = null): CommandResult = locked {
         repository.checkSession()
         require(intent.accountId == repository.identity.accountId)
+        val store = storeFor(intent.accountId)
         if (store.load()?.let { it.accountId != intent.accountId } == true) throw AuthException(Failure.STORAGE)
         // A different account's encrypted intent is never surfaced and does not authorize commands.
         val previous = own(repository)
@@ -147,6 +149,7 @@ class DriverCommands(private val store: PendingCommandStore,
     }
     private suspend fun reconcile(repository: DriverRepository, intent: PendingCommand,
         beginRideObservation: (() -> RideObservationFence)?): CommandResult {
+        val store = storeFor(intent.accountId)
         val revision = repository.auth.state.value.revision
         var observation: ActiveRideObservation = ActiveRideObservation.Unknown
         suspend fun readCurrentRide(driverId: UUID): ActiveRide? {

@@ -37,6 +37,27 @@ interface PendingCommandStore {
     fun clear()
 }
 
+/**
+ * One account's view of the journal. The shared file keeps its place while it is free or its own, so no
+ * stored intent is ever moved; another account's unfinished intent stays in it and this account uses its own file.
+ */
+class AccountCommandStore(private val accountId: UUID, private val shared: PendingCommandStore,
+    private val own: PendingCommandStore) : PendingCommandStore {
+    override fun load(): PendingCommand? {
+        val stored = own.load() ?: return shared.load()?.takeIf { it.accountId == accountId }
+        if (stored.accountId != accountId) throw AuthException(Failure.STORAGE)
+        return stored
+    }
+    override fun save(value: PendingCommand) {
+        require(value.accountId == accountId)
+        if (own.load() == null && shared.load().let { it == null || it.accountId == accountId }) shared.save(value)
+        else own.save(value)
+    }
+    override fun clear() {
+        if (own.load() != null) own.clear() else if (shared.load()?.accountId == accountId) shared.clear()
+    }
+}
+
 /** Separate file, key and AAD: a business write failure cannot damage the refresh credential. */
 class EncryptedCommandStore(private val blob: AtomicBlob, private val keys: SecretKeyProvider) : PendingCommandStore {
     private val aad = "TAXIDO/driver-command/v1".toByteArray()
