@@ -88,7 +88,8 @@ public class PaymentIntentService {
             operations.insert(i,config.environment(),config.merchantGoId());
             operations.enqueue(id,"CREATE",q.grossTotal().movePointRight(2).longValueExact(),owner,hash,approval==null?null:approval.reference());
             if(approval!=null)admission.reserve(approval,id);
-            return i.view();
+            // Read again: the provider environment is stored only by the operation inserted above.
+            return repository.own(id,owner,false).orElseThrow().view();
         });
     }
     private void requireJournalIdentity(UUID id,UUID quote,String key) {

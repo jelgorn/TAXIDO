@@ -13,7 +13,8 @@ final class AssignmentSqlCounter implements BeanPostProcessor {
     }
     private static Object proxy(Class<?> type,Object target) {
         return Proxy.newProxyInstance(type.getClassLoader(),new Class<?>[]{type},(p,m,args)->{
-            if(target instanceof Statement && m.getName().startsWith("execute"))sql.incrementAndGet();
+            // The timer-driven payment worker is not request load.
+            if(target instanceof Statement && m.getName().startsWith("execute") && !Thread.currentThread().getName().startsWith("gopay-worker-"))sql.incrementAndGet();
             Object result;
             try {result=m.invoke(target,args);}catch(InvocationTargetException e){throw e.getCause();}
             if(result instanceof Connection)return proxy(Connection.class,result);

@@ -31,8 +31,6 @@ public final class NextAuthBrowserFixture {
     static boolean publicRides;
     static final AtomicBoolean delayMe=new AtomicBoolean(), loseLogout=new AtomicBoolean();
     static final AtomicInteger delayed=new AtomicInteger(), loginPosts=new AtomicInteger(), refreshPosts=new AtomicInteger(), logoutPosts=new AtomicInteger();
-    static final java.util.concurrent.atomic.AtomicReference<eu.taxido.backend.payments.application.DemoPaymentAdapter.Outcome> paymentOutcome=new java.util.concurrent.atomic.AtomicReference<>(eu.taxido.backend.payments.application.DemoPaymentAdapter.Outcome.SUCCESS);
-    static final AtomicInteger authorizations=new AtomicInteger(),reconciliations=new AtomicInteger();
     @TestConfiguration(proxyBeanMethods=false)
     static class Faults {
         @Bean static AssignmentSqlCounter assignmentSqlCounter() {return new AssignmentSqlCounter();}
@@ -107,7 +105,7 @@ public final class NextAuthBrowserFixture {
         boolean automaticRide="yes".equals(System.getenv("TAXIDO_NEXT_AUTOMATIC_RIDE"));
         boolean demo01="yes".equals(System.getenv("TAXIDO_NEXT_FULL_DEMO")) || "interactive".equals(System.getenv("TAXIDO_NEXT_FULL_DEMO"));
         if(demo01 && !automaticRide) throw new IllegalStateException("DEMO-01 requires isolated automatic ride fixture");
-        if(automaticRide && (!httpsGate || !publicRides || !"yes".equals(System.getenv("TAXIDO_NEXT_DEMO_PAYMENTS")))) throw new IllegalStateException("Automatic ride requires isolated HTTPS demo gate");
+        if(automaticRide && (!httpsGate || !publicRides)) throw new IllegalStateException("Automatic ride requires isolated HTTPS booking gate");
         Path ready=Path.of(System.getenv("TAXIDO_NEXT_AUTH_READY"));
         if(!ready.isAbsolute() || Files.exists(ready)) throw new IllegalArgumentException("Fresh protected absolute ready path required");
         String appPassword=UUID.randomUUID().toString(), migrationPassword=UUID.randomUUID().toString();
@@ -142,6 +140,13 @@ public final class NextAuthBrowserFixture {
                 if(publicRides) builder.sources(PublicRideOptionsBrowserFixture.Configuration.class);
                 if("yes".equals(System.getenv("TAXIDO_NEXT_DEMO_PAYMENTS")) && !httpsGate) throw new IllegalStateException("Demo payment fixture requires HTTPS");
                 var options=new java.util.ArrayList<>(java.util.List.of(runtime));
+                // Card checkout runs the real intent and worker against the test-classpath provider only.
+                if(publicRides) {
+                    builder.sources(GoPayTestConfiguration.class);
+                    options.addAll(java.util.List.of("--taxido.payments.gopay.worker-enabled=true","--taxido.payments.gopay.poll-delay=PT0.2S"));
+                    // As FullRideTestEnvironment: these scenarios exercise the plain location protocol, not tracking grants.
+                    options.add("--taxido.tracking.grant.enabled=false");
+                }
                 if(!automaticRide && "yes".equals(System.getenv("TAXIDO_NEXT_BOOKING_LIFECYCLE"))) options.addAll(java.util.List.of(
                     "--taxido.dispatch.automatic.enabled=true","--taxido.dispatch.automatic.provider=DISABLED",
                     "--taxido.bookings.search.enabled=true","--taxido.bookings.search.timeout=PT5M"));
@@ -159,6 +164,8 @@ public final class NextAuthBrowserFixture {
                 app[0]=builder.profiles("yes".equals(System.getenv("TAXIDO_NEXT_DEMO_PAYMENTS"))?new String[]{"demo","test"}:new String[]{"local","test"}).run(options.toArray(String[]::new));
             };
             start.run();
+            if(publicRides && !org.mockito.Mockito.mockingDetails(app[0].getBean(eu.taxido.backend.payments.infrastructure.GoPayPaymentGateway.class)).isMock())
+                throw new IllegalStateException("Booking fixture requires the controlled payment provider");
             if(app[0].getBean(eu.taxido.backend.identity.infrastructure.WebCookiePolicy.class).secure()!=httpsGate) throw new IllegalStateException("Cookie policy mismatch");
             var encoder=app[0].getBean(PasswordEncoder.class);
             var accounts=new java.util.LinkedHashMap<String,UUID>();
@@ -189,7 +196,7 @@ public final class NextAuthBrowserFixture {
                     }
                     if(publicRides && action.startsWith("/booking-")) {
                         BookingBrowserFixture.control(action,app[0],sql,accounts);
-                        byte[] body=mapper.writeValueAsBytes(BookingBrowserFixture.state(sql));exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(200,body.length);exchange.getResponseBody().write(body);return;
+                        byte[] body=mapper.writeValueAsBytes(BookingBrowserFixture.state(app[0],sql));exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(200,body.length);exchange.getResponseBody().write(body);return;
                     }
                     if(publicRides && action.startsWith("/pricing-")) {
                         if(action.equals("/pricing-reset-time")) sql.execute("TRUNCATE taxido.identity_rate_limit");

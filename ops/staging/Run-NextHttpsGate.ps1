@@ -28,7 +28,7 @@ if ($WebSecurity -and ($FullAppE2e -or $PublicRideOptions -or $RideHandoff -or $
 if ($FullAppE2e -and ($WebSecurity -or $PublicRideOptions -or $RideHandoff -or $BookingCreation -or $BookingLifecycle -or $DemoPayments -or $AutomaticRide -or $FullDemo -or $Interactive -or $PersistentDirectory -or $GoogleConfig -or $WebOnly -or $DriverDemoMap)) {
     throw 'FullAppE2e is a dedicated disposable controlled-CARD gate; other modes are forbidden.'
 }
-if ($DemoPayments -or $AutomaticRide -or ($FullDemo -and !$Interactive)) {
+if ($DemoPayments -or ($FullDemo -and !$Interactive)) {
     throw 'Synthetic payment gates are retired. Real GoPay Sandbox E2E is NOT_RUN pending merchant v3 confirmation and a durable lifecycle.'
 }
 if ($DriverDemoMap -and (!$WebOnly -or $Serial -ne 'emulator-5554')) { throw 'Driver demo map requires the persistent web runner and emulator-5554.' }
@@ -249,8 +249,6 @@ try {
       try {
         $browserConfig = if ($WebSecurity) { 'playwright.security.config.ts' } elseif ($BookingCreation) { 'playwright.booking-create.config.ts' } elseif ($RideHandoff) { 'playwright.ride-handoff.config.ts' } elseif ($PublicRideOptions) { 'playwright.public-rides.config.ts' } else { 'playwright.https-auth.config.ts' }
         if ($AutomaticRide) { & $Node node_modules/@playwright/test/cli.js test --config $browserConfig --grep 'REAL AUTOMATIC' }
-        elseif ($DemoPayments) { & $Node node_modules/@playwright/test/cli.js test --config $browserConfig --grep 'REAL DEMO' }
-        elseif ($BookingCreation) { & $Node node_modules/@playwright/test/cli.js test --config $browserConfig --grep-invert 'REAL DEMO' }
         else { & $Node node_modules/@playwright/test/cli.js test --config $browserConfig }
         if ($LASTEXITCODE) { throw 'HTTPS browser gate failed.' }
       } finally { Pop-Location }
