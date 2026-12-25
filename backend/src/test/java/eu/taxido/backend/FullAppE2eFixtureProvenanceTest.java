@@ -77,7 +77,7 @@ class FullAppE2eFixtureProvenanceTest {
         switch (cause) {
             case "MISSING" -> sql.update("DELETE FROM taxido.flyway_schema_history WHERE version='17'");
             case "FAILED" -> sql.update("UPDATE taxido.flyway_schema_history SET success=false WHERE version='41'");
-            case "FUTURE" -> sql.update("UPDATE taxido.flyway_schema_history SET version='74' WHERE version='74'");
+            case "FUTURE" -> sql.update("UPDATE taxido.flyway_schema_history SET version='75' WHERE version='74'");
             case "FORGED" -> sql.update("UPDATE taxido.flyway_schema_history SET version='41.1' WHERE version='17'");
             case "CHECKSUM" -> sql.update("UPDATE taxido.flyway_schema_history SET checksum=checksum+1 WHERE version='41'");
             case "ORDER" -> sql.update("UPDATE taxido.flyway_schema_history SET installed_rank=100 WHERE version='40'");

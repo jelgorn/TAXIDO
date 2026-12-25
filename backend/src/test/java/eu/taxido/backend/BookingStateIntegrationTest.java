@@ -93,7 +93,7 @@ class BookingStateIntegrationTest {
         historicalAfter=history(upgradeJdbc,historical,true);
         V2SyntheticHistory.prepare(upgradeJdbc);
         flyway=upgrade.target("latest").load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(11);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(13);
         assertThat(upgradeJdbc.queryForObject("SELECT count(*) FROM taxido.booking_stop WHERE booking_id=? AND name IS NULL AND formatted_address IS NULL AND place_id IS NULL AND source='UNKNOWN' AND verification='UNVERIFIED'",Integer.class,historical)).isEqualTo(2);
         assertThat(upgradeJdbc.queryForObject("SELECT search_deadline FROM taxido.booking WHERE id=?",java.sql.Timestamp.class,historical)).isNull();
         historicalClassification=upgradeJdbc.queryForMap("SELECT actor_type,reason_code FROM taxido.booking_transition_audit WHERE booking_id=?",historical);
