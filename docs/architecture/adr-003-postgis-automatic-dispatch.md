@@ -25,6 +25,26 @@ ADMIN rola, pricing, approvals, fleet správa a DEMO settlement zostávajú.
 Automatické leases, fencing, reconciliation a crash recovery sa zachovávajú.
 Nová automatická ponuka má presne 15 sekúnd podľa PostgreSQL/V32.
 
+## Výslovná výnimka: riešenie incidentov (RIDE-LIFECYCLE-01)
+
+Vlastník schválil výnimočné ukončenie rozbehnutej jazdy. Rozhodnutie o automatickom dispatchi sa nemení:
+nevracia sa manuálne prideľovanie, takeover, admin queue/candidates ani všeobecné administrátorské zásahy.
+Sú povolené iba dve cesty do existujúceho stavu `ABORTED`:
+
+- **Driver** ukončí vlastnú jazdu s povinným dôvodom a potvrdením (`confirmIncident`) cez
+  `POST /api/v1/drivers/me/bookings/{id}/abort`.
+- **ADMIN** ukončí jazdu, ktorú vodič ukončiť nedokáže, cez
+  `POST /api/v1/admin/bookings/{id}/incident-abort` s `Idempotency-Key`, telom
+  `expectedStatus` (ASSIGNED/ARRIVED/IN_PROGRESS), `reason`, `note` a auditným záznamom. Admin panel neexistuje.
+
+Ukončenie atómovo uzavrie booking, uvoľní kapacitu a zruší tracking oprávnenie. Po incidente rozbehnutej
+jazdy a po operátorskom zásahu je vodič offline, kým sa sám neprepne online. Samotná strata GPS, internetu
+ani timeout jazdu neukončí.
+
+Finančné vysporiadanie incidentu nie je schválené: kartová blokácia rozbehnutej jazdy sa automaticky
+nezaúčtuje, neuvoľní ani nevráti a platba ostane `REVIEW`. Rozbehnutú jazdu možno takto ukončiť iba pri
+GoPay SANDBOX blokácii; pri produkčnej platbe to odmieta backend aj DB (V72).
+
 ## Migrácia a dôsledky
 
 V33 ani pôvodné optional SQL sa neprepisujú. V34 zavádza povinnú spatial schému a odstraňuje

@@ -19,10 +19,13 @@ enum class DriverOperation { PRESENCE, ACCEPT, DECLINE, ARRIVE, START, COMPLETE,
 }
 data class PendingCommand(val accountId: UUID, val driverId: UUID, val operation: DriverOperation, val createdAt: Instant,
     val offerId: UUID? = null, val bookingId: UUID? = null, val vehicleId: UUID? = null, val online: Boolean? = null,
-    val abortReason: AbortReason? = null, val arrivalMode: ArrivalMode? = null) {
+    val abortReason: AbortReason? = null, val arrivalMode: ArrivalMode? = null,
+    /** The Driver confirmed ending an already started ride; a pre-start cancellation never carries it. */
+    val incident: Boolean = false) {
     init {
         require((operation == DriverOperation.ABORT) == (abortReason != null))
         require(arrivalMode == null || operation == DriverOperation.ARRIVE)
+        require(!incident || operation == DriverOperation.ABORT)
         require(when (operation) {
             DriverOperation.PRESENCE -> online != null && offerId == null && bookingId == null && vehicleId == null
             DriverOperation.ACCEPT, DriverOperation.DECLINE -> online == null && offerId != null && bookingId != null && vehicleId != null
@@ -75,6 +78,7 @@ class EncryptedCommandStore(private val blob: AtomicBlob, private val keys: Secr
                 val operation = DriverOperation.valueOf(text("operation"))
                 val required = setOf("accountId", "driverId", "operation", "createdAt", "offerId", "bookingId", "vehicleId", "online")
                 require(v.keys == when {
+                    operation == DriverOperation.ABORT && "incident" in v -> required + "abortReason" + "incident"
                     operation == DriverOperation.ABORT -> required + "abortReason"
                     operation == DriverOperation.ARRIVE && "arrivalMode" in v -> required + "arrivalMode"
                     else -> required
@@ -83,7 +87,8 @@ class EncryptedCommandStore(private val blob: AtomicBlob, private val keys: Secr
                 val reason = if (operation == DriverOperation.ABORT) AbortReason.valueOf(text("abortReason")) else null
                 PendingCommand(DriverJson.uuid(text("accountId")), DriverJson.uuid(text("driverId")), operation,
                     DriverJson.instant(text("createdAt")), id("offerId"), id("bookingId"), id("vehicleId"), online, reason,
-                    v["arrivalMode"]?.let { ArrivalMode.valueOf(text("arrivalMode")) })
+                    v["arrivalMode"]?.let { ArrivalMode.valueOf(text("arrivalMode")) },
+                    v["incident"]?.let { (it as JsonPrimitive).also { p -> require(!p.isString && p.boolean) }.boolean } ?: false)
             } finally { plain.fill(0) }
         }
     } catch (_: Exception) { throw AuthException(Failure.STORAGE) } // Do not silently lose an uncertain command.
@@ -98,6 +103,7 @@ class EncryptedCommandStore(private val blob: AtomicBlob, private val keys: Secr
                 put("online", value.online?.let { JsonPrimitive(it) } ?: JsonNull)
                 value.abortReason?.let { put("abortReason", it.name) }
                 value.arrivalMode?.let { put("arrivalMode", it.name) }
+                if (value.incident) put("incident", true)
             }.toString().toByteArray()
             try {
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")

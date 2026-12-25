@@ -38,7 +38,8 @@ Worker plánuje ďalšiu kontrolu najneskôr na `expires_at` a v predvolenom sek
 ## Odstránené manuálne kontrakty
 
 Podľa [ADR-003](adr-003-postgis-automatic-dispatch.md) sa nevytvárajú manuálne ponuky
-ani takeover. Admin queue/candidates a deferred admin ride-abort/read API sú odstránené.
+ani takeover. Admin queue/candidates a deferred admin ride-abort/read API sú odstránené; jedinou
+neskoršou výnimkou je incidentové ukončenie jazdy podľa ADR-003 (bez prideľovania a takeoveru).
 Historické MANUAL_TAKEOVER záznamy zostávajú čitateľné a bez automatického prevzatia.
 Neprijaté historické manuálne ponuky sú neakčné; reconciliation ich môže uzavrieť.
 

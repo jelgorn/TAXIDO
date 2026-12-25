@@ -243,6 +243,20 @@ public class DriverService {
         if(driver.approval()!=Driver.Approval.APPROVED) throw conflict("DRIVER_NOT_ELIGIBLE","An approved driver is required for this booking action.");
         return driver.online();
     }
+    public UUID accountOf(UUID id) {
+        return drivers.accountIdFor(id).orElseThrow(()->missing("DRIVER_NOT_FOUND","Driver was not found."));
+    }
+    /** Incident end of a ride: the Driver may be suspended or offline. Caller holds the driver's Account and Booking. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void lockForIncident(UUID id) {
+        var driver=drivers.lockById(id).orElseThrow(()->missing("DRIVER_NOT_FOUND","Driver was not found."));
+        entityManager.refresh(driver,LockModeType.PESSIMISTIC_WRITE);
+    }
+    /** After an incident the Driver returns online only by their own action. Call once the reservation is released. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void takeOfflineAfterIncident(UUID id,UUID actor) {
+        changeOnline(drivers.lockById(id).orElseThrow(()->missing("DRIVER_NOT_FOUND","Driver was not found.")),false,actor);
+    }
     private Driver lock(UUID id) {
         UUID accountId=drivers.accountIdFor(id).orElseThrow(() -> missing("DRIVER_NOT_FOUND", "Driver was not found."));
         accounts.lockExistingAccount(accountId);

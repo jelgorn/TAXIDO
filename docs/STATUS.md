@@ -21,6 +21,7 @@ Pri zmene stavu uprav príslušný riadok; neprilepuj denník behov.
 | Vizuálne schválenie oboch aplikácií a webu | PENDING | Výslovný súhlas vlastníka pre konkrétny stav |
 | Živé Google Routes/Matrix/Maps/Places/Navigation | NEOVERENÉ pre aktuálny kód | Vlastné kľúče, billing, schválený účel; [EEA analýza](architecture/google-places-eea-compliance.md) |
 | GoPay Sandbox (autorizácia, capture) a produkčné platby | NEOVERENÉ / OFF | Schválený merchant, limity a individuálny súhlas; [runbook](operations/gopay-sandbox.md) |
+| Finančné vysporiadanie incidentov (ukončená rozbehnutá jazda, platba `REVIEW`) | OTVORENÉ; incident na produkčnej platbe blokovaný | Schválená politika capture/uvoľnenia/refundácie a jej vykonanie |
 | Fyzické zariadenia (GPS, FGS, navigácia, FCM, Doze/OEM), TalkBack | OTVORENÉ | Skúška na reálnych telefónoch |
 | Staging / hosted demo | NEOVERENÉ | [Staging deployment](operations/staging-deployment.md), [provider-off kandidát](operations/sandbox-candidate.md) |
 | Release readiness, signing, distribúcia, právne a platobné schválenia | NO-GO | Všetky gates vyššie a [pilotné brány](product/pilot-gates.md) |

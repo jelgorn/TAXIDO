@@ -52,6 +52,25 @@ class CommandIoDispatcherTest {
         assertNull(ciphertext)
     }
 
+    @Test fun journalKeepsTheIncidentConfirmationAcrossProcessDeath() {
+        var ciphertext: ByteArray? = null
+        val key = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val keys = object : SecretKeyProvider {
+            override fun get() = key
+            override fun delete() { fail("Command store must not delete the session key") }
+        }
+        val blob = object : AtomicBlob {
+            override fun read() = ciphertext
+            override fun replace(bytes: ByteArray) { ciphertext = bytes }
+            override fun delete() { ciphertext = null }
+        }
+        for (incident in listOf(true, false)) {
+            val intent = DriverFixtures.intent(DriverOperation.ABORT).copy(incident = incident)
+            EncryptedCommandStore(blob, keys).save(intent)
+            assertEquals(intent, EncryptedCommandStore(blob, keys).load())
+        }
+    }
+
     @Test fun blockedDefaultWriteKeepsCallerResponsiveAndCancellationNeverPosts() = runBlocking {
         Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { main ->
             for (operation in listOf(DriverOperation.ACCEPT, DriverOperation.DECLINE)) for (change in listOf("cancel", "account", "logout", "epoch")) {

@@ -7,7 +7,8 @@ Stavy (`BookingStatus`): `WAITING_PAYMENT`, `SEARCHING`, `ASSIGNED`, `ARRIVED`, 
 | Aktér | Serverový prechod | Dôkaz |
 |---|---|---|
 | Customer | SEARCHING → CANCELLED | Pôvodný owner cancel a jeden audit CANCEL |
-| Driver | ASSIGNED alebo ARRIVED → ABORTED | Ten istý booking, Driver a vozidlo z ACCEPTED/ASSIGN, dôvod, čas `abortedAt`, audit ABORT a RELEASED kapacita |
+| Driver | ASSIGNED, ARRIVED alebo (potvrdený incident) IN_PROGRESS → ABORTED | Ten istý booking, Driver a vozidlo z ACCEPTED/ASSIGN, dôvod, čas `abortedAt`, audit ABORT a RELEASED kapacita |
+| ADMIN (iba incident) | ASSIGNED, ARRIVED alebo IN_PROGRESS → ABORTED | To isté, navyše povinná poznámka, `Idempotency-Key` a očakávaný stav |
 
 Pri Driver abort Dispatch drží Account → Booking → Driver → pôvodné Vehicle → Reservation.
 Bookings zapisuje stav, dôvod a čas. V44 ponecháva zákaz priameho zápisu `aborted_at` z runtime roly.
@@ -17,7 +18,8 @@ stavových kontrol prestanú čítať a zapisovať. Nové priradenie vyžaduje s
 
 Driver POST s totožnou rezerváciou a dôvodom vráti pôvodné potvrdenie. Owner GET vykoná iba čítanie.
 Konflikt pri inom dôvode, START, COMPLETE či oneskorenom ACCEPT rešpektuje už uloženú fázu.
-Storno z IN_PROGRESS a incidentové ukončenie patria do otvoreného produktového rozhodnutia.
+Zákazník rozbehnutú jazdu zrušiť nemôže. Incidentové ukončenie, stav vodiča po ňom a zadržanie platby
+určuje [výnimka v ADR-003](../architecture/adr-003-postgis-automatic-dispatch.md#výslovná-výnimka-riešenie-incidentov-ride-lifecycle-01).
 Driver API a recovery ·
 [Platby](../architecture/web-payment-intent-lifecycle.md#states-settlement-and-compensation)
 

@@ -182,14 +182,15 @@ class DriverRepository(val auth: AuthRepository, val identity: Identity, val epo
             put("driverId", intent.driverId.toString())
             put("vehicleId", requireNotNull(intent.vehicleId).toString())
             put("reason", requireNotNull(intent.abortReason).name)
+            if (intent.incident) put("confirmIncident", true)
         }.toString()
         return ActiveRideJson.abort(request("POST", "$root/bookings/${requireNotNull(intent.bookingId)}/abort", body, admit = admit), intent)
     }
     suspend fun abortReceipt(intent: PendingCommand): AbortView? = absent {
         ActiveRideJson.abort(request("GET", "$root/bookings/${requireNotNull(intent.bookingId)}/abort"), intent, originalCommand = false)
     }
-    suspend fun completedInHistory(bookingId: UUID): Boolean =
-        absent { historyDetail(bookingId) }?.ride?.status == "COMPLETED"
+    /** History holds only finished rides: completed, or ended early by this Driver or by support. */
+    suspend fun endedInHistory(bookingId: UUID): Boolean = absent { historyDetail(bookingId) } != null
     suspend fun offers(page: Int, size: Int = 20): OfferPage {
         val started = elapsedNanos()
         return DriverJson.page(request("GET", "$root/offers", query = OfferQuery(page, size)), page, size, started)

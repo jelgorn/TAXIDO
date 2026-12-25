@@ -139,6 +139,17 @@ class RidePresentationDeviceTest {
             compose.onNodeWithContentDescription("Späť").assertIsDisplayed().assertHasClickAction()
         }
     }
+    @Test fun rideEndedByAnIncidentShowsTheEndAndAPaymentUnderReview() {
+        val ended = detail(BookingStatus.ABORTED).copy(arrivedAt = now, startedAt = now, abortedAt = now,
+            payment = BookingPayment("GOPAY", "AUTHORIZED", "SANDBOX", "REVIEW"))
+        compose.setContent {
+            TaxidoDesignTheme(false) { ActiveBookingScreen(state.value, GoogleCustomerMapAdapter(false), {}, {}, {}, {}) }
+        }
+        compose.runOnIdle { state.value = RideState(id = id, detail = ended, fresh = true) }
+        compose.onNodeWithText("Jazda bola predčasne ukončená pre problém počas cesty.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Platbu overujeme. Úhrada zatiaľ nie je potvrdená.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Vodič ukončil jazdu pred jej začatím.").assertDoesNotExist()
+    }
     @Test fun abortedRideAndPaymentReleaseAreSeparateAtTwoHundredPercent() {
         val cancelled = detail(BookingStatus.ABORTED).copy(abortedAt = now, abortedByDriver = true,
             payment = BookingPayment("GOPAY", "AUTHORIZED", "SANDBOX"))

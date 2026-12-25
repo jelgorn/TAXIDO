@@ -275,7 +275,7 @@ public class DispatchService {
         return new CompletionView(id,"COMPLETED",result.arrivedAt(),result.startedAt(),result.completedAt(),driver,reservation.vehicleId(),true);
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
-    public AbortView abortAssignedRide(UUID id,UUID expectedDriver,UUID expectedVehicle,BookingService.AbortReason reason) {
+    public AbortView abortAssignedRide(UUID id,UUID expectedDriver,UUID expectedVehicle,BookingService.AbortReason reason,boolean confirmIncident) {
         UUID actor=accounts.requireAuthenticatedAccount(),driver=currentDriver();
         if(!driver.equals(expectedDriver)) throw missingAssignedBooking();
         var preliminary=repository.ownReservation(id,driver).orElseThrow(this::missingAssignedBooking);
@@ -289,17 +289,60 @@ public class DispatchService {
         if(!reservation.vehicleId().equals(expectedVehicle) || !repository.acceptedReceipt(reservation))
             throw conflict("BOOKING_STATE_CONFLICT","Abort requires the original accepted reservation.");
         if(booking.status().equals("ABORTED")) {
+            // Ended by an operator: this command did not commit and never will.
+            if(bookings.operatorAbortReceipt(id).isPresent()) throw conflict("BOOKING_STATE_CONFLICT","The ride was already ended by support.");
             var view=verifiedAbort(reservation,actor);
             if(view.reason()!=reason) throw conflict("BOOKING_STATE_CONFLICT","Abort reason differs from the original command.");
             return view;
         }
         if(!reservation.status().equals("ACTIVE")) throw conflict("BOOKING_STATE_CONFLICT","Abort requires an active reservation.");
-        var receipt=bookings.abortAssigned(id,actor,driver,reservation.id(),reservation.createdAt(),reason);
-        if(!repository.releaseAborted(reservation,receipt.at())) throw conflict("CAPACITY_STATE_CONFLICT","Reservation could not be released.");
-        repository.abortReleaseAudit(reservation,actor,receipt.at(),receipt.decision());
-        coordination.terminal(id,"BOOKING_TERMINAL");
-        pushEvents.driverRideReleased(id,driver,reservation.id(),false,receipt.at());
+        boolean started=booking.status().equals("IN_PROGRESS");
+        var receipt=bookings.abortAssigned(id,actor,driver,reservation.id(),reservation.createdAt(),reason,confirmIncident);
+        release(reservation,actor,receipt,true);
+        if(started) drivers.takeOfflineAfterIncident(driver,actor);
         return verifiedAbort(repository.ownReservation(id,driver).orElseThrow(this::missingAssignedBooking),actor);
+    }
+    /** ADR-003 incident exception: an authenticated ADMIN ends a ride whose Driver cannot. Never assigns or takes over. */
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public AbortView abortByOperator(UUID id,String expectedStatus,BookingService.AbortReason reason,String note,String key) {
+        UUID operator=accounts.requireAdministrator();
+        if(key==null || !key.matches("[A-Za-z0-9_-]{16,128}"))
+            throw new DispatchException(HttpStatus.BAD_REQUEST,"INVALID_REQUEST","A valid Idempotency-Key is required.");
+        String text=note.strip();
+        byte[] keyHash=sha256(key),requestHash=sha256("ADMIN_ABORT_V1\n"+id+"\n"+expectedStatus+"\n"+reason+"\n"+text);
+        var preliminary=repository.bookingReservation(id).orElseThrow(this::missingAssignedBooking);
+        UUID driver=preliminary.driverId(),driverAccount=drivers.accountOf(driver);
+        accounts.lockExistingAccountForDispatch(driverAccount);
+        var booking=bookings.lockForDispatch(id).orElseThrow(this::missingAssignedBooking);
+        accounts.requireAdministrator();
+        drivers.lockForIncident(driver);
+        vehicles.lockForDispatch(preliminary.vehicleId());
+        var reservation=repository.lockOwnReservation(id,driver).orElseThrow(this::missingAssignedBooking);
+        if(!repository.acceptedReceipt(reservation)) throw conflict("BOOKING_STATE_CONFLICT","Abort requires the original accepted reservation.");
+        if(booking.status().equals("ABORTED")) {
+            var original=bookings.operatorAbortReceipt(id)
+                    .orElseThrow(()->conflict("BOOKING_STATE_CONFLICT","The Driver already ended this ride."));
+            if(!original.operator().equals(operator) || !java.security.MessageDigest.isEqual(original.keyHash(),keyHash)
+                    || !java.security.MessageDigest.isEqual(original.requestHash(),requestHash))
+                throw conflict("IDEMPOTENCY_CONFLICT","The ride was ended by a different request.");
+            return new AbortView(id,"ABORTED",driver,reservation.vehicleId(),original.reason(),original.at());
+        }
+        if(bookings.abortKeyUsed(operator,keyHash)) throw conflict("IDEMPOTENCY_CONFLICT","Idempotency-Key was already used.");
+        if(!reservation.status().equals("ACTIVE")) throw conflict("BOOKING_STATE_CONFLICT","Abort requires an active reservation.");
+        var receipt=bookings.abortByOperator(id,driver,reservation.id(),reservation.createdAt(),expectedStatus,reason,text,keyHash,requestHash);
+        release(reservation,operator,receipt,false);
+        drivers.takeOfflineAfterIncident(driver,operator);
+        return new AbortView(id,"ABORTED",driver,reservation.vehicleId(),receipt.reason(),receipt.at());
+    }
+    private void release(DispatchRepository.Reservation reservation,UUID actor,BookingService.AbortReceipt receipt,boolean byDriver) {
+        if(!repository.releaseAborted(reservation,receipt.at())) throw conflict("CAPACITY_STATE_CONFLICT","Reservation could not be released.");
+        repository.abortReleaseAudit(reservation,actor,receipt.at(),receipt.decision(),byDriver);
+        coordination.terminal(reservation.bookingId(),"BOOKING_TERMINAL");
+        pushEvents.driverRideReleased(reservation.bookingId(),reservation.driverId(),reservation.id(),false,receipt.at());
+    }
+    private static byte[] sha256(String value) {
+        try {return java.security.MessageDigest.getInstance("SHA-256").digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+        catch(java.security.NoSuchAlgorithmException impossible) {throw new IllegalStateException(impossible);}
     }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public AbortView abortReceipt(UUID id) {

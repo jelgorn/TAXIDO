@@ -34,7 +34,7 @@ data class DriverState(val section: DriverSection = DriverSection.PROFILE, val p
 
 /** A write that did not happen. A successful read does not remove it; only its own cause does. */
 data class OperationError(val operation: DriverOperation?, val failure: Failure, val bookingId: UUID? = null,
-    val online: Boolean? = null) {
+    val online: Boolean? = null, val incident: Boolean = false) {
     /** The journal that failed is cleared by a later journal access, never by server reads. */
     internal fun resolvedBy(read: DriverReadiness): Boolean {
         if (failure == Failure.STORAGE) return false
@@ -46,7 +46,8 @@ data class OperationError(val operation: DriverOperation?, val failure: Failure,
             DriverOperation.ARRIVE -> ride?.status != RideStatus.ASSIGNED
             DriverOperation.START -> ride?.status != RideStatus.ARRIVED
             DriverOperation.COMPLETE -> ride == null
-            DriverOperation.ABORT -> ride?.status != RideStatus.ASSIGNED && ride?.status != RideStatus.ARRIVED
+            DriverOperation.ABORT -> ride?.status != RideStatus.ASSIGNED && ride?.status != RideStatus.ARRIVED &&
+                (!incident || ride == null)
         }
     }
 }
@@ -518,7 +519,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         }
     }
     private fun attemptOf(intent: PendingCommand) =
-        OperationError(intent.operation, Failure.PROTOCOL, intent.bookingId, intent.online)
+        OperationError(intent.operation, Failure.PROTOCOL, intent.bookingId, intent.online, intent.incident)
     fun prepareRide(operation: DriverOperation) {
         val s = mutable.value; val ride = s.ride ?: return
         if (operation != DriverOperation.ABORT || !s.canPrepareRide() || currentRideAuthority(ride) == null ||
@@ -580,12 +581,14 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     private fun executeRide(expected: ActiveRide, operation: DriverOperation, abortReason: AbortReason? = null,
         authority: VerifiedReadiness? = null, arrivalMode: ArrivalMode? = null) {
         command(mutates = true, arrival = operation == DriverOperation.ARRIVE, directAuthority = authority != null,
-            attempt = OperationError(operation, Failure.PROTOCOL, expected.bookingId)) {
+            attempt = OperationError(operation, Failure.PROTOCOL, expected.bookingId,
+                incident = operation == DriverOperation.ABORT && expected.status == RideStatus.IN_PROGRESS)) {
             val read = authority ?: coordinator.revalidate()
             if (authority != null) requireCommandAuthority(read)
             val ride = if (authority == null) requireRide(read.snapshot, expected, operation) else expected
             val intent = PendingCommand(repository.identity.accountId, ride.driverId, operation, Instant.now(),
-                bookingId = ride.bookingId, vehicleId = ride.vehicleId, abortReason = abortReason, arrivalMode = arrivalMode)
+                bookingId = ride.bookingId, vehicleId = ride.vehicleId, abortReason = abortReason, arrivalMode = arrivalMode,
+                incident = operation == DriverOperation.ABORT && ride.status == RideStatus.IN_PROGRESS)
             applyResult(commands.execute(repository, intent, beginRideObservation = ::beginRideObservation) {
                 requireCommandAuthority(read)
             }, rideIntent = intent)
@@ -595,7 +598,8 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         DriverOperation.ARRIVE -> ride.status == RideStatus.ASSIGNED
         DriverOperation.START -> ride.status == RideStatus.ARRIVED
         DriverOperation.COMPLETE -> ride.status == RideStatus.IN_PROGRESS
-        DriverOperation.ABORT -> ride.status == RideStatus.ASSIGNED || ride.status == RideStatus.ARRIVED
+        DriverOperation.ABORT -> ride.status == RideStatus.ASSIGNED || ride.status == RideStatus.ARRIVED ||
+            ride.status == RideStatus.IN_PROGRESS
         else -> false
     }
     private fun requireRide(snapshot: DriverReadiness, expected: ActiveRide, operation: DriverOperation): ActiveRide {

@@ -277,6 +277,23 @@ class DriverScreenDeviceTest {
         compose.onNodeWithText("Dokončiť jazdu?").assertDoesNotExist()
         compose.onNodeWithText("Jazda dokončená").assertDoesNotExist()
     }
+    @Test fun startedRideOffersOnlyASecondaryProblemReportWithReasonAndConfirmation() {
+        var ui by mutableStateOf(fixture(DriverPage.ACTIVE).copy(canAbort = true))
+        var confirmed: eu.taxido.mobile.feature.ride.AbortReason? = null
+        compose.setContent {
+            DriverScreen(ui, DriverActions(
+                abort = { ui = ui.copy(abortBookingId = java.util.UUID.randomUUID()) },
+                cancel = { ui = ui.copy(abortBookingId = null) },
+                confirmAbort = { confirmed = it; ui = ui.copy(abortBookingId = null, canAbort = false) }))
+        }
+        compose.onNodeWithText("Zrušiť jazdu").assertDoesNotExist()
+        compose.onNodeWithText("Nahlásiť problém s jazdou").performScrollTo().performClick()
+        compose.onNodeWithText("Ukončiť jazdu").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Bezpečnostný dôvod").performScrollTo().performClick()
+        compose.runOnIdle { assertNull(confirmed) }
+        compose.onNodeWithText("Ukončiť jazdu").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(eu.taxido.mobile.feature.ride.AbortReason.SAFETY_INCIDENT, confirmed) }
+    }
     @Test fun abortRequiresAReasonAndExplicitConfirmationAtTwoHundredPercent() {
         var ui by mutableStateOf(fixture(DriverPage.ARRIVED).copy(canAbort = true))
         val id = java.util.UUID.randomUUID()

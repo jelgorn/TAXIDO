@@ -661,6 +661,8 @@ Cestné ETA, jeho rozpočet a finálne ranking zostávajú v existujúcom dispat
 
 Ponuky vytvára len interná automatická evaluation capability. Nie sú HTTP matching spúšťače,
 admin ponuky, queue/candidates, manual takeover ani deferred admin ride abort/read endpointy.
+Jedinou výnimkou je auditované incidentové ukončenie jazdy `POST /api/v1/admin/bookings/{id}/incident-abort`
+([ADR-003](adr-003-postgis-automatic-dispatch.md)).
 Generic ADMIN, approvals, fleet správa a pricing zostávajú. Pôvodné tvrdenie POSTGIS checkpointu o DEMO settlement je nahradené ADR-004: nové DEMO finančné zápisy sú vypnuté, história sa zachováva.
 V35 runtime zákaz dopĺňa odstránené application metódy. Migration owner môže obnovovať históriu.
 Existujúce MANUAL_TAKEOVER a bookingy s manuálnymi ponukami sa automaticky neprideľujú;

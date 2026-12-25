@@ -204,8 +204,11 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
         DialogLayer(abortOpen) { key(abort[0]) {
             var selected by remember { mutableStateOf<AbortReason?>(null) }
             val view = LocalView.current
-            DriverDialog("Zrušiť jazdu?", "Vyberte dôvod. Po potvrdení sa jazda ukončí a vozidlo sa uvoľní.",
-                "Potvrdiť zrušenie", { if (abortOpen) selected?.let { DriverHaptics.confirm(view); actions.confirmAbort(it) } }, { if (abortOpen) actions.cancel() }, ui.busy,
+            val incident = ui.page == DriverPage.ACTIVE
+            DriverDialog(if (incident) "Nahlásiť problém s jazdou" else "Zrušiť jazdu?",
+                if (incident) "Vyberte dôvod. Po potvrdení sa rozbehnutá jazda predčasne ukončí, nedá sa obnoviť a prejdete do režimu offline. Pri ohrození volajte 112."
+                else "Vyberte dôvod. Po potvrdení sa jazda ukončí a vozidlo sa uvoľní.",
+                if (incident) "Ukončiť jazdu" else "Potvrdiť zrušenie", { if (abortOpen) selected?.let { DriverHaptics.confirm(view); actions.confirmAbort(it) } }, { if (abortOpen) actions.cancel() }, ui.busy,
                 confirmEnabled = selected != null, destructive = true) {
                 Column(Modifier.selectableGroup()) {
                     AbortReason.entries.forEach { reason ->
@@ -275,6 +278,8 @@ private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boo
                         DriverHeading("Zrušenie potvrdené", heavy = true)
                         Spacer(Modifier.height(8.dp))
                         DriverText("Jazda je ukončená a vozidlo je voľné.", 15, height = 1.5f)
+                        // The server takes the Driver offline after an incident on a started ride.
+                        if (!ui.vehicleLocked) DriverText("Ste offline. Nové jazdy začnete dostávať, až keď sa znova prepnete do online.", 15, height = 1.5f)
                     }
                     else -> {
                         Row(Modifier.fillMaxWidth().heightIn(min=28.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -306,7 +311,8 @@ private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boo
                         if (ui.page == DriverPage.PICKUP) ArrivalLocationStatus(ui, a)
                         navigationControls?.invoke()
                         if (navigationControls != null && ui.page != DriverPage.PICKUP) RideLocationStatus(ui, a)
-                        if (ui.canAbort) DriverTextButton("Zrušiť jazdu", a.abort, Modifier.fillMaxWidth())
+                        if (ui.canAbort) DriverTextButton(if (ui.page == DriverPage.ACTIVE) "Nahlásiť problém s jazdou" else "Zrušiť jazdu",
+                            a.abort, Modifier.fillMaxWidth())
                     }
                 }
             }

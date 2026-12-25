@@ -350,6 +350,26 @@ public class BookingRepository {
                 """,(rs,row)->new AbortAudit(rs.getObject(1,UUID.class),rs.getTimestamp(2).toInstant(),rs.getString(3)),
                 id,actor,driver,reservation).stream().findFirst();
     }
+    public void operatorAbortAudit(UUID decision,UUID id,String previous,UUID operator,UUID driver,UUID reservation,Instant now,
+            String reason,String note,byte[] keyHash,byte[] requestHash) {
+        jdbc.update("""
+                INSERT INTO taxido.booking_transition_audit
+                (id,booking_id,operation,previous_state,new_state,actor_account_id,actor_driver_id,reservation_id,occurred_at,actor_type,reason_code,note,idempotency_key_hash,request_hash)
+                VALUES (?,?,'ABORT',?,'ABORTED',?,?,?,?,'ADMIN',?,?,?,?)
+                """,decision,id,previous,operator,driver,reservation,Timestamp.from(now),reason,note,keyHash,requestHash);
+    }
+    public record OperatorAudit(UUID decision,Instant at,String reason,UUID operator,byte[] keyHash,byte[] requestHash) { }
+    public Optional<OperatorAudit> operatorAbort(UUID id) {
+        return jdbc.query("""
+                SELECT id,occurred_at,reason_code,actor_account_id,idempotency_key_hash,request_hash
+                FROM taxido.booking_transition_audit WHERE booking_id=? AND operation='ABORT' AND actor_type='ADMIN'
+                """,(rs,row)->new OperatorAudit(rs.getObject(1,UUID.class),rs.getTimestamp(2).toInstant(),rs.getString(3),
+                rs.getObject(4,UUID.class),rs.getBytes(5),rs.getBytes(6)),id).stream().findFirst();
+    }
+    public boolean abortKeyUsed(UUID operator,byte[] keyHash) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM taxido.booking_transition_audit WHERE operation='ABORT' AND actor_account_id=? AND idempotency_key_hash=?)",
+                Boolean.class,operator,keyHash));
+    }
     public boolean abortedByDriver(UUID id) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM taxido.booking_transition_audit

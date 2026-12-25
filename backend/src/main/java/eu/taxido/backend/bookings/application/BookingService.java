@@ -270,28 +270,60 @@ public class BookingService {
         return new CompletionContext(id,"COMPLETED",arrived,started,now);
     }
     public record CompletionContext(UUID bookingId,String status,java.time.Instant arrivedAt,java.time.Instant startedAt,java.time.Instant completedAt) { }
-    public enum AbortReason { DRIVER_UNAVAILABLE, VEHICLE_BREAKDOWN, SAFETY_INCIDENT }
+    public enum AbortReason { DRIVER_UNAVAILABLE, VEHICLE_BREAKDOWN, SAFETY_INCIDENT, OPERATIONAL_FAILURE, OTHER }
     public record AbortReceipt(UUID decision,java.time.Instant at,AbortReason reason) { }
-    /** Same accepted-capacity lock boundary as completion. Dispatch writes the linked release. */
+    /** Same accepted-capacity lock boundary as completion. Dispatch writes the linked release.
+     * A started ride ends only when the Driver explicitly confirmed an incident: a queued pre-start
+     * cancellation that arrives after START must not end the running ride. */
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
-    public AbortReceipt abortAssigned(UUID id,UUID actor,UUID driver,UUID reservation,java.time.Instant acceptedAt,AbortReason reason) {
+    public AbortReceipt abortAssigned(UUID id,UUID actor,UUID driver,UUID reservation,java.time.Instant acceptedAt,AbortReason reason,boolean confirmIncident) {
         if(!accounts.requireAuthenticatedAccount().equals(actor)) throw conflict("BOOKING_STATE_CONFLICT","Abort actor changed.");
         accounts.requireActiveDriver(actor);
-        var booking=repository.lockForDispatch(id).orElseThrow(this::missingDriverBooking);
-        if(!confirmedAssignment(id,driver,reservation,acceptedAt)
-                || (booking.status()!=BookingStatus.ASSIGNED && booking.status()!=BookingStatus.ARRIVED)
-                || !BookingStateMachine.permits(booking.status(),BookingStatus.ABORTED))
-            throw conflict("BOOKING_STATE_CONFLICT","Booking does not allow abort in its current state.");
-        var now=clock.instant().truncatedTo(ChronoUnit.MICROS);
-        if(!repository.abortAssigned(id,driver,reservation,now))
-            throw conflict("BOOKING_STATE_CONFLICT","Booking could not be aborted.");
+        var booking=abortable(id,driver,reservation,acceptedAt);
+        if(booking.status()==BookingStatus.IN_PROGRESS && !confirmIncident)
+            throw conflict("BOOKING_STATE_CONFLICT","Ending a started ride requires an incident confirmation.");
+        var now=end(booking,driver,reservation);
         UUID decision=UUID.randomUUID();
         repository.driverAbortAudit(decision,id,booking.status().name(),actor,driver,reservation,now,reason.name(),
                 hash("DRIVER_ABORT_V1\n"+id),hash("DRIVER_ABORT_V1\n"+id+"\n"+reservation+"\n"+reason));
-        payments.lifecycle(id,"ABORTED");
-        push.customerRide(PushEventType.ABORTED,id,booking.ownerAccountId(),now);
         return new AbortReceipt(decision,now,reason);
     }
+    /** Incident path for a ride its Driver cannot end. Dispatch holds the same locks as for a Driver abort. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public AbortReceipt abortByOperator(UUID id,UUID driver,UUID reservation,java.time.Instant acceptedAt,String expectedStatus,
+            AbortReason reason,String note,byte[] keyHash,byte[] requestHash) {
+        UUID operator=accounts.requireAdministrator();
+        var booking=abortable(id,driver,reservation,acceptedAt);
+        if(!booking.status().name().equals(expectedStatus))
+            throw conflict("BOOKING_STATE_CONFLICT","Booking is no longer in the expected state.");
+        var now=end(booking,driver,reservation);
+        UUID decision=UUID.randomUUID();
+        repository.operatorAbortAudit(decision,id,booking.status().name(),operator,driver,reservation,now,reason.name(),note,keyHash,requestHash);
+        return new AbortReceipt(decision,now,reason);
+    }
+    private Booking abortable(UUID id,UUID driver,UUID reservation,java.time.Instant acceptedAt) {
+        var booking=repository.lockForDispatch(id).orElseThrow(this::missingDriverBooking);
+        if(!confirmedAssignment(id,driver,reservation,acceptedAt) || !BookingStateMachine.permits(booking.status(),BookingStatus.ABORTED))
+            throw conflict("BOOKING_STATE_CONFLICT","Booking does not allow abort in its current state.");
+        return booking;
+    }
+    private java.time.Instant end(Booking booking,UUID driver,UUID reservation) {
+        var now=clock.instant().truncatedTo(ChronoUnit.MICROS);
+        boolean started=booking.status()==BookingStatus.IN_PROGRESS;
+        if(!repository.abortAssigned(booking.id(),driver,reservation,now)) {
+            if(started) throw conflict("INCIDENT_SETTLEMENT_UNAVAILABLE","This ride's payment cannot be settled after an incident yet.");
+            throw conflict("BOOKING_STATE_CONFLICT","Booking could not be aborted.");
+        }
+        // An incident neither captures nor voids the hold; finance decides it. Before the ride starts the hold is released.
+        if(started) payments.holdForReview(booking.id()); else payments.lifecycle(booking.id(),"ABORTED");
+        push.customerRide(PushEventType.ABORTED,booking.id(),booking.ownerAccountId(),now);
+        return now;
+    }
+    public record OperatorAbort(UUID decision,java.time.Instant at,AbortReason reason,UUID operator,byte[] keyHash,byte[] requestHash) { }
+    public Optional<OperatorAbort> operatorAbortReceipt(UUID id) {
+        return repository.operatorAbort(id).map(a->new OperatorAbort(a.decision(),a.at(),AbortReason.valueOf(a.reason()),a.operator(),a.keyHash(),a.requestHash()));
+    }
+    public boolean abortKeyUsed(UUID operator,byte[] keyHash) {return repository.abortKeyUsed(operator,keyHash);}
     public Optional<AbortReceipt> driverAbortReceipt(UUID id,UUID actor,UUID driver,UUID reservation,java.time.Instant acceptedAt) {
         if(!confirmedAssignment(id,driver,reservation,acceptedAt)) return Optional.empty();
         return repository.driverAbort(id,actor,driver,reservation)
@@ -396,7 +428,7 @@ public class BookingService {
         var ratings=snapshot==null?null:repository.ratingSummary(snapshot.driverId());
         var driver=snapshot==null?null:new BookingView.Driver(snapshot.driverId(),snapshot.displayName(),snapshot.imageId()==null?null:"/api/v1/bookings/"+b.id()+"/driver-image",ratings.average(),ratings.count());
         return new BookingView(v.bookingId(),v.customerId(),v.quoteId(),v.status(),v.createdAt(),v.arrivedAt(),v.startedAt(),v.completedAt(),v.abortedAt(),v.contact(),v.price(),v.stops(),driver,snapshot==null?null:snapshot.vehicle(),payments.own(b.id()),repository.rating(b.id()),
-                b.status()==BookingStatus.ABORTED && repository.abortedByDriver(b.id())?Boolean.TRUE:null,
+                b.status()==BookingStatus.ABORTED && v.startedAt()==null && repository.abortedByDriver(b.id())?Boolean.TRUE:null,
                 b.status()==BookingStatus.COMPLETED?repository.routeGeometry(b.quoteId()):null);
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
