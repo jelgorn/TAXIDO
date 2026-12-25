@@ -98,6 +98,10 @@ session načíta active-v2 snapshot, potom otvorí stream od aplikovaného water
 čakajú vo fronte s kapacitou 16. Jeden konzument overuje active-v2 event proof. Publikácia do
 StateFlow súčasne mení aktívnu projekciu, generáciu histórie, revízie a podpísaný cursor.
 Po 409, neplatnom dôkaze alebo prekročení lokálneho limitu 4096 identít sa vykoná nový bootstrap.
+Výpadok pri obnove prihlásenia vodiča neodhlási: ak jednorazový token preukázateľne neopustil zariadenie (alebo
+po úspešnej rotácii zlyhalo len čítanie profilu), appka obnovu sama opakuje a nechá potvrdenú jazdu viditeľnú.
+Ak mohol byť token spotrebovaný a odpoveď sa stratila, neposiela sa znova a appka požiada o prihlásenie.
+
 Sieťový výpadok zachová posledný dokončený prefix tej istej access session. HTTP open registruje
 otvorené spojenie. Heartbeat alebo úspešne spracovaný platný event potvrdí zdravý transport.
 Pri rozpore s novšou REST projekciou sa snapshot alebo dôkaz zopakuje

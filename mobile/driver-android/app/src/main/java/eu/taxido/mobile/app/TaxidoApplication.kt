@@ -57,7 +57,7 @@ class TaxidoApplication : Application() {
                     if (usable == network) usable = null
                 } else if (usable != network) {
                     usable = network
-                    locationScope.launch { currentShift?.coordinator?.connectivityRestored() }
+                    locationScope.launch { auth?.retryInterrupted(); currentShift?.coordinator?.connectivityRestored() }
                 }
             }
             override fun onLost(network: Network) { if (usable == network) usable = null }
@@ -71,6 +71,7 @@ class TaxidoApplication : Application() {
         auth = AuthRepository(api, androidSessionStore(this)).also { repository ->
             push = eu.taxido.mobile.core.push.AndroidPush(this, repository, api)
             scope.launch { repository.bootstrap() }
+            scope.launch { repository.recoverWhenUnavailable() }
         }
         observeConnectivity()
     }

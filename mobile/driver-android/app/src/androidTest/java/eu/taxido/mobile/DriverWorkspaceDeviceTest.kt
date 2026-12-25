@@ -473,7 +473,9 @@ class DriverWorkspaceDeviceTest {
             assertEquals("One profile GET when selecting the offer from ACTIVE", beforeProfile + 1, api.profileReads.get())
             profile.complete(Unit)
             waitText("Nová ponuka jazdy")
-            assertEquals(1, api.calls.count { it == "GET offer" })
+            // Opening an offer before the position is confirmed re-reads its detail once after recovery (by design).
+            assertEquals(1, api.calls.count { it == "GET offer" } - api.locationRecoveryReads.get())
+            assertTrue(api.locationRecoveryReads.get() <= 1)
             assertTrue(api.calls.all { it.startsWith("GET") })
         } finally { profile.complete(Unit) }
     }
@@ -938,6 +940,7 @@ class DriverWorkspaceDeviceTest {
         @Volatile var pending: PendingCommand? = null
         val meReads = AtomicInteger()
         val profileReads = AtomicInteger()
+        val locationRecoveryReads = AtomicInteger()
         @Volatile var profileGate: CompletableDeferred<Unit>? = null
         @Volatile var declineGate: CompletableDeferred<Unit>? = null
         fun tokens()=Tokens("a".repeat(43),time.plusSeconds(900),"r".repeat(43),time.plusSeconds(86400))
@@ -1033,6 +1036,7 @@ class DriverWorkspaceDeviceTest {
                 path.endsWith("/offers") -> """{"items":[${if (offerVisible && closedOffer != "NOT_FOUND") offerDetailBody() else ""}],"page":0,"size":20,"hasNext":false}"""
                 path.endsWith("/$offer") -> {
                     calls.add("GET offer")
+                    if (Throwable().stackTrace.any { "recoverOfferLocation" in it.className + it.methodName }) locationRecoveryReads.incrementAndGet()
                     offerDetailBody()
                 }
                 path.endsWith("/driver-registration") ->

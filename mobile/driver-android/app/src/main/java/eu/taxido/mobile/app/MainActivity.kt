@@ -26,6 +26,14 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.mutableStateOf
@@ -131,7 +139,9 @@ class MainActivity : ComponentActivity() {
                                     val workspaceIdentity = if (authenticated) state.identity
                                         else verified[0].takeIf { presentation == DriverSessionPresentation.REFRESHING }
                                     if (workspaceIdentity != null) {
-                                        val refreshing = !authenticated
+                                        // During an outage the confirmed ride stays readable; nothing can be sent without a token.
+                                        val offline = !authenticated && state.failure != null
+                                        val refreshing = !authenticated && !offline
                                         Box(Modifier.fillMaxSize()) {
                                             Box(if (refreshing) Modifier.fillMaxSize().clearAndSetSemantics { } else Modifier.fillMaxSize()) {
                                                 DriverAccessGate(workspaceIdentity, model::logout, model::revalidate,
@@ -144,6 +154,11 @@ class MainActivity : ComponentActivity() {
                                                         onLogout = model::logout, onRevalidate = model::revalidate)
                                                 }
                                             }
+                                            if (offline) eu.taxido.mobile.core.ui.DriverText(
+                                                "Pripojenie prerušené. Automaticky obnovujeme spojenie.", 14,
+                                                modifier = Modifier.fillMaxWidth().background(eu.taxido.mobile.core.ui.DriverStyle.surface)
+                                                    .statusBarsPadding().padding(16.dp, 10.dp)
+                                                    .semantics { liveRegion = LiveRegionMode.Polite })
                                             if (refreshing) Box(Modifier.fillMaxSize().pointerInput(Unit) {
                                                 // Protected content stays hidden and unreachable until the refresh completes.
                                                 awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
@@ -154,7 +169,10 @@ class MainActivity : ComponentActivity() {
                                         }
                                     } else when (presentation) {
                                         DriverSessionPresentation.BOOTSTRAPPING, DriverSessionPresentation.REFRESHING, DriverSessionPresentation.LOGGING_OUT -> {
-                                            SessionStatusScreen(when (state.status) {
+                                            if (state.failure != null && state.status != SessionStatus.LOGGING_OUT) SessionStatusScreen(
+                                                "Pripojenie prerušené", "Automaticky obnovujeme spojenie. Prihlásenie ostáva uložené.",
+                                                "Odhlásiť sa", model::logout)
+                                            else SessionStatusScreen(when (state.status) {
                                                 SessionStatus.LOGGING_OUT -> "Odhlasovanie…"
                                                 SessionStatus.REFRESHING -> "Overujeme prihlásenie…"
                                                 else -> "Obnovujeme prihlásenie…"
