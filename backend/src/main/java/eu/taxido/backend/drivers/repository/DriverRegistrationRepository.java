@@ -3,9 +3,12 @@ package eu.taxido.backend.drivers.repository;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import eu.taxido.backend.drivers.application.DriverRegistration.Kind;
 import eu.taxido.backend.drivers.application.DriverRegistration.Vehicle;
@@ -75,6 +78,13 @@ public class DriverRegistrationRepository {
         jdbc.query("SELECT kind,file_id FROM taxido.driver_registration_file WHERE account_id=? ORDER BY kind",
                 row -> { files.put(Kind.valueOf(row.getString(1)), row.getObject(2, UUID.class)); }, account);
         return files;
+    }
+
+    /** The subset of [files] that some registration still refers to. */
+    public Set<UUID> referenced(Collection<UUID> files) {
+        return new HashSet<>(jdbc.query("SELECT file_id FROM taxido.driver_registration_file WHERE file_id=ANY(?)",
+                statement -> statement.setArray(1, statement.getConnection().createArrayOf("uuid", files.toArray())),
+                (row, n) -> row.getObject(1, UUID.class)));
     }
 
     public void completed(UUID account, Instant now) {

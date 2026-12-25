@@ -106,3 +106,11 @@ fun registrationError(failure: Failure) = when (failure) {
     Failure.BAD_REQUEST -> "Skontrolujte zadané údaje."
     else -> "Zmenu sa nepodarilo uložiť. Skúste to znova."
 }
+
+/** What a failed photo upload means; a refused photo has to be replaced, anything else can be sent again. */
+fun photoError(failure: Failure) = when (failure) {
+    Failure.NETWORK -> "Fotografia sa nenahrala. Skontrolujte sieť a skúste to znova."
+    Failure.RATE_LIMITED -> "Príliš veľa nahraných fotografií. Skúste to neskôr."
+    Failure.BAD_REQUEST -> "Túto fotografiu nemožno použiť. Vyberte inú (JPEG alebo PNG do 8 MB, aspoň 200 × 200 bodov)."
+    else -> "Fotografiu sa nepodarilo nahrať. Skúste to o chvíľu znova."
+}

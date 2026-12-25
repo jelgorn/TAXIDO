@@ -67,6 +67,22 @@ class RegistrationTest {
         }
     }
 
+    @Test fun aRefusedPhotoIsToldApartFromAFailedUpload() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val api = MobileHttpApi("http://127.0.0.1:${server.port}/", true)
+            for ((code, failure) in listOf(400 to Failure.BAD_REQUEST, 413 to Failure.BAD_REQUEST, 415 to Failure.BAD_REQUEST,
+                429 to Failure.RATE_LIMITED, 503 to Failure.UNAVAILABLE)) {
+                // The ingress answers 413 with an HTML page, not with the JSON of the backend.
+                server.enqueue(MockResponse.Builder().code(code).addHeader("Content-Type", "text/html").body("<html></html>").build())
+                val failed = runCatching { api.upload(PhotoKind.PROFILE.path, ByteArray(10), "access", 1, {}) }.exceptionOrNull()
+                assertEquals("$code", failure, (failed as AuthException).failure)
+            }
+        }
+        assertTrue(photoError(Failure.BAD_REQUEST).startsWith("Túto fotografiu nemožno použiť."))
+        assertEquals(4, listOf(Failure.BAD_REQUEST, Failure.RATE_LIMITED, Failure.NETWORK, Failure.UNAVAILABLE).map(::photoError).toSet().size)
+    }
+
     @Test fun onlyAllowListedRequestsGoOutWithoutASession() = runBlocking {
         MockWebServer().use { server ->
             server.start()

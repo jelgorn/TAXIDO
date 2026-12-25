@@ -40,11 +40,11 @@ public final class DriverUploadImage {
         boolean admitted = false;
         try {
             admitted = DECODERS.tryAcquire(10, TimeUnit.SECONDS);
-            if (!admitted) throw new DriverException(HttpStatus.SERVICE_UNAVAILABLE, "UPLOAD_BUSY", "Try the upload again.");
+            if (!admitted) throw busy();
             return decode(bytes, format, maxSide, png);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            throw new DriverException(HttpStatus.SERVICE_UNAVAILABLE, "UPLOAD_BUSY", "Try the upload again.");
+            throw busy();
         } finally {
             if (admitted) DECODERS.release();
         }
@@ -61,6 +61,9 @@ public final class DriverUploadImage {
                 int width = reader.getWidth(0), height = reader.getHeight(0);
                 if (Math.min(width, height) < MIN_SIDE || Math.max(width, height) > MAX_SIDE
                         || (long) width * height > MAX_PIXELS) throw invalid();
+                // A 16-bit PNG decodes to twice the memory of an ordinary photo of the same dimensions.
+                if (format.equals("png") && (long) width * height * reader.getImageTypes(0).next().getColorModel().getPixelSize()
+                        > MAX_PIXELS * 32L) throw invalid();
                 BufferedImage source = reader.read(0);
                 double scale = Math.min(1d, (double) maxSide / Math.max(width, height));
                 var target = new BufferedImage(Math.max(1, (int) Math.round(width * scale)),
@@ -113,6 +116,10 @@ public final class DriverUploadImage {
 
     static DriverException invalid() {
         return new DriverException(HttpStatus.BAD_REQUEST, "INVALID_IMAGE", "A JPEG or PNG photo with valid dimensions is required.");
+    }
+
+    public static DriverException busy() {
+        return new DriverException(HttpStatus.SERVICE_UNAVAILABLE, "UPLOAD_BUSY", "Try the upload again.");
     }
 
     public static DriverException tooLarge() {
