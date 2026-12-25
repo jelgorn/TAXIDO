@@ -45,7 +45,6 @@ import static org.mockito.ArgumentMatchers.any;
 class RideLocationIntegrationTest {
     private static final String APP=UUID.randomUUID().toString(),MIGRATION=UUID.randomUUID().toString(),PASSWORD=UUID.randomUUID()+"-I26";
     private static final GoogleRoutesMock ROUTING=new GoogleRoutesMock();
-    private static Path coverage;
     @Container static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("taxido_i26_test").withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD",APP).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",MIGRATION)
@@ -53,9 +52,6 @@ class RideLocationIntegrationTest {
             .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/bootstrap.sql").toAbsolutePath()),"/opt/taxido/bootstrap.sql");
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION).defaultSchema("taxido").createSchemas(false).load().migrate();
-        coverage=Files.createTempFile("i26-coverage-",".json");Files.writeString(coverage,"""
-                {"approvalReference":"ISOLATED_BROWSER_STUB_ONLY","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY","minLatitude":48,"maxLatitude":49,"minLongitude":17,"maxLongitude":18}]}
-                """);
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP);
         registry.add("taxido.tracking.location.cleanup-enabled",()->false);
         registry.add("taxido.tracking.grant.enabled",()->false);
@@ -65,7 +61,6 @@ class RideLocationIntegrationTest {
         registry.add("taxido.bookings.search.enabled",()->true);registry.add("taxido.bookings.search.timeout",()->"PT10M");
         registry.add("taxido.pricing.routing.provider",()->"GOOGLE");registry.add("taxido.pricing.google-routes.endpoint",ROUTING::endpoint);
         registry.add("taxido.pricing.google-routes.isolated-test",()->true);registry.add("taxido.pricing.google-routes.api-key",()->"isolated-test-server-key-no-access");
-        registry.add("taxido.pricing.google-routes.coverage-file",()->coverage.toString());
         // Quotes provision isolated rides; this is not a test of the provider's 60/min default.
         registry.add("taxido.pricing.google-routes.requests-per-minute",()->120);
     }
@@ -91,7 +86,6 @@ class RideLocationIntegrationTest {
     @BeforeEach void setup() throws Exception {
         org.mockito.Mockito.doAnswer(invocation->clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS)).when(offerClock).now();
         owner=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION));
-        owner.update("UPDATE taxido.google_billing_policy SET approved_scope='taxido-test' WHERE approved_scope IS NULL");
         owner.execute("TRUNCATE taxido.identity_account CASCADE");owner.execute("TRUNCATE taxido.vehicle CASCADE");owner.execute("TRUNCATE taxido.pricing_tariff_version CASCADE");owner.execute("TRUNCATE taxido.identity_rate_limit");
         clock.now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);String hash=passwords.encode(PASSWORD);
         admin=actor("ADMIN",hash);driver=actor("DRIVER",hash);customer=actor("CUSTOMER",hash);other=actor("DRIVER",hash);
@@ -105,7 +99,7 @@ class RideLocationIntegrationTest {
         call(admin,"POST","/admin/drivers/"+driverId+"/vehicle-assignments",Map.of("vehicleId",vehicleId),201);call(driver,"PATCH","/drivers/me/presence",Map.of("online",true),200);
         booking=assignedRide();
     }
-    @AfterAll static void stop() throws Exception {ROUTING.close();if(coverage!=null) Files.deleteIfExists(coverage);}
+    @AfterAll static void stop() throws Exception {ROUTING.close();}
     Map<String,Object> sample(Instant at) {return Map.of("latitude",48.123456,"longitude",17.123456,"accuracyMeters",12.5,"observedAt",at.toString());}
 
     String writePath() {return "/drivers/me/bookings/"+booking+"/location";}

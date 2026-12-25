@@ -41,7 +41,6 @@ final class FullRideTestEnvironment implements AutoCloseable {
     final GoogleRoutesMock routing=new GoogleRoutesMock();
     final ObjectMapper mapper=new ObjectMapper();
     final HttpClient http=HttpClient.newHttpClient();
-    final Path coverage;
     ConfigurableApplicationContext app;
     JdbcTemplate sql;
     String origin;
@@ -82,7 +81,6 @@ final class FullRideTestEnvironment implements AutoCloseable {
                 .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/00-bootstrap.sh").toAbsolutePath()),"/docker-entrypoint-initdb.d/00-bootstrap.sh")
                 .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/bootstrap.sql").toAbsolutePath()),"/opt/taxido/bootstrap.sql");
         configurePostgres.accept(postgres);
-        coverage=Path.of("target/"+stage+"-coverage-"+suffix+".json");
         try {
             if(stage.equals("d1")) {
                 postgres.withCreateContainerCmdModifier(command->command.getHostConfig().withPortBindings(loopback(5432)));
@@ -97,10 +95,6 @@ final class FullRideTestEnvironment implements AutoCloseable {
                 V2SyntheticHistory.prepare(history);
             }
             Flyway.configure().dataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword).defaultSchema("taxido").createSchemas(false).load().migrate();
-            Files.writeString(coverage,"""
-                    {"approvalReference":"ISOLATED_BROWSER_STUB_ONLY","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
-                    "minLatitude":48,"maxLatitude":49,"minLongitude":17,"maxLongitude":18}]}
-                    """);
             if(java.util.Arrays.stream(extra).noneMatch(value->value.startsWith("--taxido.dispatch.automatic.enabled=")))
                 extra=java.util.stream.Stream.concat(java.util.Arrays.stream(extra),java.util.stream.Stream.of("--taxido.dispatch.automatic.enabled=true","--taxido.dispatch.automatic.provider=DISABLED")).toArray(String[]::new);
             runtimeArguments=java.util.stream.Stream.concat(java.util.stream.Stream.of(
@@ -116,15 +110,13 @@ final class FullRideTestEnvironment implements AutoCloseable {
                     "--taxido.tracking.grant.enabled=false",
                     "--taxido.bookings.search.enabled=true","--taxido.bookings.search.timeout=PT30M",
                     "--taxido.pricing.routing.provider=GOOGLE","--taxido.pricing.google-routes.api-key=isolated-test-no-access",
-                    "--taxido.pricing.google-routes.endpoint="+routing.endpoint(),"--taxido.pricing.google-routes.isolated-test=true",
-                    "--taxido.pricing.google-routes.coverage-file="+coverage.toAbsolutePath()),java.util.Arrays.stream(extra)).toArray(String[]::new);
+                    "--taxido.pricing.google-routes.endpoint="+routing.endpoint(),"--taxido.pricing.google-routes.isolated-test=true"),java.util.Arrays.stream(extra)).toArray(String[]::new);
             var uniqueArguments=new LinkedHashMap<String,String>();
             for(String argument:runtimeArguments) {int split=argument.indexOf('=');uniqueArguments.put(argument.substring(0,split),argument.substring(split+1));}
             runtimeArguments=uniqueArguments.entrySet().stream().map(e->e.getKey()+"="+e.getValue()).toArray(String[]::new);
             app=new SpringApplicationBuilder(TaxidoApplication.class).sources(testConfiguration,GoPayTestConfiguration.class).profiles(stage.equals("earn01")?new String[]{"demo","test"}:new String[]{"local","test"}).run(runtimeArguments);
             origin="http://127.0.0.1:"+((WebServerApplicationContext)app).getWebServer().getPort();
             sql=new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword));
-            sql.update("UPDATE taxido.google_billing_policy SET approved_scope='taxido-test' WHERE approved_scope IS NULL");
             // The sole offline privileged exception: first ADMIN identity and password, no session or business records.
             if(stage.equals("d1")) bootstrapAdmin();
             else {
@@ -220,7 +212,6 @@ final class FullRideTestEnvironment implements AutoCloseable {
     }
     @Override public void close() {
         if(app!=null) app.close();http.close();routing.close();mailpit.close();postgres.close();
-        try {Files.deleteIfExists(coverage);} catch(java.io.IOException failure) {throw new IllegalStateException(failure);}
     }
 
     /** Same test-only TCP hop pattern as I16–I18; Docker publishes it on host loopback only. */

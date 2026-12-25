@@ -51,10 +51,6 @@ class PreflightTest(unittest.TestCase):
     def test_baseline_needs_no_provider_credentials(self):
         self.assertTrue(all(c["status"] == "PASS" for c in p.validate(self.env, self.android)))
 
-    def test_finops_phase_b_blocks_the_central_google_opt_in(self):
-        self.env["TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED"] = "true"
-        self.blocked("GOOGLE_SERVER_USAGE_OFF", allow_live=True)
-
     def test_release_preflight_rejects_google_fixture_transport(self):
         self.env.update(TAXIDO_GOOGLE_ROUTES_ENDPOINT="http://127.0.0.1:12345/directions/v2:computeRoutes",
                         TAXIDO_DISPATCH_AUTOMATIC_ENDPOINT="http://127.0.0.1:12345/distanceMatrix/v2:computeRouteMatrix",
@@ -143,7 +139,7 @@ class PreflightTest(unittest.TestCase):
         self.blocked("EXTERNAL_CONFIG")
 
     def test_retry_and_budget_envelope_cannot_grow(self):
-        for key in ("TAXIDO_GOOGLE_ROUTES_RETRIES", "TAXIDO_DISPATCH_AUTOMATIC_BOOKINGELEMENTS",
+        for key in ("TAXIDO_GOOGLE_ROUTES_RETRIES", "TAXIDO_DISPATCH_AUTOMATIC_MAXBOOKINGATTEMPTS",
                     "TAXIDO_NOTIFICATIONS_PUSH_MAXATTEMPTS"):
             old = self.env[key]
             self.env[key] = "999"
@@ -161,19 +157,9 @@ class PreflightTest(unittest.TestCase):
         for name in ("GoogleRoutesMock", "MatrixHttpStub", "GoPayRecoveryHttpFixture"):
             self.assertFalse(p.runtime_jar_structure(libs + ["BOOT-INF/classes/eu/taxido/backend/" + name + ".class"]))
 
-    def test_routes_need_key_and_real_coverage_file(self):
+    def test_routes_need_a_key(self):
         self.env["TAXIDO_ROUTING_PROVIDER"] = "GOOGLE"
         self.blocked("ROUTES_KEY", allow_live=True)
-        self.blocked("APPROVED_COVERAGE_FORMAT", allow_live=True)
-
-    def test_coverage_rejects_overlap_and_malformed(self):
-        file = self.folder / "coverage.json"
-        cell = {"regionCode": "SK_TEST", "municipalityCode": "TEST", "minLatitude": 48,
-                "maxLatitude": 49, "minLongitude": 17, "maxLongitude": 18}
-        file.write_text(json.dumps({"approvalReference": "TEST_ONLY", "cells": [cell]}), encoding="utf-8")
-        self.assertTrue(p.coverage_valid(file))
-        file.write_text(json.dumps({"approvalReference": "TEST_ONLY", "cells": [cell, cell]}), encoding="utf-8")
-        self.assertFalse(p.coverage_valid(file))
 
     def test_smtp_requires_starttls_and_auth(self):
         self.env["TAXIDO_IDENTITY_DELIVERY_ENABLED"] = "true"

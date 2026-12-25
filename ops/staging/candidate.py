@@ -59,7 +59,6 @@ FLAGS = {
     "checkout": "TAXIDO_GOPAY_CHECKOUT_ENABLED",
     "production_approval": "TAXIDO_GOPAY_PRODUCTION_APPROVED",
     "sandbox_earnings": "TAXIDO_EARNINGS_SANDBOX_ENABLED",
-    "paid_google": "TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED",
     "automatic_dispatch": "TAXIDO_DISPATCH_AUTOMATIC_ENABLED",
     "dispatch_worker": "TAXIDO_DISPATCH_WORKER_ENABLED",
     "push_delivery": "TAXIDO_PUSH_ENABLED",
@@ -402,7 +401,7 @@ def closed_configuration(env_file, origins=None):
         "profile": PROFILE if env.get("SPRING_PROFILES_ACTIVE") == PROFILE else "INVALID",
         "provider_mode": "OFF" if all(flags[label] == "OFF" for label in (
             "payment_transport", "payment_worker", "checkout", "production_approval", "sandbox_earnings",
-            "paid_google", "push_delivery", "identity_delivery")) and statuses["GOPAY_SANDBOX_ONLY"] == "PASS" else "INVALID",
+            "push_delivery", "identity_delivery")) and statuses["GOPAY_SANDBOX_ONLY"] == "PASS" else "INVALID",
         "provider_environment": env.get("TAXIDO_GOPAY_ENVIRONMENT") if env.get("TAXIDO_GOPAY_ENVIRONMENT")
         in {"SANDBOX", "PRODUCTION"} else "INVALID",
         "routing_mode": env.get("TAXIDO_ROUTING_PROVIDER") if env.get("TAXIDO_ROUTING_PROVIDER")

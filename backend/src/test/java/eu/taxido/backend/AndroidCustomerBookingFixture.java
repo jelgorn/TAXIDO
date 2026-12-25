@@ -31,7 +31,7 @@ final class AndroidCustomerBookingFixture {
         try (var env = new FullRideTestEnvironment("d1", AndroidCustomerRouteFixture.CheckoutConfiguration.class,
                 // An intent expires with its quote: the fault scenario (two account switches and a process death) must fit; "/short-quotes" covers expiry.
                 "--taxido.pricing.quote-ttl=PT10M", "--taxido.test.gopay.fixture=false",
-                "--taxido.pricing.public.enabled=true", "--taxido.pricing.public.verified-instance-count=1")) {
+                "--taxido.pricing.public.enabled=true")) {
             require("taxido_app".equals(env.app.getEnvironment().getProperty("spring.datasource.username")));
             require(env.sql.queryForObject("SELECT count(*) FROM taxido.flyway_schema_history WHERE success AND type='SQL'", Integer.class) == 72);
             String email = "i25-a-" + env.suffix + "@example.test", other = "i25-b-" + env.suffix + "@example.test";

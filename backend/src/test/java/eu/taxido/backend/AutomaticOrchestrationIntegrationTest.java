@@ -227,7 +227,7 @@ class AutomaticOrchestrationIntegrationTest {
         assertThat(f.env.sql.queryForObject("SELECT count(*) FROM taxido.automatic_dispatch_state WHERE booking_id=?",Integer.class,id)).isZero();
     }
     @Test void v25RuntimeGrantsAreColumnScopedAndAuditHasNoMutationPrivileges() {
-        for(String table:List.of("automatic_dispatch_state","automatic_dispatch_audit","automatic_dispatch_quota","automatic_dispatch_quota_slot")) {
+        for(String table:List.of("automatic_dispatch_state","automatic_dispatch_audit")) {
             assertThat(f.env.sql.queryForObject("SELECT has_table_privilege('taxido_app',?,'DELETE')",Boolean.class,"taxido."+table)).isFalse();
             assertThat(f.env.sql.queryForObject("SELECT has_table_privilege('taxido_app',?,'UPDATE')",Boolean.class,"taxido."+table)).isFalse();
         }

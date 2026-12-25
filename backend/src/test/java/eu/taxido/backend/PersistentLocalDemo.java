@@ -243,7 +243,7 @@ public final class PersistentLocalDemo {
                     "--spring.mail.username=","--spring.mail.password=","--spring.mail.properties.mail.smtp.auth=false",
                     "--spring.mail.properties.mail.smtp.ssl.enable=false","--spring.mail.properties.mail.smtp.starttls.enable=false",
                     "--taxido.identity.verification.hmac-secret="+demo.secrets.get("hmacSecret"),
-                    "--taxido.pricing.public.enabled=true","--taxido.pricing.public.verified-instance-count=1","--taxido.pricing.public.client-requests-per-minute=10",
+                    "--taxido.pricing.public.enabled=true","--taxido.pricing.public.client-requests-per-minute=10",
                     "--taxido.earnings.demo.enabled=false",
                     "--taxido.earnings.demo.policy-version=DEMO01_SYNTHETIC","--taxido.earnings.demo.commission-rate="+demo.secrets.get("commissionRate"),
                     "--taxido.dispatch.offers.enabled=true","--taxido.dispatch.offers.worker-enabled=true",

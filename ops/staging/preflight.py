@@ -21,7 +21,7 @@ from private_config import PrivateFileError, open_private
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-SCHEMA_VERSION = 72
+SCHEMA_VERSION = 74
 
 
 class InvalidConfig(Exception):
@@ -82,31 +82,6 @@ def decoded_size(value, urlsafe=False):
                                    altchars=b"-_" if urlsafe else None, validate=True))
     except (ValueError, base64.binascii.Error):
         return 0
-
-
-def coverage_valid(path):
-    file = Path(path)
-    if file.stat().st_size > 262144:
-        return False
-    return coverage_document_valid(json.loads(file.read_text(encoding="utf-8")))
-
-
-def coverage_document_valid(value):
-    if set(value) != {"approvalReference", "cells"} or not re.fullmatch(r"[A-Za-z0-9_./-]{1,160}", value["approvalReference"]):
-        return False
-    cells = value["cells"]
-    if not isinstance(cells, list) or not 1 <= len(cells) <= 128:
-        return False
-    for c in cells:
-        if set(c) != {"regionCode", "municipalityCode", "minLatitude", "maxLatitude", "minLongitude", "maxLongitude"}:
-            return False
-        if not all(re.fullmatch(r"[A-Z0-9_-]{1,32}", c[k]) for k in ("regionCode", "municipalityCode")):
-            return False
-        if not (-90 <= c["minLatitude"] < c["maxLatitude"] <= 90 and -180 <= c["minLongitude"] < c["maxLongitude"] <= 180):
-            return False
-    return not any(a["minLatitude"] < b["maxLatitude"] and a["maxLatitude"] > b["minLatitude"]
-                   and a["minLongitude"] < b["maxLongitude"] and a["maxLongitude"] > b["minLongitude"]
-                   for i, a in enumerate(cells) for b in cells[i + 1:])
 
 
 def jdbc_parts(value):
@@ -180,7 +155,7 @@ def validate(env, android=None, allow_live=False, jar=None, allow_staging_sandbo
     # Freeze the reviewed two-driver smoke envelope, including zero transport retries.
     mutable = {"TAXIDO_DB_URL", "TAXIDO_DB_APP_PASSWORD", "TAXIDO_VERIFICATION_HMAC_SECRET",
                "TAXIDO_IDENTITY_MAIL_FROM", "TAXIDO_SMTP_HOST", "TAXIDO_SMTP_USERNAME", "TAXIDO_SMTP_PASSWORD",
-               "TAXIDO_GOOGLE_ROUTES_API_KEY", "TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE",
+               "TAXIDO_GOOGLE_ROUTES_API_KEY",
                "TAXIDO_DISPATCH_AUTOMATIC_APIKEY", "TAXIDO_PUSH_PROJECT_ID", "TAXIDO_PUSH_CUSTOMER_PROJECT_ID", "TAXIDO_PUSH_ENCRYPTION_KEY",
                "GOOGLE_APPLICATION_CREDENTIALS", "SPRING_CONFIG_ADDITIONAL_LOCATION", "TAXIDO_ROUTING_PROVIDER",
                "TAXIDO_GOPAY_SANDBOX_GOID", "TAXIDO_GOPAY_SANDBOX_CLIENT_ID", "TAXIDO_GOPAY_SANDBOX_CLIENT_SECRET",
@@ -191,7 +166,6 @@ def validate(env, android=None, allow_live=False, jar=None, allow_staging_sandbo
                "TAXIDO_EARNINGS_SANDBOX_POLICY_VERSION"}
     flags = {k for k, v in contract.items() if v in {"true", "false"}}
     check("STRICT_BOOLEANS", lambda: all(env[k] in {"true", "false"} for k in flags))
-    check("GOOGLE_SERVER_USAGE_OFF", lambda: env["TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED"] == "false")
     check("REVIEWED_SMOKE_LIMITS", lambda: all(env[k] == v for k, v in contract.items() if k not in mutable | flags))
     check("NO_TEST_OR_OIDC_BYPASS", lambda: all(env[k] == "false" for k in (
         "TAXIDO_GOOGLE_ROUTES_ISOLATED_TEST", "TAXIDO_DISPATCH_AUTOMATIC_ISOLATEDTEST",
@@ -247,7 +221,6 @@ def validate(env, android=None, allow_live=False, jar=None, allow_staging_sandbo
     for name, enabled, key in (("ROUTES", routes, "TAXIDO_GOOGLE_ROUTES_API_KEY"),
                                ("MATRIX", matrix, "TAXIDO_DISPATCH_AUTOMATIC_APIKEY")):
         check(name + "_KEY", lambda enabled=enabled, key=key: not enabled or re.fullmatch(r"[A-Za-z0-9_-]{20,200}", env[key]))
-    check("APPROVED_COVERAGE_FORMAT", lambda: not routes or coverage_valid(env["TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE"]))
     check("AD03_DEPENDENCIES", lambda: env["TAXIDO_DISPATCH_AUTOMATIC_WORKERENABLED"] != "true" or (
         matrix and all(env[k] == "true" for k in ("TAXIDO_DISPATCH_OFFERS_ENABLED", "TAXIDO_DISPATCH_WORKER_ENABLED",
             "TAXIDO_BOOKING_SEARCH_ENABLED", "TAXIDO_BOOKING_EXPIRATION_WORKER_ENABLED"))))

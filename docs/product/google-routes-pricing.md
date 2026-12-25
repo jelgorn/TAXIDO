@@ -148,29 +148,27 @@ Validácia pred Pricing:
 - Práve jedna route a presne počet-bodov mínus jedna legs. Dokumentované prázdne `{}` alebo `routes:[]` sú `422 ROUTE_NOT_FOUND`; neplatná štruktúra je `503 ROUTING_INVALID`.
 - Integer distanceMeters je kladné a najviac 10 000 000 m. Google duration je nezáporné sekundové číslo s najviac deviatimi fractional digits a `s`; záporné, nulové, exponent/NaN/missing údaje sa odmietnu. Duration musí byť najviac 604800 s; bezpečný BigDecimal sa normalizuje HALF_UP na milisekundy, aby splnil existujúci VerifiedRoute kontrakt. Hodnota po zaokrúhlení musí zostať kladná. Celé sekundy sa serializujú bez záporného scale, aby POST/JSONB/GET zachovali rovnaký číselný tvar.
 - Každý leg má kladné metriky; súčet legs sa musí zhodovať s total v existujúcej tolerancii 1 m/1 s. VerifiedRoute.validFor(request) je posledná kontrola.
-- StartLocation každého legu sa páruje s požadovaným bodom i a EndLocation s bodom i+1. Tým sa kontrolujú aj obe strany každej medzizastávky. Súradnice musia byť číselné, v rozsahu, pri správnom bode a v schválenom pokrytí.
+- StartLocation každého legu sa páruje s požadovaným bodom i a EndLocation s bodom i+1. Tým sa kontrolujú aj obe strany každej medzizastávky. Súradnice musia byť číselné, v rozsahu a pri správnom bode.
 - Haversine kontroluje iba odchýlku od požadovaného bodu proti nastavenému snap limitu + existujúcej 2 m tolerancii. Nikdy nedodáva cestnú vzdialenosť, ETA ani náhradnú cenu.
 
-## PilotCoverage a snapshoty
+## Oblasť a snapshoty
 
-Google neposkytuje autoritatívne tarifné region/municipality kódy. Zachovaná serverová PilotCoverage načíta schválený JSON (approvalReference, 1–128 neprekrývajúcich sa konzervatívnych buniek, max 256 KiB). Všetky pôvodné body musia byť striktne vnútri bunky ešte pred HTTP. Všetky snapped start/end body sa potom overia proti rovnakej klasifikácii; hranice a neznáme oblasti sa odmietnu.
-
-Nové preťaženie resolvera kontroluje plnú presnosť Google súradníc: neokrúhľuje provider bod na 7 miest tak, aby omylom prijalo hraničný bod. Presnosť klientského RouteRequest sa nemení. Miestne názvy, Places ID, klientsky adresný text ani Google názov obce neurčujú tarifu.
-
-Coverage SHA-256 fingerprint zostáva súčasťou provider tagu. Nové Google quotes majú `google_<32 hex>`. Existujúce snapshoty sa neprepisujú ani neprepočítavajú. [Prázdna template](../../backend/config/pilot-coverage.template.json) nie je schválené slovenské pokrytie a pri aktivácii zlyhá.
+Služba nemá súbor oblasti prevádzky: cenu vytvorí pre každú trasu, ktorú Google overí a pre ktorú
+existuje aktívna tarifa. Nové quote majú provider tag `google_nationwide`. Existujúce snapshoty sa
+neprepisujú ani neprepočítavajú.
 
 ## Bezpečná konfigurácia a limity
 
 Úplná tabuľka env premenných je v [backend README](../../backend/README.md). Lokálny živý režim vyžaduje
-GOOGLE, samostatný **TAXIDO_GOOGLE_ROUTES_API_KEY**, **TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE**, schválené
+GOOGLE, samostatný **TAXIDO_GOOGLE_ROUTES_API_KEY**, aktívne
 tarify a pravidlá v [DEMO runbooku](../demo/README.md#google-routing-01). Serverový kľúč patrí výlučne
 do prostredia backend procesu.
 
 Produkčný endpoint je obmedzený na presnú oficiálnu HTTPS URL vyššie. Neprijíma sa klientsky endpoint, alternatívny host, port, query, userinfo, redirect alebo proxy. TLS certifikáty overuje bežný JDK HttpClient bez trust-all. Izolovaný režim vyžaduje súčasne `TAXIDO_GOOGLE_ROUTES_ISOLATED_TEST=true` a Spring profil `test` alebo `routes-stub`; povolí iba `http://127.0.0.1:<port>/directions/v2:computeRoutes`. Nejde o všeobecný dev SSRF bypass.
 
-Defaulty: connect 1 s, celé response 3 s, max 1 retry, 256 KiB body, 4 súbehy, 60 pokusov/minútu na proces a 100 m snap limit. Rozsahy sú validované pri štarte. Každý HTTP pokus vrátane retry spotrebuje process-local fixed-window budget; semaphore nadlimitné súbehy odmieta bez fronty. Retry má 50 ms pauzu a je iba pre bezpečný compute transport/timeout alebo HTTP 502/503/504; 429, 4xx, malformed/oversize/invalid odpoveď sa neopakujú. Default jedno volanie trvá najviac približne 6,05 s; vlastné response timeouty/retries musia byť prevádzkovo zosúladené s 15 s web deadline. Pri timeout sa ruší future aj body subscription.
+Defaulty: connect 1 s, celé response 3 s, max 1 retry, 256 KiB body, 4 súbehy a 100 m snap limit. Rozsahy sú validované pri štarte. Semaphore nadlimitné súbehy odmieta bez fronty. Retry má 50 ms pauzu a je iba pre bezpečný compute transport/timeout alebo HTTP 502/503/504; 429, 4xx, malformed/oversize/invalid odpoveď sa neopakujú. Default jedno volanie trvá najviac približne 6,05 s; vlastné response timeouty/retries musia byť prevádzkovo zosúladené s 15 s web deadline. Pri timeout sa ruší future aj body subscription.
 
-Tieto limity nie sú distribuovaná ani per-account quota. Pred verejným/multi-instance pilotom treba zosúladiť počet procesov, edge limity, Google kvóty a prevádzkový rozpočet. Žiadne caching/prefetch alebo background quote vytváranie nepribudlo.
+Finančné rozpočty a spotrebné kvóty sa spravujú iba v Google Cloud Console. Žiadne caching/prefetch alebo background quote vytváranie nepribudlo.
 
 Google Cloud: povoľte Routes API a billing, použite samostatný serverový key s API restriction iba Routes a IP restriction na schválené verejné egress IP servera. Browser Maps key a OAuth credentials majú iný účel. Nastavte kvóty, budget alerts a monitoring; alert sám nezastavuje výdavky. [Oficiálne nastavenie API](https://developers.google.com/maps/documentation/routes/get-api-key).
 
@@ -203,8 +201,7 @@ Po cene sa samostatne cez existujúce `/customers/me` overí stav profilu. CUSTO
 |---|---|
 | 400 INVALID_REQUEST | Neplatné quote DTO/body/kategória |
 | 422 ROUTE_NOT_FOUND | Prázdny výsledok Google |
-| 422 ROUTING_OUTSIDE_COVERAGE | Pôvodný/snapped bod mimo schváleného pokrytia |
-| 429 ROUTING_BUSY / ROUTING_RATE_LIMITED | Súbežný alebo procesný request budget |
+| 429 ROUTING_BUSY / ROUTING_RATE_LIMITED | Limit súbehu alebo per-account limit quote |
 | 503 ROUTING_UNAVAILABLE / ROUTING_TIMEOUT | Disabled, transport, server failure alebo deadline |
 | 503 ROUTING_UPSTREAM_LIMITED | Google HTTP 429; neopakuje sa |
 | 503 ROUTING_UPSTREAM_ERROR | Permanentné upstream HTTP odmietnutie vrátane 400/401/403 alebo redirect |

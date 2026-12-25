@@ -66,7 +66,6 @@ class BookingFulfillmentIntegrationTest {
     private static final String PASSWORD="Booking-integration-password",APP_PASSWORD=UUID.randomUUID().toString(),MIGRATION_PASSWORD=UUID.randomUUID().toString();
     private static final String API="/api/v1/bookings",TARIFFS="/api/v1/admin/pricing/tariffs";
     private static final GoogleRoutesMock ROUTING=new GoogleRoutesMock();
-    private static Path coverage;
     private static Flyway flyway;
     @Container static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("taxido_i15_fulfillment_test").withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
@@ -77,16 +76,11 @@ class BookingFulfillmentIntegrationTest {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("11").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
         assertThat(flyway.migrate().migrationsExecuted).isEqualTo(61);
-        coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
-        Files.writeString(coverage,"""
-                {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
-                "minLatitude":48,"maxLatitude":49,"minLongitude":17,"maxLongitude":18}]}
-                """);
         registry.add("taxido.dispatch.offers.enabled",()->true);registry.add("taxido.dispatch.automatic.enabled",()->true);registry.add("taxido.dispatch.automatic.provider",()->"DISABLED");registry.add("taxido.dispatch.offers.batch-size",()->2);
         registry.add("taxido.bookings.search.enabled",()->true);registry.add("taxido.bookings.search.timeout",()->"PT10M");
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
         registry.add("taxido.realtime.cursor-key",()->java.util.Base64.getUrlEncoder().encodeToString(new byte[32]));
-        ROUTING.configure(registry,coverage);
+        ROUTING.configure(registry);
     }
     @MockitoSpyBean private JdbcTemplate runtime;
     @MockitoSpyBean private eu.taxido.backend.bookings.repository.BookingRepository bookingRepository;
@@ -117,7 +111,6 @@ class BookingFulfillmentIntegrationTest {
         migration.update("UPDATE taxido.realtime_policy SET enabled=false");
         migration.execute("TRUNCATE taxido.realtime_event,taxido.realtime_revision,taxido.realtime_head");
         migration.execute("TRUNCATE taxido.pricing_tariff_version CASCADE");migration.execute("TRUNCATE taxido.identity_account CASCADE");migration.execute("TRUNCATE taxido.identity_rate_limit");
-        migration.update("UPDATE taxido.google_billing_policy SET approved_scope='taxido-test' WHERE approved_scope IS NULL");
         ROUTING.reset();clock.now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);String hash=passwords.encode(PASSWORD);
         admin=seed("admin@example.test","ADMIN",hash);customer=seed("customer@example.test","CUSTOMER",hash);other=seed("other@example.test","CUSTOMER",hash);driver=seed("driver@example.test","DRIVER",hash);
         for(Actor actor:List.of(customer,other)) assertThat(post("/api/v1/customers/me",Map.of("firstName","Test","lastName","Customer","phoneNumber","+421900123456"),actor,null).statusCode()).isEqualTo(201);
@@ -131,7 +124,7 @@ class BookingFulfillmentIntegrationTest {
         assertThat(post(TARIFFS+"/"+tariffId+"/activate",null,admin,null).statusCode()).isEqualTo(200);quote=createQuote(customer,false);
         bookingId=tree(create(quote,key(),customer)).get("bookingId").asString();driverId=readyDriver(driver,"BA123AB");vehicleId=drivers.dispatchCandidate(driverId).vehicleId();
     }
-    @AfterAll static void stop() throws Exception {ROUTING.close();if(coverage!=null) {Files.deleteIfExists(coverage);Files.deleteIfExists(coverage.getParent());}}
+    @AfterAll static void stop() throws Exception {ROUTING.close();}
 
 
     private static final String QUEUE="/api/v1/admin/dispatch/queue",CONTACT="/api/v1/drivers/me/active-booking/customer-contact";

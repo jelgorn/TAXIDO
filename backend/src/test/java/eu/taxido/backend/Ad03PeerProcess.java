@@ -27,15 +27,9 @@ public final class Ad03PeerProcess {
                 var output=new java.util.LinkedHashMap<String,Object>();
                 var coordination=app.getBean(eu.taxido.backend.dispatch.application.AutomaticDispatchCoordination.class);
                 switch(input.get("operation").asString()) {
-                    case "ROUTES_DEMO" -> output.put("status",demoRoute(app.getBean(eu.taxido.backend.pricing.domain.RoutingProvider.class)));
                     case "METRICS" -> output.put("results",app.getBean(io.micrometer.core.instrument.MeterRegistry.class).find("taxido.dispatch.eta.results").counters().stream()
                             .map(counter->java.util.Map.of("outcome",counter.getId().getTag("outcome"),"count",counter.count())).toList());
                     case "CLAIM" -> output.put("claim",coordination.claim(java.util.UUID.fromString(input.get("bookingId").asString())).orElse(null));
-                    case "RESERVE" -> {
-                        var node=input.get("claim");var claim=new eu.taxido.backend.dispatch.application.AutomaticDispatchClaim(java.util.UUID.fromString(node.get("bookingId").asString()),
-                                java.util.UUID.fromString(node.get("owner").asString()),node.get("generation").asLong(),java.time.Instant.parse(node.get("leaseUntil").asString()));
-                        output.put("allowed",coordination.reserveEta(claim,input.get("elements").asInt(),input.get("round").asBoolean()).allowed());
-                    }
                     case "PROCESS","CRASH_AFTER_COMMIT" -> {
                         app.getBean(eu.taxido.backend.dispatch.application.AutomaticDispatchOrchestrator.class).process(java.util.UUID.fromString(input.get("bookingId").asString()));
                         if(input.get("operation").asString().equals("CRASH_AFTER_COMMIT")) Runtime.getRuntime().halt(71);
@@ -46,16 +40,6 @@ public final class Ad03PeerProcess {
                 PeerMessages.publish(result,mapper.writeValueAsString(output));
             }
         } finally {Files.deleteIfExists(Path.of(args[1]));}
-    }
-    static int demoRoute(eu.taxido.backend.pricing.domain.RoutingProvider routing) {
-        var pickup=new eu.taxido.backend.pricing.domain.RouteRequest.Point(new java.math.BigDecimal("48.1"),new java.math.BigDecimal("17.1"));
-        var dropoff=new eu.taxido.backend.pricing.domain.RouteRequest.Point(new java.math.BigDecimal("48.4"),new java.math.BigDecimal("17.4"));
-        try {
-            routing.route(new eu.taxido.backend.pricing.domain.RouteRequest(pickup,dropoff));
-            return 200;
-        } catch(eu.taxido.backend.pricing.application.PricingException rejected) {
-            return rejected.status().value();
-        }
     }
     @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods=false)
     static class FaultConfiguration {

@@ -9,16 +9,13 @@ import sys
 from urllib.parse import parse_qs, urlsplit
 import zipfile
 
-from preflight import HERE, ROOT, InvalidConfig, coverage_valid, decoded_size, private_external_file, read_pairs
+from preflight import HERE, ROOT, InvalidConfig, decoded_size, private_external_file, read_pairs
 
 DB = "taxido_gopay_f6b9cea1_local"
 DB_RUN = Path("C:/Temp/taxido-gopay-sandbox-f6b9cea152014bf6b0eb63ec8a131b11")
 RUN = Path("C:/Temp/taxido-gopay04a-prep")
 JAR = ROOT / "backend/target/taxido-backend-0.1.0-SNAPSHOT.jar"
 JAR_SHA = "051d6a696e0ba75b57e0652ca42552c8a34e85bfd19c9b5bd2dadb7b726ba795"
-APPROVAL = "TAXIDO-GOPAY-04A/owner-sandbox-a-2026-11-15"
-CELL = {"regionCode": "BRATISLAVA", "municipalityCode": "528595", "minLatitude": 48.145,
-        "maxLatitude": 48.153, "minLongitude": 17.108, "maxLongitude": 17.120}
 
 
 def closed_config():
@@ -42,13 +39,6 @@ def valid_db_url(value):
             and private_external_file(cert[0]))
 
 
-def valid_coverage(path):
-    if Path(path).resolve() != (RUN / "coverage.json").resolve():
-        return False
-    return (private_external_file(path) and coverage_valid(path)
-            and json.loads(Path(path).read_text(encoding="utf-8")) == {"approvalReference": APPROVAL, "cells": [CELL]})
-
-
 def verified_jar():
     with JAR.open("rb") as jar:
         if hashlib.file_digest(jar, "sha256").hexdigest() != JAR_SHA:
@@ -63,7 +53,7 @@ def verified_jar():
 def validate(env):
     expected = closed_config()
     private = {"SPRING_CONFIG_ADDITIONAL_LOCATION", "TAXIDO_DB_URL", "TAXIDO_DB_APP_PASSWORD",
-               "TAXIDO_VERIFICATION_HMAC_SECRET", "TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE"}
+               "TAXIDO_VERIFICATION_HMAC_SECRET"}
     return {
         "EXACT_CLOSED_SCENARIO_A_ENV": env.keys() == expected.keys()
         and all(env.get(k) == v for k, v in expected.items() if k not in private),
@@ -72,7 +62,6 @@ def validate(env):
         "PRESERVED_DB_VERIFY_FULL_TARGET": valid_db_url(env["TAXIDO_DB_URL"]),
         "PRIVATE_RUNTIME_SECRETS": len(env["TAXIDO_DB_APP_PASSWORD"]) >= 24
         and decoded_size(env["TAXIDO_VERIFICATION_HMAC_SECRET"], True) >= 32,
-        "APPROVED_GOOGLE_ROUTES_COVERAGE_ONLY": valid_coverage(env["TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE"]),
         "VERIFIED_JAR_V1_V40": verified_jar(),
     }
 

@@ -7,10 +7,10 @@ import static org.assertj.core.api.Assertions.*;
 
 class PublicEstimateAdmissionTest {
     @Test void arbitraryNegativeMonotonicOriginDoesNotOpenCircuit() {
-        var limiter=new PublicEstimateAdmission(true,1,3,1,1,()->-100L);limiter.acquire("a");limiter.release(false);
+        var limiter=new PublicEstimateAdmission(true,3,1,1,()->-100L);limiter.acquire("a");limiter.release(false);
     }
     @Test void rollingBudgetsAndCircuitExpireWithoutRetainingClients() {
-        var time=new AtomicLong(1);var limiter=new PublicEstimateAdmission(true,1,3,1,1,time::get);
+        var time=new AtomicLong(1);var limiter=new PublicEstimateAdmission(true,3,1,1,time::get);
         limiter.acquire("a");limiter.release(true);limiter.acquire("b");limiter.release(true);limiter.acquire("c");limiter.release(true);
         assertThatThrownBy(()->limiter.acquire("d")).hasMessageContaining("temporarily unavailable");
         time.addAndGet(TimeUnit.SECONDS.toNanos(30));assertThatThrownBy(()->limiter.acquire("d")).hasMessageContaining("limit");
@@ -19,7 +19,7 @@ class PublicEstimateAdmissionTest {
         limiter.acquire("d");limiter.release(false);limiter.acquire("e");limiter.release(false);
     }
     @Test void simultaneousCallsNeverExceedConcurrency() throws Exception {
-        var limiter=new PublicEstimateAdmission(true,1,10,10,1);var start=new CountDownLatch(1);var attempted=new CountDownLatch(8);var release=new CountDownLatch(1);
+        var limiter=new PublicEstimateAdmission(true,10,10,1);var start=new CountDownLatch(1);var attempted=new CountDownLatch(8);var release=new CountDownLatch(1);
         var successes=new AtomicInteger();
         try(var pool=Executors.newFixedThreadPool(8)) {
             var futures=new java.util.ArrayList<Future<?>>();

@@ -117,7 +117,7 @@ class RouteE2eDeviceTest {
         control(config, "/ok"); click("Skontrolovať trasu a cenu"); waitText("Zhrnutie jazdy"); quote(); waitText("€ s DPH")
         click("Overiť existujúcu ponuku"); compose.waitUntil(30000) { !model().state.value.busy }
         assertEquals(6, control(config, "/counts").getInt("posts"))
-        // Approved product invariant: local/isolated mode has no hosted coverage rejection (ROUTING_OUTSIDE_COVERAGE is unit-tested).
+        // Approved product invariant: the service has no coverage-area rejection.
         // Changing the pickup invalidates the previous quote and the server issues a fresh, server-priced quote for the new route.
         waitText("€ s DPH"); val changed = model().state.value.quote!!
         assertNotEquals(economy, changed.quoteId); assertNotNull(model().state.value.draft.quoteReference)

@@ -58,17 +58,13 @@ H3, Haversine discovery a výber runtime režimu sú odstránené. Migračné a 
 predpoklady vlastní [backend](backend.md#19-postgis-a-automatický-dispatch).
 Pôvodný experimentálny benchmark ostáva historickým dôkazom v STATUS.
 
-## Persistentný ETA budget
+## ETA pokusy a ochrana
 
-V25 má singleton quota lock a presne 120 recyklovaných slotov. V kĺzavých 60 sekundách sa spoločne medzi všetkými JVM počíta počet HTTP attempts a súčet matrix elements. Každý attempt vrátane retry rezervuje 1 request a N elements pred sieťou; prvý attempt geografického roundu navyše 1 round. Na Bookingu ostávajú monotónne eta_rounds/eta_requests/eta_elements. Odmietnuté rezervácie nič nespotrebujú; rezervácia po ktorej proces spadne sa nerefunduje. Reštart neobnovuje platné jednotky.
-
-Limity používajú existujúce AD02 `calls-per-minute` (default 60, max 120), `elements-per-minute` (default/max 120), `max-rounds` (default/max 3), `booking-elements` (default/max 60). Rounds sú trvalé cez celý workflow, nie nový bezplatný balík pri každom retry. Lokálne AD02 concurrency, circuit breaker a GoogleCallBudget zostávajú ďalšími konzervatívnymi hranicami.
-
-FINOPS-01B pridáva V48 k spravovaným Google Matrix pokusom. Mesačný a denný súčet elementov
-sa rezervujú v rovnakej transakcii ako V25. Pri finančnom zamietnutí sa V25 zápisy rollbacknú.
-Google Matrix vyžaduje claim aj pri internej invokácii. Pricing využíva vlastné V48 riadky pre
-Routes pokusy. Limity pokrývajú serverové adaptéry v jednej DB a scope. Prevádzkové Google
-projektové kvóty a klientské SDK patria do CLOUD-01. [Overenie](../STATUS.md)
+Pred každým Matrix pokusom (aj retry) Dispatch v transakcii overí claim, zapíše `eta_rounds`,
+`eta_requests` a `eta_elements` na workflow bookingu a po commite claim overí znova. Spotrebné
+kvóty a rozpočty sa spravujú iba v Google Cloud (V73). Aplikácia ohraničuje súbeh, čas, retry a
+pri opakovaných chybách otvorí circuit breaker, ktorý sa po pauze sám zatvorí.
+[Overenie](../STATUS.md)
 
 ## Foreground web GPS
 

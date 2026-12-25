@@ -57,9 +57,8 @@ public class LocalDbGate {
         if (flyway.info().pending().length != 0) throw new AssertionError("Unexpected pending migrations");
         System.out.println("D2_FLYWAY_VALIDATION_MS=" + TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-validating));
         var versions = java.util.Arrays.stream(flyway.info().applied()).map(m -> m.getVersion().getVersion()).toList();
-        if (!versions.equals(java.util.stream.IntStream.concat(java.util.stream.IntStream.rangeClosed(1, 72), java.util.stream.IntStream.of(75))
-                .mapToObj(Integer::toString).toList()))
-            throw new AssertionError("V1-V72 and V75 required");
+        if (!versions.equals(java.util.stream.IntStream.rangeClosed(1, 74).mapToObj(Integer::toString).toList()))
+            throw new AssertionError("V1-V74 required");
         System.out.println("D2_STAGE=RUNTIME_ACL");
         String file = Files.readString(Path.of("ops/staging/runtime-check.sql"));
         String begin = "BEGIN READ ONLY;";
@@ -76,16 +75,10 @@ public class LocalDbGate {
             s.execute("GRANT UPDATE(reserved_cents) ON taxido.sandbox_financial_budget TO taxido_app");
             if (runtimeCheck(query)) throw new AssertionError("Unsafe budget column write was accepted");
             s.execute("REVOKE UPDATE(reserved_cents) ON taxido.sandbox_financial_budget FROM taxido_app");
-            s.execute("GRANT UPDATE(reserved_units) ON taxido.google_usage_counter TO taxido_app");
-            if (runtimeCheck(query)) throw new AssertionError("Unsafe Google counter column write was accepted");
-            s.execute("REVOKE UPDATE(reserved_units) ON taxido.google_usage_counter FROM taxido_app");
-            s.execute("GRANT UPDATE(approved_scope) ON taxido.google_billing_policy TO taxido_app");
-            if (runtimeCheck(query)) throw new AssertionError("Unsafe Google scope column write was accepted");
-            s.execute("REVOKE UPDATE(approved_scope) ON taxido.google_billing_policy FROM taxido_app");
         }
         if (!runtimeCheck(query)) throw new AssertionError("Restored permissions failed");
         System.out.println("D2_DB_PASS");
-        System.out.println("D2_LOCAL_DB_PASS: TLS verify-full, PostGIS, V1-V72 and V75, runtime grants, elevated-privilege rejection");
+        System.out.println("D2_LOCAL_DB_PASS: TLS verify-full, PostGIS, V1-V74, runtime grants, elevated-privilege rejection");
         if (args.length == 2) packaged(Path.of(args[0]), Path.of(args[1]));
     }
 

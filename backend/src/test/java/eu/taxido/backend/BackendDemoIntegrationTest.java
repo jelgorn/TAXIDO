@@ -60,7 +60,6 @@ class BackendDemoIntegrationTest {
     private static final String MIGRATION_PASSWORD=UUID.randomUUID().toString();
     private static final String PROVISION_PASSWORD=UUID.randomUUID().toString();
     private static final GoogleRoutesMock ROUTING=new GoogleRoutesMock();
-    private static Path coverage;
     @Container static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("taxido_demo_local").withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD",APP_PASSWORD).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",MIGRATION_PASSWORD)
@@ -79,17 +78,10 @@ class BackendDemoIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         var flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)
                 .defaultSchema("taxido").schemas("taxido").createSchemas(false).cleanDisabled(true).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(72);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(74);
         flyway.validate();
-        new JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)).update("UPDATE taxido.google_billing_policy SET approved_scope='taxido-test' WHERE approved_scope IS NULL");
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("75");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("74");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
-        coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"demo-").resolve("coverage.json");
-        Files.writeString(coverage,"""
-                {"approvalReference":"SYNTHETIC_DEMO_ONLY_NOT_REAL_COVERAGE","cells":[
-                {"regionCode":"DEMO","municipalityCode":"DEMO_CITY","minLatitude":48,"maxLatitude":49,
-                "minLongitude":17,"maxLongitude":18}]}
-                """);
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username",()->"taxido_app");
         registry.add("spring.datasource.password",()->APP_PASSWORD);
@@ -102,7 +94,7 @@ class BackendDemoIntegrationTest {
 
         registry.add("taxido.bookings.search.enabled",()->true);
         registry.add("taxido.bookings.search.timeout",()->"PT10M");
-        ROUTING.configure(registry,coverage);
+        ROUTING.configure(registry);
     }
 
     @Autowired private ObjectMapper mapper;
@@ -119,7 +111,7 @@ class BackendDemoIntegrationTest {
 
     @AfterAll static void cleanup() throws Exception {
         ROUTING.close();
-        if(coverage!=null) {Files.deleteIfExists(coverage);Files.deleteIfExists(coverage.getParent());}
+
     }
 
     @Test void cleanDatabaseRegistrationToCompleteCapacityReuseAndSuspendedDriverAbort() throws Exception {
@@ -217,9 +209,6 @@ class BackendDemoIntegrationTest {
             post("/api/v1/auth/logout",null,actor,null,204);get("/api/v1/auth/me",actor,401);
         }
         assertThat(ROUTING.calls.get()).isGreaterThanOrEqualTo(3);
-        long calls=ROUTING.calls.get();
-        assertThat(runtime.queryForList("SELECT reserved_units FROM taxido.google_usage_counter",Long.class)).containsExactly(calls,calls);
-        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.google_usage_counter WHERE unit_kind='MATRIX_ELEMENT'",Long.class)).isZero();
         stage("PASS: synthetic HTTP complete + capacity reuse + ADMIN abort. Containers/context close after class.");
     }
 

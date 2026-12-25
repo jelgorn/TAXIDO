@@ -11,7 +11,7 @@ public final class AutomaticDispatchLoadBenchmark {
         if(!"yes".equals(System.getenv("TAXIDO_AD03_BENCHMARK"))) throw new IllegalStateException("Isolated benchmark opt-in required");
         var results=new ArrayList<Map<String,Object>>();
         for(int size:List.of(10,100,1000)) try(var f=new Ad03TestEnvironment(false,
-                "--taxido.google.calls-per-minute=600","--taxido.pricing.google-routes.requests-per-minute=600","--taxido.dispatch.automatic.max-booking-attempts=2")) {
+                "--taxido.dispatch.automatic.max-booking-attempts=2")) {
             var drivers=new ArrayList<>(List.of(f.a,f.b));
             if(size==10) for(int i=2;i<size;i++) drivers.add(f.driver("LOAD"+i));
             else for(var driver:drivers) driver.client().call("PATCH","/drivers/me/presence",Map.of("online",false),200);

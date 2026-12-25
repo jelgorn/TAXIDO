@@ -128,7 +128,6 @@ class RideOptionsPresentationTest {
         assertEquals(VehicleAction.RETRY, ui(RideOptionsFailure.TIMEOUT).cta.action)
         assertEquals(VehicleAction.RETRY, ui(RideOptionsFailure.INVALID_RESPONSE).cta.action)
         assertEquals(VehicleAction.EDIT_ROUTE, ui(RideOptionsFailure.ROUTE_NOT_FOUND).cta.action)
-        assertEquals(VehicleAction.EDIT_ROUTE, ui(RideOptionsFailure.OUTSIDE_COVERAGE).cta.action)
         assertTrue(RideOptionsFailure.entries.all { ui(it).rows.isEmpty() && ui(it).priceText == null && !ui(it).binding })
     }
 

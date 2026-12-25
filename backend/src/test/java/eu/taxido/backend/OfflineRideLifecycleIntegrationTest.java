@@ -55,7 +55,7 @@ class OfflineRideLifecycleIntegrationTest {
             var owner=UUID.fromString(customer.call("GET","/web/auth/me",null,200).path("accountId").asString());
             GoPayTestConfiguration.admit(env,List.of(owner),1000,1,1,1000,"OFFLINE_RIDE_83A");
             assertThat(env.sql.queryForList("SELECT version::int FROM taxido.flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY version::int",Integer.class))
-                    .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1,72).boxed().toList());
+                    .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1,74).boxed().toList());
             var roadLatitude=new BigDecimal("48.12425");
             var pickup=point(manual ? roadLatitude.doubleValue() : 48.123456,17.123456);
             var labels=List.of(manual ? Map.of("source","PLACES") : Map.of("source","PLACES","placeId","fixture-pickup"),
@@ -219,11 +219,7 @@ class OfflineRideLifecycleIntegrationTest {
                 "--taxido.realtime.delivery.enabled=true","--taxido.realtime.cursor-key="+Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[32]),
                 "--taxido.realtime.delivery.reconnect-millis=100","--spring.datasource.hikari.maximum-pool-size=10",
                 "--taxido.tracking.grant.enabled=true","--taxido.dispatch.automatic.poll-delay=PT0.1S",
-                "--taxido.dispatch.automatic.max-booking-attempts=2","--taxido.dispatch.automatic.max-rounds=2",
-                "--taxido.dispatch.automatic.booking-elements=3","--taxido.google.usage.routes.daily-limit=2",
-                "--taxido.google.usage.routes.monthly-limit=2","--taxido.google.usage.routes.daily-owned-reserve=0",
-                "--taxido.google.usage.routes.monthly-owned-reserve=0","--taxido.google.usage.matrix.daily-element-limit=3",
-                "--taxido.google.usage.matrix.monthly-element-limit=3");
+                "--taxido.dispatch.automatic.max-booking-attempts=2");
         fixture.env.sql.update("UPDATE taxido.realtime_policy SET enabled=true");
         fixture.restore();
     }
@@ -342,8 +338,6 @@ class OfflineRideLifecycleIntegrationTest {
         assertThat(fixture.matrix.requests.getFirst().at(originLatitude).decimalValue()).isEqualByComparingTo("48.1235");
         assertThat(fixture.matrix.requests.getFirst().at("/origins/1/waypoint/location/latLng/latitude").decimalValue()).isEqualByComparingTo("48.13");
         assertThat(fixture.matrix.requests.getLast().at(originLatitude).decimalValue()).isEqualByComparingTo("48.1235");
-        assertThat(sql.queryForList("SELECT reserved_units FROM taxido.google_usage_counter ORDER BY unit_kind,period_kind",Long.class))
-                .containsExactly(3L,3L,2L,2L);
         assertThat(provider.mutations()).isEqualTo(2);
         assertThat(provider.count("CREATE")).isOne();
         assertThat(provider.count("CAPTURE")).isOne();

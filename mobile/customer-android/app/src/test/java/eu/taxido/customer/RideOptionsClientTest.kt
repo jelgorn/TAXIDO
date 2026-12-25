@@ -56,7 +56,6 @@ class RideOptionsClientTest {
         assertEquals(RideOptionsFailure.ESTIMATES_DISABLED, map(AuthException(Failure.UNAVAILABLE, "PUBLIC_ESTIMATES_DISABLED")))
         assertEquals(RideOptionsFailure.SERVER_UNAVAILABLE, map(AuthException(Failure.UNAVAILABLE)))
         assertEquals(RideOptionsFailure.ROUTE_NOT_FOUND, map(AuthException(Failure.UNPROCESSABLE, "ROUTE_NOT_FOUND")))
-        assertEquals(RideOptionsFailure.OUTSIDE_COVERAGE, map(AuthException(Failure.UNPROCESSABLE, "ROUTING_OUTSIDE_COVERAGE")))
         assertEquals(RideOptionsFailure.POINT_SOURCE_UNSUPPORTED, map(AuthException(Failure.UNPROCESSABLE, "ROUTE_POINT_SOURCE_UNSUPPORTED")))
         assertEquals(RideOptionsFailure.REJECTED, map(AuthException(Failure.BAD_REQUEST, "INVALID_REQUEST")))
         assertEquals(RideOptionsFailure.INVALID_RESPONSE, map(AuthException(Failure.PROTOCOL)))

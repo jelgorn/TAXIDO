@@ -128,13 +128,12 @@ public final class NextAuthBrowserFixture {
             postgres.start();
             var flyway=Flyway.configure().dataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword).defaultSchema("taxido").createSchemas(false).cleanDisabled(true).load();
             flyway.migrate();
-            if(!flyway.info().current().getVersion().getVersion().equals("75")) throw new IllegalStateException("Expected V75");
+            if(!flyway.info().current().getVersion().getVersion().equals("74")) throw new IllegalStateException("Expected V74");
             var sql=new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword));
             String[] runtime={"--spring.datasource.url="+postgres.getJdbcUrl(),"--spring.datasource.password="+appPassword,
                 "--server.address=127.0.0.1","--server.port=18160","--taxido.identity.web.development-http="+!httpsGate,
                 "--server.forward-headers-strategy="+(httpsGate && !publicRides?"framework":"none"),
-                "--taxido.pricing.public.enabled="+publicRides,"--taxido.pricing.public.verified-instance-count="+(publicRides?1:0),
-                "--taxido.pricing.public.client-requests-per-minute="+(publicRides?10:3),
+                "--taxido.pricing.public.enabled="+publicRides,                "--taxido.pricing.public.client-requests-per-minute="+(publicRides?10:3),
                 "--taxido.dispatch.offers.enabled="+"yes".equals(System.getenv("TAXIDO_NEXT_BOOKING_LIFECYCLE")),
                 "--taxido.identity.delivery-enabled=false","--taxido.identity.google.enabled=false",
                 "--taxido.payments.gopay.enabled=false"};

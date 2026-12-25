@@ -15,7 +15,7 @@ public interface DriverPickupEtaProvider {
     }
     default EtaBatch estimateClaimed(DispatchPickup pickup,List<LocationSnapshot> candidates,Instant deadline,
             AutomaticDispatchClaim claim,AutomaticDispatchCoordination coordination) {
-        return estimate(pickup,candidates,deadline,(elements,round)->coordination.reserveEta(claim,elements,round).allowed());
+        return estimate(pickup,candidates,deadline,(elements,round)->coordination.reserveEta(claim,elements,round));
     }
     enum Outcome {SUCCESS,PARTIAL_FAILURE,NO_ROUTE,PROVIDER_DISABLED,PROVIDER_FAILURE,TRANSPORT_FAILURE,TIMEOUT,BUDGET_EXHAUSTED,STALE_SNAPSHOT}
     record LocationSnapshot(UUID driverId,UUID vehicleId,UUID assignmentId,double latitude,double longitude,double accuracyMeters,

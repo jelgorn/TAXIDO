@@ -95,7 +95,7 @@ import static org.mockito.Mockito.doAnswer;
 @DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles("test")
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={
-        "taxido.pricing.public.enabled=true","taxido.pricing.public.verified-instance-count=1",
+        "taxido.pricing.public.enabled=true",
         "taxido.pricing.public.client-requests-per-minute=10"})
 @Import(PricingIntegrationTest.Configuration.class)
 class PricingIntegrationTest {
@@ -776,7 +776,7 @@ class PricingIntegrationTest {
 
     @Test void v9IsRepeatableAndRuntimeCannotMutateSnapshotsTariffRulesOrDdl() throws Exception {
         created();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("75");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("74");
         for(String table:List.of("pricing_quote","pricing_tariff_version")) {
             for(String sql:List.of("ALTER TABLE taxido."+table+" ADD bad integer","DROP TABLE taxido."+table,"DELETE FROM taxido."+table,"TRUNCATE taxido."+table)) {
                 assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);

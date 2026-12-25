@@ -40,9 +40,7 @@ class PilotDispatchLoadTest {
         String key=Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[32]);
         try(var fixture=new Ad03TestEnvironment(true,"--taxido.realtime.delivery.enabled=true",
                 "--taxido.realtime.cursor-key="+key,"--taxido.realtime.delivery.reconnect-millis=100",
-                "--spring.datasource.hikari.maximum-pool-size=16","--taxido.google.calls-per-minute=600",
-                "--taxido.pricing.google-routes.requests-per-minute=600",
-                "--taxido.dispatch.automatic.gps-freshness-reserve-seconds="+reserve,
+                "--spring.datasource.hikari.maximum-pool-size=16","--taxido.dispatch.automatic.gps-freshness-reserve-seconds="+reserve,
                 "--taxido.pricing.quote-ttl=PT10M")) {
             var env=fixture.env;
             env.sql.update("UPDATE taxido.realtime_policy SET enabled=true");

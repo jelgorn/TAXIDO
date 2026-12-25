@@ -19,7 +19,7 @@ Pri zmene stavu uprav príslušný riadok; neprilepuj denník behov.
 | Gate | Stav | Podmienka uzavretia |
 |---|---|---|
 | Vizuálne schválenie oboch aplikácií a webu | PENDING | Výslovný súhlas vlastníka pre konkrétny stav |
-| Živé Google Routes/Matrix/Maps/Places/Navigation | NEOVERENÉ pre aktuálny kód | Vlastné kľúče, billing, schválený účel; [EEA analýza](architecture/google-places-eea-compliance.md) |
+| Živé Google Routes/Matrix/Maps/Places/Navigation | NEOVERENÉ pre aktuálny kód | Vlastné kľúče, billing, schválený účel |
 | GoPay Sandbox (autorizácia, capture) a produkčné platby | NEOVERENÉ / OFF | Schválený merchant, limity a individuálny súhlas; [runbook](operations/gopay-sandbox.md) |
 | Finančné vysporiadanie incidentov (ukončená rozbehnutá jazda, platba `REVIEW`) | OTVORENÉ; incident na produkčnej platbe blokovaný | Schválená politika capture/uvoľnenia/refundácie a jej vykonanie |
 | Fyzické zariadenia (GPS, FGS, navigácia, FCM, Doze/OEM), TalkBack | OTVORENÉ | Skúška na reálnych telefónoch |
@@ -34,8 +34,7 @@ Pri zmene stavu uprav príslušný riadok; neprilepuj denník behov.
 (`source=MANUAL`, `booking_stop.approximate_place`, V70). Platí: pred prijatím ponuky iba oblasti; počas
 jazdy presné adresy; po skončení najviac ulica bez čísla, mestská časť alebo obec z povoleného zdroja,
 inak sa riadok skryje; žiadne ďalšie platené volania Google len kvôli histórii. Treba určiť povolený zdroj
-názvov, či smie byť vstupom bod vybraný na mape Google, a GDPR základ a lehoty vrátane už uložených dát.
-Neoverená je aj licencia textu zo systémového geokodéra pri mape Google počas aktívnej jazdy.
+názvov a GDPR základ a lehoty vrátane už uložených dát.
 
 **Android (P1):** plynulosť prepínania sekcií nad 17 ms na snímku; živé overenie navigácie, straty GPS a
 internetu vodiča a tém; proces prebudený na pozadí rotuje refresh token a pri zabití počas rotácie sa

@@ -6,8 +6,6 @@ import java.util.List;
 import eu.taxido.backend.bookings.application.DispatchPickup;
 import eu.taxido.backend.dispatch.application.AutomaticDispatchSettings;
 import eu.taxido.backend.dispatch.application.DriverPickupEtaProvider;
-import eu.taxido.backend.pricing.application.GoogleCallBudget;
-import eu.taxido.backend.pricing.application.GoogleUsageBudget;
 import eu.taxido.backend.pricing.application.GoogleUsageTelemetry;
 import eu.taxido.backend.pricing.application.RoutingEnvironment;
 import static eu.taxido.backend.pricing.application.GoogleUsageTelemetry.Unit.MATRIX_ELEMENT;
@@ -23,20 +21,12 @@ import tools.jackson.databind.ObjectMapper;
         eu.taxido.backend.dispatch.application.GeographicDiscoverySettings.class,eu.taxido.backend.dispatch.application.ArrivalSettings.class})
 public class AutomaticDispatchConfiguration {
     @Bean DriverPickupEtaProvider pickupEtaProvider(AutomaticDispatchSettings settings,Clock clock,Environment environment,
-            GoogleCallBudget budget,MeterRegistry metrics,GoogleUsageBudget usage,GoogleUsageTelemetry telemetry) {
+            MeterRegistry metrics,GoogleUsageTelemetry telemetry) {
         if(settings.isolatedTest() && !RoutingEnvironment.isolatedGoogleFixture(environment,"test"))
             throw new IllegalArgumentException("Matrix stub requires an isolated test profile");
-        if(settings.enabled() && settings.provider().equals("GOOGLE")) {
-            boolean local = RoutingEnvironment.localDevelopment(environment) && !settings.isolatedTest();
-            boolean enabled = settings.isolatedTest()
-                    ? !GoogleRouteMatrixEtaProvider.ENDPOINT.equals(settings.endpoint())
-                    : RoutingEnvironment.liveGoogleScopeApproved(environment,"matrix-transient");
-            if(enabled && (local || usage.matrixConfigured())) {
-                if(!settings.isolatedTest() && !settings.routingPreference().equals("TRAFFIC_AWARE")) {
-                    throw new IllegalArgumentException("Live Google Matrix requires the approved Pro SKU.");
-                }
-                return new GoogleRouteMatrixEtaProvider(settings,clock,new ObjectMapper(),budget,metrics,usage,telemetry,local);
-            }
+        if(settings.enabled() && settings.provider().equals("GOOGLE")
+                && (!settings.isolatedTest() || !GoogleRouteMatrixEtaProvider.ENDPOINT.equals(settings.endpoint()))) {
+            return new GoogleRouteMatrixEtaProvider(settings,clock,new ObjectMapper(),metrics,telemetry);
         }
         return new DriverPickupEtaProvider() {
             @Override public boolean dispatchEnabled() {return false;}

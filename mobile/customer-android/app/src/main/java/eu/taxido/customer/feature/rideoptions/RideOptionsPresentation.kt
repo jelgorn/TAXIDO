@@ -82,7 +82,6 @@ fun RideOptionsFailure.text(): String = when (this) {
     RideOptionsFailure.ESTIMATES_DISABLED -> "Prehľad cien teraz nie je dostupný."
     RideOptionsFailure.RATE_LIMITED -> "Príliš veľa pokusov. Počkajte chvíľu a skúste to znova."
     RideOptionsFailure.ROUTE_NOT_FOUND -> "Nenašla sa overená cestná trasa. Skontrolujte miesto nástupu a cieľ."
-    RideOptionsFailure.OUTSIDE_COVERAGE -> "Niektoré miesto je mimo oblasti, kde TAXIDO jazdí."
     RideOptionsFailure.POINT_SOURCE_UNSUPPORTED -> "Miesto z vyhľadávania tu zatiaľ nie je dostupné. Vymažte ho krížikom a vyberte bod priamo na mape alebo použite polohu zariadenia."
     RideOptionsFailure.REJECTED -> "Ceny pre túto trasu sa nepodarilo vypočítať. Skontrolujte miesta a skúste to znova."
     RideOptionsFailure.INVALID_RESPONSE -> "Ceny sa nepodarilo overiť. Skúste to znova."

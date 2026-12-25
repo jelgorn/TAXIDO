@@ -90,7 +90,7 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
     private AndroidCrossAppFixture(FcmHttpStub provider) throws Exception {
         super(18230,18131,"d1",CardConfiguration.class,
             "--taxido.test.gopay.fixture=false",
-            "--taxido.pricing.public.enabled=true","--taxido.pricing.public.verified-instance-count=1","--taxido.pricing.public.client-requests-per-minute=10",
+            "--taxido.pricing.public.enabled=true","--taxido.pricing.public.client-requests-per-minute=10",
             "--taxido.tracking.grant.enabled="+!"no".equals(System.getenv("TAXIDO_TRACKING_GRANT_ENABLED")),
             "--spring.datasource.hikari.maximum-pool-size="+("yes".equals(System.getenv("TAXIDO_REALTIME_FIXTURE"))?"16":"10"),
             "--taxido.realtime.delivery.enabled="+"yes".equals(System.getenv("TAXIDO_REALTIME_FIXTURE")),
@@ -884,8 +884,8 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
             fixture.stop.await(90,TimeUnit.MINUTES);
             require(fixture.env.sql.queryForList(
                     "SELECT version::int FROM taxido.flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY version::int",
-                    Integer.class).equals(java.util.stream.IntStream.rangeClosed(1,72).boxed().toList()));
-            fixture.evidence.put("runtimeTaxidoApp",true);fixture.evidence.put("flywayV1ThroughV71",true);fixture.evidence.put("liveProviderCalls",0);
+                    Integer.class).equals(java.util.stream.IntStream.rangeClosed(1,74).boxed().toList()));
+            fixture.evidence.put("runtimeTaxidoApp",true);fixture.evidence.put("flywayV1ThroughV74",true);fixture.evidence.put("liveProviderCalls",0);
             Files.writeString(folder.resolve("server-results.json"),fixture.env.mapper.writeValueAsString(fixture.evidence));
         } finally {Files.deleteIfExists(manifest);}
     }

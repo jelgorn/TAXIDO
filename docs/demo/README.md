@@ -158,9 +158,8 @@ s regionálnou sadou. `dev.ps1` spustí výpočet bez súboru tarifných buniek.
 
 Pre fyzický Android nastavte v ignorovanom `local.properties` debug origin `http://127.0.0.1:8081` alebo zodpovedajúci port z .env. Spustite `./dev.ps1 -DeviceSerial <serial>`. Pre druhé zariadenie vykonajte `adb -s <serial> reverse tcp:8081 tcp:8081`. `./dev.ps1 -DeviceSerial <serial>` zostaví a nainštaluje obe debug aplikácie so živým Google rovnako ako web: Customer potrebuje v ignorovanom `mobile/customer-android/local.properties` `taxido.debug.google.enabled=true` a `taxido.debug.google.key` (Maps/Places), Driver `taxido.debug.navigation.apiKey` v `mobile/driver-android/local.properties`; každý kľúč je samostatný Android kľúč s package a SHA-1. Skript na začiatku vypíše, ktoré služby sú ON/OFF. Automatické testy bežia výhradne cez `./test.ps1` (`-Ptaxido.synthetic=true`, bez kľúčov); build testových taskov so živým kľúčom Gradle odmietne. Foreground SSE na lokálnej DB používa existujúci `TAXIDO_REALTIME_DELIVERY_ENABLED`, `TAXIDO_REALTIME_CURSOR_KEY` a `taxido.realtime_policy.enabled`. Customer Android · [Driver Android](../../mobile/driver-android/README.md)
 
-Priamy živý Places výber vyžaduje potvrdenie dátového rozsahu účtu, `TAXIDO_LOCAL_PLACES_BOOKING_APPROVED=true`,
-konfiguráciu trvalých denných a mesačných Routes aj Matrix limitov podľa Google billing policy
-a vypnuté zóny. Pri vypnutej bráne použite samostatný bod na mape alebo GPS. Vodič má byť online
+Priamy živý Places výber funguje s platným Google kľúčom a vypnutými dispatch zónami.
+Vodič má byť online
 s čerstvou GPS polohou. Po GoPay Sandbox autorizácii prijmite ponuku vybranú Matrixom z najviac piatich
 kandidátov. Po ARRIVE, START a COMPLETE overte `CAPTURED`, históriu, účtenku a Sandbox zárobok.
 [Rozsah dátových oprávnení](../architecture/adr-006-google-routing.md#google-places-dáta-a-náklady).
@@ -169,34 +168,26 @@ Po výbere dvoch použiteľných bodov na `/jazda` sa prihlásenému zákazníko
 
 V Google Cloud Console otvorte **Google Maps Platform → Map Styles**, vytvorte a publikujte neutrálny štýl a priraďte ho k existujúcemu JavaScript Map ID v **Map Management**. Stlmte plochy vody a vegetácie, vypnite nepodstatné kategórie POI a ponechajte cestnú sieť a názvy ulíc čitateľné pri objednávkovom zoome. Overte priradenie pri rovnakom Map ID, ktoré už obsluhuje lokálny projekt. [Cloud styling](https://developers.google.com/maps/documentation/javascript/cloud-customization/modes-and-types)
 
-Priamy prenos Places súradníc do tarifnej klasifikácie ostáva blokovaný pre konkrétny konflikt s Google EEA §3.3.2(c). Vyhľadané body by vstúpili do priestorovej klasifikácie voči obdĺžnikovým bunkám. V65/V67 riešia životnosť, pričom samotná krátka retencia toto použitie nepokrýva. Priamy tok potrebuje tarifný rozsah z nezávislého aplikačného vstupu, napríklad používateľom zvolený obsluhovaný región, a Routes waypoint cez Place ID bez priestorovej klasifikácie Places súradníc. [Google EEA Terms](https://cloud.google.com/terms/maps-platform/eea) · [Google EEA Service Specific Terms](https://cloud.google.com/terms/maps-platform/eea/maps-service-terms) · [Produkčné posúdenie #69](https://github.com/jelgorn/TAXIDO/issues/69)
-
 ### GOOGLE-ROUTING-02
 
 [Spoločný DEMO preset](../../backend/config/google-routing-demo.properties) zapája Compute Routes pre
 prechodný odhad a Compute Route Matrix pre existujúce automatické SYSTEM ponuky. Stačí jeden
-backend a V63 PostgreSQL/PostGIS. Predvolené spustenie má Google
+backend a PostgreSQL/PostGIS. Predvolené spustenie má Google
 providery OFF. Výsledky patria [STATUS](../STATUS.md).
 
 **Reprodukcia bez živých providerov.** Z `backend/` s Java 21 a Dockerom spustite tento test.
 
 ```powershell
-./mvnw.cmd --batch-mode --no-transfer-progress '-Dtest=GoogleRoutingDemoConfigurationTest,GoogleRoutingDemoIntegrationTest,GoogleRoutesQuoteIntegrationTest,GoogleRouteMatrixEtaTest,GoogleUsageBudgetIntegrationTest' test
+./mvnw.cmd --batch-mode --no-transfer-progress '-Dtest=GoogleRoutingDemoConfigurationTest,GoogleRoutingDemoIntegrationTest,GoogleRoutesQuoteIntegrationTest,GoogleRouteMatrixEtaTest' test
 ```
 
-Composition test načíta uvedený preset a vyhradenú V63 databázu. Profil `test`, existujúce
+Composition test načíta uvedený preset a vyhradenú databázu. Profil `test`, existujúce
 `isolated-test` prepínače a presné HTTP endpointy na `127.0.0.1` smerujú produkčné adaptéry na
-syntetické odpovede. Fixture používa vlastné tarify, účty, lokálny Mailpit, oba denné/mesačné
-limity a syntetický GoPay gateway. Nasadenie ani prístup k plateným API tento postup nevyžaduje.
+syntetické odpovede. Fixture používa vlastné tarify, účty, lokálny Mailpit a syntetický GoPay gateway. Nasadenie ani prístup k plateným API tento postup nevyžaduje.
 
-**Kontrakt pre budúce schválené hosted okno.**
-
-| Oblasť | Podmienky |
-|---|---|
-| Spring a ingress | Načítať preset explicitne ako dodatočný Spring config. Presne profil `staging`, bind `127.0.0.1` za HTTPS ingressom, jeden overený proces a `TAXIDO_HOSTED_GOOGLE_APPROVED_SCOPE=routes-matrix-transient`. Oba `isolated-test` prepínače ostávajú false. Release preflight stále blokuje centrálnu Google aktiváciu. Pre schválené okno treba samostatne zladiť a overiť nasadzovací preflight. |
-| Routes | Presný HTTPS `computeRoutes` endpoint, serverový `TAXIDO_GOOGLE_ROUTES_API_KEY`, schválený `TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE`, tarifa a obmedzenie verejného odhadu. `TRAFFIC_UNAWARE` s najviac 8 VIA zodpovedá Compute Routes Essentials. Jedna odpoveď prepočítava štyri kategórie. Aktuálny živý režim umožňuje prechodný odhad. Uložená ponuka vyžaduje podmienky #69 a následnú zmenu Java/DB ochrany. |
-| Matrix | Presný HTTPS `computeRouteMatrix` endpoint, samostatný serverový `TAXIDO_DISPATCH_AUTOMATIC_APIKEY`, `TRAFFIC_AWARE` (Compute Route Matrix Pro). Jedno kolo a pokus na booking, najviac dvaja vhodní kandidáti a jeden cieľ. Existujúci worker pridá SYSTEM ponuku iba pri platnom ETA a splnenej admission. Platnosť ponuky je 15 sekúnd. |
-| FinOps | Zapnúť `TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED` len po schválení; `TAXIDO_GOOGLE_USAGE_BILLING_SCOPE` musí zodpovedať schválenej DB politike. Zadať Routes denné a mesačné limity a owned rezervy, samostatne Matrix denné a mesačné elementy. Pozri [V50 postup](../operations/staging-deployment.md#google-free-tier). Oba adaptéry používajú HTTP/1.1. Na JVM nastaviť `-Djdk.httpclient.disableRetryConnect=true` a `-Djdk.httpclient.enableAllMethodRetry=false`. Preset má 0 aplikačných retry. Pred otvorením okna overiť kvóty, povolenia a skutočný egress. |
+**Hostované spustenie.** Načítaj preset ako dodatočný Spring config, nastav
+`TAXIDO_GOOGLE_ROUTES_API_KEY` a `TAXIDO_DISPATCH_AUTOMATIC_APIKEY` a aktívnu tarifu. Ďalšia
+aktivácia ani schvaľovanie nie sú potrebné. Kvóty a rozpočty sa nastavujú v Google Cloud Console.
 
 | Priame volanie klienta | Vlastné obmedzenia a sledovanie v Google Cloud |
 |---|---|
@@ -213,64 +204,6 @@ Backendové čítače pokrývajú iba serverové HTTP pokusy a Matrix elementy. 
 sledovať pre každý aktívny produkt. Podmienky a spotrebu overiť pre schválený účet a jurisdikciu.
 [Účtovanie Routes](https://developers.google.com/maps/documentation/routes/usage-and-billing) ·
 [Obmedzenia kľúčov](https://developers.google.com/maps/api-security-best-practices)
-
-Places zostáva náhľadom aj po potvrdení výberu. Pre objednateľnosť treba povolený zdroj bodov,
-atribúciu a retenciu konkrétnych polí v [#69](https://github.com/jelgorn/TAXIDO/issues/69).
-Pri ukončení schváleného okna zavrieť nové vstupy a dobehnúť existujúce záväzky pred vypnutím
-workerov. Úplný CARD finančný tok vlastní [#83](https://github.com/jelgorn/TAXIDO/issues/83).
-Presun regresií na loopback HTTP popisuje [#127](https://github.com/jelgorn/TAXIDO/issues/127).
-
-### GOOGLE-ROUTING-01
-
-Predchádzajúci lokálny prechodný Routes odhad a jeho podmienky sú zachytené v
-[historickej evidencii DEV-GOOGLE-ROUTES-01](../STATUS.md).
-Pre aktuálny rozsah sa riaď [ADR-006](../architecture/adr-006-google-routing.md)
-a schválením konkrétneho Google režimu v [#7](https://github.com/jelgorn/TAXIDO/issues/7).
-
-Živá uložená ponuka v lokálnom DEMO zostáva **BLOCKED**. Google Compute Routes pre
-ukladaný quote V2 vracia `503 ROUTING_UNAVAILABLE` pred rezerváciou a HTTP pokusom aj pri
-lokálnom opt-in. Povolenie pre metriky a geometriu musí doložiť [#69](https://github.com/jelgorn/TAXIDO/issues/69)
-a zavedenie povoleného toku vyžaduje samostatnú zmenu. Matrix vyžaduje vlastné potvrdenie
-povoleného prenosu syntetických bodov a krátkodobého použitia ETA pred zapnutím.
-Podkladom pre prípadný smoke je vyhradená lokálna PostgreSQL/PostGIS DB na V63.
-Nižšie uvedený historický launcher je viazaný na V35 a syntetický Matrix. Pre tento smoke použite
-[bežný štart backendu s profilom local](../../backend/README.md#spustenie-backendu-runtime-účtom).
-
-1. Vlastník potvrdí presný build, použitie už schváleného coverage vrátane snapu a platných taríf,
-   syntetické body a zmluvné oprávnenia na zvolené operácie. K účtu a rozsahu uveďte doklad
-   bez súkromných údajov. Historická `LOCAL_DEMO_` geometria a draft coverage sú podklady.
-2. V Google Cloud overte, že `taxido-backend-demo` má iba Routes API a IP restriction
-   na skutočnú verejnú egress IP. Overte aktivované Routes API, billing account a jeho jurisdikciu,
-   všetky pripojené projekty, spotrebu a rezervu na oneskorené účtovanie v aktuálnom pacifickom mesiaci.
-   Nastavte schválené kvóty pre Compute Routes a Matrix elements a overte, kto ešte môže používať
-   rovnakú alokáciu. Browser/Android Maps, Places a Navigation SDK majú vlastné kľúče, obmedzenia
-   a Cloud monitoring. [Google Cloud ceny](https://developers.google.com/maps/billing-and-pricing/pricing) · [Účtovanie Routes](https://developers.google.com/maps/documentation/routes/usage-and-billing) · [Obmedzenia kľúčov](https://developers.google.com/maps/api-security-best-practices)
-3. Použite [V50 FINOPS runbook](../operations/staging-deployment.md#google-free-tier) na správu
-   jedného scope v DB a schválených `TAXIDO_GOOGLE_USAGE_*` hodnôt pre obe SKU. Zmerajte read-only
-   zostatok dňa a mesiaca, pre quote aj owned/non-owned rezerva podľa účelu. Zohľadnite oddelené
-   databázy a pokusy mimo TAXIDO. Nižší pevný denný limit vedome odloží zvyšok mesačnej kapacity
-   do ďalšieho UTC dňa. Ak schválená politika povoľuje čerpanie celého zostatku v ľubovoľný deň,
-   zvoľte pri schvaľovaní obdobia denný strop rovný mesačnej alokácii a analogicky owned rezervu.
-   Mesačný strop zostáva autoritou pre všetky dni. Hodnoty pripnuté v otvorenom období nemeňte
-   kvôli smoke a nenulujte počítadlá.
-
-#### Ohraničený živý smoke
-
-- **Max. 1 Compute Routes Essentials pokus, odložený** do povolenia a zavedenia V2 toku.
-  Pôvodný návrh počíta s jedným autorizovaným Customer POST quote s pickup
-  pri Rybnom námestí (48.1397, 17.1049), VIA (48.1430, 17.1080) a dropoff (48.1460, 17.1120).
-  Všetky body musia prejsť schválením pokrytia. Overte poradie, dôveryhodné kladné metriky, účtovanie
-  jedného pokusu, cenu a GET pôvodného snapshotu. GET nevytvára ďalší pokus.
-- **Max. 2 Compute Route Matrix Pro elementy**. Jeden Matrix request, dva čerstvé syntetické
-  driver originy (48.1362, 17.1060 a 48.1452, 17.1080), jedna destinácia (pickup).
-  Izolujte presne jeden oprávnený SEARCHING booking s overenou CARD autorizáciou a iba dvoch
-  oprávnených vodičov. Booking potrebuje povolený syntetický V2 podklad a samostatne overenú
-  sandbox autorizáciu. Pri nesplnení tejto brány ostáva Matrix smoke BLOCKED. Overte mapovanie elementov a poradie podľa vrátenej cestnej ETA. Syntetická
-  bridge regresia má samostatný očakávaný výsledok. Živé poradie závisí od cesty a premávky.
-- Pred prvým volaním zaznamenajte schválený zostatok oboch SKU, maximá vyššie a výslovný súhlas
-  vlastníka s týmto rozsahom. Vylúčte ostatné traffic sources, vypnite retry a po prvom výsledku
-  alebo chybe ukončite okno. Evidujte checkout, rezervácie a odoslania podľa SKU, výsledok a následné
-  Cloud účtovanie. Sanitizovaná evidencia obsahuje iba agregáty a výsledky kontrol.
 
 <a id="voliteľný-google-režim-taxido-google-01"></a>
 ### Historický Google režim (TAXIDO-GOOGLE-01)
@@ -301,31 +234,20 @@ bookingy, platby, ledger, volume a perzistentné Android userdata zostávajú za
 4. V existujúcom ACL chránenom `C:/Temp/taxido-persistent-demo` vytvorte `google.json`:
 
    ```json
-   {"browserApiKey":"<restricted-browser-key>","mapId":"<real-map-id>","routesApiKey":"<restricted-server-key>","coverageFile":"C:/Temp/taxido-persistent-demo/google-coverage.json"}
+   {"browserApiKey":"<restricted-browser-key>","mapId":"<real-map-id>","routesApiKey":"<restricted-server-key>"}
    ```
 
    Placeholdery zámerne neprejdú validáciou. Súbor ani reálne hodnoty nepatria do repozitára,
    `.env.example`, dokumentácie či testov. Nové súbory musia dediť existujúci user/SYSTEM-only
    ACL. Rovnaká kontrola ako pri database.env odmieta cudzieho vlastníka, široké práva a reparse point.
-5. `google-coverage.json` musí obsahovať výslovne lokálne zvolenú oblasť. Príklad obmedzeného
-   demo obdĺžnika (nie schválená administratívna hranica Bratislavy):
-
-   ```json
-   {"approvalReference":"LOCAL_DEMO_OPERATOR_SELECTED","cells":[{"regionCode":"DEMO_BA","municipalityCode":"DEMO_CITY","minLatitude":48.10,"maxLatitude":48.18,"minLongitude":17.07,"maxLongitude":17.15}]}
-   ```
-
-   Launcher povoľuje iba `LOCAL_DEMO_` approval a `DEMO_` kódy; Java ďalej overuje geometriu,
-   veľkosť, neprekrývanie a striktné vnútro buniek. Súradnice mimo pokrytia vrátia 422;
-   chýbajúca tarifa 409. Existujúce globálne interné DEMO tarify sa nemenia a nejde o
-   komerčnú cenu. Produkčné Bratislava coverage/tarify týmto nevznikajú.
-6. Keď je existujúce demo riadne zastavené jeho vlastníkom, spustite:
+5. Keď je existujúce demo riadne zastavené jeho vlastníkom, spustite:
 
    ```powershell
    ./backend/demo/Run-LocalDemo.ps1 -Action Start -GoogleConfig 'C:/Temp/taxido-persistent-demo/google.json' `
      -Node '<Node 24 node.exe>' -Nginx '<nginx.exe>'
    ```
 
-   `TAXIDO_ROUTING_PROVIDER=GOOGLE`, `TAXIDO_GOOGLE_ROUTES_API_KEY` a coverage sa nastavia iba
+   `TAXIDO_ROUTING_PROVIDER=GOOGLE`, `TAXIDO_GOOGLE_ROUTES_API_KEY` sa nastavia iba
    procesu tohto behu; po ukončení sa prostredie obnoví. Matrix zostáva existujúci loopback stub.
    Emulátorové GPS zostáva syntetické; mapa a výslovne spustená navigácia používajú Google.
    Bežné spustenie bez `-GoogleConfig` ostáva offline; pred ním odstráňte iba navigation key
@@ -350,8 +272,8 @@ podporuje uvedené webové služby; žiadne Cloud restriction alebo billing nast
 
 Pre smoke sa použil Google sample map ID `4504f8b37365c3d0`
 ([oficiálny marker príklad](https://developers.google.com/maps/documentation/javascript/examples/advanced-markers-simple))
-a vyššie uvedený lokálny DEMO coverage obdĺžnik. Súbory musia zostať mimo repozitára a prejsť
-pôvodnou user/SYSTEM-only ACL/path validáciou. Nejde o produkčný map ID/coverage/tarify.
+Súbory musia zostať mimo repozitára a prejsť
+pôvodnou user/SYSTEM-only ACL/path validáciou. Nejde o produkčný map ID/tarify.
 
 ```powershell
 ./backend/demo/Run-LocalDemo.ps1 -Action Start -WebOnly `
@@ -625,7 +547,7 @@ Log: `backend/target/demo-run.log`; detail: Surefire XML. Samotný vytlačený m
 Každý beh vytvorí prázdnu izolovanú DB `taxido_demo_local`, nové credentials a nové účty. Nepoužíva
 trvalý Compose volume. PostgreSQL a SMTP/Mailpit porty sa publikujú len na `127.0.0.1` s náhodnými
 portmi; test kontroluje binding. Tomcat a GoogleRoutesMock počúvajú na loopback. Testcontainers/Ryuk spravujú
-kontajnery; Spring kontext, Hikari, HTTP klienti, mock executor a coverage súbor sa zatvárajú.
+kontajnery; Spring kontext, Hikari, HTTP klienti, mock executor sa zatvárajú.
 Nemažte cudzie kontajnery ani trvalé volumes. Po havárii JVM skontrolujte iba session labely daného behu.
 
 ## Architektúra a presné poradie
@@ -730,7 +652,7 @@ $intent = Invoke-RestMethod -Method Post -Uri "$base/api/v1/payment-intents" -He
 **Demo trasa je vymyslená:** GoogleRoutesMock vráti 1 000 m / 60 s na každý leg, spolu 2 000 m / 120 s pre
 pickup → via → dropoff. Konzervatívna syntetická bunka má otvorený rozsah latitude (48,49), longitude
 (17,18), region DEMO a municipality DEMO_CITY. Cena 2,46 EUR je iba výsledok testovacej aritmetiky,
-nepredstavuje skutočnú trasu, coverage ani cenu taxislužby.
+nepredstavuje skutočnú trasu ani cenu taxislužby.
 
 Po Complete aj ABORT sa kontroluje release audit, čas a pôvodné receipts. Cena, quote a kontaktný
 snapshot sa nemenia. COMPLETED neznamená PAID.
@@ -767,7 +689,7 @@ bootstrap rolí, samostatné Flyway migrácie, onboarding/ADMIN a runtime štart
    lifecycle použite izolovaný harness.
 
 Defaultne routing, search a dispatch nie sú zapnuté. Samotný profil local nevytvára tarifu ani mock.
-Nevymýšľajte coverage/reálne tarify na účely pilotu. Testové dynamické property nastavenia sú iba
+Nevymýšľajte reálne tarify na účely pilotu. Testové dynamické property nastavenia sú iba
 v test zdrojoch, neexistuje produkčný demo profil ani endpoint aktivovateľný env prepínačom.
 
 ## Bezpečnostné hranice a chýbajúce funkcie

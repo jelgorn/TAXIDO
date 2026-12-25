@@ -8,7 +8,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
-/** Single-instance public budget, independent of authenticated provider budgets. */
+/** Per-process anti-bot rate limit, concurrency cap and circuit breaker for anonymous estimates. */
 @Component
 public class PublicEstimateAdmission {
     private final boolean enabled;
@@ -20,15 +20,14 @@ public class PublicEstimateAdmission {
     private final java.util.function.LongSupplier ticker;
     @org.springframework.beans.factory.annotation.Autowired
     public PublicEstimateAdmission(@Value("${taxido.pricing.public.enabled:false}") boolean enabled,
-            @Value("${taxido.pricing.public.verified-instance-count:0}") int instances,
-            @Value("${taxido.pricing.public.requests-per-minute:10}") int maximum,
+            @Value("${taxido.pricing.public.requests-per-minute:60}") int maximum,
             @Value("${taxido.pricing.public.client-requests-per-minute:3}") int perClient,
-            @Value("${taxido.pricing.public.max-concurrent:1}") int concurrent) {
-        this(enabled,instances,maximum,perClient,concurrent,System::nanoTime);
+            @Value("${taxido.pricing.public.max-concurrent:2}") int concurrent) {
+        this(enabled,maximum,perClient,concurrent,System::nanoTime);
     }
-    PublicEstimateAdmission(boolean enabled,int instances,int maximum,int perClient,int concurrent,java.util.function.LongSupplier ticker) {
-        if((enabled && instances!=1) || maximum<1 || maximum>10 || perClient<1 || perClient>maximum || concurrent<1 || concurrent>2)
-            throw new IllegalArgumentException("Public estimates require verified single-instance deployment and bounded limits");
+    PublicEstimateAdmission(boolean enabled,int maximum,int perClient,int concurrent,java.util.function.LongSupplier ticker) {
+        if(maximum<1 || maximum>600 || perClient<1 || perClient>maximum || concurrent<1 || concurrent>16)
+            throw new IllegalArgumentException("Invalid public estimate rate limit");
         this.enabled=enabled;this.maximum=maximum;this.perClient=perClient;this.concurrent=concurrent;this.ticker=ticker;
     }
     public synchronized void acquire(String client) {
@@ -38,7 +37,7 @@ public class PublicEstimateAdmission {
         prune(requests,now);clients.values().forEach(q->prune(q,now));clients.values().removeIf(ArrayDeque::isEmpty);
         if(requests.size()>=maximum || active>=concurrent || (clients.containsKey(client) && clients.get(client).size()>=perClient))
             throw new PricingException(HttpStatus.TOO_MANY_REQUESTS,"PUBLIC_BUDGET_EXHAUSTED","Public estimate limit reached.");
-        // Map cardinality cannot exceed the hard aggregate request budget in this rolling window.
+        // Map cardinality cannot exceed the aggregate request limit in this rolling window.
         clients.computeIfAbsent(client,key->new ArrayDeque<>()).addLast(now);requests.addLast(now);active++;
     }
     public synchronized void release(boolean failed) {

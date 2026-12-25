@@ -80,7 +80,6 @@ class BookingCreationIntegrationTest {
     private static final String PASSWORD="Booking-integration-password",APP_PASSWORD=UUID.randomUUID().toString(),MIGRATION_PASSWORD=UUID.randomUUID().toString();
     private static final String API="/api/v1/bookings",TARIFFS="/api/v1/admin/pricing/tariffs";
     private static final GoogleRoutesMock ROUTING=new GoogleRoutesMock();
-    private static Path coverage;
     private static Flyway flyway;
     private static SingleConnectionDataSource migrationSource;
     @Container static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
@@ -94,13 +93,8 @@ class BookingCreationIntegrationTest {
         assertThat(flyway.migrate().migrationsExecuted).isEqualTo(63);
         // Fixture setup runs on the test thread. Reuse its connection across JDBC statements.
         migrationSource=new SingleConnectionDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD,true);
-        coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
-        Files.writeString(coverage,"""
-                {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
-                "minLatitude":48,"maxLatitude":49,"minLongitude":17,"maxLongitude":18}]}
-                """);
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
-        ROUTING.configure(registry,coverage);
+        ROUTING.configure(registry);
     }
     @Autowired private eu.taxido.backend.payments.application.GoPayLifecycle goPayWorker;
     @Autowired private JdbcTemplate runtime;
@@ -130,7 +124,6 @@ class BookingCreationIntegrationTest {
         migration=new JdbcTemplate(migrationSource);
         migration.execute("TRUNCATE taxido.pricing_tariff_version CASCADE");migration.execute("TRUNCATE taxido.identity_account CASCADE");migration.execute("TRUNCATE taxido.identity_rate_limit");
         migration.execute("UPDATE taxido.payment_intent_retention_policy SET enabled=false,approval_reference=NULL,batch_size=50");
-        migration.update("UPDATE taxido.google_billing_policy SET approved_scope='taxido-test' WHERE approved_scope IS NULL");
         ROUTING.reset();jar.clear();providerState=eu.taxido.backend.payments.infrastructure.GoPayPaymentGateway.State.AUTHORIZED;createTimeout=false;beforeStatus=()->{};
         org.mockito.Mockito.clearInvocations(provider);
         doAnswer(call->{assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isFalse();assertThat(count("payment_intent")).isGreaterThan(0);
@@ -152,7 +145,7 @@ class BookingCreationIntegrationTest {
     @AfterAll static void stop() throws Exception {
         if(migrationSource!=null)migrationSource.destroy();
         ROUTING.close();
-        if(coverage!=null) {Files.deleteIfExists(coverage);Files.deleteIfExists(coverage.getParent());}
+
     }
 
     @Test void quoteFromLocalGoogleRoutesCreatesSearchingCardBookingWithAllSnapshotsAndAudit() throws Exception {
@@ -389,7 +382,7 @@ class BookingCreationIntegrationTest {
         assertThat(getPath(API+"/"+id+"/dispatch",other).statusCode()).isEqualTo(403);
     }
     @Test void v10UpgradeRepeatAndRuntimeCanOnlyAppendBookingHistory() throws Exception {
-        create(quote,key(),customer);assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("75");
+        create(quote,key(),customer);assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("74");
         for(String table:List.of("booking","booking_stop","booking_transition_audit","booking_creation_idempotency")) {
             for(String sql:List.of("DELETE FROM taxido."+table,"TRUNCATE taxido."+table,"DROP TABLE taxido."+table,"ALTER TABLE taxido."+table+" ADD bad integer")) assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         }
@@ -412,7 +405,7 @@ class BookingCreationIntegrationTest {
 
 
     @Test void cardPersistsPaymentSnapshotAndAuthorizationAndOwnerScopedRead() throws Exception {
-        
+
         var response=processedIntent(key(),key(),customer);assertThat(response.statusCode()).isEqualTo(200);
         String id=tree(response).get("bookingId").asString();
         var payment=getPath(API+"/"+id+"/payment",customer);assertThat(payment.statusCode()).isEqualTo(200);assertThat(payment.headers().firstValue("Cache-Control")).contains("no-store");

@@ -147,7 +147,6 @@ try {
             '--taxido.dispatch.offers.worker-enabled=true','--taxido.bookings.search.enabled=true',
             '--taxido.bookings.search.worker-enabled=true','--taxido.bookings.search.timeout=PT10M',
             '--taxido.tracking.grant.enabled=true','--spring.datasource.hikari.maximum-pool-size=16','--taxido.pricing.public.enabled=true',
-            '--taxido.pricing.public.verified-instance-count=1',
             '--taxido.payments.gopay.environment=SANDBOX',"--taxido.payments.gopay.checkout-enabled=$sandbox",
             "--taxido.payments.gopay.worker-enabled=$sandbox") -NoNewWindow -PassThru
     } finally { Pop-Location }

@@ -39,9 +39,8 @@ class SecurityConfiguration {
             eu.taxido.backend.pricing.application.PublicEstimateAdmission admission,
             tools.jackson.databind.ObjectMapper mapper,org.springframework.core.env.Environment environment) throws Exception {
         if(environment.getProperty("taxido.pricing.public.enabled",Boolean.class,false)
-                && (!"none".equalsIgnoreCase(environment.getProperty("server.forward-headers-strategy","none"))
-                || environment.getProperty("taxido.google.pricing-reserve",Integer.class,20)<1))
-            throw new IllegalArgumentException("Public estimates require direct peer addressing and an authenticated pricing reserve");
+                && !"none".equalsIgnoreCase(environment.getProperty("server.forward-headers-strategy","none")))
+            throw new IllegalArgumentException("Public estimates require direct peer addressing");
         return http.securityMatcher(request -> eu.taxido.backend.pricing.api.PublicRideOptionsFilter.PATH.equals(request.getServletPath()))
                 .authorizeHttpRequests(authorize -> authorize.requestMatchers(HttpMethod.POST,
                         eu.taxido.backend.pricing.api.PublicRideOptionsFilter.PATH).permitAll().anyRequest().denyAll())
