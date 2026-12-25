@@ -267,17 +267,10 @@ class RideCompletionIntegrationTest {
             else{var first=pool.submit(swap);assertThat(entered.await(10,TimeUnit.SECONDS)).isTrue();var next=pool.submit(()->complete(driver));try{awaitBlockedBy(pid.get());}finally{release.countDown();}first.get(10,TimeUnit.SECONDS);assertThat(next.get(10,TimeUnit.SECONDS).statusCode()).isEqualTo(200);}
         }finally{release.countDown();}assertCompleted();assertThat(drivers.dispatchCandidate(driverId).vehicleId()).isEqualTo(replacement);assertThat(tree(complete(driver)).get("vehicleId").asString()).isEqualTo(vehicleId.toString());
     }
-    @Test void fleetChangeMayCommitWhileCompletionHoldsRideLocksWithoutInvertingFleetGate() throws Exception {
-        String fleetId=attachFleet();var entered=new CountDownLatch(1);var release=new CountDownLatch(1);var pid=new java.util.concurrent.atomic.AtomicInteger();holdComplete(entered,release,pid);
-        try(var pool=Executors.newSingleThreadExecutor()) {
-            var first=pool.submit(()->complete(driver));assertThat(entered.await(10,TimeUnit.SECONDS)).isTrue();try{assertThat(post("/api/v1/admin/fleets/"+fleetId+"/activity",Map.of("active",false,"reason","Isolated test"),admin,null).statusCode()).isEqualTo(200);}finally{release.countDown();}assertThat(first.get(10,TimeUnit.SECONDS).statusCode()).isEqualTo(200);
-        }finally{release.countDown();}assertCompleted();assertThat(complete(driver).statusCode()).isEqualTo(200);
-    }
-    @Test void completionDoesNotWaitForFleetExclusiveGateOrRestoreFleetEligibility() throws Exception {
-        String fleetId=attachFleet();assertThat(post("/api/v1/admin/fleets/"+fleetId+"/activity",Map.of("active",false,"reason","Isolated test"),admin,null).statusCode()).isEqualTo(200);
+    @Test void completionDoesNotWaitForExclusiveContextGate() throws Exception {
         try(var connection=java.sql.DriverManager.getConnection(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)) {
             connection.setAutoCommit(false);try(var statement=connection.prepareStatement("SELECT pg_advisory_xact_lock(?)")){statement.setLong(1,812442901376L);statement.execute();}try{assertThat(complete(driver).statusCode()).isEqualTo(200);}finally{connection.rollback();}
-        }assertCompleted();assertThat(drivers.dispatchCandidate(driverId).eligible()).isFalse();
+        }assertCompleted();
     }
     @ParameterizedTest @ValueSource(strings={"release","bookingAudit","dispatchAudit"})
     void anyWriteFailureRollsBackBookingReleaseAndBothAudits(String operation) throws Exception {
@@ -473,10 +466,6 @@ class RideCompletionIntegrationTest {
         assertThat(post("/api/v1/admin/drivers/"+id+"/vehicle-assignments",Map.of("vehicleId",vid),admin,null).statusCode()).isEqualTo(201);
         var principal=identities.authenticate(tokens.hash(admin.token()),clock.now).orElseThrow();org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(principal,null,List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN"))));
         try{drivers.setOnline(id,true);}finally{org.springframework.security.core.context.SecurityContextHolder.clearContext();}return id;
-    }
-    private String fleet()throws Exception{var result=post("/api/v1/admin/fleets",Map.of("name","Isolated test fleet"),admin,null);assertThat(result.statusCode()).isEqualTo(201);String id=tree(result).get("fleetId").asString();assertThat(post("/api/v1/admin/fleets/"+id+"/activity",Map.of("active",true),admin,null).statusCode()).isEqualTo(200);return id;}
-    private String attachFleet()throws Exception {
-        assertThat(post("/api/v1/admin/drivers/"+driverId+"/vehicle-assignments/current/end",null,admin,null).statusCode()).isEqualTo(204);String id=fleet();assertThat(post("/api/v1/admin/fleets/"+id+"/drivers",Map.of("driverId",driverId),admin,null).statusCode()).isEqualTo(201);assertThat(post("/api/v1/admin/fleets/"+id+"/vehicles",Map.of("vehicleId",vehicleId),admin,null).statusCode()).isEqualTo(201);assertThat(post("/api/v1/admin/drivers/"+driverId+"/vehicle-assignments",Map.of("vehicleId",vehicleId),admin,null).statusCode()).isEqualTo(201);return id;
     }
     private void invalidate(String cause)throws Exception {
         if(cause.equals("account"))migration.update("UPDATE taxido.identity_account SET state='DISABLED' WHERE id=?",driver.id());

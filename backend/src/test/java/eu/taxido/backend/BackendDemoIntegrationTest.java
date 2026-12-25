@@ -140,7 +140,7 @@ class BackendDemoIntegrationTest {
         customer=register("demo-customer");other=register("demo-other");driver=register("demo-driver");stranger=register("demo-stranger");
         post("/api/v1/customers/me",Map.of("firstName","Synthetic","lastName","Demo","phoneNumber","+999123456789"),customer,null,201);
         post("/api/v1/customers/me",Map.of("firstName","Synthetic","lastName","Other","phoneNumber","+999123456780"),other,null,201);
-        prepareDriverAndFleet();
+        prepareDriver();
         createTariff();
 
         stage("B-C: synthetic Google Routes quote, immutable booking, ownership and idempotency");
@@ -257,7 +257,7 @@ class BackendDemoIntegrationTest {
         assertThatThrownBy(()->java.sql.DriverManager.getConnection(POSTGRES.getJdbcUrl(),"taxido_demo_provisioner",PROVISION_PASSWORD)).isInstanceOf(java.sql.SQLException.class);
     }
 
-    private void prepareDriverAndFleet() throws Exception {
+    private void prepareDriver() throws Exception {
         String driverPath="/api/v1/admin/drivers";
         driverId=UUID.fromString(post(driverPath,Map.of("accountId",driver.id()),admin,null,201).get("driverId").asString());
         post(driverPath+"/"+driverId+"/approve",null,admin,null,200);
@@ -265,10 +265,6 @@ class BackendDemoIntegrationTest {
         vehicleId=UUID.fromString(post("/api/v1/admin/vehicles",Map.of("registrationNumber","DEMO001","brand","Synthetic","model","Demo","passengerCapacity",4,"category","ECONOMY"),admin,null,201).get("vehicleId").asString());
         post("/api/v1/admin/vehicles/"+vehicleId+"/approve",null,admin,null,200);
         post("/api/v1/admin/vehicles/"+vehicleId+"/activity",Map.of("active",true),admin,null,200);
-        String fleet=post("/api/v1/admin/fleets",Map.of("name","SYNTHETIC DEMO ONLY"),admin,null,201).get("fleetId").asString();
-        post("/api/v1/admin/fleets/"+fleet+"/activity",Map.of("active",true),admin,null,200);
-        post("/api/v1/admin/fleets/"+fleet+"/drivers",Map.of("driverId",driverId),admin,null,201);
-        post("/api/v1/admin/fleets/"+fleet+"/vehicles",Map.of("vehicleId",vehicleId),admin,null,201);
         post(driverPath+"/"+driverId+"/vehicle-assignments",Map.of("vehicleId",vehicleId),admin,null,201);
         var principal=identities.authenticate(tokens.hash(admin.token()),Instant.now()).orElseThrow();
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(principal,null,

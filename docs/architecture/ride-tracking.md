@@ -57,7 +57,7 @@ Súradnice sa nepridávajú do existujúceho detailu/zoznamu/histórie Booking D
 | 503 | TRACKING_UNAVAILABLE alebo existujúce IDENTITY_UNAVAILABLE; bounded backoff, nič nevydávať za čerstvý pohyb |
 
 Chyba má iba `{status,code,message}` a bezpečný generický text. Všetky controller aj security odpovede
-majú `Cache-Control: no-store`. Nie je public UUID read, public tracking token ani ADMIN/Fleet bypass.
+majú `Cache-Control: no-store`. Nie je public UUID read, public tracking token ani ADMIN bypass.
 Nový GET po terminal/revoke commite je neprístupný nezávisle od cleanupu. In-flight RR snapshot má
 limity popísané v architektúre. Pri session refresh môže bod zo starej revokovanej source session zmiznúť;
 publikovanie sa obnoví až novým platným uploadom, nie republish duplikátu pod novou session.

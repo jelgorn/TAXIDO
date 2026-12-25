@@ -113,12 +113,6 @@ public class IdentityAccountAccess {
         }
         return actor.accountId();
     }
-    public boolean isAdministrator() {
-        UUID id=requireAuthenticatedAccount();
-        var authentication=SecurityContextHolder.getContext().getAuthentication();
-        return authentication.getAuthorities().stream().anyMatch(a->a.getAuthority().equals("ROLE_ADMIN"))
-                && identities.roles(id).contains(AccountRole.ADMIN);
-    }
     @Transactional(propagation=Propagation.MANDATORY)
     public void lockVerifiedAccount(UUID id) {
         var target=identities.lockAccount(id);

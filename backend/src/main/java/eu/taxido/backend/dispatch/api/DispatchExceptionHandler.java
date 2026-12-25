@@ -4,7 +4,6 @@ import eu.taxido.backend.dispatch.application.DispatchException;
 import eu.taxido.backend.bookings.application.BookingException;
 import eu.taxido.backend.drivers.application.DriverException;
 import eu.taxido.backend.vehicles.application.VehicleException;
-import eu.taxido.backend.fleet.application.FleetException;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataAccessException;
@@ -22,7 +21,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 class DispatchExceptionHandler {
     @ExceptionHandler(DispatchException.class) ResponseEntity<Error> dispatch(DispatchException e) {return error(e.status().value(),e.code(),e.getMessage());}
     @ExceptionHandler(BookingException.class) ResponseEntity<Error> booking(BookingException e) {return error(e.status().value(),e.code(),e.getMessage());}
-    @ExceptionHandler({DriverException.class,VehicleException.class,FleetException.class}) ResponseEntity<Error> ineligible() {return error(409,"CANDIDATE_NOT_ELIGIBLE","Driver and vehicle are not eligible for this operation.");}
+    @ExceptionHandler({DriverException.class,VehicleException.class}) ResponseEntity<Error> ineligible() {return error(409,"CANDIDATE_NOT_ELIGIBLE","Driver and vehicle are not eligible for this operation.");}
     @ExceptionHandler({MethodArgumentNotValidException.class,HttpMessageNotReadableException.class,MethodArgumentTypeMismatchException.class}) ResponseEntity<Error> invalid() {return error(400,"INVALID_REQUEST","Dispatch request is invalid.");}
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class) ResponseEntity<Error> media() {return error(415,"UNSUPPORTED_MEDIA_TYPE","Use application/json.");}
     @ExceptionHandler(DataIntegrityViolationException.class) ResponseEntity<Error> conflict(DataIntegrityViolationException failure) {

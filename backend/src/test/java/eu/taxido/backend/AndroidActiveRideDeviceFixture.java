@@ -70,12 +70,6 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
             "brand", "Synthetic", "model", "I22", "passengerCapacity", 4, "category", "ECONOMY"), 201).get("vehicleId").asString());
         admin.call("POST", "/admin/vehicles/" + vehicle + "/approve", null, 200);
         admin.call("POST", "/admin/vehicles/" + vehicle + "/activity", Map.of("active", true), 200);
-        if(env.stage.equals("d1")) {
-            String fleet=admin.call("POST","/admin/fleets",Map.of("name","SYNTHETIC D1 "+name),201).get("fleetId").asString();
-            admin.call("POST","/admin/fleets/"+fleet+"/activity",Map.of("active",true),200);
-            admin.call("POST","/admin/fleets/"+fleet+"/drivers",Map.of("driverId",id),201);
-            admin.call("POST","/admin/fleets/"+fleet+"/vehicles",Map.of("vehicleId",vehicle),201);
-        }
         admin.call("POST", "/admin/drivers/" + id + "/vehicle-assignments", Map.of("vehicleId", vehicle), 201);
         return new Driver(client, id, vehicle, email);
     }

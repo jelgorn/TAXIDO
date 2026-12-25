@@ -100,7 +100,7 @@ V6 pre Drivers/Vehicles/Assignment pridáva SELECT/INSERT a iba potrebné column
 alebo uzatvorenie assignmentu. Žiadne runtime DELETE, DDL ani prepisovanie identity/histórie priradenia.
 V7 pridáva REJECTED a tri trvalé auditné tabuľky s runtime SELECT/INSERT, bez UPDATE/DELETE.
 V8 pridáva Fleet, membership a driver/vehicle affiliations: SELECT/INSERT, iba konkrétne stavové/end UPDATE.
-Fleet audit má iba SELECT/INSERT. Žiadny runtime DELETE, DDL ani prístup k Flyway histórii.
+Fleet modul je odstránený, tieto tabuľky aplikácia už nepoužíva. Fleet audit má iba SELECT/INSERT. Žiadny runtime DELETE, DDL ani prístup k Flyway histórii.
 V9 pridáva Pricing: quotes SELECT/INSERT bez UPDATE/DELETE; tarifné parametre sú nemenné,
 runtime môže aktualizovať iba lifecycle a actor/timestamps aktivácie/retirement.
 V10 pridáva Booking/stops/creation audit/idempotency: iba SELECT/INSERT, bez UPDATE/DELETE.

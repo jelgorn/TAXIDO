@@ -49,7 +49,7 @@ Typy, presné názvy constraints/indexov, delete actions a oprávnenia určuje S
 | Migrácie | Zodpovednosť zmeny |
 |---|---|
 | V1–V4 | Metadata, Identity, refresh rodiny a password reset |
-| V5–V8 | Customer, Driver/Vehicle, onboarding audit a fleet |
+| V5–V8 | Customer, Driver/Vehicle, onboarding audit a (dnes nepoužívané) fleet tabuľky |
 | V9–V12 | Tarify/quote, Booking snapshot a idempotencia, search deadline, dispatch ponuky |
 | V13–V15 | Atómová akceptácia/kapacita, príchod a štart jazdy |
 | V16–V19 | Dokončenie/abort, release receipts, commit-time lifecycle integrita a historické uzavretia |
@@ -100,7 +100,7 @@ koordinačných a retenčných tabuliek. „Vlastník“ znamená backendovú zo
 | Customer / customers | `customer_profile` | Najviac jeden profil na účet, kontaktné údaje; V5, composite owner kľúč V10 |
 | Driver / drivers | `driver_profile`, `driver_vehicle_assignment`, `driver_administration_audit`, `driver_current_location` | Approval, online presence, historické priradenia a posledný dispatch GPS bod; V6–V7, V13, V19, V24 |
 | Vehicle / vehicles | `vehicle`, `vehicle_administration_audit` | Vozidlo, kapacita/kategória, approval a audit; V6–V7 |
-| Fleet / fleet | `fleet`, `fleet_membership`, `fleet_driver_affiliation`, `fleet_vehicle_affiliation`, `fleet_audit` | Členstvo a historická príslušnosť; iba jeden aktuálny fleet affiliation pre daného vodiča/vozidlo, nie zákaz histórie; V8, V19 |
+| Nepoužívané (bývalý fleet) | `fleet`, `fleet_membership`, `fleet_driver_affiliation`, `fleet_vehicle_affiliation`, `fleet_audit` | Členstvo a historická príslušnosť; iba jeden aktuálny fleet affiliation pre daného vodiča/vozidlo, nie zákaz histórie; V8, V19 |
 | Pricing / pricing | `pricing_tariff_version`, `pricing_quote` | Verzie taríf, scoped aktivácia a immutable quote snapshot/owner/cena/expiry; V9, dodatočný binding key V29 |
 | Booking / bookings | `booking`, `booking_stop`, `booking_transition_audit`, `booking_creation_idempotency` | Prijatý snapshot, lifecycle, stops, audit a durable replay receipt; V10–V18, V28–V29 |
 | Dispatch / dispatch | `dispatch_offer`, `dispatch_offer_audit`, `dispatch_capacity_reservation`, `dispatch_capacity_release_audit`, `automatic_dispatch_state`, `automatic_dispatch_audit`, `automatic_dispatch_quota`, `automatic_dispatch_quota_slot`, `ride_current_location` | Ponuky, rezervovaná kapacita, jej uvoľnenie, workflow lease/generation, spoločná kvóta a aktuálna ride poloha; V12–V19, V23, V25, V27 |
@@ -162,6 +162,8 @@ Partial UNIQUE na refresh credential povoľuje najviac jeden nespotrebovaný cre
 hashovaný ticket/state a krátkodobý authorization request, nie úložisko Google refresh tokenov.
 
 ### Fleet a administratívne priradenie vozidla
+
+Fleet modul a API sú odstránené. Tabuľky V8 ostávajú v schéme s históriou; aplikácia ich nečíta ani nezapisuje.
 
 ```mermaid
 erDiagram
@@ -241,7 +243,6 @@ Delivery je UNIQUE pre `(event_id,registration_id)`; generation sa musí revalid
 | Logická referencia bez príslušného priameho FK | Kde sa význam kontroluje |
 |---|---|
 | `booking.tariff_version_id` → tarifa | V10 je to snapshot hodnota a JSON CHECK, nie priamy tariff FK; Booking odkazuje na quote. Payment binding používa ďalšie composite constraints |
-| `fleet_audit.target_id` | Polymorfný cieľ operácie; FleetService/Repository, nie univerzálny FK |
 | `automatic_dispatch_state.claim_owner`, `push_delivery.claim_owner` | UUID vlastníka workera/lease, nie identity account FK |
 | `automatic_dispatch_quota_slot` → singleton quota | Aplikačný zamykací protokol; slot tabuľka nemá parent quota FK |
 | `push_delivery.registration_generation` | Porovnanie s device generation v PushDelivery; nie FK na verziu registrácie |
@@ -259,7 +260,6 @@ Bookings, Dispatch, Payments a Notifications majú explicitné JdbcTemplate repo
 | Identity | [identity/repository](../../backend/src/main/java/eu/taxido/backend/identity/repository), IdentityService/RefreshSessionService | [RefreshSessionIntegrationTest](../../backend/src/test/java/eu/taxido/backend/RefreshSessionIntegrationTest.java) |
 | Customer | [customers/repository](../../backend/src/main/java/eu/taxido/backend/customers/repository), CustomerService | [CustomerIntegrationTest](../../backend/src/test/java/eu/taxido/backend/CustomerIntegrationTest.java) |
 | Driver/Vehicle | [drivers/repository](../../backend/src/main/java/eu/taxido/backend/drivers/repository), [vehicles/repository](../../backend/src/main/java/eu/taxido/backend/vehicles/repository), DriverService/VehicleService | [DriverOnboardingIntegrationTest](../../backend/src/test/java/eu/taxido/backend/DriverOnboardingIntegrationTest.java) |
-| Fleet | [FleetRepository](../../backend/src/main/java/eu/taxido/backend/fleet/repository/FleetRepository.java), FleetService | [FleetIntegrationTest](../../backend/src/test/java/eu/taxido/backend/FleetIntegrationTest.java) |
 | Pricing | [PricingRepository](../../backend/src/main/java/eu/taxido/backend/pricing/repository/PricingRepository.java), QuoteService | [RoutingQuoteIntegrationTest](../../backend/src/test/java/eu/taxido/backend/RoutingQuoteIntegrationTest.java) |
 | Booking | [BookingRepository](../../backend/src/main/java/eu/taxido/backend/bookings/repository/BookingRepository.java), BookingService | [BookingReceiptIntegrityIntegrationTest](../../backend/src/test/java/eu/taxido/backend/BookingReceiptIntegrityIntegrationTest.java) |
 | Dispatch | [dispatch/repository](../../backend/src/main/java/eu/taxido/backend/dispatch/repository), DispatchService/AutomaticDispatchCoordination | [DispatchAcceptanceIntegrationTest](../../backend/src/test/java/eu/taxido/backend/DispatchAcceptanceIntegrationTest.java), [AutomaticDispatchMultiJvmIntegrationTest](../../backend/src/test/java/eu/taxido/backend/AutomaticDispatchMultiJvmIntegrationTest.java) |
@@ -318,7 +318,7 @@ Plný fyzický zoznam a predicates zostávajú v migráciách; EXPLAIN ani objem
   pri accept rezervuje kapacitu, uzavrie ponuky a priradí Booking atómovo; complete/abort uvoľnia kapacitu so zodpovedajúcimi receipts.
   Deferred constraints preto neznamenajú eventual consistency medzi samostatnými commitmi.
 - Repositories používajú FOR UPDATE a vybrané FOR UPDATE SKIP LOCKED pre bounded workers.
-  Existujú aj advisory locks: Fleet kontext (exclusive/shared), tarify/quote a device registrácia.
+  Existujú aj advisory locks: zámok priradenia vozidiel (exclusive/shared), tarify/quote a device registrácia.
   Poradie účtových, Booking, Driver/Vehicle a offer zámkov treba zachovať podľa konkrétnej služby; nejde o jeden univerzálny globálny lock.
 - Automatický dispatch a push používajú DB lease/generation fencing a spoločné kvótové/pacing riadky pre viac JVM.
   Expirácia lease sama nedokazuje, že externý provider nič nevykonal; UNKNOWN nie je bezpečné premeniť na úspech alebo slepý retry.

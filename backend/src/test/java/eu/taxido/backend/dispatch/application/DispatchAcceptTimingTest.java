@@ -9,7 +9,6 @@ import eu.taxido.backend.dispatch.domain.DispatchOffer;
 import eu.taxido.backend.dispatch.repository.*;
 import eu.taxido.backend.drivers.application.*;
 import eu.taxido.backend.drivers.repository.DriverLocationRepository;
-import eu.taxido.backend.fleet.application.FleetPolicy;
 import eu.taxido.backend.identity.application.IdentityAccountAccess;
 import eu.taxido.backend.vehicles.application.VehicleService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -29,7 +28,6 @@ class DispatchAcceptTimingTest {
     final BookingService bookings=mock(BookingService.class);
     final DriverService drivers=mock(DriverService.class);
     final IdentityAccountAccess accounts=mock(IdentityAccountAccess.class);
-    final FleetPolicy fleets=mock(FleetPolicy.class);
     final DriverLocationRepository samples=mock(DriverLocationRepository.class);
     final DriverLocationPolicy policy=new DriverLocationPolicy(Duration.ofSeconds(30),Duration.ofSeconds(2),100,Duration.ofSeconds(2),Duration.ofMinutes(5));
     final DriverLocationService locations=new DriverLocationService(drivers,samples,policy,clock);
@@ -49,7 +47,7 @@ class DispatchAcceptTimingTest {
         when(bookings.dispatchContext(booking)).thenReturn(Optional.of(ready));when(bookings.lockForDispatch(booking)).thenReturn(Optional.of(ready));
         var coordination=mock(AutomaticDispatchRepository.class);when(coordination.now()).thenAnswer(i->clock.instant());
         var geography=mock(GeographicDriverDiscovery.class);when(geography.zonesAllow(any(),anyDouble(),anyDouble(),org.mockito.ArgumentMatchers.anyBoolean())).thenReturn(true);
-        command=new DispatchService(repository,bookings,drivers,mock(VehicleService.class),fleets,accounts,new DispatchPolicy(true,100),clock,locations,policy,
+        command=new DispatchService(repository,bookings,drivers,mock(VehicleService.class),accounts,new DispatchPolicy(true,100),clock,locations,policy,
                 null,new SimpleMeterRegistry(),coordination,null,null,mock(eu.taxido.backend.notifications.application.PushEvents.class),mock(eu.taxido.backend.earnings.application.EarningsService.class),geography);
     }
     @ParameterizedTest @ValueSource(longs={1000,1001})
@@ -62,8 +60,8 @@ class DispatchAcceptTimingTest {
         var result=waitOnOffers(now.plusMillis(999),()->List.of(offer));
         assertThat(result).isInstanceOf(AcceptanceView.class);
         assertThat(((AcceptanceView)result).confirmedAt()).isEqualTo(clock.instant());
-        var order=inOrder(fleets,accounts,bookings,drivers,samples,repository);
-        order.verify(fleets).lockDispatchContext();
+        var order=inOrder(drivers,accounts,bookings,samples,repository);
+        order.verify(drivers).lockDispatchContext();
         for(UUID id:java.util.stream.Stream.of(owner,actor).sorted().toList()) order.verify(accounts).lockExistingAccountForDispatch(id);
         order.verify(bookings).lockForDispatch(booking);order.verify(drivers).lockForDispatch(driver,"ECONOMY");
         order.verify(samples).lockCurrent(driver);order.verify(repository).lockBookingOffers(booking);

@@ -170,7 +170,6 @@ application služby sú hranicou aj pre vnútorné volania. Presné tabuľky a m
 | [customers](../../backend/src/main/java/eu/taxido/backend/customers): CustomerController/CustomerService | Vlastný profil a kontaktné údaje, vstupný snapshot pre Booking | CUSTOMER a ownership. [CustomerIntegrationTest](../../backend/src/test/java/eu/taxido/backend/CustomerIntegrationTest.java) |
 | [drivers](../../backend/src/main/java/eu/taxido/backend/drivers): DriverController, DriverAdministrationController, DriverLocationController; DriverService/DriverLocationService | Approval, presence, historické vehicle assignments, audit, aktuálny dispatch GPS bod | DRIVER self-service; ADMIN onboarding; eligibility sa revaliduje pri dispatchi. [DriverOnboardingIntegrationTest](../../backend/src/test/java/eu/taxido/backend/DriverOnboardingIntegrationTest.java), [DriverLocationIntegrationTest](../../backend/src/test/java/eu/taxido/backend/DriverLocationIntegrationTest.java) |
 | [vehicles](../../backend/src/main/java/eu/taxido/backend/vehicles): VehicleAdministrationController/VehicleService | Vozidlá, kategória/kapacita, approval a audit | ADMIN; application zdroj vozidla pre Driver/Dispatch. [DriversVehiclesIntegrationTest](../../backend/src/test/java/eu/taxido/backend/DriversVehiclesIntegrationTest.java) |
-| [fleet](../../backend/src/main/java/eu/taxido/backend/fleet): FleetController/FleetAdministrationController, FleetService | Flotily, členstvá, driver/vehicle affiliations, audit | ADMIN a scoped fleet oprávnenia podľa operácie. [FleetIntegrationTest](../../backend/src/test/java/eu/taxido/backend/FleetIntegrationTest.java) |
 | [pricing](../../backend/src/main/java/eu/taxido/backend/pricing): quote, tariff administration a public ride-options API; QuoteService/TariffService | Tarify, overená trasa, serverový quote/expiry; verejný odhad nie je quote | CUSTOMER quote, ADMIN tarifa; verejný odhad má samostatnú admission. [PricingIntegrationTest](../../backend/src/test/java/eu/taxido/backend/PricingIntegrationTest.java), [RoutingQuoteIntegrationTest](../../backend/src/test/java/eu/taxido/backend/RoutingQuoteIntegrationTest.java) |
 | [bookings](../../backend/src/main/java/eu/taxido/backend/bookings): BookingController/BookingService | Snapshot, stops, creation replay, stavový automat, search deadline a transition audit | CUSTOMER ownership; trusted application metódy pre Dispatch/Payments. [BookingCreationIntegrationTest](../../backend/src/test/java/eu/taxido/backend/BookingCreationIntegrationTest.java), [BookingStateIntegrationTest](../../backend/src/test/java/eu/taxido/backend/BookingStateIntegrationTest.java) |
 | [dispatch](../../backend/src/main/java/eu/taxido/backend/dispatch): DriverOfferController, DriverBookingController; historické ADMIN dispatch/recovery API vyradené V35; DispatchService | Offers, capacity/release, automatická koordinácia/kvóta, fulfillment, ride GPS | Vlastný DRIVER, ADMIN alebo vlastník CUSTOMER podľa API; rezervácia/receipts. [DispatchAcceptanceIntegrationTest](../../backend/src/test/java/eu/taxido/backend/DispatchAcceptanceIntegrationTest.java), [AutomaticDispatchMultiJvmIntegrationTest](../../backend/src/test/java/eu/taxido/backend/AutomaticDispatchMultiJvmIntegrationTest.java) |
@@ -200,18 +199,16 @@ Tabuľka sumarizuje pozorované Java odkazy na cudzie application hranice, nie c
 | Identity | žiadny z ostatných doménových modulov |
 | Customers | Identity |
 | Vehicles | Identity |
-| Drivers | Identity, Vehicles, Fleet |
-| Fleet | Identity; resource port implementujú iné moduly |
+| Drivers | Identity, Vehicles |
 | Pricing | Identity |
 | Bookings | Customers, Pricing, Identity, Payments |
 | Payments | Bookings, Customers, Pricing, Identity |
-| Dispatch | Bookings, Drivers, Vehicles, Fleet, Identity, Pricing, Notifications |
+| Dispatch | Bookings, Drivers, Vehicles, Identity, Pricing, Notifications |
 | Notifications | Drivers, Identity; PushOfferAccess port má implementáciu v Dispatch |
 
 Bookings ↔ Payments je skutočná obojstranná spolupráca; application porty oddeľujú konkrétne adaptéry,
 neznamená to acyklický doménový graf. [DispatchPushAccess](../../backend/src/main/java/eu/taxido/backend/dispatch/application/DispatchPushAccess.java)
-implementuje Notifications port; Notifications neimportuje Dispatch. Podobne Fleet používa resource port,
-nie priamy import Drivers/Vehicles. Application vrstva sama nie je automaticky čisto doménová.
+implementuje Notifications port; Notifications neimportuje Dispatch. Application vrstva sama nie je automaticky čisto doménová.
 
 Nasledujúci diagram je zámerne vybraný orchestration pohľad; ostatné závislosti sú v tabuľke.
 Prerušovaná spätná väzba znamená runtime callback cez port.
@@ -272,7 +269,7 @@ Stateless SecurityContext znamená absenciu servletovej session autority, nie ab
   Logout/password reset majú príslušné revokačné hranice.
 - [IdentityAccountAccess](../../backend/src/main/java/eu/taxido/backend/identity/application/IdentityAccountAccess.java) a doménové služby revalidujú účet/rolu
   aj po čakaní na zámky. CUSTOMER vlastní profil/quote/booking, DRIVER vlastnú ponuku a prijatú jazdu;
-  fleet správa vyžaduje príslušný scope; pôvodné ADMIN ride recovery je od V35 vyradené.
+  pôvodné ADMIN ride recovery je od V35 vyradené.
 - Google je podmienené web OIDC: [GoogleOidcFlow](../../backend/src/main/java/eu/taxido/backend/identity/infrastructure/GoogleOidcFlow.java) viaže ticket/state
   na browser a krátky DB ledger, používa PKCE a kontrolované link/unlink; nejde o mobilnú Google auth implementáciu.
 - Tokenové hashe, verification HMAC a [RoutingCipher](../../backend/src/main/java/eu/taxido/backend/notifications/infrastructure/RoutingCipher.java) chránia rozdielne dáta.
@@ -351,7 +348,7 @@ PushEvents zapisuje event idempotentne podľa offer_id; delivery fan-out vyberá
 Zápis eventu nie je pod send enabled flagom a diagram neznamená zapnuté doručovanie.
 
 E–F. [DispatchService.accept](../../backend/src/main/java/eu/taxido/backend/dispatch/application/DispatchService.java) je READ_COMMITTED:
-Fleet shared kontext, účtové zámky v stabilnom poradí, Booking, eligibility Driver/Vehicle, potom ponuky a capacity kontrola.
+Shared zámok priradenia vozidiel, účtové zámky v stabilnom poradí, Booking, eligibility Driver/Vehicle, potom ponuky a capacity kontrola.
 Už ACCEPTED offer vracia existujúci receipt po overení živého vlastníctva.
 Nové prijatie atómovo vytvorí rezerváciu, ACCEPTED audit, ASSIGNED Booking a revokuje konkurenčné OFFERED ponuky.
 DB UNIQUE a deferred composite FK/receipts sú ďalšia obrana proti súbehu.
@@ -653,7 +650,7 @@ Core V34 preberá aj už aplikovanú optional spatial V1 bez jej opätovného vy
 Pôvodné SQL a optional histories sú nemenná migračná história, nie aktívne stratégie.
 
 ST_DWithin s maximálnou accuracy vytvorí indexovateľný predvýber. Zoradený spatial stream
-pokračuje cez vlastnícku driver/vehicle/fleet eligibility, freshness, kapacitné a historické
+pokračuje cez vlastnícku driver/vehicle eligibility, freshness, kapacitné a historické
 vylúčenia a presný ST_DWithin(radius + accuracy_meters, false). Až potom platí LIMIT.
 OFFSET 0 zachová zoradený priestorový stream pred parametrizovanými eligibility lookupmi;
 žiadny počet kandidátov sa tým neoreže. Poradie používa PostGIS sférickú vzdialenosť a driver UUID.
@@ -663,7 +660,7 @@ Ponuky vytvára len interná automatická evaluation capability. Nie sú HTTP ma
 admin ponuky, queue/candidates, manual takeover ani deferred admin ride abort/read endpointy.
 Jedinou výnimkou je auditované incidentové ukončenie jazdy `POST /api/v1/admin/bookings/{id}/incident-abort`
 ([ADR-003](adr-003-postgis-automatic-dispatch.md)).
-Generic ADMIN, approvals, fleet správa a pricing zostávajú. Pôvodné tvrdenie POSTGIS checkpointu o DEMO settlement je nahradené ADR-004: nové DEMO finančné zápisy sú vypnuté, história sa zachováva.
+Generic ADMIN, approvals a pricing zostávajú. Flotilový modul bol odstránený; podporovaní sú iba samostatní vodiči. Pôvodné tvrdenie POSTGIS checkpointu o DEMO settlement je nahradené ADR-004: nové DEMO finančné zápisy sú vypnuté, história sa zachováva.
 V35 runtime zákaz dopĺňa odstránené application metódy. Migration owner môže obnovovať históriu.
 Existujúce MANUAL_TAKEOVER a bookingy s manuálnymi ponukami sa automaticky neprideľujú;
 historické neprijaté ponuky nie sú akčné. Historické prijaté jazdy používajú svoje pôvodné receipts.

@@ -105,7 +105,6 @@ class DispatchAcceptanceIntegrationTest {
     @Autowired private MutableClock clock;
     @Autowired private BookingService bookings;
     @Autowired private org.springframework.transaction.PlatformTransactionManager transactions;
-    @Autowired private eu.taxido.backend.fleet.application.FleetService fleets;
     @MockitoSpyBean private eu.taxido.backend.bookings.repository.BookingRepository bookingRepository;
     @MockitoSpyBean private eu.taxido.backend.vehicles.repository.VehicleAuditRepository vehicleAudits;
     @MockitoSpyBean private eu.taxido.backend.dispatch.repository.DispatchRepository offers;
@@ -591,9 +590,8 @@ class DispatchAcceptanceIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings={"offline","assignment","vehicleActive","providerReview","fleetAffiliation","fleetActivity"})
+    @ValueSource(strings={"offline","assignment","vehicleActive","providerReview"})
     void eligibilityUpdatesInvalidateOrRefreshCurrentOfferWithoutAWorker(String change) throws Exception {
-        String fleet=change.startsWith("fleet")?attachFleet():null;
         migration.update("UPDATE taxido.realtime_policy SET enabled=true");
         var offer=offer();
         String watermark=withActor(driver,()->replay.snapshot(RealtimeReplay.Role.DRIVER,()->dispatch.own(offer.offerId()))).watermark();
@@ -606,15 +604,6 @@ class DispatchAcceptanceIntegrationTest {
                 UUID intent=runtime.queryForObject("SELECT intent_id FROM taxido.payment_record WHERE booking_id=?",UUID.class,UUID.fromString(bookingId));
                 app.getBean(eu.taxido.backend.payments.repository.GoPayOperationRepository.class).disposition(intent,"REVIEW");
             }
-            case "fleetActivity" -> assertThat(post("/api/v1/admin/fleets/"+fleet+"/activity",Map.of("active",false,"reason","Isolated test"),admin,null).statusCode()).isEqualTo(200);
-            case "fleetAffiliation" -> withAdmin(()->{
-                new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(status->{
-                    drivers.endAssignment(driverId);
-                    UUID affiliation=runtime.queryForObject("SELECT id FROM taxido.fleet_driver_affiliation WHERE driver_id=? AND ended_at IS NULL",UUID.class,driverId);
-                    fleets.endAffiliation(UUID.fromString(fleet),eu.taxido.backend.fleet.domain.FleetAffiliation.Resource.DRIVER,affiliation,"Isolated test");
-                });
-                return null;
-            });
             default -> throw new AssertionError(change);
         }
         assertThat(tree(getOffer(offer.offerId(),driver)).get("actionable").asBoolean()).isFalse();
@@ -623,8 +612,6 @@ class DispatchAcceptanceIntegrationTest {
         assertThat(events).allSatisfy(event->assertThat(event.aggregateId()).isEqualTo(offer.offerId()));
         var revisions=events.stream().map(RealtimeEvent::aggregateRevision).toList();
         switch(change) {
-            case "fleetActivity" -> assertThat(revisions).isEmpty();
-            case "fleetAffiliation" -> assertThat(revisions).containsExactly(2L,3L);
             default -> assertThat(revisions).containsExactly(2L);
         }
     }
@@ -633,66 +620,6 @@ class DispatchAcceptanceIntegrationTest {
         var page=withActor(actor,()->replay.replay(RealtimeReplay.Role.DRIVER,watermark,20));
         assertThat(page.status()).isEqualTo(RealtimeReplay.ReplayStatus.OK);
         return page.events();
-    }
-
-    @Test void fleetActivityRecoveryUsesPhysicalOfferStatusWhileReplayIsHealthy() throws Exception {
-        String path="/api/v1/admin/fleets/"+attachFleet()+"/activity";
-        var foreign=seed("fleet-foreign-driver@example.test","DRIVER",passwords.encode(PASSWORD));
-        readyDriver(foreign,"BA456CD");
-        migration.update("UPDATE taxido.realtime_policy SET enabled=true");
-        clock.now=databaseNow();
-        var offer=offer();
-        var baseline=withActor(driver,()->replay.snapshot(RealtimeReplay.Role.DRIVER,()->dispatch.own(offer.offerId())));
-        assertThat(baseline.value().actionable()).isTrue();
-        assertThat(getOffer(offer.offerId(),foreign).statusCode()).isEqualTo(404);
-        var recovery=new OfferRecoveryContractTest.Recovery();
-        recovery.observe(baseline.value().status(),baseline.value().actionable(),
-                Duration.between(baseline.value().serverNow(),baseline.value().expiresAt()).toMillis(),0,0);
-        var stream=outboxState();
-        assertThat(recovery.canRespond(0)).isTrue();
-
-        assertThat(post(path,Map.of("active",false,"reason","Isolated test"),admin,null).statusCode()).isEqualTo(200);
-        assertThat(driverEvents(driver,baseline.watermark())).isEmpty();
-        clock.now=offer.createdAt().plusSeconds(5);
-        var first=recovery.begin(5_000);
-        var inactive=readOwnOffer(offer.offerId());
-        assertThat(inactive.status()).isEqualTo("OFFERED");
-        assertThat(inactive.effectiveStatus()).isEqualTo("REVOKED");
-        assertThat(inactive.actionable()).isFalse();
-        assertThat(recovery.complete(first,inactive.status(),inactive.actionable(),
-                Duration.between(inactive.serverNow(),inactive.expiresAt()).toMillis(),5_000)).isTrue();
-        assertThat(recovery.canRespond(5_000)).isFalse();
-
-        assertThat(post(path,Map.of("active",true),admin,null).statusCode()).isEqualTo(200);
-        assertThat(driverEvents(driver,baseline.watermark())).isEmpty();
-        assertThat(outboxState()).isEqualTo(stream);
-        assertThat(recovery.begin(9_999)).isNull();
-        clock.now=offer.createdAt().plusSeconds(10);
-        var second=recovery.begin(10_000);
-        var active=readOwnOffer(offer.offerId());
-        assertThat(active.status()).isEqualTo("OFFERED");
-        assertThat(active.effectiveStatus()).isEqualTo("OFFERED");
-        assertThat(active.actionable()).isTrue();
-        assertThat(recovery.complete(second,active.status(),active.actionable(),
-                Duration.between(active.serverNow(),active.expiresAt()).toMillis(),10_000)).isTrue();
-        assertThat(recovery.canRespond(10_000)).isTrue();
-        assertOffers(1,1);
-
-        assertThat(decline(offer.offerId(),driver).statusCode()).isEqualTo(200);
-        var committed=outboxState();
-        var terminal=readOwnOffer(offer.offerId());
-        assertThat(terminal.status()).isEqualTo("DECLINED");
-        recovery.observe(terminal.status(),terminal.actionable(),5_000,10_000,10_000);
-        assertThat(recovery.canRespond(10_000)).isFalse();
-        assertThat(recovery.begin(10_000)).isNull();
-        assertThat(recovery.begin(15_000)).isNull();
-        assertThat(driverEvents(driver,baseline.watermark())).singleElement().satisfies(event->{
-            assertThat(event.aggregateId()).isEqualTo(offer.offerId());
-            assertThat(event.aggregateRevision()).isEqualTo(2L);
-        });
-        assertThat(decline(offer.offerId(),driver).statusCode()).isEqualTo(200);
-        assertThat(getOffer(offer.offerId(),foreign).statusCode()).isEqualTo(404);
-        assertThat(outboxState()).isEqualTo(committed);
     }
 
     private eu.taxido.backend.dispatch.application.OfferView readOwnOffer(UUID offer) throws Exception {
@@ -766,10 +693,9 @@ class DispatchAcceptanceIntegrationTest {
         }
         int audits=count("dispatch_offer_audit");assertThat(accept(o.offerId(),driver).statusCode()).isEqualTo(409);assertThat(count("dispatch_offer_audit")).isEqualTo(audits);assertThat(count("dispatch_capacity_reservation")).isZero();assertThat(offerState()).isNotEqualTo("ACCEPTED");
     }
-    @ParameterizedTest @ValueSource(strings={"account","role","pending","suspended","offline","assignment","vehicleActive","vehicleApproval","category","fleet"})
+    @ParameterizedTest @ValueSource(strings={"account","role","pending","suspended","offline","assignment","vehicleActive","vehicleApproval","category"})
     void rechecksAllCurrentEligibilityAtAcceptance(String cause) throws Exception {
-        String fleet=cause.equals("fleet")?attachFleet():null;var o=offer();
-        if(fleet!=null)assertThat(post("/api/v1/admin/fleets/"+fleet+"/activity",Map.of("active",false,"reason","Isolated test"),admin,null).statusCode()).isEqualTo(200);else invalidate(cause);
+        var o=offer();invalidate(cause);
         assertThat(accept(o.offerId(),driver).statusCode()).isIn(401,403,409);assertUnassigned();assertOffers(1,1);
     }
     @Test void onePendingOfferPreventsCompetingBookingAndDriverOffers() throws Exception {
@@ -825,9 +751,9 @@ class DispatchAcceptanceIntegrationTest {
         assertUnassigned();assertThat(runtime.queryForList("SELECT status FROM taxido.dispatch_offer",String.class)).containsOnly("OFFERED");assertThat(count("dispatch_offer_audit")).isEqualTo(count("dispatch_offer"));
         assertThat(accept(o.offerId(),driver).statusCode()).isEqualTo(200);assertIntegrity();
     }
-    @ParameterizedTest @ValueSource(strings={"cancel","decline","driver","vehicle","vehicleActive","assignment","fleet"})
+    @ParameterizedTest @ValueSource(strings={"cancel","decline","driver","vehicle","vehicleActive","assignment"})
     void acceptanceLocksSerializeConflictingOperationsUntilCommit(String change) throws Exception {
-        String fleet=change.equals("fleet")?attachFleet():null;var o=offer();var entered=new CountDownLatch(1);var release=new CountDownLatch(1);var pid=new java.util.concurrent.atomic.AtomicInteger();
+        var o=offer();var entered=new CountDownLatch(1);var release=new CountDownLatch(1);var pid=new java.util.concurrent.atomic.AtomicInteger();
         doAnswer(i->{pid.set(runtime.queryForObject("SELECT pg_backend_pid()",Integer.class));entered.countDown();assertThat(release.await(10,TimeUnit.SECONDS)).isTrue();return i.callRealMethod();}).when(offers).reserve(any(),any(),any());
         try(var pool=Executors.newFixedThreadPool(2)) {
             var acceptance=pool.submit(()->accept(o.offerId(),driver));assertThat(entered.await(10,TimeUnit.SECONDS)).isTrue();
@@ -838,7 +764,6 @@ class DispatchAcceptanceIntegrationTest {
                 case "vehicle" -> post("/api/v1/admin/vehicles/"+vehicleId+"/suspend",Map.of("reason","Isolated test"),admin,null);
                 case "vehicleActive" -> post("/api/v1/admin/vehicles/"+vehicleId+"/activity",Map.of("active",false),admin,null);
                 case "assignment" -> post("/api/v1/admin/drivers/"+driverId+"/vehicle-assignments/current/end",null,admin,null);
-                case "fleet" -> post("/api/v1/admin/fleets/"+fleet+"/activity",Map.of("active",false,"reason","Isolated test"),admin,null);
                 default -> throw new AssertionError(change);
             });
             try {awaitBlockedBy(pid.get());assertThat(mutation.isDone()).isFalse();}finally {release.countDown();}
@@ -943,20 +868,15 @@ class DispatchAcceptanceIntegrationTest {
         }finally {release.countDown();}
         assertAssigned(first.offerId());assertThat(runtime.queryForObject("SELECT status FROM taxido.dispatch_offer WHERE id=?",String.class,secondOffer.offerId())).isEqualTo("OFFERED");
     }
-    @ParameterizedTest @ValueSource(strings={"driver","vehicle","assignment","fleetRemoval"})
+    @ParameterizedTest @ValueSource(strings={"driver","vehicle","assignment"})
     void eligibilityMutationCommittedWhileAcceptanceWaitsIsRevalidated(String change) throws Exception {
-        String fleet=change.equals("fleetRemoval")?attachFleet():null;var o=offer();var changed=new CountDownLatch(1);var release=new CountDownLatch(1);var pid=new java.util.concurrent.atomic.AtomicInteger();
+        var o=offer();var changed=new CountDownLatch(1);var release=new CountDownLatch(1);var pid=new java.util.concurrent.atomic.AtomicInteger();
         try(var pool=Executors.newFixedThreadPool(2)) {
             var mutation=pool.submit(()->withAdmin(()->new org.springframework.transaction.support.TransactionTemplate(transactions).execute(s->{
                 switch(change) {
                     case "driver" -> drivers.suspend(driverId,"Isolated test");
                     case "vehicle" -> vehiclesSuspend();
                     case "assignment" -> drivers.endAssignment(driverId);
-                    case "fleetRemoval" -> {
-                        drivers.endAssignment(driverId);
-                        UUID affiliation=runtime.queryForObject("SELECT id FROM taxido.fleet_driver_affiliation WHERE driver_id=? AND ended_at IS NULL",UUID.class,driverId);
-                        fleets.endAffiliation(UUID.fromString(fleet),eu.taxido.backend.fleet.domain.FleetAffiliation.Resource.DRIVER,affiliation,"Isolated test");
-                    }
                     default -> throw new AssertionError(change);
                 }
                 pid.set(runtime.queryForObject("SELECT pg_backend_pid()",Integer.class));changed.countDown();
@@ -966,7 +886,7 @@ class DispatchAcceptanceIntegrationTest {
             try {awaitBlockedBy(pid.get());}finally {release.countDown();}
             mutation.get(10,TimeUnit.SECONDS);assertThat(acceptance.get(10,TimeUnit.SECONDS).statusCode()).isEqualTo(409);
         }finally {release.countDown();}
-        assertUnassigned();assertOffers(1,1);if(fleet!=null)assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.fleet_driver_affiliation WHERE ended_at IS NOT NULL",Integer.class)).isEqualTo(1);
+        assertUnassigned();assertOffers(1,1);
     }
     @Autowired private eu.taxido.backend.vehicles.application.VehicleService vehicles;
     private void vehiclesSuspend() {vehicles.suspend(vehicleId,"Isolated test");}
@@ -1010,10 +930,6 @@ class DispatchAcceptanceIntegrationTest {
         assertThat(post("/api/v1/admin/drivers/"+id+"/vehicle-assignments",Map.of("vehicleId",vid),admin,null).statusCode()).isEqualTo(201);
         var principal=identities.authenticate(tokens.hash(admin.token()),clock.now).orElseThrow();org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(principal,null,List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN"))));
         try{drivers.setOnline(id,true);}finally{org.springframework.security.core.context.SecurityContextHolder.clearContext();}return id;
-    }
-    private String fleet()throws Exception{var result=post("/api/v1/admin/fleets",Map.of("name","Isolated test fleet"),admin,null);assertThat(result.statusCode()).isEqualTo(201);String id=tree(result).get("fleetId").asString();assertThat(post("/api/v1/admin/fleets/"+id+"/activity",Map.of("active",true),admin,null).statusCode()).isEqualTo(200);return id;}
-    private String attachFleet()throws Exception {
-        assertThat(post("/api/v1/admin/drivers/"+driverId+"/vehicle-assignments/current/end",null,admin,null).statusCode()).isEqualTo(204);String id=fleet();assertThat(post("/api/v1/admin/fleets/"+id+"/drivers",Map.of("driverId",driverId),admin,null).statusCode()).isEqualTo(201);assertThat(post("/api/v1/admin/fleets/"+id+"/vehicles",Map.of("vehicleId",vehicleId),admin,null).statusCode()).isEqualTo(201);assertThat(post("/api/v1/admin/drivers/"+driverId+"/vehicle-assignments",Map.of("vehicleId",vehicleId),admin,null).statusCode()).isEqualTo(201);return id;
     }
     private void invalidate(String cause)throws Exception {
         if(cause.equals("account"))migration.update("UPDATE taxido.identity_account SET state='DISABLED' WHERE id=?",driver.id());

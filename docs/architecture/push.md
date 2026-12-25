@@ -37,7 +37,7 @@ výsledok. `UNIQUE(offer_id,event_type)` a `UNIQUE(booking_id,event_type)` ohran
 opakovanom volaní. Rollback zahŕňa event aj delivery. Po commite zostávajú trvalé.
 
 Notifications používa aplikačné porty `PushOfferAccess`, `PushBookingAccess` a `PushPaymentAccess`.
-Business lock ordering Fleet → Accounts → Booking → Driver/Vehicle → Offer ostáva zachovaný.
+Business lock ordering Zámok priradenia → Accounts → Booking → Driver/Vehicle → Offer ostáva zachovaný.
 Outbox zápis nepreberá registračný advisory lock. Sieťový provider odmietne volanie v DB transakcii.
 
 DB constraint viaže Customer event na `(booking_id,owner_account_id)`, Driver offer na `(offer_id,driver_id)`

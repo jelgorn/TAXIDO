@@ -144,7 +144,6 @@ class SecurityConfiguration {
                         // Own data only; a signed-in account becomes a driver by completing these.
                         .requestMatchers("/api/v1/driver-registration", "/api/v1/driver-registration/**").authenticated()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
-                        .requestMatchers("/api/v1/fleets", "/api/v1/fleets/**").authenticated()
                         .requestMatchers("/api/v1/driver/**").hasRole("DRIVER")
                         .anyRequest().denyAll())
                 .exceptionHandling(exceptions -> exceptions

@@ -42,7 +42,7 @@ Výsledok každej položky PASS/FAIL/BLOCKED/NEOVERENÉ, skutočné trvanie, oč
 1. Čistá inštalácia podpísanej staging app; login/refresh, server revocation a logout.
    Overiť Keystore ciphertext, príslušnosť účtu, neprítomnosť plaintext credentials a vypnutý backup;
    hardware-backed podporu zmerať na konkrétnom zariadení, nepredpokladať ju.
-2. Schválený driver/vehicle/Fleet → ONLINE → vedomý MD02 START. Presná aj približná location permission;
+2. Schválený driver/vehicle → ONLINE → vedomý MD02 START. Presná aj približná location permission;
    Android13+ notification grant/deny/channel-block. ONLINE bez receipt nesmie znamenať GPS READY.
 3. GPS v pohybe: accuracy, observedAt/receivedAt freshness a matchability agregáty.
    Po GPS off, permission revoke, OFFLINE a STOP nesmú pribúdať uploady; prirodzená expiry odstráni eligibility.
