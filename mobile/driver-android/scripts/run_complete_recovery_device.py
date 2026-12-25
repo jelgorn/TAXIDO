@@ -3,7 +3,7 @@
 The fixture must run with TAXIDO_STATE_RECOVERY_SERIES=yes (no DEMO flags) and is restarted for every run.
 It books each ride through the public Customer API; its relay alone injects the COMPLETE faults:
 a committed COMPLETE whose reply is lost, and a COMPLETE request that never reaches Spring.
-The first process resolves RIDES stored intents by the explicit retry; the next one is resolved after process death.
+A lost reply must close by itself; an undelivered request is retried explicitly, the last one after process death.
 """
 import argparse, hashlib, json, pathlib, re, subprocess, threading, time, urllib.request
 
@@ -105,8 +105,9 @@ def main(serial, avd, apk_root, rides, out):
         second = instrument('retriesStoredCompleteAfterProcessDeathAndReturnsOnline', 'complete-recovery-second.log')
         print('Driver restored process', 'PASS' if second else 'FAIL', flush=True)
         total = rides + 2
-        dropped = sum(1 for ride in range(1, rides + 1) if ride % 4 == 0)
-        lost = rides - dropped + 1
+        undelivered = sum(1 for ride in range(1, rides + 1) if ride % 4 == 0)
+        lost = rides - undelivered
+        dropped = undelivered + 1  # plus the request left stored across the process replacement
         final = control(f'/c/series/focused-final/{total}/{lost}/{dropped}')
         logs = adb('logcat', '-d').decode('utf-8', errors='replace')
         assert not any(value in logs for value in fixture.values())

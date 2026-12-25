@@ -238,12 +238,10 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
         control(c, "/c/series/fault/lose-complete")
         privacy.stage = "series-8-complete"
         awaitSlider("complete-confirmation"); compose.confirmCompletion()
-        // This second store instance reads beside the app's writer; a torn read is not an answer yet.
-        awaitStored("COMPLETE")
-        absent("Jazda dokončená")
-        // Records the retry trace of every attempt; a second attempt only adds evidence, the test still fails.
-        val retriedOnce = retryStoredComplete(c, 8)
-        record(8, "resolvedByExplicitRetry", retriedOnce)
+        // No tap: the ride's history confirms the commit and the app closes the command by itself.
+        finish(c, 8)
+        assertNull(storedOperation())
+        record(8, "resolvedByItself", true)
 
         // Ride 9: a clean ride right after the recovery, before the process is replaced.
         record(9, "scenario", "cleanAfterFaults")
@@ -256,7 +254,6 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
         assertEquals(pid, android.os.Process.myPid())
         File(context.noBackupFilesDir, "series-replacement.json").writeText(
             JSONObject().put("pid", pid).put("bookingId", booking).put("rides", rides).toString())
-        assertTrue("The confirmed COMPLETE retry of ride 8 did not resolve at the first attempt", retriedOnce)
     }
 
     @Test fun restoresTheRideAfterProcessReplacementAndTakesTheNext() {
@@ -301,7 +298,10 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
      */
     private fun precondition(ride: Int) = when (ride % 3) { 1 -> "network"; 2 -> "gps"; else -> "none" }
 
-    /** Drives one booked ride to a stored COMPLETE whose outcome the app does not know. */
+    /**
+     * Drives one booked ride into a COMPLETE fault. A lost reply must resolve by itself; a request that never
+     * reached Spring stays stored for the driver's retry.
+     */
     private fun completeWithUnknownOutcome(c: JSONObject, ride: Int, fault: String, history: String = "none") {
         record(ride, "scenario", "$history+$fault")
         when (history) {
@@ -333,6 +333,7 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
         // After a relay-only outage the action returns when the read backoff expires.
         record(ride, "completeEnabledAfterMillis", awaitSlider("complete-confirmation"))
         compose.confirmCompletion()
+        if (fault == "lose-complete") return
         awaitStored("COMPLETE")
         absent("Jazda dokončená")
     }
@@ -409,11 +410,13 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
         val pid = android.os.Process.myPid()
         val firstAttempt = mutableListOf<Boolean>()
         for (ride in 1..count) {
-            completeWithUnknownOutcome(c, ride, completeFault(ride), precondition(ride))
-            firstAttempt += retryStoredComplete(c, ride, expireAccess = ride % 3 == 0)
+            val fault = completeFault(ride)
+            completeWithUnknownOutcome(c, ride, fault, precondition(ride))
+            if (fault == "lose-complete") { finish(c, ride); assertNull(storedOperation()) }
+            else firstAttempt += retryStoredComplete(c, ride, expireAccess = ride % 3 == 0)
         }
-        // The next lost reply stays stored: the runner replaces this process.
-        completeWithUnknownOutcome(c, count + 1, "lose-complete")
+        // The next undelivered request stays stored: the runner replaces this process.
+        completeWithUnknownOutcome(c, count + 1, "drop-complete-request")
         assertEquals(pid, android.os.Process.myPid())
         File(context.noBackupFilesDir, "complete-recovery-replacement.json").writeText(JSONObject().put("pid", pid)
             .put("completePosts", control(c, "/c/series/state").getString("completePosts")).put("rides", rides).toString())

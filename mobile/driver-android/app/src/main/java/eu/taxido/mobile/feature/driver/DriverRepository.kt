@@ -190,7 +190,8 @@ class DriverRepository(val auth: AuthRepository, val identity: Identity, val epo
         ActiveRideJson.abort(request("GET", "$root/bookings/${requireNotNull(intent.bookingId)}/abort"), intent, originalCommand = false)
     }
     /** History holds only finished rides: completed, or ended early by this Driver or by support. */
-    suspend fun endedInHistory(bookingId: UUID): Boolean = absent { historyDetail(bookingId) } != null
+    suspend fun endedInHistory(bookingId: UUID): Boolean = finishedRide(bookingId) != null
+    suspend fun finishedRide(bookingId: UUID): DriverHistoryRide? = absent { historyDetail(bookingId) }?.ride
     suspend fun offers(page: Int, size: Int = 20): OfferPage {
         val started = elapsedNanos()
         return DriverJson.page(request("GET", "$root/offers", query = OfferQuery(page, size)), page, size, started)

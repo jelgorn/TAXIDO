@@ -61,6 +61,7 @@ object DriverFixtures {
         var activeBody = RideFixtures.ride()
         var contactBody: String? = null
         var lifecycleBody = "{}"
+        var historyBody: String? = null
         var failure: Failure? = null
         var mutateFailure: Failure? = null
         var onRequest: (suspend (Call) -> Unit)? = null
@@ -104,6 +105,8 @@ object DriverFixtures {
                     val stamp = Instant.parse(observed)
                     """{"observedAt":"$stamp","receivedAt":"$stamp","expiresAt":"${stamp.plusSeconds(45)}"}"""
                 }
+                // Like the server: history knows a booking only once it has ended.
+                path.contains("/bookings/history/") -> historyBody ?: throw AuthException(Failure.NOT_FOUND)
                 path.contains("/bookings/") -> lifecycleBody
                 path.endsWith("/accept") -> acceptance
                 path.endsWith("/decline") -> offer("DECLINED")
