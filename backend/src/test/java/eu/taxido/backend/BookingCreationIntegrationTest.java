@@ -145,7 +145,7 @@ class BookingCreationIntegrationTest {
     @AfterAll static void stop() throws Exception {
         if(migrationSource!=null)migrationSource.destroy();
         ROUTING.close();
-        
+
     }
 
     @Test void quoteFromLocalGoogleRoutesCreatesSearchingCardBookingWithAllSnapshotsAndAudit() throws Exception {
@@ -405,7 +405,7 @@ class BookingCreationIntegrationTest {
 
 
     @Test void cardPersistsPaymentSnapshotAndAuthorizationAndOwnerScopedRead() throws Exception {
-        
+
         var response=processedIntent(key(),key(),customer);assertThat(response.statusCode()).isEqualTo(200);
         String id=tree(response).get("bookingId").asString();
         var payment=getPath(API+"/"+id+"/payment",customer);assertThat(payment.statusCode()).isEqualTo(200);assertThat(payment.headers().firstValue("Cache-Control")).contains("no-store");

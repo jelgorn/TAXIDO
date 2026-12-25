@@ -111,7 +111,7 @@ class BackendDemoIntegrationTest {
 
     @AfterAll static void cleanup() throws Exception {
         ROUTING.close();
-        
+
     }
 
     @Test void cleanDatabaseRegistrationToCompleteCapacityReuseAndSuspendedDriverAbort() throws Exception {

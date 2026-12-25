@@ -57,7 +57,7 @@ public class LocalDbGate {
         if (flyway.info().pending().length != 0) throw new AssertionError("Unexpected pending migrations");
         System.out.println("D2_FLYWAY_VALIDATION_MS=" + TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-validating));
         var versions = java.util.Arrays.stream(flyway.info().applied()).map(m -> m.getVersion().getVersion()).toList();
-        if (!versions.equals(java.util.stream.IntStream.rangeClosed(1, 73).filter(v -> v != 72).mapToObj(Integer::toString).toList()))
+        if (!versions.equals(java.util.stream.IntStream.rangeClosed(1, 73).mapToObj(Integer::toString).toList()))
             throw new AssertionError("V1-V73 required");
         System.out.println("D2_STAGE=RUNTIME_ACL");
         String file = Files.readString(Path.of("ops/staging/runtime-check.sql"));
