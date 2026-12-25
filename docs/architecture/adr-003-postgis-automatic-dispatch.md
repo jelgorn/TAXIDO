@@ -41,8 +41,8 @@ Ukončenie atómovo uzavrie booking, uvoľní kapacitu a zruší tracking opráv
 jazdy a po operátorskom zásahu je vodič offline, kým sa sám neprepne online. Samotná strata GPS, internetu
 ani timeout jazdu neukončí.
 
-Finančné vysporiadanie incidentu nie je schválené: kartová blokácia rozbehnutej jazdy sa automaticky
-nezaúčtuje, neuvoľní ani nevráti a platba ostane `REVIEW`. Rozbehnutú jazdu možno takto ukončiť iba pri
+Nedokončená jazda sa nikdy nezaúčtuje: ukončenie rozbehnutej jazdy uvoľní kartovú rezerváciu existujúcim VOID
+bez CAPTURE a bez zárobku vodiča. Účtovanie incidentov (čiastočná suma, poplatok) čaká na schválenie vlastníka. Rozbehnutú jazdu možno takto ukončiť iba pri
 GoPay SANDBOX blokácii; pri produkčnej platbe to odmieta backend aj DB (V72).
 
 ## Migrácia a dôsledky

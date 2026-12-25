@@ -12,7 +12,7 @@
 
 Pred odoslaním môže zákazník upraviť trasu alebo kategóriu. Od vytvárania zámeru počas nevyriešeného pokusu klient blokuje úpravy vrátane priameho otvorenia `/jazda` a `/jazda/vyber` v relácii s identifikovaným pokusom. Zákazník sa môže vrátiť k overovaniu. Pôvodný journal, idempotencia a podmienky `checkoutResolved` zostávajú v platnosti.
 
-Booking `EXPIRED` znamená „Nenašli sme vodiča“. Zákazník môže začať novú objednávku. Uvoľnenie rezervácie potvrdzuje finančný stav `VOIDED`, zatiaľ čo `AUTHORIZED` stále zobrazuje rezervovanú sumu. Expirácia samotného platobného zámeru má vlastný návrat do checkoutu.
+Booking `EXPIRED` znamená „Nenašli sme vodiča“. Zákazník môže začať novú objednávku. Uvoľnenie rezervácie potvrdzuje finančný stav `VOIDED`, zatiaľ čo `AUTHORIZED` pri ukončenej objednávke zobrazuje „Uvoľňujeme rezerváciu“ a po dokončenej jazde „Spracovávame platbu po jazde“. Expirácia samotného platobného zámeru má vlastný návrat do checkoutu.
 
 ## WEB-UX-PAYMENT-03
 
@@ -49,11 +49,11 @@ flowchart LR
 | `REJECTED` alebo `EXPIRED` s `checkoutResolved: true` | Návrat do checkoutu. Hláška rozlišuje zamietnutie, nedokončenie a vypršanie. Zákazník znova odsúhlasí použiteľnú cenu alebo výslovne vyžiada novú. |
 | `AUTHORIZED`, `CAPTURED`, `VOIDED`, `REFUNDED`, `RECONCILIATION_REQUIRED` na finančnom zázname objednávky | Sekundárne informácie v detaile. Aktívnosť, storno a dokončenie jazdy vychádzajú zo stavu Booking. |
 
-`/platba/navrat` smeruje na checkout bez query parametrov. Web číta vlastnený intent existujúcim GET plánovačom so single-flight, backoffom, `Retry-After` a 15-minútovým oknom. Backendový worker spracúva GoPay nezávisle od stránky. Existujúce SSE a REST obnovovanie detailu riadia zmeny už vzniknutej jazdy. Klientský tok platby neodosiela automatický opakovaný POST ani požiadavku reconcile.
+`/platba/navrat` smeruje na checkout bez query parametrov. Web číta vlastnený intent existujúcim GET plánovačom so single-flight, backoffom, `Retry-After`; po 15 minútach pokračuje raz za minútu. Backendový worker spracúva GoPay nezávisle od stránky. Existujúce SSE a REST obnovovanie detailu riadia zmeny už vzniknutej jazdy. Klientský tok platby neodosiela automatický opakovaný POST ani požiadavku reconcile.
 
 Pri neúspešnom pokuse sa po plnom návrate obnovuje objednávaná trasa, poradie bodov a kategória z existujúceho owner GET konkrétnej ponuky. Klient znova overí účet, ID a cenovú väzbu z journalu. Ak server už ponuku nemá, rozhranie ponúkne výslovný nový výber po finančnom uzavretí pokusu. Zobrazenie obnovených bodov používa všeobecné popisy, keď API nevrátilo pôvodný používateľský popis. Súradnice a prijatie ceny ostávajú v pamäti.
 
-Pri úplnej strate `sessionStorage` môže zákazník otvoriť vzniknutú jazdu cez vlastnený zoznam. Web bez identifikátora nepriradí rozpracovanú autorizáciu k používateľovi podľa návratovej URL. Pri neúplnom ochrannom zápise GET ostáva použiteľná cesta cez podporu. [Overenie](../STATUS.md).
+Pri úplnej strate `sessionStorage` môže zákazník otvoriť vzniknutú jazdu cez vlastnený zoznam. Web bez identifikátora nepriradí rozpracovanú autorizáciu k používateľovi podľa návratovej URL. Nový pokus server odmietne (`PAYMENT_RECOVERY_REQUIRED`), kým sa pôvodná platba neuzavrie; web odmietnutý pokus neukladá a ponechá checkout otvorený. [Overenie](../STATUS.md).
 
 ## Activation and product authority
 
@@ -201,7 +201,7 @@ separate real gate, and polling success alone cannot yield Scenario A PASS.
 | Late AUTHORIZED or eligibility invalidation | EXPIRED + durable VOID; no Booking from expired quote |
 | Persisted COMPLETED | Atomically enqueue full immutable-fare CAPTURE |
 | Verified PAID after eligible capture | CAPTURED receipt with settledAt. An existing Sandbox earning snapshot can project CONFIRMED. |
-| CANCELLED / EXPIRED / ABORTED with eligible authorization | Atomically enqueue one logical VOID. A verified CANCELED observation establishes VOIDED. |
+| CANCELLED / EXPIRED / ABORTED (including an incident after START) with eligible authorization | Atomically enqueue one logical VOID. A verified CANCELED observation establishes VOIDED. |
 | Terminal booking with a pending CAPTURE or observed PAID | Existing captured receipt stays authoritative. Otherwise payment remains in REVIEW. The enqueue and worker guards prevent a competing VOID. |
 | Approved ADMIN full refund of captured completed fare | Durable REFUND; only verified REFUNDED establishes full refund |
 | ACCEPTED / FINISHED operation reply | Never settlement proof; status inquiry still required |
@@ -217,6 +217,9 @@ separate real gate, and polling success alone cannot yield Scenario A PASS.
   for that attempt. OAuth failure or an unsuccessful prerequisite STATUS permits up to three
   claims for the same operation, with 3- and 6-second delays. Eligibility and admission are checked
   afresh. A preflight retry uses the original CREATE consent and records AUTHORIZE_STARTED once.
+  The three-claim limit applies to CREATE, whose consent ends with the quote. An unsent CAPTURE, VOID
+  or approved REFUND keeps retrying with a delay growing from 3 s to 30 min (V75, 200 claims at most);
+  CAPTURE still stops at its four-day eligibility.
 - When the active CREATE claim proves NOT_SENT and local validation fails or three claims are
   exhausted, an unbound UNKNOWN intent becomes REJECTED and the original operation becomes FAILED
   with NOT_SENT and the failure reason. The same transaction records the local AUTHORIZE_RESULT
@@ -234,7 +237,10 @@ separate real gate, and polling success alone cannot yield Scenario A PASS.
   episode releases its budget. Failed booking binding retains that budget and a later attempt first
   requires fresh AUTHORIZED proof. The values suit the 3/8-second transport limits and controlled
   DEMO. They are local policy values and carry no provider SLA.
-- On STATUS exhaustion, REVIEW records a reason and stops due polling. A known-ID notification can
+- On STATUS exhaustion, REVIEW records a reason and stops the fast polling. The worker then continues
+  with single slow reads for 14 days from intent creation: every 15 seconds at first, growing with the age of
+  the payment to once an hour. No callback, operator or client is needed for the original operation to settle. A captured payment
+  is read once a day in the same period to find a refund made outside TAXIDO. A known-ID notification can
   schedule a single authenticated read from REVIEW (coalesced by payment and minute). An ADMIN
   evidence submission can also schedule one read, subject to the private admission policy.
   Both share the existing STATUS operation, and an inconclusive probe returns to REVIEW with the
@@ -242,7 +248,9 @@ separate real gate, and polling success alone cannot yield Scenario A PASS.
 - GoPay v3 STATUS requires a payment ID. The stable UUID order number is verified in the response,
   along with ID, environment, merchant, amount and EUR. When a CREATE response is lost, the
   unbound callback ID alone cannot correlate the operation. Authorized reconciliation uses the
-  merchant records or GoPay support to obtain a candidate ID. See the [operator runbook](../operations/gopay-sandbox.md#txd-005006-operator-recovery).
+  merchant records or GoPay support to obtain a candidate ID. The hosted URL was lost with the response,
+  so nobody can pay it: when the quote expires the intent becomes EXPIRED and stops blocking the
+  customer, while the CREATE stays in REVIEW. Later AUTHORIZED evidence is voided. See the [operator runbook](../operations/gopay-sandbox.md#txd-005006-operator-recovery).
 
 ### PAY-08 confirmed settlement and STATUS replay
 
@@ -258,7 +266,7 @@ already confirms its effect.
 | AUTHORIZED | RECONCILIATION_REQUIRED | Initial indeterminate mutation when neither capture nor void is confirmed |
 | AUTHORIZED or RECONCILIATION_REQUIRED without settledAt | CAPTURED | Verified PAID, original CAPTURE and COMPLETED booking |
 | AUTHORIZED or RECONCILIATION_REQUIRED without settledAt | VOIDED | Verified CANCELED, original eligible VOID and no capture |
-| CAPTURED or legacy RECONCILIATION_REQUIRED with settledAt | REFUNDED | Verified REFUNDED for the existing approved full REFUND. The original capture event and settledAt remain. |
+| CAPTURED or legacy RECONCILIATION_REQUIRED with settledAt | REFUNDED | Verified REFUNDED, for the approved full REFUND or a refund made outside TAXIDO. The original capture event and settledAt remain. |
 | Legacy RECONCILIATION_REQUIRED with settledAt | CAPTURED | Stored captured fact and original CAPTURE event support a one-time projection repair while processing a fenced result |
 
 CAPTURED keeps its financial status through uncertain REFUND. UNKNOWN and REVIEW remain visible
@@ -266,7 +274,9 @@ through operation state and receipt reconciliation. VOIDED and REFUNDED are term
 states. Matching replays can record a new observation without a receipt revision. Older states
 incompatible with confirmed facts are retained as observations while the trusted financial
 projection stays in place. CANCELED after capture, or PAID/refund evidence after void, records
-REVIEW. External refund projection remains [#28](https://github.com/jelgorn/TAXIDO/issues/28).
+REVIEW. A verified full REFUNDED without an own REFUND operation (made in the GoPay portal) moves the
+captured receipt and the driver earning to REFUNDED; its event references the observation UUID and no
+refund request is sent. PARTIALLY_REFUNDED stays in REVIEW.
 
 CAPTURE, VOID and REFUND use the original mutation UUID as `payment_event.adapter_reference`
 and SHA-256 of `operation:mutation UUID` as `key_hash`, even when STATUS delivers the first

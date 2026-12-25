@@ -170,7 +170,7 @@ class RidePresentationDeviceTest {
         compose.runOnIdle { state.value = state.value.copy(detail = cancelled.copy(payment = cancelled.payment?.copy(status = "VOIDED"))) }
         // VOIDED is shown as a released reservation that was not settled; never as a confirmed payment or a provider failure.
         compose.onNodeWithText("Rezervácia sumy bola uvoľnená. Úhrada nebola zúčtovaná.").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Zaplatené kartou", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Platba úspešná", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Hotovo").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         compose.runOnIdle { assertTrue(home) }
     }

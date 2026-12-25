@@ -63,6 +63,16 @@ class GoPayTestConfiguration {
     // Provider facts survive application restarts, as they do outside the test JVM.
     private static final ConcurrentHashMap<String,GoPayPaymentGateway.Payment> payments=new ConcurrentHashMap<>();
     private static final AtomicLong ids=new AtomicLong(4000000000L);
+    /** Browser-gate faults; the defaults leave every other suite unchanged. */
+    static volatile GoPayPaymentGateway.State forcedCreateState;
+    static volatile boolean loseCreate,holdCapture;
+    private static final java.util.Set<String> heldCaptures=ConcurrentHashMap.newKeySet();
+    /** The provider accepted the capture earlier; it now reports the payment as paid. */
+    static void releaseCaptures() {
+        holdCapture=false;
+        heldCaptures.forEach(id->payments.computeIfPresent(id,(key,p)->new GoPayPaymentGateway.Payment(p.id(),p.order(),p.amountCents(),p.currency(),GoPayPaymentGateway.State.PAID,p.checkoutUrl())));
+        heldCaptures.clear();
+    }
     @Bean @Primary GoPayConfiguration verifiedSandboxFixture() {
         var config=mock(GoPayConfiguration.class);
         when(config.enabled()).thenReturn(true);when(config.checkoutEnabled()).thenReturn(true);
@@ -80,8 +90,9 @@ class GoPayTestConfiguration {
         var gateway=mock(GoPayPaymentGateway.class);
         when(gateway.create(any(),anyLong(),anyString())).thenAnswer(call->{
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            if(loseCreate)throw new IllegalStateException("Controlled lost CREATE response");
             String id=Long.toString(ids.incrementAndGet());
-            var p=new GoPayPaymentGateway.Payment(id,call.getArgument(0),call.getArgument(1),"EUR",initial,URI.create("https://gw.sandbox.gopay.com/gw/v3/checkout?token=isolated-fixture"));
+            var p=new GoPayPaymentGateway.Payment(id,call.getArgument(0),call.getArgument(1),"EUR",forcedCreateState==null?initial:forcedCreateState,URI.create("https://gw.sandbox.gopay.com/gw/v3/checkout?token=isolated-fixture"));
             payments.put(id,p);return p;
         });
         when(gateway.status(anyString(),any(),anyLong())).thenAnswer(call->{
@@ -92,7 +103,8 @@ class GoPayTestConfiguration {
         for(var state:java.util.List.of(GoPayPaymentGateway.State.PAID,GoPayPaymentGateway.State.CANCELED,GoPayPaymentGateway.State.REFUNDED)) {
             org.mockito.stubbing.Answer<GoPayPaymentGateway.Receipt> answer=call->{
                 assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();String id=call.getArgument(0);
-                payments.compute(id,(key,p)->new GoPayPaymentGateway.Payment(p.id(),p.order(),p.amountCents(),p.currency(),state,p.checkoutUrl()));
+                if(holdCapture && state==GoPayPaymentGateway.State.PAID)heldCaptures.add(id);
+                else payments.compute(id,(key,p)->new GoPayPaymentGateway.Payment(p.id(),p.order(),p.amountCents(),p.currency(),state,p.checkoutUrl()));
                 return new GoPayPaymentGateway.Receipt(id,GoPayPaymentGateway.Result.ACCEPTED);
             };
             if(state==GoPayPaymentGateway.State.PAID)when(gateway.capture(anyString())).thenAnswer(answer);

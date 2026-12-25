@@ -5,15 +5,19 @@ import eu.taxido.customer.core.network.PaymentIntentRequest
 import eu.taxido.customer.feature.booking.PaymentIntentJson
 import eu.taxido.customer.feature.booking.PaymentIntentStatus
 import java.util.UUID
+import kotlinx.coroutines.launch
 import org.junit.Assert.*
 import org.junit.Test
 
 class PaymentIntentTest {
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    @Test fun exhaustedForegroundBudgetStopsReadsAndReportsPauseWithoutAMutation() = kotlinx.coroutines.test.runTest {
-        var reads = 0; var paused = false
-        eu.taxido.customer.feature.booking.pollCheckout({ reads++ }, { paused = true })
-        assertEquals(300, reads); assertTrue(paused); assertEquals(900000, testScheduler.currentTime)
+    @Test fun openCheckoutKeepsReadingSlowlyAfterTheFastWindow() = kotlinx.coroutines.test.runTest {
+        var reads = 0
+        val polling = launch { eu.taxido.customer.feature.booking.pollCheckout { reads++ } }
+        testScheduler.advanceTimeBy(900_001); assertEquals(300, reads)
+        testScheduler.advanceTimeBy(29_998); assertEquals(300, reads)
+        testScheduler.advanceTimeBy(3_600_001); assertEquals(420, reads)
+        polling.cancel()
     }
     private val id = UUID.fromString("01ae7e41-04cf-4125-92aa-973608b5b4e2")
     private val quote = UUID.fromString("648bda1d-10f8-4380-afc7-fd980efb1094")

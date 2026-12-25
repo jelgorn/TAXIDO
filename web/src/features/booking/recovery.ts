@@ -80,7 +80,7 @@ export class BookingRecovery {
   beginRead(record: RecoveryRecord) {
     const records=this.read(), saved=records.find(r=>r.accountId===record.accountId);
     if (!saved || saved.state==="expired" || saved.idempotencyKey!==record.idempotencyKey || saved.intentId!==record.intentId) throw blocked();
-    if (saved.readAttempt) throw new ApiError(0,"BOOKING_RECOVERY_PAUSED");
+    // A marker left by a reload or a lost response is replaced: the read is safe to repeat and the old one can no longer complete.
     if (this.now() < (saved.retryAfterUntil ?? 0)) throw new ApiError(429,"BOOKING_RECOVERY_COOLDOWN");
     const next={ ...saved, readAttempt:crypto.randomUUID() };
     this.write(records.map(r=>r===saved?next:r));

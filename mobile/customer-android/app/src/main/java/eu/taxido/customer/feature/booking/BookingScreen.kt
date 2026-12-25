@@ -36,9 +36,10 @@ import eu.taxido.customer.feature.route.RouteState
 import eu.taxido.customer.feature.route.displayName
 import eu.taxido.customer.feature.route.stopLines
 
-internal suspend fun pollCheckout(read: () -> Unit, exhausted: () -> Unit) {
+/** Fast while the customer is paying, then unhurried: an open payment is never left waiting for a tap. */
+internal suspend fun pollCheckout(read: () -> Unit) {
     repeat(300) { delay(3000); read() }
-    exhausted()
+    while (true) { delay(30_000); read() }
 }
 
 private fun launchGateway(context: android.content.Context, url: java.net.URI): Boolean = try {
@@ -52,7 +53,6 @@ fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState,
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var launchFailed by remember(state.pending?.key) { mutableStateOf(false) }
-    var pollingPaused by remember(state.pending?.key) { mutableStateOf(false) }
     // The gateway opens by itself only for an intent created in this screen session; a restored one waits for the customer.
     var created by rememberSaveable { mutableStateOf(false) } // set by this screen's own create/replay, never by a restore
     var opened by rememberSaveable(state.payment?.id?.toString()) { mutableStateOf(false) }
@@ -63,8 +63,7 @@ fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState,
     }
     LaunchedEffect(state.pending?.intentId, lifecycle) {
         if (state.pending != null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            pollingPaused = false
-            pollCheckout(model::restore) { pollingPaused = true }
+            pollCheckout(model::restore)
         }
     }
     if (state.committing) created = true
@@ -84,20 +83,17 @@ fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState,
     // Only a command in flight holds the customer here; a background read continues without the screen.
     val leave = { if (!state.committing) back() }
     BackHandler { leave() }
-    var replay by remember(state.pending?.key) { mutableStateOf(false) }
     // A check the customer asked for shows its progress; the periodic one stays silent.
     var asked by remember(state.pending?.key) { mutableStateOf(false) }
     LaunchedEffect(state.busy) { if (!state.busy) asked = false }
-    if (replay && shown) AlertDialog(onDismissRequest = { replay = false }, title = { Text("Overiť pôvodnú objednávku?") },
-        text = { Text("Odošleme znova tú istú objednávku. Druhá jazda ani druhá platba tým nevznikne.") },
-        confirmButton = { TaxidoButton("Opätovne odoslať pôvodnú objednávku", { replay = false; model.replay() }, enabled = !state.busy) },
-        dismissButton = { TaxidoButton("Späť", { replay = false }, variant = TaxidoButtonVariant.TEXT) })
     Column(Modifier.fillMaxSize()) {
     TaxidoTopBar(if (state.booking != null) "Objednávka je potvrdená" else if (!confirming) "Overenie objednávky" else "Potvrďte svoju jazdu", leave)
     TaxidoFormLayout("", "", showBrand = false) {
         state.failure?.let {
             TaxidoFormFeedback(if (it == Failure.STORAGE) "Uložená objednávka sa nedá overiť, preto teraz nemôžete objednať ďalšiu. Skontrolujte Moje jazdy alebo kontaktujte podporu. Odinštalovanie aplikácie objednávku nezruší."
                 else if (state.code == "QUOTE_EXPIRED") "Cenová ponuka už neplatí. Vráťte sa na trasu a vyžiadajte novú cenu."
+                else if (state.code == "PAYMENT_RECOVERY_REQUIRED") stringResource(R.string.payment_previous_open)
+                else if (state.code == "INTENT_NOT_FOUND" && state.pending == null) stringResource(R.string.payment_never_created)
                 else it.message(), TaxidoFeedbackTone.ERROR)
             if (it == Failure.STORAGE) eu.taxido.customer.core.ui.SupportContact()
         }
@@ -107,14 +103,14 @@ fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState,
         state.payment?.let { payment ->
             if (payment.environment == "SANDBOX") TaxidoFormFeedback("GoPay Sandbox · testovacia platba bez skutočného prevodu peňazí.")
             val message = when (payment.status) {
-                PaymentIntentStatus.PENDING_AUTHORIZATION -> if (payment.gwUrl == null) "Pripravujeme platbu na GoPay…" else "Čakáme na autorizáciu karty."
-                PaymentIntentStatus.UNKNOWN -> "Overujeme výsledok platby. Neplaťte znova, pôvodná platba zostáva zachovaná."
-                PaymentIntentStatus.AUTHORIZED -> "Karta je overená. Vytvárame objednávku…"
-                PaymentIntentStatus.BOOKING_CREATED -> "Karta je overená a objednávka vznikla."
+                PaymentIntentStatus.PENDING_AUTHORIZATION -> if (payment.gwUrl == null) "Otvárame platobnú bránu…" else "Overujeme rezerváciu platby. Ak ste ju nedokončili, otvorte GoPay."
+                PaymentIntentStatus.UNKNOWN -> "Výsledok platby sa zatiaľ overuje. Neplaťte znova, pôvodná platba zostáva zachovaná."
+                PaymentIntentStatus.AUTHORIZED -> "Suma rezervovaná. Vytvárame objednávku…"
+                PaymentIntentStatus.BOOKING_CREATED -> "Suma rezervovaná. Objednávka vznikla."
                 PaymentIntentStatus.REJECTED -> when (payment.providerState) {
                     "CANCELED" -> stringResource(R.string.payment_canceled)
                     "TIMEOUTED" -> stringResource(R.string.payment_timed_out)
-                    else -> "Platba bola zamietnutá. Objednávka nevznikla."
+                    else -> "Platba zamietnutá. Objednávka nevznikla."
                 }
                 PaymentIntentStatus.EXPIRED -> if (payment.checkoutResolved) "Čas na platbu vypršal a objednávka nevznikla. Vyžiadajte novú cenu."
                     else stringResource(R.string.payment_release_pending)
@@ -130,15 +126,16 @@ fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState,
                 }, Modifier.fillMaxWidth(), enabled = !state.committing && java.time.Instant.now().isBefore(payment.expiresAt))
         }
         if (launchFailed) TaxidoFormFeedback("Platobnú bránu sa nepodarilo otvoriť. Skúste to znova; nová platba tým nevznikne.", TaxidoFeedbackTone.ERROR)
-        if (pollingPaused) TaxidoFormFeedback(stringResource(R.string.payment_polling_paused), TaxidoFeedbackTone.WARNING)
         when {
             confirming -> RideConfirmation(route, profile, state, { model.create(route, profile) }, model::restore, openProfile, reloadProfile, renewPrice)
             state.pending != null -> {
-                TaxidoFormFeedback("Výsledok pôvodnej objednávky nie je potvrdený. Mohla už vzniknúť, preto zostáva uložená a novú platbu neponúkame.", TaxidoFeedbackTone.WARNING)
-                TaxidoButton("Načítať stav objednávky", { asked = true; model.restore() }, Modifier.fillMaxWidth(), enabled = !state.committing,
-                    loading = asked && state.busy && !state.committing, loadingLabel = "Načítavame stav…")
-                if (state.pending.bookingId == null && state.failure != Failure.STORAGE) TaxidoButton("Overiť pôvodnú objednávku opätovným odoslaním", { replay = true }, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY,
+                // Without a known payment the one check also resends the original order: same key, so never a second payment.
+                val unknown = state.payment == null && state.pending.bookingId == null && state.failure != Failure.STORAGE
+                if (state.payment == null) TaxidoFormFeedback("Výsledok pôvodnej objednávky nie je potvrdený. Mohla už vzniknúť, preto zostáva uložená a novú platbu neponúkame.", TaxidoFeedbackTone.WARNING)
+                if (unknown) TaxidoButton("Overiť pôvodnú objednávku", { model.replay() }, Modifier.fillMaxWidth(),
                     loading = state.committing, loadingLabel = "Overujeme objednávku…")
+                else TaxidoButton("Načítať stav objednávky", { asked = true; model.restore() }, Modifier.fillMaxWidth(), enabled = !state.committing,
+                    loading = asked && state.busy && !state.committing, loadingLabel = "Načítavame stav…")
             }
             state.busy -> TaxidoFormFeedback("Overujeme objednávku…")
             state.booking != null -> {

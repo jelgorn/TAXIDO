@@ -112,10 +112,10 @@ class RideHistoryDeviceTest {
         compose.setContent { Host { Column(Modifier.fillMaxSize().scrolling(androidx.compose.foundation.rememberScrollState())) {
             CompletedRideRouteSection(ride.value); CompletedRidePaymentSection(ride.value, true)
         } } }
-        compose.onNodeWithText("Platba sa spracúva").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Zaplatené kartou").assertDoesNotExist()
+        compose.onNodeWithText("Spracovávame platbu po jazde").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Platba úspešná").assertDoesNotExist()
         compose.runOnIdle { ride.value = base.copy(payment = BookingPayment("GOPAY", "CAPTURED", "SANDBOX")) }
-        compose.onNodeWithText("Zaplatené kartou").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Platba úspešná").performScrollTo().assertIsDisplayed()
     }
 }
 

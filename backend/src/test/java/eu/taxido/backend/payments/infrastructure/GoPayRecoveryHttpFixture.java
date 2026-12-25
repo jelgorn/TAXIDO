@@ -29,6 +29,8 @@ public final class GoPayRecoveryHttpFixture implements AutoCloseable {
     public volatile String state="AUTHORIZED";
     public volatile String lostResponse;
     public volatile boolean rejectToken;
+    /** The provider answers every payment request with 503 and performs nothing. */
+    public volatile boolean outage;
     public volatile StatusGate statusGate;
     public volatile StatusGate captureGate;
     public record StatusGate(CountDownLatch entered,CountDownLatch release) {
@@ -86,6 +88,7 @@ public final class GoPayRecoveryHttpFixture implements AutoCloseable {
                 order=input.path("order_number").asString();cents=input.path("amount").asLong();
                 if(!"CREATE".equals(lostResponse))reply(exchange,200,payment(PAYMENT_ID,"CREATED"));
             } else {
+                if(outage) {countCall("OUTAGE");reply(exchange,503,"{}");return;}
                 var parts=path.split("/");
                 long id=Long.parseLong(parts[4]);
                 if(exchange.getRequestMethod().equals("GET")) {

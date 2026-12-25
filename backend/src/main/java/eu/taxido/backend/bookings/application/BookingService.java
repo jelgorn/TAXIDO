@@ -314,8 +314,8 @@ public class BookingService {
             if(started) throw conflict("INCIDENT_SETTLEMENT_UNAVAILABLE","This ride's payment cannot be settled after an incident yet.");
             throw conflict("BOOKING_STATE_CONFLICT","Booking could not be aborted.");
         }
-        // An incident neither captures nor voids the hold; finance decides it. Before the ride starts the hold is released.
-        if(started) payments.holdForReview(booking.id()); else payments.lifecycle(booking.id(),"ABORTED");
+        // An unfinished ride is never captured: the hold is released. Charging incidents needs its own approved policy.
+        payments.lifecycle(booking.id(),"ABORTED");
         push.customerRide(PushEventType.ABORTED,booking.id(),booking.ownerAccountId(),now);
         return now;
     }

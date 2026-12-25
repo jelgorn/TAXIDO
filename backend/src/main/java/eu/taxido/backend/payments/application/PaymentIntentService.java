@@ -88,7 +88,8 @@ public class PaymentIntentService {
             operations.insert(i,config.environment(),config.merchantGoId());
             operations.enqueue(id,"CREATE",q.grossTotal().movePointRight(2).longValueExact(),owner,hash,approval==null?null:approval.reference());
             if(approval!=null)admission.reserve(approval,id);
-            return i.view();
+            // Read again: the provider environment is stored only by the operation inserted above.
+            return repository.own(id,owner,false).orElseThrow().view();
         });
     }
     private void requireJournalIdentity(UUID id,UUID quote,String key) {
@@ -120,7 +121,7 @@ public class PaymentIntentService {
             if(repository.recentRequests(owner)>=30)throw new PaymentException(HttpStatus.TOO_MANY_REQUESTS,"PAYMENT_RATE_LIMITED","Too many reconciliation requests.");
             repository.reconciliationRequest(owner,id,hash);
 
-            if(operations.provider(id,true).paymentId()!=null)operations.status(id,0);
+            if(operations.provider(id,true).paymentId()!=null)operations.lateStatus(id);
             return i.view();
         });
     }

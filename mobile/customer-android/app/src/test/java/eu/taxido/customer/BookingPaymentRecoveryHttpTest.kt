@@ -74,7 +74,7 @@ class BookingPaymentRecoveryHttpTest {
             fixture.expectMethods()
             assertEquals(1, server.requestCount)
             val original = requireNotNull(fixture.store().load(customer.accountId))
-            fixture.now = fixture.quote().expiresAt
+            fixture.now = original.createdAt.plusSeconds(60)
             val reopenedStore = fixture.store()
             val afterRestart = fixture.login()
             val commands = BookingCommands(afterRestart, reopenedStore) { fixture.now }
@@ -84,6 +84,7 @@ class BookingPaymentRecoveryHttpTest {
             fixture.expectRead(original)
             assertEquals(original, reopenedStore.load(customer.accountId))
 
+            fixture.now = fixture.quote().expiresAt
             server.enqueue(error(404, "INTENT_NOT_FOUND"))
             server.enqueue(error(409, "QUOTE_EXPIRED"))
             val result = commands.replay(epoch)

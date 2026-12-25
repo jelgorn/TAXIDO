@@ -22,6 +22,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
     if (confirmedHere) bookingCreation.finish();
   }, [bookingCreation,confirmedHere]);
   const [flow] = useState(()=>new BookingDetail(id));
+  const [paymentRead,setPaymentRead] = useState(0);
   const state = useSyncExternalStore(flow.subscribe,flow.snapshot,()=>emptyDetail);
   useEffect(()=>{
     if (!backendEnabled) return;
@@ -81,7 +82,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
         <ol className="ride-stop-list">{b.stops.map(stop=><li key={stop.position}><strong>{stop.kind === "PICKUP" ? unstarted ? "Plánovaný nástup" : "Nástup" : stop.kind === "DROPOFF" ? unstarted || b.status === "ABORTED" ? "Plánovaný cieľ" : "Cieľ" : "Zastávka"}</strong><span>{stopLabel(stop)}</span>{stop.name && stop.formattedAddress && <small>{stop.formattedAddress}</small>}</li>)}</ol>
 
       </section><section aria-label="Platba za jazdu"><h2>Cena a platba</h2><p className="ride-detail-price"><strong>{new Intl.NumberFormat("sk-SK",{style:"currency",currency:b.price.currency}).format(b.price.grossTotal)}</strong></p>
-        <PaymentSummary bookingId={b.bookingId} grossTotal={b.price.grossTotal} currency={b.price.currency} />
+        <PaymentSummary bookingId={b.bookingId} bookingStatus={b.status} refresh={paymentRead} grossTotal={b.price.grossTotal} currency={b.price.currency} />
         <p className="ride-category"><span>Kategória</span><strong>{publicVehicles.find(v=>v.category===b.price.vehicleCategory)?.name}</strong></p>
       </section></div>
       {assigned(b.status) && (!state.assignment || state.stale) && <p>Údaje o priradenom vozidle zatiaľ nie sú dostupné.</p>}
@@ -102,7 +103,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
       {state.loadedAt !== null && <p className="small">Aktualizované <time dateTime={new Date(state.loadedAt).toISOString()}>{new Date(state.loadedAt).toLocaleString("sk-SK")}</time></p>}
       </details>
     </>}
-    <div className="ride-detail-actions"><button className={waitingForPayment ? "btn" : "btn outline"} disabled={state.busy} onClick={()=>void flow.refresh()}>Obnoviť stav</button>
+    <div className="ride-detail-actions"><button className={waitingForPayment ? "btn" : "btn outline"} disabled={state.busy} onClick={()=>{ setPaymentRead(v=>v+1); void flow.refresh(); }}>Obnoviť stav</button>
     {b && terminal(b.status) && !waitingForPayment && <Link className="btn" href="/jazda">Objednať ďalšiu jazdu</Link>}</div>
     {confirmation}
   </section>;

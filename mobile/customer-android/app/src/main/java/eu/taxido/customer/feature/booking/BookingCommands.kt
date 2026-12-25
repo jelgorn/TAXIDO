@@ -17,6 +17,9 @@ import kotlinx.serialization.json.*
 
 data class BookingResult(val pending: PendingBooking? = null, val booking: BookingView? = null, val failure: Failure? = null, val code: String? = null, val payment: PaymentIntent? = null, val cardAvailable: Boolean = false)
 
+/** Longer than every client and proxy timeout of a payment request together. */
+internal const val NEVER_RECEIVED_SECONDS = 120L
+
 /** One process-wide command owner; never queues a second business POST. */
 class BookingCommands(private val auth: AuthRepository, private val store: PendingBookingStore, private val now: () -> Instant = Instant::now) {
     private val lock = Mutex()
@@ -110,7 +113,14 @@ class BookingCommands(private val auth: AuthRepository, private val store: Pendi
             catch (cancelled: CancellationException) { throw cancelled }
             // An unanswered question is not "card payment is off".
             catch (error: Exception) { owner(epoch); BookingResult(failure = (error as? AuthException)?.failure?.takeIf { it.transient }) }
-        reconcile(pending, epoch)
+        val found = reconcile(pending, epoch)
+        // No request can still be on its way, and the server says it never received this one: nothing was reserved.
+        if (found.failure == Failure.NOT_FOUND && found.code == "INTENT_NOT_FOUND" && pending.bookingId == null &&
+            now() >= pending.createdAt.plusSeconds(NEVER_RECEIVED_SECONDS)) {
+            store.clear(account)
+            return@locked BookingResult(failure = found.failure, code = found.code, cardAvailable = cardAvailable(epoch))
+        }
+        found
     }
     suspend fun create(quote: QuoteView, draft: RouteDraft, profile: CustomerProfile, epoch: Long): BookingResult = locked {
         val account = owner(epoch)

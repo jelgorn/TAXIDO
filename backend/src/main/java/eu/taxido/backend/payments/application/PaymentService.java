@@ -54,11 +54,6 @@ public class PaymentService implements eu.taxido.backend.notifications.applicati
         operations.disposition(p.intent(),kind.equals("CAPTURE")?"CAPTURE_REQUIRED":"VOID_REQUIRED");
         operations.enqueue(p.intent(),kind,p.cents(),null,GoPayLifecycle.hash(kind+":"+p.intent()),null);
     }
-    /** Incident on a started ride: the hold is neither captured nor voided and stays open for finance review. */
-    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
-    public void holdForReview(UUID booking) {
-        repository.boundIntent(booking).ifPresent(intent->operations.disposition(operations.provider(intent,true).intent(),"REVIEW"));
-    }
     public record Refund(UUID operationId,UUID bookingId,String status,long amountCents,String currency) { }
     public record Backlog(java.util.List<eu.taxido.backend.payments.repository.GoPayOperationRepository.Backlog> operations,long expiringHolds) { }
     public Backlog backlog() {accounts.requireAdministrator();return new Backlog(operations.backlog(),operations.expiringHolds());}
