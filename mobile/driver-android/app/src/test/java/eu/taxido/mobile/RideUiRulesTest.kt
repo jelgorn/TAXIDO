@@ -26,11 +26,15 @@ class RideUiRulesTest {
             }
         }
     }
-    @Test fun staleFailureSectionIdentityAndApprovalGuardsRemoveContactAndBlockActions() {
+    @Test fun outagesAndPendingCommandsKeepTheConfirmedContactButBlockActions() {
         assertNotNull(ready.visibleRideContact()); assertTrue(ready.canPrepareRide())
         for (s in listOf(ready.copy(fresh = false), ready.copy(rideFresh = false), ready.copy(busy = true),
-            ready.copy(pending = RideFixtures.intent()),
-            ready.copy(fresh = false, failure = Failure.NETWORK), ready.copy(section = DriverSection.PROFILE),
+            ready.copy(pending = RideFixtures.intent()), ready.copy(fresh = false, failure = Failure.NETWORK))) {
+            assertNotNull(s.visibleRideContact()); assertFalse(s.canPrepareRide())
+        }
+    }
+    @Test fun sectionIdentityAndApprovalGuardsRemoveContactAndBlockActions() {
+        for (s in listOf(ready.copy(section = DriverSection.PROFILE),
             ready.copy(profile = profile.copy(driverId = f.booking)), ready.copy(ride = null),
             ready.copy(rideDecision = RideDecision(ride, DriverOperation.ARRIVE))) +
             Approval.entries.filter { it != Approval.APPROVED }.map { ready.copy(profile = profile.copy(approvalStatus = it)) }) {

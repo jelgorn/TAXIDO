@@ -1,5 +1,7 @@
 package eu.taxido.mobile.feature.driver
 
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Lifecycle
 import androidx.compose.runtime.saveable.rememberSaveable
 import eu.taxido.mobile.feature.navigation.canExplicitlyStart
 import android.Manifest
@@ -653,11 +655,22 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         val currentPlan = navState?.plan?.takeIf { it.bookingId == state.ride?.bookingId && it.serverStatus == state.ride?.status }
         val showGuidance = integratedNavigation && currentPlan != null && lifecycleState.isAtLeast(Lifecycle.State.RESUMED) &&
             (navState.status == NavigationStatus.GUIDING || navState.status == NavigationStatus.ARRIVED_AT_WAYPOINT)
-        // Guidance starts by itself once for each leg: to the pickup after accepting, to the destination after starting.
+        // Guidance starts by itself for each leg, and again after an interruption: background, outage or lost location.
         // A driver who stops it is not overridden; the button stays for starting it again.
         var guidedLeg by rememberSaveable { mutableStateOf("") }
+        var stoppedLeg by rememberSaveable { mutableStateOf("") }
         val leg = state.ride?.let { "${it.bookingId}:${it.status}" }.orEmpty()
-        val autoStart = integratedNavigation && leg != guidedLeg && state.canPrepareRide() &&
+        val interrupted = state.failure != null || visiblePresentation.locationRecovery
+        LaunchedEffect(interrupted) { if (interrupted) guidedLeg = "" }
+        DisposableEffect(lifecycle) {
+            // Reset before the state is saved, so a recreated process restores guidance too.
+            val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) guidedLeg = "" }
+            lifecycle.addObserver(observer)
+            onDispose { lifecycle.removeObserver(observer) }
+        }
+        val stopGuidance = { stoppedLeg = leg; navigation?.stop(); Unit }
+        val startGuidance = { stoppedLeg = ""; model.navigate() }
+        val autoStart = integratedNavigation && !interrupted && leg != guidedLeg && leg != stoppedLeg && state.canPrepareRide() &&
             navState?.canExplicitlyStart(state.ride?.status) == true && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
         LaunchedEffect(autoStart, leg) {
             if (autoStart) {
@@ -667,8 +680,8 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         }
         val navigationControls: (@Composable () -> Unit)? = if (integratedNavigation) {
             {
-                DriverNavigationControls(navState, state.ride?.status, state.canPrepareRide(), model::navigate,
-                    navigation::stop, navigation::mute, onLocationSettings = if (visiblePresentation.locationRecovery) null else ({
+                DriverNavigationControls(navState, state.ride?.status, state.canPrepareRide(), startGuidance,
+                    stopGuidance, navigation::mute, onLocationSettings = if (visiblePresentation.locationRecovery) null else ({
                         beginSetup(start = false)
                     }))
             }
@@ -722,7 +735,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 if (presentation.page == DriverPage.OFFER && liveOffer && canRecoverOfferLocation && !recoveringOfferLocation) locationAttempt++
                 else beginSetup(start = locationStopped || presentation.page in setOf(DriverPage.ONLINE, DriverPage.OFFER))
             },
-            navigation = model::navigate,
+            navigation = startGuidance,
             recenter = if (hasMap) ({ recenterToken++ }) else null,
             retry = { if(model.state.value.pending != null) navigate(DriverDestination.RECOVERY) else model.refresh() },
             settings = { navigate(DriverDestination.SETTINGS) },
@@ -757,7 +770,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         }, completionEarning = {
             state.completion?.bookingId?.let { CompletionFinancialPanel(repository, it, model.readState) }
         }, navigationControls = navigationControls, navigationMapAvailable = hasMap,
-            stopNavigationOnBack = if (integratedNavigation && currentPlan != null) ({ navigation.stop() }) else null,
+            stopNavigationOnBack = if (integratedNavigation && currentPlan != null) stopGuidance else null,
             bottomInset = bottomInset, nested = nested, nestedPage = { page ->
                 if (page == DriverDestination.OFFER_LIST) DriverOfferList(state, now, elapsedNanos, { navigate(DriverDestination.HOME) },
                     { if (model.state.value.pending != null) navigate(DriverDestination.RECOVERY) else model.refresh() },

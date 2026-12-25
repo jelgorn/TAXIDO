@@ -38,7 +38,11 @@ class NavigationViewModelTest {
             assertNull(navigation.state.value.plan); model.navigate(); runCurrent(); assertEquals(1, fake.requests)
             api.activeBody = RideFixtures.ride("IN_PROGRESS"); model.refresh(); runCurrent(); model.navigate(); runCurrent()
             assertEquals(listOf("DROPOFF"), fake.plan!!.stops.map { it.kind })
-            api.failure = Failure.NETWORK; model.refresh(); runCurrent(); assertNull(navigation.state.value.plan)
+            val requests = fake.requests
+            api.failure = Failure.NETWORK; model.refresh(); runCurrent(); advanceTimeBy(60_000); runCurrent()
+            assertEquals(listOf("DROPOFF"), navigation.state.value.plan!!.stops.map { it.kind })
+            assertEquals(requests, fake.requests)
+            api.failure = Failure.FORBIDDEN; model.refresh(); runCurrent(); assertNull(navigation.state.value.plan)
             assertFalse(api.calls.any { it.method != "GET" })
             model.foreground(false, false, false)
         } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }

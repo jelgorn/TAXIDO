@@ -94,6 +94,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
                         assignmentRead?.cancel()
                         action?.cancel()
                         clearContact()
+                        if (session.epoch != repository.epoch) confirmedContact = null
                         mutable.value = DriverState(section = mutable.value.section)
                         return@collect
                     }
@@ -101,6 +102,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
                     val displayed = mutable.value
                     val denied = reads.failure?.deniedRead == true || reads.failure == Failure.NOT_FOUND
                     val ride = reads.display?.ride
+                    if (denied && reads.failure != Failure.STALE) confirmedContact = null
                     if (visible && (denied || displayed.ride != null && displayed.ride.scope != ride?.scope)) {
                         mutable.value = displayed.copy(
                             profile = displayed.profile.takeUnless { denied }, vehicle = displayed.vehicle.takeUnless { denied },
@@ -129,6 +131,14 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         }
     }
 
+    /**
+     * The last contact the server gave for a ride, in memory only, so an outage, a locked phone or a pending command
+     * does not take the customer away from the driver. Dropped when the ride ends, access is denied or the owner changes.
+     */
+    private var confirmedContact: Pair<RideScope, CustomerContact>? = null
+    private fun confirmedFor(ride: ActiveRide?) = confirmedContact?.takeIf { it.first == ride?.scope }?.second
+    private fun restoreContact() = mutable.update { it.copy(contact = confirmedFor(it.ride)) }
+
     private fun clearContact() {
         contactRead?.cancel()
         contactRead = null
@@ -141,8 +151,9 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         val proof = coordinator.authority()
         val ride = contactRide(proof?.snapshot)
         val key = ride?.scope
-        if (key == contactScope && proof?.invalidation == contactInvalidation) return
+        if (key == contactScope && proof?.invalidation == contactInvalidation) return restoreContact()
         clearContact()
+        restoreContact()
         if (ride == null || !mutable.value.fresh || mutable.value.busy || mutable.value.refreshing) return
         contactScope = key
         contactInvalidation = proof?.invalidation
@@ -159,15 +170,19 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
                 clearContact()
                 return@launch
             }
-            mutable.update { it.copy(contact = result.getOrNull(), contactLoading = false,
-                contactFailure = (result.exceptionOrNull() as? AuthException)?.failure) }
+            val failure = (result.exceptionOrNull() as? AuthException)?.failure
+            result.getOrNull()?.let { confirmedContact = key!! to it }
+            if (failure?.deniedRead == true || failure == Failure.NOT_FOUND) confirmedContact = null
+            mutable.update { it.copy(contact = confirmedFor(it.ride), contactLoading = false,
+                contactFailure = failure.takeIf { _ -> confirmedFor(it.ride) == null }) }
         }
     }
 
     internal fun visibleContact(expected: RideScope): CustomerContact? {
         val value = mutable.value
         val ride = value.ride ?: return null
-        return value.visibleRideContact()?.takeIf { ride.scope == expected && currentRideAuthority(ride) != null }
+        // Dialling is not a server operation; the last confirmed contact of this ride stays usable during an outage.
+        return value.visibleRideContact()?.takeIf { ride.scope == expected && coordinator.ownsForeground(this) }
     }
 
     fun foreground(value: Boolean, permission: Boolean, approximateOnly: Boolean) {
@@ -284,7 +299,9 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         val ride = displayRide?.takeIf { prior.section == DriverSection.ACTIVE }
         val sameRide = ride != null && ride.scope == prior.ride?.scope
         val readiness = read != null
-        val contactAllowed = sameRide && readiness && display?.profile?.approvalStatus == Approval.APPROVED
+        val denied = failure?.deniedRead == true && failure != Failure.STALE || failure == Failure.NOT_FOUND
+        if (denied || read != null && (read.snapshot.profile.approvalStatus != Approval.APPROVED ||
+                read.snapshot.ride?.bookingId != confirmedContact?.second?.bookingId)) confirmedContact = null
         mutable.value = prior.copy(profile = display?.profile, vehicle = display?.vehicle,
             active = active ?: prior.active.takeIf { display == null && !readiness && failure?.deniedRead != true && failure != Failure.NOT_FOUND },
             assignments = prior.assignments.takeUnless { failure?.deniedRead == true || failure == Failure.NOT_FOUND }.orEmpty(),
@@ -293,13 +310,13 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             fresh = readiness && restored, refreshing = failure == null && (display == null || readiness && !restored),
             failure = failure,
             ride = ride, rideFresh = readiness && sameRide && prior.rideFresh,
-            contact = prior.contact.takeIf { contactAllowed }, contactFailure = prior.contactFailure.takeIf { contactAllowed },
-            contactLoading = prior.contactLoading && contactAllowed,
+            contact = confirmedFor(ride), contactFailure = prior.contactFailure.takeIf { sameRide },
+            contactLoading = prior.contactLoading && sameRide && readiness,
             operationError = prior.operationError?.takeUnless { error -> read != null && error.resolvedBy(read.snapshot) },
             rideDecision = prior.rideDecision?.takeIf { readiness && it.ride.sameRideDetails(ride) })
         if (!readiness) {
-            // Readiness lapses without a failure while the token rotates; guidance then waits out its own lease.
-            if (failure != null || display == null) navigation?.stop()
+            // An outage keeps the running guidance; only denied access or a ride that is gone ends it.
+            if (denied || display != null && display.ride == null) navigation?.stop()
             if (failure?.deniedRead == true || failure == Failure.NOT_FOUND) location.stopConsent()
             configureLocation()
             return

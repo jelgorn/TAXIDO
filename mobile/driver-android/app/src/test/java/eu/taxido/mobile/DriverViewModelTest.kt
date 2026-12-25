@@ -1,5 +1,7 @@
 package eu.taxido.mobile
 
+import eu.taxido.mobile.feature.ride.scope
+import eu.taxido.mobile.feature.ride.visibleRideContact
 import androidx.lifecycle.viewModelScope
 import eu.taxido.mobile.core.location.*
 import eu.taxido.mobile.core.navigation.DriverNavigationOwner
@@ -121,6 +123,30 @@ class DriverViewModelTest {
             assertNull(owner.state.value.plan)
             assertEquals(1, api.calls.count { it.method == "POST" })
         } finally { m.foreground(false, false, false); models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
+    }
+    @Test fun confirmedContactSurvivesOutageAndBackgroundButNotDeniedAccessOrTheNextRide() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            for (phase in listOf("ASSIGNED", "ARRIVED", "IN_PROGRESS")) {
+                val (repo, api) = f.repository(); val m = model(repo)
+                try {
+                    api.hasActive = true; api.activeBody = RideFixtures.ride(phase); api.contactBody = RideFixtures.contact()
+                    m.section(DriverSection.ACTIVE); m.foreground(true, true, false); runCurrent()
+                    val phone = m.state.value.visibleRideContact()!!.phoneNumber
+                    val ride = m.state.value.ride!!
+                    api.failure = Failure.NETWORK; m.refresh(); runCurrent(); advanceTimeBy(60_000); runCurrent()
+                    assertEquals(phone, m.visibleContact(ride.scope)?.phoneNumber)
+                    assertEquals(ride, m.state.value.ride)
+                    m.foreground(false, false, false); assertNull(m.state.value.contact)
+                    m.foreground(true, true, false); runCurrent()
+                    assertEquals(phone, m.state.value.visibleRideContact()?.phoneNumber)
+                    api.failure = Failure.FORBIDDEN; m.refresh(); runCurrent()
+                    assertNull(m.state.value.contact)
+                    m.foreground(false, false, false); m.foreground(true, true, false); runCurrent()
+                    assertNull(m.state.value.contact)
+                } finally { m.foreground(false, false, false) }
+            }
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
     @Test fun offerSelectionMovesFromHomeAndReusesTheSameVerifiedDetail() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))

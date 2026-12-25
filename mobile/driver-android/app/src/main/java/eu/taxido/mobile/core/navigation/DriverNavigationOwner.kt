@@ -40,7 +40,7 @@ class DriverNavigationOwner(private val engine: DriverNavigationEngine, private 
         watch = scope.launch {
             while (isActive) {
                 delay(1000)
-                if (!sessionValid(plan) || elapsedMillis() >= verifiedUntil) { stop(); break }
+                if (!sessionValid(plan) || leaseExpired()) { stop(); break }
                 environment()?.let { stop(it) }
             }
         }
@@ -79,13 +79,17 @@ class DriverNavigationOwner(private val engine: DriverNavigationEngine, private 
             }
         } } }
     }
+    // The lease guards preparing a route from a stale ride. Guidance that already runs outlives an outage; the next
+    // verified snapshot reconciles it.
+    private fun leaseExpired() = elapsedMillis() >= verifiedUntil &&
+        state.value.status != NavigationStatus.GUIDING && state.value.status != NavigationStatus.ARRIVED_AT_WAYPOINT
     private fun timeout(expected: Long) {
         deadline?.cancel()
         deadline = scope.launch { delay(30_000); if (current(expected)) stop(NavigationStatus.TIMEOUT) }
     }
     private fun current(expected: Long): Boolean {
         if (token != expected || state.value.plan == null) return false
-        if (!sessionValid(requireNotNull(state.value.plan)) || elapsedMillis() >= verifiedUntil) { stop(); return false }
+        if (!sessionValid(requireNotNull(state.value.plan)) || leaseExpired()) { stop(); return false }
         return true
     }
     private fun arrival(expected: Long, position: Int) {
