@@ -109,9 +109,9 @@ class DriverOffersUiDeviceTest {
         compose.onNodeWithText("Povoliť presnú polohu").performClick()
         compose.runOnIdle {
             assertEquals(1, recovery)
-            ui = ui.copy(offerLocationAction = null, offerLocationMessage = "Obnovujeme vašu polohu")
+            ui = ui.copy(offerLocationAction = null, offerLocationMessage = "Overujeme polohu…")
         }
-        compose.onNodeWithText("Obnovujeme vašu polohu").assertIsDisplayed()
+        compose.onNodeWithText("Overujeme polohu…").assertIsDisplayed()
         compose.onNodeWithText("Prijať jazdu").assertIsNotEnabled()
         compose.runOnIdle { ui = ui.copy(offerLocationAction = "Obnoviť polohu", offerLocationMessage = "Aktuálna poloha zatiaľ nie je potvrdená.") }
         compose.onNodeWithText("Obnoviť polohu").performClick()

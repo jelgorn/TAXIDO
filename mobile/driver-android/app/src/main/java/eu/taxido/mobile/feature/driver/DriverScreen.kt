@@ -56,7 +56,7 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
     var expanded by remember(ui.page) { mutableStateOf(false) }
     var callAction by remember(ui.page, ui.rideBookingId, ui.customer != null) { mutableStateOf<(() -> Unit)?>(null) }
     var backNotice by remember(ui.page) { mutableStateOf("") }
-    val notice = ui.snackbar.ifEmpty { backNotice }
+    val notice = ui.snackbar.ifEmpty { backNotice }.ifEmpty { ui.linkNotice.orEmpty() }
     var measuredSheet by remember { mutableIntStateOf(0) }
     val layer = nested ?: when (ui.page) {
         DriverPage.PROFILE -> DriverDestination.PROFILE
@@ -107,7 +107,7 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
                     val scrollAll = maxHeight < (190f * LocalDensity.current.fontScale).dp
                     val panelScroll = if (scrollAll) Modifier.verticalScroll(rememberScrollState()) else Modifier
                     Column(panelScroll.fillMaxWidth()) {
-                        if (notice.isNotEmpty()) DriverSnackbar(notice) { backNotice = "" }
+                        if (notice.isNotEmpty()) DriverSnackbar(notice) { backNotice = ""; actions.linkNoticeShown() }
                         DriverBottomSheet(ui, actions, expanded, { expanded = !expanded }, { callAction = actions.call },
                             landscape, short, completionEarning, homeColors = null,
                             navigationControls = navigationControls, scrollOutside = scrollAll)
@@ -155,7 +155,7 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
                 .onSizeChanged { measuredSheet = it.height }) {
                 if (notice.isNotEmpty() || !landscape && ui.page != DriverPage.OFFER && actions.recenter != null) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.Bottom) {
-                    if (notice.isNotEmpty()) { Box(Modifier.weight(1f)) { DriverSnackbar(notice) { backNotice="" } }; Spacer(Modifier.width(12.dp)) }
+                    if (notice.isNotEmpty()) { Box(Modifier.weight(1f)) { DriverSnackbar(notice) { backNotice = ""; actions.linkNoticeShown() } }; Spacer(Modifier.width(12.dp)) }
                     actions.recenter?.let { DriverIconButton(DriverIcons.recenter, "Vycentrovať mapu na vozidlo", it,
                         mapControlSurface, filled = !home, color = homeColors?.onSurface ?: DriverStyle.text) }
                 }
@@ -397,25 +397,28 @@ private fun ColumnScope.AvailabilityContent(ui: DriverUiState, actions: DriverAc
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             // Decorative: the heading and the line below say the same in words, so large text gets the room.
             if (LocalDensity.current.fontScale < 1.5f) DriverIcon(when {
-                ui.feedback == "connection" -> DriverIcons.offline
+                ui.feedback == "connection" || ui.homeLink == HomeLink.NETWORK -> DriverIcons.offline
                 issue?.action in setOf(ReadinessAction.PERMISSION, ReadinessAction.GPS, ReadinessAction.RESUME_LOCATION) -> DriverIcons.locationOff
                 issue != null -> DriverIcons.error
                 unverified -> DriverIcons.info
                 online -> DriverIcons.online
                 else -> DriverIcons.offlineShift
             }, 28, when {
-                issue != null -> DriverStyle.palette.warning
+                issue != null || ui.homeLink != null -> DriverStyle.palette.warning
                 online && !unverified -> DriverStyle.palette.success
                 else -> colors.onSurfaceVariant
             })
             DriverHeading(when {
+                ui.homeLink != null -> ui.homeLink.title
+                online && !unverified && issue?.action in setOf(ReadinessAction.PERMISSION, ReadinessAction.GPS,
+                    ReadinessAction.RESUME_LOCATION) -> "Nedostávate jazdy"
                 unverified -> if (online) "Naposledy online" else "Dostupnosť sa overuje"
                 online -> "Ste online"
                 else -> "Ste offline"
             }, heavy = true, color = colors.onSurface,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
-        DriverText(issue?.message ?: when {
+        DriverText(issue?.message ?: ui.homeLink?.message ?: when {
             ui.feedback.isNotEmpty() && ui.feedback != "operation" -> "Overujeme dostupnosť…"
             online -> "Čakáte na objednávky"
             ui.availabilityNotice != null -> ui.availabilityNotice

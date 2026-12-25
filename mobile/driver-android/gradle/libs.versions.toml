@@ -21,6 +21,7 @@ uiautomator = { module = "androidx.test.uiautomator:uiautomator", version = "2.3
 core-splashscreen = { module = "androidx.core:core-splashscreen", version = "1.2.0" }
 google-navigation = { module = "com.google.android.libraries.navigation:navigation", version.ref = "navigation" }
 desugar = { module = "com.android.tools:desugar_jdk_libs_nio", version.ref = "desugar" }
+play-services-location = { module = "com.google.android.gms:play-services-location", version = "21.3.0" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging", version.ref = "firebaseMessaging" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose" }
 compose-material3 = { module = "androidx.compose.material3:material3" }

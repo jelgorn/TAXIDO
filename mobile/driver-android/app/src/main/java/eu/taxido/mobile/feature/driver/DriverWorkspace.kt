@@ -130,8 +130,14 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         pendingStart = locationReady && startAfterSetup
         setupError = if (locationReady) "" else "Pre službu potrebujete presnú polohu a zapnuté GPS. Výber v Androide rešpektujeme; môžete ho zmeniť v nastaveniach."
     }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissionReturned() }
+    // Set only by the permission answer, so a refused device-location dialog is never asked again by itself.
+    var askDeviceLocation by remember(epoch) { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        permissionReturned()
+        askDeviceLocation = permissionState.first && !permissionState.second && DriverLocationService.problem(context) != null
+    }
     val settingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { permissionReturned() }
+    val deviceLocationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { permissionReturned() }
     DisposableEffect(model, lifecycle) {
         fun update(visible: Boolean) { permissionState = permissions(); val (granted, approximate) = permissionState; model.foreground(visible, granted, approximate) }
         val observer = LifecycleEventObserver { _, event ->
@@ -347,14 +353,17 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             }
         } else if (DriverLocationService.problem(context) != null) {
             pendingStart = false
-            setupError = "Zapnite polohu zariadenia a potom službu vedome spustite znovu."
             awaitingSetupResult = true
-            settingsLauncher.launch(android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+            requestDeviceLocation(context,
+                resolve = { deviceLocationLauncher.launch(androidx.activity.result.IntentSenderRequest.Builder(it).build()) },
+                unavailable = { settingsLauncher.launch(android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
+                ready = { permissionReturned() })
         } else pendingStart = startAfterSetup
       } catch (_: Exception) {
         pendingStart = false; awaitingSetupResult = false; setupError = "Nastavenie polohy sa nepodarilo dokončiť. Skúste znova."
       }
     }
+    LaunchedEffect(askDeviceLocation) { if (askDeviceLocation) { askDeviceLocation = false; continueSetup() } }
     fun beginSetup(start: Boolean = true) {
         if (pendingStart || awaitingSetupResult || consentOpen || model.state.value.busy) return
         startAfterSetup = start
@@ -577,6 +586,11 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             feedback = if (profileFailed && state.failure == null) "server" else mapped.feedback,
             feedbackMessage = if (profileFailed && state.failure == null) "Profil sa nepodarilo načítať." else mapped.feedbackMessage)
         val home = presentation.page == DriverPage.OFFLINE || presentation.page == DriverPage.ONLINE
+        val link = homeLink(state.profile?.online == true, setupBusy, service.status, location.status,
+            location.receipt != null, state.failure == eu.taxido.mobile.core.network.Failure.NETWORK)
+        val linkNotices = remember(epoch) { LinkNotices(offerClock::elapsedNanos) }
+        var linkNotice by remember(epoch) { mutableStateOf<String?>(null) }
+        LaunchedEffect(linkNotices, link) { linkNotices.observe(link)?.let { linkNotice = it } }
         val locationStopped = state.needsLocationResume(model.shift != null && activity != null, service)
         val visiblePresentation = if (presentation.page in setOf(DriverPage.PICKUP, DriverPage.ARRIVED, DriverPage.ACTIVE)) {
             val locationProblem = DriverLocationService.problem(context)
@@ -610,12 +624,13 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             }
             presentation.copy(homeReadinessIssue = presentation.homeReadinessIssue ?: locationIssue,
                 confirmedEarningsToday = confirmedEarningsToday, availabilityNotice = availabilityNotice,
-                busy = if (setupBusy) "Pripájame vás…" else presentation.busy)
+                busy = if (setupBusy) "Pripájame vás…" else presentation.busy,
+                homeLink = link)
         } else if (presentation.page == DriverPage.OFFER) {
             val permissionAction = if (preciseLocationGranted) "Obnoviť polohu" else "Povoliť presnú polohu"
             presentation.copy(offerLocationReady = offerLocationReady && selectedOffer?.actionable == true,
                 offerLocationMessage = when {
-                    recoveringOfferLocation -> "Obnovujeme vašu polohu"
+                    recoveringOfferLocation -> "Overujeme polohu…"
                     offerLocationReady && selectedOffer?.actionable == false && liveOffer ->
                         "Dostupnosť ponuky sa teraz nepodarilo potvrdiť."
                     offerLocationReady -> null
@@ -657,8 +672,8 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             arrivalLocationChecking = checkingArrivalLocation, arrivalLocationResult = arrivalLocationResult
                 ?.takeIf { (outcome, _) -> outcome == null || outcome == visiblePresentation.arrivalOutcome }?.second)
         val guidanceUsesOwnLocation = showGuidance && !automaticRideTracking && preciseLocationGranted && !locationStopped
-        DriverScreen(if (guidanceUsesOwnLocation) screenPresentation.copy(locationWarning = "", locationRecovery = false)
-            else screenPresentation, DriverActions(
+        DriverScreen((if (guidanceUsesOwnLocation) screenPresentation.copy(locationWarning = "", locationRecovery = false)
+            else screenPresentation).copy(linkNotice = linkNotice), DriverActions(linkNoticeShown = { linkNotice = null },
             navigate = { page -> navigate(when(page) {
                 DriverPage.PROFILE -> DriverDestination.PROFILE; DriverPage.VEHICLE -> DriverDestination.VEHICLE
                 DriverPage.EARNINGS -> DriverDestination.EARNINGS
@@ -749,8 +764,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                         destination = DriverDestination.OFFERS
                     }
                 } else Box(Modifier.padding(bottom = bottomInset)) {
-                    DriverSettingsScreen(state,if (rideTracking.active) location.copy(status = rideTracking.status, consent = true) else location,service,permissionState.first,permissionState.second,
-                        model.shift != null && activity != null,{ beginSetup() },{ pendingStart = false; model.shift?.stopByDriver() },
+                    DriverSettingsScreen(state,if (rideTracking.active) location.copy(status = rideTracking.status, consent = true) else location,service,permissionState.second,
                         { navigate(DriverDestination.PROFILE) },onRevalidate,
                         onDisclosure = if (automaticRideTracking) null else ({ pendingStart = false; model.shift?.stop(); consentOpen = true }),
                         onOffline = { pendingStart = false; model.presence(false) }, tracking = rideTracking,
@@ -800,4 +814,18 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         try { disclosure.acknowledge(customer); continueSetup() }
         catch (_: Exception) { pendingStart = false; setupError = "Nastavenie sa nepodarilo bezpečne uložiť. Skúste znova." }
     }, { consentOpen = false; pendingStart = false }, rideAvailable, automaticRideTracking)
+}
+
+/** Android's own "turn on device location" dialog; the settings screen is only the fallback without Google Play. */
+private fun requestDeviceLocation(context: android.content.Context, resolve: (android.app.PendingIntent) -> Unit,
+    unavailable: () -> Unit, ready: () -> Unit) {
+    val request = com.google.android.gms.location.LocationSettingsRequest.Builder().addLocationRequest(
+        com.google.android.gms.location.LocationRequest.Builder(
+            com.google.android.gms.location.Priority.PRIORITY_HIGH_ACCURACY, 5_000).build()).build()
+    com.google.android.gms.location.LocationServices.getSettingsClient(context).checkLocationSettings(request)
+        .addOnSuccessListener { ready() }
+        .addOnFailureListener { error ->
+            val resolvable = error as? com.google.android.gms.common.api.ResolvableApiException
+            if (resolvable != null) resolve(resolvable.resolution) else unavailable()
+        }
 }

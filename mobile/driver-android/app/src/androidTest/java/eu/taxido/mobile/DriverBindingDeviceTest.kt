@@ -32,19 +32,17 @@ class DriverBindingDeviceTest {
         assertEquals(1,profiles);assertEquals(0,gps);assertEquals(0,writes)
         compose.onNodeWithText("Prejsť online").assertDoesNotExist()
     }
-    @Test fun profileSettingsUseTheExistingServiceAndStopRemainsAvailableWhenStateIsStale() {
-        var settings by mutableStateOf(false);var starts=0;var stops=0;var permissions=0
+    @Test fun profileSettingsShowLocationStateWithoutASharingSwitch() {
+        var settings by mutableStateOf(false);var permissions=0
         compose.setContent {
-            if(settings) DriverSettingsScreen(DriverState(busy=true),LocationState(),ShiftState(ShiftStatus.RUNNING),false,false,true,
-                {starts++},{stops++},{settings=false},{})
+            if(settings) DriverSettingsScreen(DriverState(busy=true),LocationState(),ShiftState(ShiftStatus.RUNNING),false,
+                {settings=false},{})
             else DriverScreen(DriverUiState(DriverPage.PROFILE),DriverActions(settings={settings=true}, permissions={permissions++}))
         }
         compose.onNodeWithText("Oprávnenia aplikácie v Androide").performScrollTo().performClick()
         assertEquals(1, permissions)
-        assertEquals(0, starts)
         compose.onNodeWithText("Poloha a upozornenia").performScrollTo().performClick()
-        compose.onNodeWithText("Zastaviť zdieľanie").performScrollTo().assertIsEnabled().performClick()
-        assertEquals(1,stops);assertEquals(0,starts)
+        compose.onNodeWithText("Zastaviť zdieľanie").assertDoesNotExist()
         compose.onNodeWithContentDescription("Späť").performScrollTo().performClick()
         compose.onNodeWithText("Môj účet").assertExists()
     }

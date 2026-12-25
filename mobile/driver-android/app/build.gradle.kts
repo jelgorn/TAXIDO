@@ -142,6 +142,7 @@ dependencies {
     implementation(libs.core.splashscreen)
     coreLibraryDesugaring(libs.desugar)
     implementation(libs.google.navigation)
+    implementation(libs.play.services.location)
     implementation(libs.firebase.messaging)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)

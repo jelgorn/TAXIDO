@@ -31,18 +31,16 @@ class RideSharingUiDeviceTest {
         assertEquals(1, starts)
     }
 
-    @Test fun settingsRetainStopAndOnlyShowServerConfirmedReceipt() {
-        var stops = 0
+    @Test fun settingsOnlyShowServerConfirmedReceipt() {
         var service by mutableStateOf(ShiftState(ShiftStatus.NETWORK, "Serverový stav nie je overený."))
         var tracking by mutableStateOf(RideTrackingState(true, LocationStatus.NETWORK))
         compose.setContent { TaxidoTheme {
             DriverSettingsScreen(DriverState(fresh = false, busy = true), LocationState(), service,
-                true, false, true, { fail("No automatic restart") }, { stops++ }, {}, {}, tracking = tracking)
+                false, {}, {}, tracking = tracking)
         } }
         compose.onNodeWithText("Poloha prijatá:", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Serverový stav nie je overený.").assertExists()
-        compose.onNodeWithText("Zastaviť zdieľanie").performScrollTo().assertIsEnabled().performClick()
-        assertEquals(1, stops)
+        compose.onNodeWithText("Zastaviť zdieľanie").assertDoesNotExist()
         compose.runOnIdle {
             service = ShiftState(ShiftStatus.RUNNING)
             tracking = RideTrackingState(true, LocationStatus.CONFIRMED, RideLocationReceipt(time, time, time.plusSeconds(45)))
@@ -50,6 +48,6 @@ class RideSharingUiDeviceTest {
         compose.onNodeWithText("Poloha prijatá:", substring = true).assertExists()
         compose.runOnIdle { service = ShiftState(); tracking = RideTrackingState() }
         compose.onNodeWithText("Poloha prijatá:", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("Začať ONLINE službu").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Začať ONLINE službu").assertDoesNotExist()
     }
 }
