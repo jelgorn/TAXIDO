@@ -27,6 +27,8 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
     final Map<String, Object> evidence = new ConcurrentHashMap<>();
     final AtomicBoolean holdContact = new AtomicBoolean();
     volatile boolean blockReads;
+    /** The app confirms an uncertain COMPLETE from ride history, so the lost-reply scenario withholds that too. */
+    volatile boolean hideHistory;
     volatile CountDownLatch contactHeld = new CountDownLatch(1), releaseContact = new CountDownLatch(1);
     volatile CountDownLatch contactDelivered = new CountDownLatch(1);
     volatile boolean contactExpired;
@@ -82,6 +84,7 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
             if(path.contains("/offers/") && method.equals("POST")) offerPosts.incrementAndGet();
             if (path.startsWith("/api/v1/drivers/") && !method.equals("GET")) mobileMutations.incrementAndGet();
             if (blockReads && method.equals("GET") && path.startsWith("/api/v1/drivers/")) { respond(exchange, 503, Map.of()); return; }
+            if (hideHistory && method.equals("GET") && path.startsWith("/api/v1/drivers/me/bookings/history/")) { respond(exchange, 503, Map.of()); return; }
             byte[] body = exchange.getRequestBody().readNBytes(65537); require(body.length <= 65536);
             var request = HttpRequest.newBuilder(URI.create(env.origin + exchange.getRequestURI())).timeout(Duration.ofSeconds(20));
             for (String header : List.of("Authorization", "Content-Type", "Accept", "Cache-Control", "Cookie", "X-XSRF-TOKEN", "Idempotency-Key", "X-Realtime-Cursor")) {
@@ -97,7 +100,7 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
             }
             if (!loss.isEmpty() && method.equals("POST") && path.endsWith("/" + loss) && response.statusCode() == 200 && drop.compareAndSet(loss, "")) {
                 // The complete real Spring response has been received: its transaction has committed.
-                blockReads = !loss.equals("complete"); dropped.incrementAndGet(); exchange.close(); return;
+                blockReads = !loss.equals("complete"); hideHistory = loss.equals("complete"); dropped.incrementAndGet(); exchange.close(); return;
             }
             if (path.endsWith("/customer-contact") && response.statusCode() == 200 && holdContact.compareAndSet(true, false)) {
                 heldContact = true;
@@ -173,6 +176,7 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
             case "/offer" -> Map.of("offerId", offered(current));
             case "/lose-start" -> { drop.set("start"); yield Map.of("armed", true); }
             case "/lose-complete" -> { drop.set("complete"); yield Map.of("armed", true); }
+            case "/show-history" -> { hideHistory = false; yield Map.of("historyVisible", true); }
             case "/recover" -> { blockReads = false; yield Map.of("readOnlyRecovery", true); }
             case "/assert-location" -> {
                 await(() -> locationUploads.get() > 0 && count("driver_current_location", "driver_id=?", driver.id()) == 1);
@@ -204,6 +208,7 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
                 yield result;
             }
             case "/assert-replayed-a-preserved-b" -> {
+                hideHistory = false;
                 assertCompleted(lostComplete, customerA); require(posted(lostComplete, "complete") == 2);
                 require(count("dispatch_capacity_reservation", "booking_id=? AND status='ACTIVE'", next) == 1);
                 require(count("booking_transition_audit", "booking_id=? AND operation IN ('ARRIVE','START','COMPLETE')", next) == 0);
