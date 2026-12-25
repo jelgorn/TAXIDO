@@ -310,7 +310,8 @@ class DriverWorkspaceDeviceTest {
         }
     }
 
-    private fun withPushWorkspace(test: (ScriptedApi, AuthRepository, AndroidPush, UUID) -> Unit) {
+    private fun withPushWorkspace(navigation: eu.taxido.mobile.navigation.FakeDriverNavigationEngine? = null,
+        test: (ScriptedApi, AuthRepository, AndroidPush, UUID) -> Unit) {
         val api = ScriptedApi().apply { online = true }
         val auth = AuthRepository(api, object : SessionStore {
             var saved: StoredRefresh? = null
@@ -338,7 +339,9 @@ class DriverWorkspaceDeviceTest {
             compose.setContent {
                 val session by auth.state.collectAsState()
                 if (session.status == SessionStatus.AUTHENTICATED) key(session.epoch) {
-                    DriverWorkspace(auth, requireNotNull(session.identity), session.epoch, commands, push = push)
+                    DriverWorkspace(auth, requireNotNull(session.identity), session.epoch, commands, push = push,
+                        navigationEngine = navigation,
+                        navigationViewport = navigation?.let { { modifier -> androidx.compose.foundation.layout.Box(modifier) } })
                 }
             }
             waitText("Ste online")
@@ -478,6 +481,39 @@ class DriverWorkspaceDeviceTest {
             assertTrue(api.locationRecoveryReads.get() <= 1)
             assertTrue(api.calls.all { it.startsWith("GET") })
         } finally { profile.complete(Unit) }
+    }
+
+    @Test fun guidanceReturnsAfterTheBackgroundButNotAfterTheDriverStoppedIt() {
+        val engine = eu.taxido.mobile.navigation.FakeDriverNavigationEngine()
+        withPushWorkspace(engine) { api, _, _, _ ->
+            fun background() {
+                compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+                compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            }
+            api.phase = "ASSIGNED"
+            waitText("Na ceste k zákazníkovi")
+            compose.waitUntil(20000) { engine.requests == 1 }
+            background()
+            compose.waitUntil(20000) { engine.requests == 2 }
+            compose.onNodeWithText("Zastaviť navigáciu").performScrollTo().performClick()
+            background()
+            waitText("Na ceste k zákazníkovi")
+            compose.waitUntil(20000) { compose.onAllNodes(hasText("Navigovať k zákazníkovi") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+            Thread.sleep(3000); compose.waitForIdle()
+            assertEquals(2, engine.requests)
+        }
+    }
+
+    @Test fun aRefusedRouteIsNotRequestedAgainAutomatically() {
+        val engine = eu.taxido.mobile.navigation.FakeDriverNavigationEngine()
+            .apply { routeResult = eu.taxido.mobile.core.navigation.NavigationStatus.NO_ROUTE }
+        withPushWorkspace(engine) { api, _, _, _ ->
+            api.phase = "ASSIGNED"
+            waitText("Na ceste k zákazníkovi")
+            compose.waitUntil(20000) { engine.requests == 1 }
+            Thread.sleep(12000); compose.waitForIdle()
+            assertEquals(1, engine.requests)
+        }
     }
 
     private fun checkEpochChange(switchAccount: Boolean) = withPushWorkspace { api, auth, push, context ->

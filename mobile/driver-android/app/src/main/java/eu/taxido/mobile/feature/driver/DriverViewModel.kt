@@ -548,11 +548,12 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         NavigationPlan.from(ride, repository.identity.accountId, repository.epoch, rideGeneration,
             ride.bookingId, requireNotNull(mutable.value.profile).driverId, ride.vehicleId)
     }.getOrNull()
-    fun navigate() {
-        val owner = navigation ?: return
-        val s = mutable.value; val expected = s.ride ?: return
+    /** True when a start was attempted, so an automatic caller does not repeat it against a failing provider. */
+    fun navigate(): Boolean {
+        val owner = navigation ?: return false
+        val s = mutable.value; val expected = s.ride ?: return false
         if (!s.canPrepareRide() || currentRideAuthority(expected) == null ||
-            expected.status == RideStatus.ARRIVED || owner.state.value.plan != null) return
+            expected.status == RideStatus.ARRIVED || owner.state.value.plan != null) return false
         command {
             val read = coordinator.revalidate()
             val snapshot = read.snapshot
@@ -567,6 +568,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             val plan = navigationPlan(fresh) ?: throw AuthException(Failure.PROTOCOL)
             owner.start(plan)
         }
+        return true
     }
     fun confirmArrival(bookingId: UUID, mode: ArrivalMode) {
         val s = mutable.value; val expected = s.ride ?: return

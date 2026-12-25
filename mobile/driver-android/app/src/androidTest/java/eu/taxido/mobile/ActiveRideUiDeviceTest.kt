@@ -72,9 +72,15 @@ class ActiveRideUiDeviceTest {
         compose.setContent {TaxidoTheme {DriverScreen(s.toDriverUiState(DriverDestination.ACTIVE_RIDE,identity,time,id),DriverActions(arrive={ _, _ -> calls++},call={calls++}))}}
         compose.onNodeWithText("Test customer").assertIsDisplayed()
         val clean=state()
-        for(blocked in listOf(clean.copy(rideFresh=false),clean.copy(fresh=false),clean.copy(busy=true),
-            clean.copy(profile=clean.profile!!.copy(approvalStatus=Approval.SUSPENDED)),clean.copy(contact=CustomerContact(other,"Test customer","+421900000000")),
-            clean.copy(contactFailure=Failure.NOT_FOUND),clean.copy(section=DriverSection.OFFERS),clean.copy(pending=PendingCommand(id,id,DriverOperation.COMPLETE,time,bookingId=id,vehicleId=id)))) {
+        // An outage or a pending command keeps the confirmed contact of this ride and the call button.
+        for(kept in listOf(clean.copy(rideFresh=false),clean.copy(fresh=false),clean.copy(busy=true),
+            clean.copy(pending=PendingCommand(id,id,DriverOperation.COMPLETE,time,bookingId=id,vehicleId=id)))) {
+            compose.runOnIdle {s=kept};compose.onNodeWithText("Test customer").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Zavolať zákazníkovi").assertIsEnabled()
+        }
+        for(blocked in listOf(clean.copy(profile=clean.profile!!.copy(approvalStatus=Approval.SUSPENDED)),
+            clean.copy(contact=CustomerContact(other,"Test customer","+421900000000")),
+            clean.copy(contactFailure=Failure.NOT_FOUND),clean.copy(section=DriverSection.OFFERS))) {
             compose.runOnIdle {s=blocked};compose.onNodeWithText("Test customer").assertDoesNotExist()
             compose.onNodeWithContentDescription("Zavolať zákazníkovi").assertIsNotEnabled()
         }

@@ -26,7 +26,9 @@ class RideTrackingDeviceTest {
     @Test fun sharedForegroundServiceExplicitRideHandoffBackgroundStopAndNoRestore() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        for (permission in listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS))
+        for (permission in listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS).filter {
+            // Android 10 has no notification permission to grant.
+            android.os.Build.VERSION.SDK_INT >= 33 || it != Manifest.permission.POST_NOTIFICATIONS })
             instrumentation.uiAutomation.grantRuntimePermission(context.packageName, permission)
         compose.activityRule.scenario.recreate()
         val h = TrackingHarness(); val repo = h.repository()
@@ -159,7 +161,9 @@ class RideTrackingDeviceTest {
     @Test fun holdActiveTrackingForHostKill() = runBlocking<Unit> {
         assumeTrue(InstrumentationRegistry.getArguments().getString("i26ProcessKill") == "yes")
         val i = InstrumentationRegistry.getInstrumentation(); val context = i.targetContext
-        for (permission in listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS))
+        for (permission in listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS).filter {
+            // Android 10 has no notification permission to grant.
+            android.os.Build.VERSION.SDK_INT >= 33 || it != Manifest.permission.POST_NOTIFICATIONS })
             i.uiAutomation.grantRuntimePermission(context.packageName, permission)
         compose.activityRule.scenario.recreate()
         val h = TrackingHarness(); val repo = h.repository()

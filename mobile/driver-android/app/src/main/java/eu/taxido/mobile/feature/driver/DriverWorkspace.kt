@@ -669,14 +669,11 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             onDispose { lifecycle.removeObserver(observer) }
         }
         val stopGuidance = { stoppedLeg = leg; navigation?.stop(); Unit }
-        val startGuidance = { stoppedLeg = ""; model.navigate() }
+        val startGuidance = { stoppedLeg = ""; model.navigate(); Unit }
         val autoStart = integratedNavigation && !interrupted && leg != guidedLeg && leg != stoppedLeg && state.canPrepareRide() &&
             navState?.canExplicitlyStart(state.ride?.status) == true && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
         LaunchedEffect(autoStart, leg) {
-            if (autoStart) {
-                model.navigate()
-                if (navigation?.state?.value?.plan != null) guidedLeg = leg
-            }
+            if (autoStart && model.navigate()) guidedLeg = leg
         }
         val navigationControls: (@Composable () -> Unit)? = if (integratedNavigation) {
             {

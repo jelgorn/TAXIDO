@@ -25,7 +25,9 @@ class DeviceLocationRule : ExternalResource() {
     override fun before() {
         val app = instrumentation.targetContext.packageName
         for (permission in listOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.POST_NOTIFICATIONS)) instrumentation.uiAutomation.grantRuntimePermission(app, permission)
+            Manifest.permission.POST_NOTIFICATIONS).filter {
+            // Android 10 has no notification permission to grant.
+            android.os.Build.VERSION.SDK_INT >= 33 || it != Manifest.permission.POST_NOTIFICATIONS }) instrumentation.uiAutomation.grantRuntimePermission(app, permission)
         shell("appops set $app android:mock_location allow")
         manager.addTestProvider(LocationManager.GPS_PROVIDER, false, false, false, false, false, true, true,
             ProviderProperties.POWER_USAGE_LOW, ProviderProperties.ACCURACY_FINE)
@@ -35,7 +37,8 @@ class DeviceLocationRule : ExternalResource() {
             while (running) {
                 manager.setTestProviderLocation(LocationManager.GPS_PROVIDER, Location(LocationManager.GPS_PROVIDER).apply {
                     latitude = 48.1235; longitude = 17.1235; accuracy = 10f
-                    time = System.currentTimeMillis(); elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
+                    time = System.currentTimeMillis(); // Android 10 refuses a mock fix that looks newer than the system clock.
+                    elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() - 10_000_000
                 })
                 try { Thread.sleep(2_000) } catch (_: InterruptedException) { }
             }

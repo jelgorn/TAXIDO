@@ -53,7 +53,8 @@ class UnifiedNavigationWorkspaceDeviceTest {
         })
         runBlocking { auth.login(api.identity.email, "test-only") }
         val epoch = auth.state.value.epoch
-        val engine = FakeDriverNavigationEngine()
+        // Guidance starts by itself; the first attempt meets a paused provider.
+        val engine = FakeDriverNavigationEngine().apply { initResult = NavigationStatus.PAUSED }
         fun showWorkspace() {
             compose.activityRule.scenario.onActivity { activity ->
                 activity.setContent {
@@ -103,10 +104,8 @@ class UnifiedNavigationWorkspaceDeviceTest {
         assertEquals(1, engine.requests)
         compose.confirmStart()
         expect("Prebieha jazda")
-        assertEquals(1, engine.requests)
-
-        tap("Navigovať do cieľa")
         expect("Navigácia prebieha")
+        assertEquals(2, engine.requests)
         assertEquals(listOf("DROPOFF"), engine.plan?.stops?.map { it.kind })
         expect("Dokončiť jazdu")
         compose.onNodeWithText("Dokončiť jazdu").assertIsDisplayed()
@@ -124,22 +123,18 @@ class UnifiedNavigationWorkspaceDeviceTest {
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         assertNull(engine.plan)
         compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
-        expect("Navigovať do cieľa")
-        assertEquals(2, engine.requests)
-        compose.onNodeWithTag("navigation-viewport").assertDoesNotExist()
+        expect("Navigácia prebieha")
+        assertEquals(3, engine.requests)
 
         compose.activityRule.scenario.recreate()
         showWorkspace()
-        expect("Navigovať do cieľa")
-        assertNull(engine.plan)
-        assertEquals(2, engine.requests)
+        expect("Navigácia prebieha")
+        assertEquals(4, engine.requests)
 
         fun shell(command: String) {
             ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
                 .use { it.readBytes() }
         }
-        tap("Navigovať do cieľa")
-        expect("Navigácia prebieha")
         try {
             shell("input keyevent KEYCODE_SLEEP")
             compose.waitUntil(10_000) { engine.plan == null }
@@ -147,21 +142,16 @@ class UnifiedNavigationWorkspaceDeviceTest {
             shell("input keyevent KEYCODE_WAKEUP")
             shell("wm dismiss-keyguard")
         }
-        expect("Navigovať do cieľa")
-        assertEquals(3, engine.requests)
-        compose.onNodeWithTag("navigation-viewport").assertDoesNotExist()
-
-        tap("Navigovať do cieľa")
         expect("Navigácia prebieha")
+        assertEquals(5, engine.requests)
         compose.activityRule.scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
         try {
             compose.waitUntil(10_000) {
                 compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE && engine.plan == null
             }
             showWorkspace()
-            expect("Navigovať do cieľa")
-            assertEquals(4, engine.requests)
-            compose.onNodeWithTag("navigation-viewport").assertDoesNotExist()
+            expect("Navigácia prebieha")
+            assertEquals(6, engine.requests)
         } finally {
             compose.activityRule.scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
         }
