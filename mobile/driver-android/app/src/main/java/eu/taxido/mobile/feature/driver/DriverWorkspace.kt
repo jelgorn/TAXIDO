@@ -68,7 +68,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
     navigationViewport: (@Composable (Modifier) -> Unit)? = null) {
     val activityContext = LocalContext.current
     val activity = generateSequence(activityContext) { (it as? android.content.ContextWrapper)?.baseContext }
-        .filterIsInstance<eu.taxido.mobile.app.MainActivity>().firstOrNull()
+        .filterIsInstance<androidx.activity.ComponentActivity>().firstOrNull()
     val context = activityContext.applicationContext
     val demoMap = BuildConfig.DEBUG && context.resources.getBoolean(eu.taxido.mobile.R.bool.driver_demo_map) && navigationViewport == null
     val navigationScope = rememberCoroutineScope()
@@ -410,8 +410,13 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         val shift = model.shift ?: return@LaunchedEffect
         if (!visibleNow || activity == null) return@LaunchedEffect
         while (true) {
-            val acknowledged = try { disclosure.choice() != null } catch (_: Exception) { false }
             val permission = permissions()
+            val acknowledged = try {
+                // The Android permission is the only consent step: a driver already online needs no further tap.
+                if (disclosure.choice() == null && permission.first && !permission.second &&
+                    model.state.value.profile?.online == true) disclosure.acknowledge(false)
+                disclosure.choice() != null
+            } catch (_: Exception) { false }
             val start = !pendingStart && !awaitingSetupResult &&
                 model.state.value.canAutoResumeLocation(acknowledged, shift.stoppedByDriver, shift.state.value) &&
                 permission.first && !permission.second && DriverLocationService.problem(context) == null

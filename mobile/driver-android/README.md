@@ -150,5 +150,5 @@ Testy `DriverRealtimeCoordinatorTest` a `DriverRt03IndependentTest` používajú
 `test-compile dependency:build-classpath -Dmdep.includeScope=test -Dmdep.outputFile=target/rt03-cp.txt`, zostav
 `:app:assembleDebug :app:assembleDebugAndroidTest` a spusti `python scripts/run_rt03_device.py <serial>`.
 
-`DriverWorkspaceDeviceTest` (skriptované API bez GPS) sa na emulátore zostavuje s `-Ptaxido.uat.rideTracking=false`;
-s predvolene zapnutou polohou appka prijatie ponuky bez bežiaceho zdieľania nedovolí.
+`DriverWorkspaceDeviceTest` simuluje povolenú polohu a GPS (`DeviceLocationRule`); zostavuje sa s predvolenými
+prepínačmi. Po `pm clear` netreba oprávnenia udeľovať ručne.

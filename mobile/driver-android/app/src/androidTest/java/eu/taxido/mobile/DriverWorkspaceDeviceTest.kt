@@ -32,7 +32,8 @@ import kotlinx.coroutines.*
 
 /** Native workspace -> actual ViewModel/commands/repository, scripted AuthApi transport. Not backend E2E. */
 class DriverWorkspaceDeviceTest {
-    @get:Rule val compose=createAndroidComposeRule<ComponentActivity>()
+    @get:Rule(order = 0) val location = DeviceLocationRule()
+    @get:Rule(order = 1) val compose=createAndroidComposeRule<ComponentActivity>()
     private fun waitText(text: String) { compose.waitUntil(30000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() } }
     private fun click(text: String) {
         compose.waitUntil(30000) { compose.onAllNodes(hasText(text) and hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
@@ -201,7 +202,7 @@ class DriverWorkspaceDeviceTest {
             click("Prejsť online")
             compose.onNodeWithText("Rozumiem, pokračovať ONLINE").assertDoesNotExist()
             compose.waitUntil(10_000) { api.calls.count { it == "PATCH presence" } == 1 }
-            compose.onNodeWithText("Ste offline").assertIsDisplayed()
+            compose.onNodeWithText("Pripájame vás").assertIsDisplayed()
             action.assert(loading).assertIsNotEnabled()
             action.performTouchInput { click() }
             assertEquals(1, api.calls.count { it == "PATCH presence" })
@@ -725,7 +726,8 @@ class DriverWorkspaceDeviceTest {
             // A closed offer never reopens; the next one has its own identity.
             api.offer = UUID.randomUUID(); api.closedOffer = null; api.phase = ""
             tap(); waitText("Nová ponuka jazdy")
-            compose.onNodeWithText("Prijať jazdu").assertIsEnabled()
+            // Accepting waits for a fresh position confirmed after the finished ride.
+            compose.waitUntil(15_000) { compose.onAllNodes(hasText("Prijať jazdu") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
             repeat(2) { tap(); compose.waitUntil(10000) { push.tap.value == null } }
             click("Späť na ponuky"); waitText("Žiadne ponuky")
             assertEquals(1, api.calls.count { it == "POST complete" })
@@ -878,7 +880,7 @@ class DriverWorkspaceDeviceTest {
         api.activeReadFailure = Failure.NETWORK
         resume()
         waitText("Bez pripojenia. Stav overíme po obnovení spojenia.")
-        waitText("Naposledy online")
+        waitText("Pripojenie prerušené")
         compose.onNodeWithText("Prejsť offline").assertDoesNotExist()
         capture("online-offline")
         click("Obnoviť stav")
@@ -976,6 +978,14 @@ class DriverWorkspaceDeviceTest {
 
         override suspend fun request(method:String,path:String,body:String?,access:String,epoch:Long,query:OfferQuery?):String {
             val op=path.substringAfterLast('/')
+            if (path.endsWith("/location") && method == "PUT") {
+                // The background position upload of the ready phone; not a driver command.
+                val observed = java.time.Instant.parse(org.json.JSONObject(requireNotNull(body)).getString("observedAt"))
+                val owner = if ("/bookings/" in path) "" else "\"driverId\":\"$driver\","
+                return "{$owner\"observedAt\":\"$observed\",\"receivedAt\":\"$observed\",\"expiresAt\":\"${observed.plusSeconds(30)}\"}"
+            }
+            // Live customer sharing is covered by its own tests; here the server simply does not grant it.
+            if ("/tracking-grant" in path) throw AuthException(Failure.UNAVAILABLE)
             if(method!="GET") calls.add("$method $op")
             if(method=="PATCH") {
                 presenceGate?.await()
