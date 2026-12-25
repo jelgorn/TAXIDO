@@ -29,6 +29,8 @@ class DeviceLocationRule : ExternalResource() {
             // Android 10 has no notification permission to grant.
             android.os.Build.VERSION.SDK_INT >= 33 || it != Manifest.permission.POST_NOTIFICATIONS }) instrumentation.uiAutomation.grantRuntimePermission(app, permission)
         shell("appops set $app android:mock_location allow")
+        // A killed run leaves its provider behind and Android 10 refuses to add it twice.
+        runCatching { manager.removeTestProvider(LocationManager.GPS_PROVIDER) }
         manager.addTestProvider(LocationManager.GPS_PROVIDER, false, false, false, false, false, true, true,
             ProviderProperties.POWER_USAGE_LOW, ProviderProperties.ACCURACY_FINE)
         manager.setTestProviderEnabled(LocationManager.GPS_PROVIDER, true)
