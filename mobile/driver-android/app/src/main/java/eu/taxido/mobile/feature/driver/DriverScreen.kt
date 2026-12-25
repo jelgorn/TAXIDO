@@ -400,6 +400,8 @@ private fun ColumnScope.AvailabilityContent(ui: DriverUiState, actions: DriverAc
                 ui.feedback == "connection" || ui.homeLink == HomeLink.NETWORK -> DriverIcons.offline
                 issue?.action in setOf(ReadinessAction.PERMISSION, ReadinessAction.GPS, ReadinessAction.RESUME_LOCATION) -> DriverIcons.locationOff
                 issue != null -> DriverIcons.error
+                ui.homeLink == HomeLink.WEAK_GPS -> DriverIcons.locationOff
+                ui.homeLink == HomeLink.CONNECTING -> DriverIcons.info
                 unverified -> DriverIcons.info
                 online -> DriverIcons.online
                 else -> DriverIcons.offlineShift
