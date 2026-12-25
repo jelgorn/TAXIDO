@@ -23,7 +23,7 @@ export function DriverSearch({ booking, state, flow, children }: {
     setSearchId(bookingId);
     return () => setSearchId(null);
   }, [bookingId, setSearchId]);
-  const { summary, authorized, loading } = usePaymentSummary({ bookingId, ...price }, true);
+  const { summary, authorized, loading } = usePaymentSummary({ bookingId, bookingStatus: booking.status, ...price }, true);
   const online = useOnline();
   const searching = online && !state.stale && !state.cancelUncertain && authorized;
   const heading = !online ? "Ste offline" : state.cancelUncertain ? "Overujeme zrušenie" :

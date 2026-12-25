@@ -216,11 +216,11 @@ test("@visual-audit checkout payment return and unavailable CARD", async ({ page
 });
 
 for (const [status, message] of [
-  ["AUTHORIZED", "Suma je rezervovaná na karte."],
-  ["CAPTURED", "Platba bola zaúčtovaná."],
+  ["AUTHORIZED", "Suma rezervovaná."],
+  ["CAPTURED", "Platba úspešná."],
   ["VOIDED", "Rezervácia sumy bola zrušená."],
   ["REFUNDED", "Platba bola vrátená."],
-  ["RECONCILIATION_REQUIRED", "Stav platby sa ešte overuje."],
+  ["RECONCILIATION_REQUIRED", "Výsledok platby sa zatiaľ overuje."],
 ] as const) {
   test(`@visual-audit payment ${status}`, async ({ page }, info) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -240,9 +240,9 @@ for (const [status, message] of [
 }
 
 for (const [status, message] of [
-  ["PENDING_AUTHORIZATION", "Overujeme platbu"],
-  ["REJECTED", "Platba sa nepodarila."],
-  ["UNKNOWN", "Overujeme platbu"],
+  ["PENDING_AUTHORIZATION", "Overujeme rezerváciu platby"],
+  ["REJECTED", "Platba zamietnutá."],
+  ["UNKNOWN", "Overujeme rezerváciu platby"],
   ["EXPIRED", "Platnosť platby vypršala."],
 ] as const) {
   test(`@visual-audit payment intent ${status}`, async ({ page }, info) => {

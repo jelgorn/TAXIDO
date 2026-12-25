@@ -243,8 +243,7 @@ najviac štyri account sloty, 24 h retention s blokujúcou expired/corrupt tombs
 Obsahuje identity/kľúče/digest, nie plaintext trasu a customer kontakt; nejde o úložisko auth credentials.
 Nedostupné úložisko blokuje nový POST. Journal patrí jednej karte. Karta otvorená s kópiou journalu
 prevezme identitu pokusu, serverový deadline a overený terminálny výsledok platné v okamihu kopírovania.
-Neskoršie zmeny journalu sa medzi kartami neprenášajú. Klon preberie aj prípadný otvorený marker
-čítania. Zapísaný kľúč zostáva použiteľný pre serverovú idempotenciu.
+Neskoršie zmeny journalu sa medzi kartami neprenášajú. Zapísaný kľúč zostáva použiteľný pre serverovú idempotenciu.
 
 - **NOT_SENT** vznikne, keď čerstvý lokálny pokus nedosiahne hranicu pred odoslaním. Napríklad po expirácii
   quote počas CSRF nezačne POST ani reconciliation. Ďalší checkout môže pracovať s novým platným quote.
@@ -297,21 +296,20 @@ recovery GET. Viditeľný checkout používa zdravý interval 3 s. Opakované ch
 po maximum 60 s podľa série zlyhaní. Platný `Retry-After` ukladá absolútny deadline v zázname účtu
 a pokusu. Neskorší zápis môže deadline iba predĺžiť. Počas neho čakajú focus, online, manuálna kontrola
 aj opätovné načítanie dokumentu. Úspešná autoritatívna odpoveď vynuluje pamäťovú sériu chýb.
-Ak sa journal nedá bezpečne obnoviť alebo aktualizovať, čítanie sa pozastaví. Automatické čítania sa končia
-15 minút od času durable záznamu,
+Ak sa journal nedá aktualizovať, čítanie sa na danej stránke zastaví a pokračuje po jej obnovení.
+Po 15 minútach od času durable záznamu sa kontroluje raz za minútu. Automatické čítania sa končia
 pri ukončenom výsledku a pri neplatnej relácii. Skrytie alebo odchod z checkoutu zastaví timer
-a abortuje bežiace automatické čítanie. Explicitná kontrola stavu ostáva dostupná po 15 minútach,
-keď vyprší aj prípadný serverový cooldown.
+a abortuje bežiace automatické čítanie; po návrate sa čítanie zopakuje.
+Ak server ani dve minúty po pokuse pôvodný zámer nepozná (`INTENT_NOT_FOUND`), platba nevznikla a checkout sa uvoľní.
 Overené `REJECTED`, `EXPIRED` a validované `BOOKING_CREATED` sa uchovajú cez remount aj reload.
 Manuálna kontrola zobrazuje dočasnú chybu oddelene a zachová potvrdený výsledok aj možnosť nového checkoutu.
 Po reloade má potvrdený výsledok uložený súhrn. Podrobnosti jazdy sa môžu dočítať explicitným overením.
 
 Pred každým skutočným recovery GET pre payment intent alebo súvisiaci Booking detail sa po owner
 preflighte zapíše marker pokusu do toho istého `sessionStorage` záznamu. Zlyhanie zápisu zastaví daný
-GET. Spracovaná HTTP odpoveď uzavrie svoj marker v jedinom durable zápise s prípadným `Retry-After`.
-Ak dokument skončí pred týmto zápisom, výsledok sa stratí alebo úložisko zápis odmietne, marker zostáva
-otvorený. Reload, focus, online, manuálny retry ani uplynutie 15 minút ho neuvoľnia.
-Kontrola potom ukáže pozastavenú obnovu a vyžiada pomoc podpory. Terminálny finančný výsledok už overený
+GET. Odpoveď aj sieťová chyba uzavrú svoj marker v jedinom durable zápise s prípadným `Retry-After`.
+Otvorený marker po reloade znamená stratenú odpoveď na čítanie. Čítanie je bezpečné, preto sa po 6 sekundách
+zopakuje (odpoveď mohla niesť `Retry-After`) a nový marker nahradí starý. Terminálny finančný výsledok už overený
 pred prerušením manuálneho čítania sa ďalej zobrazí. Staršia odpoveď smie uzavrieť iba marker, ktorý sama otvorila.
 Garancia vychádza zo zachovaného journalu danej karty. Úplná strata `sessionStorage` odstráni aj jeho evidenciu.
 Všetky automatické payment recovery požiadavky sú GET.

@@ -15,7 +15,7 @@ import org.springframework.stereotype.Repository;
 public class PaymentIntentRepository {
     private final JdbcTemplate jdbc;
     public PaymentIntentRepository(JdbcTemplate jdbc) {this.jdbc=jdbc;}
-    private static final String RESOLVED="i.status IN ('REJECTED','EXPIRED') AND (i.mode='DEMO' OR g.disposition='OPEN' AND g.captured_at IS NULL AND (g.authorized_at IS NULL OR g.voided_at IS NOT NULL) AND NOT EXISTS(SELECT 1 FROM taxido.gopay_operation o WHERE o.intent_id=i.id AND o.kind<>'STATUS' AND o.state IN ('READY','IN_FLIGHT','UNKNOWN','REVIEW')))";
+    private static final String RESOLVED="i.status IN ('REJECTED','EXPIRED') AND (i.mode='DEMO' OR i.status='EXPIRED' AND g.provider_payment_id IS NULL OR g.disposition='OPEN' AND g.captured_at IS NULL AND (g.authorized_at IS NULL OR g.voided_at IS NOT NULL) AND NOT EXISTS(SELECT 1 FROM taxido.gopay_operation o WHERE o.intent_id=i.id AND o.kind<>'STATUS' AND o.state IN ('READY','IN_FLIGHT','UNKNOWN','REVIEW')))";
     private static final String SELECT="SELECT i.*,g.checkout_url,g.environment,g.provider_state,("+RESOLVED+") AS checkout_resolved FROM taxido.payment_intent i LEFT JOIN taxido.gopay_payment g ON g.intent_id=i.id ";
     public record Intent(UUID id,UUID owner,UUID quote,UUID tariff,BigDecimal amount,String currency,String status,
             Instant created,Instant expires,Instant authorized,UUID booking,byte[] key,UUID reference,int revision,UUID claim,Instant claimUntil,String mode,String gwUrl,String environment,String providerState,boolean checkoutResolved) {

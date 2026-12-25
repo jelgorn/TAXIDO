@@ -297,7 +297,7 @@ for(const method of ['CASH','CARD'] as const)test('REAL DEMO '+method+' persists
  await page.goto('/moje-jazdy/'+booking.bookingId);await expect(page.getByText(method==='CARD'?'Demo autorizácia karty':'Čaká sa na úhradu',{exact:true})).toBeVisible();
  await control('life-offer');await control('life-accept');await control('life-arrive');await control('life-start');await control('life-complete');await page.reload();
  await expect(page.getByRole("heading",{name:"Jazda dokončená",exact:true})).toBeVisible();await expect(page.getByText(method==='CARD'?'Demo autorizácia karty':'Čaká sa na úhradu',{exact:true})).toBeVisible();
- await control('life-payment-settle');await page.getByRole('button',{name:'Obnoviť stav platby',exact:true}).click();await expect(page.getByText('Demo platba úspešná',{exact:true})).toBeVisible();
+ await control('life-payment-settle');await page.getByRole('button',{name:'Obnoviť stav',exact:true}).click();await expect(page.getByText('Demo platba úspešná',{exact:true})).toBeVisible();
  await page.reload();await expect(page.getByText('Demo platba úspešná',{exact:true})).toBeVisible();
  const fresh=await browser.newContext({ignoreHTTPSErrors:true});
  try{const p=await fresh.newPage();await login(p);await p.goto('/moje-jazdy/'+booking.bookingId);await expect(p.getByText('Demo platba úspešná',{exact:true})).toBeVisible();await p.goto('/moje-jazdy');await p.getByRole('button',{name:'História jázd',exact:true}).click();await expect(p.locator('.rideitem').filter({has:p.locator('a[href="/moje-jazdy/'+booking.bookingId+'"]')})).toContainText('Demo platba úspešná');}finally{await fresh.close();}
@@ -361,7 +361,7 @@ for(const method of ['CASH','CARD'] as const)test('REAL AUTOMATIC '+method+' cus
   expect((await driver.post(paymentPath,{data:{},headers:{'Idempotency-Key':key}})).status()).toBe(403);
   const completed=(await evidence()).rides.find(r=>r.id===bookingId)!;expect(completed.payment_status).toBe(method==='CARD'?'DEMO_AUTHORIZED':'UNSETTLED');expect(completed.settled_at).toBeNull();expect(completed.completed_at).toBeTruthy();
   for(let replay=0;replay<2;replay++)expect((await admin.post(paymentPath,{data:{},headers:{'Idempotency-Key':key}})).status()).toBe(200);
-  await page.getByRole('button',{name:'Obnoviť stav platby',exact:true}).click();await expect(page.getByText('Demo platba úspešná',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Obnoviť stav',exact:true}).click();await expect(page.getByText('Demo platba úspešná',{exact:true})).toBeVisible();
   await page.reload();await expect(page.getByText('Demo platba úspešná',{exact:true})).toBeVisible();
   const detail=await (await page.request.get('/api/v1/bookings/'+bookingId)).json();expect(detail.price).toMatchObject({tariffVersionId:quote.tariff.id,vehicleCategory:quote.tariff.vehicleCategory,currency:quote.currency,netTotal:quote.breakdown.netTotal,vatTotal:quote.breakdown.vatTotal,grossTotal:quote.breakdown.grossTotal});expect(detail.paymentMethod).toBe(method);
   const fresh=await browser.newContext({ignoreHTTPSErrors:true});
@@ -491,7 +491,7 @@ for (const method of ["CASH", "CARD"] as const) test(`REAL FULL DEMO ${method} v
     }
     const command = payment(method === "CARD" ? "reconcile" : "settle", crypto.randomUUID());
     for (let i = 0; i < 2; i++) expect((await admin.post(command.path, command)).status()).toBe(200);
-    await page.getByRole("button", {name: "Obnoviť stav platby", exact: true}).click();
+    await page.getByRole("button", {name: "Obnoviť stav", exact: true}).click();
     await expect(page.getByText("Demo platba úspešná", {exact: true})).toBeVisible();
     await page.goto("/moje-jazdy");
     await page.getByRole("button", {name: "História jázd", exact: true}).click();

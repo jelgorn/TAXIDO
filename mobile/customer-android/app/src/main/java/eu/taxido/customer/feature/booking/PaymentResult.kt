@@ -44,27 +44,28 @@ internal fun PaymentIntent.illustration(): Int? = when (status) {
 private val reviewStatuses = setOf("UNKNOWN", "RECONCILIATION_REQUIRED", "REVIEW")
 
 /**
- * Maps only the server receipt (BookingPayment) to customer text. "Zaplatené kartou" is produced exclusively
- * for a fresh, CAPTURED GoPay receipt on a COMPLETED ride without an open reconciliation.
+ * Maps only the server receipt (BookingPayment) to customer text. "Platba úspešná" is produced exclusively
+ * for a CAPTURED GoPay receipt on a COMPLETED ride without an open reconciliation.
+ * During an outage the last confirmed state stays and says so.
  */
 internal fun BookingView.paymentResult(fresh: Boolean): PaymentResult {
     val receipt = payment
     val sandbox = receipt?.environment == "SANDBOX"
-    fun result(kind: PaymentResultKind, headline: String, body: String) = PaymentResult(kind, headline, body, sandbox)
-    val unconfirmed = result(PaymentResultKind.UNCONFIRMED, "Platba nie je potvrdená", "Úhrada nie je potvrdená. Načítajte aktuálny platobný stav.")
+    fun result(kind: PaymentResultKind, headline: String, body: String) = PaymentResult(kind, headline,
+        if (fresh || receipt == null) body else "$body Posledný potvrdený stav, aktualizujeme ho automaticky.", sandbox)
+    val unconfirmed = result(PaymentResultKind.UNCONFIRMED, "Platba nie je potvrdená", "Úhrada nie je potvrdená. Stav platby overujeme automaticky.")
     return when {
         receipt == null -> unconfirmed
         receipt.mode == "DEMO" -> result(PaymentResultKind.HISTORICAL, "Historický platobný záznam",
             "Historický platobný záznam nie je potvrdením novej kartovej úhrady.")
-        !fresh -> unconfirmed
-        receipt.reconciliation != null || receipt.status in reviewStatuses -> result(PaymentResultKind.UNDER_REVIEW, "Platbu overujeme",
+        receipt.reconciliation != null || receipt.status in reviewStatuses -> result(PaymentResultKind.UNDER_REVIEW, "Výsledok platby sa zatiaľ overuje",
             "Platbu overujeme. Úhrada zatiaľ nie je potvrdená.")
         receipt.status == "AUTHORIZED" && status in setOf(BookingStatus.CANCELLED, BookingStatus.EXPIRED, BookingStatus.ABORTED) ->
-            result(PaymentResultKind.RELEASE_PENDING, "Uvoľnenie sumy čaká na potvrdenie", "Uvoľnenie rezervovanej sumy ešte čaká na potvrdenie platobnej brány.")
-        receipt.status == "AUTHORIZED" && status == BookingStatus.COMPLETED -> result(PaymentResultKind.PROCESSING, "Platba sa spracúva",
+            result(PaymentResultKind.RELEASE_PENDING, "Uvoľňujeme rezerváciu", "Uvoľnenie rezervovanej sumy ešte čaká na potvrdenie platobnej brány.")
+        receipt.status == "AUTHORIZED" && status == BookingStatus.COMPLETED -> result(PaymentResultKind.PROCESSING, "Spracovávame platbu po jazde",
             "Jazda je dokončená. Suma je rezervovaná, úhrada zatiaľ nie je potvrdená.")
-        receipt.status == "AUTHORIZED" -> result(PaymentResultKind.RESERVED, "Suma je rezervovaná", "Suma je rezervovaná. Úhrada zatiaľ nie je potvrdená.")
-        receipt.status == "CAPTURED" && status == BookingStatus.COMPLETED -> result(PaymentResultKind.PAID, "Zaplatené kartou", "Platba bola potvrdená.")
+        receipt.status == "AUTHORIZED" -> result(PaymentResultKind.RESERVED, "Suma rezervovaná", "Suma je na karte iba rezervovaná. Úhrada zatiaľ nie je potvrdená.")
+        receipt.status == "CAPTURED" && status == BookingStatus.COMPLETED -> result(PaymentResultKind.PAID, "Platba úspešná", "Platba bola potvrdená.")
         receipt.status == "VOIDED" -> result(PaymentResultKind.VOIDED, "Rezervácia uvoľnená", "Rezervácia sumy bola uvoľnená. Úhrada nebola zúčtovaná.")
         receipt.status == "REFUNDED" -> result(PaymentResultKind.REFUNDED, "Platba vrátená", "Platba bola vrátená.")
         else -> unconfirmed

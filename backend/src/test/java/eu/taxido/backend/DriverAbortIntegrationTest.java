@@ -204,7 +204,7 @@ class DriverAbortIntegrationTest {
         assertThat(operations(id,"REFUND")).isZero();
     }
 
-    @Test void startedRideEndsOnlyAsConfirmedIncidentAndKeepsTheCardHoldForReview() throws Exception {
+    @Test void startedRideEndsOnlyAsConfirmedIncidentAndReleasesTheCardHoldWithoutCapture() throws Exception {
         env.sql.update("UPDATE taxido.realtime_policy SET enabled=true");
         UUID id=started();
         abort(id,409);
@@ -216,15 +216,14 @@ class DriverAbortIntegrationTest {
         assertThat(owner.get("startedAt")).isNotNull();
         assertThat(owner.has("abortedByDriver")).isFalse();
         assertThat(owner.get("payment").get("status").asString()).isEqualTo("AUTHORIZED");
-        assertThat(owner.get("payment").get("reconciliation").asString()).isEqualTo("REVIEW");
         for(String type:List.of("booking.changed","ride.changed"))
             assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.realtime_event WHERE aggregate_id=? AND event_type=? AND occurred_at=(SELECT aborted_at FROM taxido.booking WHERE id=?)",
                     Integer.class,id,type,id)).isEqualTo(1);
         driver.client().call("POST",path(id)+"/complete",null,409);
         driver.client().call("GET","/drivers/me/active-booking",null,404);
-        worker().runBatch();
+        worker().runBatch();worker().runBatch();
         assertIncident(id,"DRIVER");
-        assertThat(payment(id)).isEqualTo("AUTHORIZED");
+        assertThat(payment(id)).isEqualTo("VOIDED");
         // The replay is the original receipt and never touches availability the Driver has since chosen.
         driver.client().call("PATCH","/drivers/me/presence",Map.of("online",true),200);
         assertThat(driver.client().call("POST",path(id)+"/abort",incident(),200)).isEqualTo(receipt);
@@ -381,8 +380,9 @@ class DriverAbortIntegrationTest {
     }
     private void assertIncident(UUID id,String actor) {
         assertAbortedBy(id,actor);
-        for(String kind:List.of("CAPTURE","VOID","REFUND"))assertThat(operations(id,kind)).isZero();
-        assertThat(disposition(id)).isEqualTo("REVIEW");
+        for(String kind:List.of("CAPTURE","REFUND"))assertThat(operations(id,kind)).isZero();
+        assertThat(operations(id,"VOID")).isOne();
+        assertThat(disposition(id)).isIn("VOID_REQUIRED","OPEN");
         assertThat(online(driver)).isFalse();
     }
 

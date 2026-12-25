@@ -123,7 +123,7 @@ for (const status of ["BOOKING_CREATED", "REJECTED"] as const) {
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hľadáme vodiča");
     } else {
       await expect(page).toHaveURL(/\/jazda\/potvrdenie$/);
-      await expect(page.getByText("Platba sa nepodarila.", { exact: true })).toBeVisible();
+      await expect(page.getByText("Platba zamietnutá.", { exact: true })).toBeVisible();
       await expect(page.locator(".checkout-summary")).toContainText("Economy");
       await expect(page.getByRole("button", { name: /Odsúhlasiť aktuálnu cenu/ })).toBeVisible();
     }
@@ -137,7 +137,7 @@ test("return signs back in to the owned attempt and opens its order automaticall
   state.intentStatus = "PENDING_AUTHORIZATION";
   await accept(page);
   await page.getByRole("button", { name: "Pokračovať k platbe", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Overujeme platbu" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Overujeme rezerváciu platby" })).toBeVisible();
   state.ownerExpired = true;
   state.control.refreshRejected = true;
   state.intentStatus = "BOOKING_CREATED";

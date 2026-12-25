@@ -1,6 +1,7 @@
 <resources>
-    <string name="payment_polling_paused">Automatické overovanie sme pozastavili. Pôvodná platba zostáva zachovaná; jej stav načítajte znova.</string>
+    <string name="payment_previous_open">Predchádzajúcu platbu ešte overujeme. Objednať môžete hneď, ako ju uzavrieme alebo uvoľníme rezerváciu.</string>
+    <string name="payment_never_created">Platba sa nezačala. Objednávka nevznikla a suma nebola rezervovaná.</string>
     <string name="payment_canceled">Platba bola zrušená. Objednávka nevznikla.</string>
     <string name="payment_timed_out">Čas na dokončenie platby vypršal. Objednávka nevznikla.</string>
-    <string name="payment_release_pending">Čas na platbu vypršal. Čakáme na potvrdenie, že sa pôvodná platba ukončila. Zatiaľ neplaťte znova.</string>
+    <string name="payment_release_pending">Čas na platbu vypršal. Uvoľňujeme rezerváciu. Zatiaľ neplaťte znova.</string>
 </resources>

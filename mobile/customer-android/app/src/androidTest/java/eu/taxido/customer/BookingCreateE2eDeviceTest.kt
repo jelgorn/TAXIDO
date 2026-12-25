@@ -120,9 +120,7 @@ class BookingCreateE2eDeviceTest {
         compose.onNodeWithText("Pokračovať k platbe").assertDoesNotExist() // no second payment can be started
         assertEquals(1, control(c, "/counts").getInt("posts"))
         privacy.stage = "i25-a-explicit-replay"
-        click("Overiť pôvodnú objednávku opätovným odoslaním"); waitText("Overiť pôvodnú objednávku?")
-        assertEquals(1, control(c, "/counts").getInt("posts"))
-        click("Opätovne odoslať pôvodnú objednávku")
+        click("Overiť pôvodnú objednávku")
         compose.waitUntil(30000) { control(c, "/counts").getInt("posts") == 2 }
         assertEquals(prepared.getString("keyHash"), control(c, "/assert-replay").getString("keyHash"))
         // The replay confirmed the original intent, not a ride: the durable record stays until the server creates the booking.

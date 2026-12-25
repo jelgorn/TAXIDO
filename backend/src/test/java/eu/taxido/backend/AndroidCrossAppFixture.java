@@ -884,8 +884,8 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
             fixture.stop.await(90,TimeUnit.MINUTES);
             require(fixture.env.sql.queryForList(
                     "SELECT version::int FROM taxido.flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY version::int",
-                    Integer.class).equals(java.util.stream.IntStream.rangeClosed(1,74).boxed().toList()));
-            fixture.evidence.put("runtimeTaxidoApp",true);fixture.evidence.put("flywayV1ThroughV74",true);fixture.evidence.put("liveProviderCalls",0);
+                    Integer.class).equals(java.util.stream.IntStream.rangeClosed(1,75).boxed().toList()));
+            fixture.evidence.put("runtimeTaxidoApp",true);fixture.evidence.put("flywayV1ThroughV75",true);fixture.evidence.put("liveProviderCalls",0);
             Files.writeString(folder.resolve("server-results.json"),fixture.env.mapper.writeValueAsString(fixture.evidence));
         } finally {Files.deleteIfExists(manifest);}
     }

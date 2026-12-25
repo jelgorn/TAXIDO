@@ -66,7 +66,7 @@ test("Web CARD intent/recovery → SYSTEM offer → real Driver APK lifecycle �
     const journal = JSON.parse(sessionStorage.getItem("taxido.booking-recovery.v2") ?? '{"records":[]}');
     return journal.records.length === 1 && !journal.records[0].readAttempt;
   });
-  await page.reload(); await expect(page.getByRole("heading", { name: "Overujeme platbu", exact: true })).toBeVisible();
+  await page.reload(); await expect(page.getByRole("heading", { name: "Overujeme rezerváciu platby", exact: true })).toBeVisible();
   expect(intentPosts).toBe(1);
   await expect(page.getByRole("button", { name: "Zopakovať pôvodný pokus", exact: true })).toHaveCount(0);
   expect((await control()).intents).toBe(1); expect((await control()).bookings).toBe(0);
@@ -84,7 +84,7 @@ test("Web CARD intent/recovery → SYSTEM offer → real Driver APK lifecycle �
   const payment = await page.request.get("/api/v1/bookings/" + bookingId + "/payment");
   expect(payment.status()).toBe(200);
   expect(await payment.json()).toMatchObject({ method: "CARD", mode: "GOPAY", environment: "SANDBOX", status: "AUTHORIZED", settledAt: null });
-  await expect(page.getByRole("group", { name: "Stav platby", exact: true }).getByRole("status")).toHaveText("SANDBOX · Suma je rezervovaná na karte.");
+  await expect(page.getByRole("group", { name: "Stav platby", exact: true }).getByRole("status")).toHaveText("SANDBOX · Suma rezervovaná.");
   await page.getByRole("link", { name: "Späť na moje jazdy", exact: true }).click();
   await page.getByRole("button", { name: "História jázd", exact: true }).click();
   await expect(page.locator(".rideitem")).toHaveCount(1);

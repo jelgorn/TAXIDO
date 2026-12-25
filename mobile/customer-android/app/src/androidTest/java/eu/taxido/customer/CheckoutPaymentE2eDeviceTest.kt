@@ -132,7 +132,7 @@ class CheckoutPaymentE2eDeviceTest {
             compose.onNodeWithText("Pokračovať k platbe").performScrollTo().performClick()
             waitText("Výsledok pôvodnej objednávky nie je potvrdený.", 60000)
             assertEquals(1, control(config, "/counts").getInt("intentPosts"))
-            click("Overiť pôvodnú objednávku opätovným odoslaním"); click("Opätovne odoslať pôvodnú objednávku")
+            click("Overiť pôvodnú objednávku")
             compose.waitUntil(60000) { bookings().state.value.payment != null && !bookings().state.value.busy }
             val counts = control(config, "/counts")
             assertEquals(2, counts.getInt("intentPosts")); assertEquals(1, counts.getInt("intents")); assertEquals(0, counts.getInt("bookingRows"))

@@ -159,6 +159,25 @@ class BookingCreateTest {
         assertEquals(listOf(PaymentIntentRequest.Read(pending.intentId),
             PaymentIntentRequest.Create(pending.intentId, pending.quoteId, pending.key)), api.paymentCalls)
     } }
+    @Test fun orderTheServerNeverReceivedStopsBlockingOnlyAfterEveryRequestTimedOut() = runTest { fixture { api, auth, store, commands, quote, draft ->
+        val epoch = auth.state.value.epoch
+        api.paymentReply = { throw AuthException(Failure.NETWORK) }
+        val pending = commands.create(quote, draft, ProfileJson.parse(profileBody), epoch).pending!!
+        var clock = pending.createdAt.plusSeconds(119)
+        val fresh = BookingCommands(auth, store) { clock }
+        clock = pending.createdAt.plusSeconds(600) // an unanswered read is not evidence
+        assertNotNull(fresh.restore(epoch).pending)
+        api.paymentReply = { request ->
+            if (request is PaymentIntentRequest.Methods) """{"card":true,"provider":"GOPAY"}""" else throw AuthException(Failure.NOT_FOUND, "INTENT_NOT_FOUND")
+        }
+        clock = pending.createdAt.plusSeconds(119)
+        assertNotNull(fresh.restore(epoch).pending); assertNotNull(store.load(customer.accountId))
+        clock = pending.createdAt.plusSeconds(120)
+        val released = fresh.restore(epoch)
+        assertNull(released.pending); assertEquals("INTENT_NOT_FOUND", released.code); assertTrue(released.cardAvailable)
+        assertNull(store.load(customer.accountId))
+        assertEquals(1, api.paymentCalls.count { it is PaymentIntentRequest.Create })
+    } }
     @Test fun accountSwitchDoesNotShowOrReplayAnotherAccountsIntent() = runTest { fixture { api, auth, store, commands, quote, draft ->
         api.paymentReply = { throw AuthException(Failure.NETWORK) }
         commands.create(quote, draft, ProfileJson.parse(profileBody), auth.state.value.epoch)

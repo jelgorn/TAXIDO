@@ -9,11 +9,14 @@ import { intentApi, type PaymentIntent } from "../../lib/api/payment-intents.ts"
 type State = { status: "idle" | "creating" | "checking" | "profile" | "recovery" | "uncertain" | "confirmed" | "blocked" | "rejected" | "expired" | "verifying" | "authorized"; intent?: PaymentIntent; record: RecoveryRecord | null; booking: Booking | null; message: string; checking?: boolean; readError?: string };
 export const initialBooking: State = { status: "idle", record: null, booking: null, message: "" };
 const recoveryInterval = 3_000, recoveryBackoffMax = 60_000, recoveryWindow = 15 * 60_000;
+const neverReceived = 2 * 60_000; // longer than every client and proxy timeout of a payment request together
+// The server refused before storing anything, so this attempt has no payment to recover.
+const notCreated = ["PAYMENT_RECOVERY_REQUIRED","GOPAY_ADMISSION_DENIED"];
 const automaticStatuses: readonly State["status"][] = ["recovery","uncertain","verifying","authorized"];
 const terminalStatuses: readonly State["status"][] = ["confirmed","rejected","expired"];
 const terminalIntentState = {
   BOOKING_CREATED: {status:"confirmed",message:""},
-  REJECTED: {status:"rejected",message:"Platba sa nepodarila."},
+  REJECTED: {status:"rejected",message:"Platba zamietnutá."},
   EXPIRED: {status:"expired",message:"Platnosť platby vypršala."},
 } as const;
 const failureResolved = (record: RecoveryRecord) => record.checkoutResolved === true;
@@ -21,7 +24,7 @@ const terminalMessage = (record: RecoveryRecord, status: TerminalIntent) =>
   record.failureReason === "INCOMPLETE" ? "Platba nebola dokončená."
     : terminalIntentState[record.failureReason === "EXPIRED" ? "EXPIRED" : status].message;
 const unavailableRecord = "Údaje objednávky sa nedajú bezpečne uložiť alebo obnoviť. Pred ďalším pokusom kontaktujte podporu.";
-const pausedRecovery = "Obnova objednávky je pozastavená. Výsledok poslednej kontroly sa nepodarilo bezpečne uložiť. Pred ďalším pokusom kontaktujte podporu.";
+const pausedRecovery = "Prehliadač nedokázal uložiť stav objednávky. Obnovte stránku, overenie bude pokračovať. Platbu neopakujte.";
 export class BookingCreation {
   private state = initialBooking;
   private listeners = new Set<() => void>();
@@ -64,11 +67,12 @@ export class BookingCreation {
     return () => { off(); this.clear(); this.generation = -1; this.readTiming = null; };
   };
   private resume(record: RecoveryRecord) {
-    if (record.readAttempt) { this.pauseRecovery(record); return; }
     if (record.terminalIntent && (record.terminalIntent === "BOOKING_CREATED" || failureResolved(record))) {
       this.publish({ ...initialBooking, ...terminalIntentState[record.terminalIntent], record, message: terminalMessage(record, record.terminalIntent) });
       return;
     }
+    // The lost answer may have been a server cooldown, so the first automatic read waits a little.
+    if (record.readAttempt) this.noteRead(record,true);
     this.publish({ ...initialBooking, record, status:"recovery", message:"Predchádzajúci pokus môže byť dokončený. Najprv overte aktuálny stav objednávky." });
   }
   private pauseRecovery(record: RecoveryRecord, previous?: State) {
@@ -106,11 +110,10 @@ export class BookingCreation {
     }
     if (window.navigator?.onLine === false) return;
     const { record } = this.state;
-    if (this.readFlight || !record || record.readAttempt || !this.canRecoverAutomatically(this.state)) return;
+    if (this.readFlight || !record || !this.canRecoverAutomatically(this.state)) return;
     const timing = this.timing(record);
     const due = Math.max(this.now(), timing.nextCheckAt, timing.retryAfterUntil);
-    if (due < Date.parse(record.createdAt) + recoveryWindow)
-      this.recoveryTimer = setTimeout(() => { void this.recover(true); }, due - this.now());
+    this.recoveryTimer = setTimeout(() => { void this.recover(true); }, due - this.now());
   };
   private canRecoverAutomatically(state: State) {
     return automaticStatuses.includes(state.status) || state.status === "confirmed" && !state.booking && !state.checking;
@@ -119,7 +122,7 @@ export class BookingCreation {
     const timing = this.timing(record), now = this.now();
     if (!failed) {
       timing.failures = 0;
-      timing.nextCheckAt = now + recoveryInterval;
+      timing.nextCheckAt = now + (now < Date.parse(record.createdAt) + recoveryWindow ? recoveryInterval : recoveryBackoffMax);
       return;
     }
     timing.failures = Math.min(timing.failures + 1, 6);
@@ -133,10 +136,7 @@ export class BookingCreation {
       let result;
       try { result=await read(); }
       catch(error) {
-        const apiError=error instanceof ApiError ? error : undefined;
-        // A lost response can conceal a server cooldown, even when the document is still alive.
-        if (apiError && (apiError.status>0 || !b.signal.aborted && apiError.code!=="NETWORK_UNAVAILABLE"))
-          this.journal.completeRead(active,apiError.retryAfterMs);
+        this.journal.completeRead(active,error instanceof ApiError ? error.retryAfterMs : undefined);
         throw error;
       }
       this.journal.completeRead(active);
@@ -195,6 +195,13 @@ export class BookingCreation {
       }
     } catch (error) {
       if (!b.current()) return;
+      if (error instanceof ApiError && error.status === 409 && notCreated.includes(error.code)) {
+        this.journal.finish(record);
+        this.publish({ ...initialBooking, message: error.code === "PAYMENT_RECOVERY_REQUIRED"
+          ? "Predchádzajúcu platbu ešte overujeme. Objednať môžete hneď, ako ju uzavrieme alebo uvoľníme rezerváciu."
+          : "Platba kartou teraz nie je dostupná. Objednávka sa nevytvorila a suma nebola rezervovaná." });
+        return;
+      }
       if (delivery === "POSSIBLY_SENT") await this.discover(record,b);
       else if (error instanceof ApiError && error.code === "BOOKING_RECOVERY_BLOCKED") throw error;
       else if (error instanceof ApiError && error.code === "SESSION_CHANGED" && accepted?.()) this.owner.external("changed");
@@ -222,8 +229,14 @@ export class BookingCreation {
       const saved=this.retained(record);
       if (!saved) return;
       record=saved;
-      if (record.readAttempt || apiError?.code === "BOOKING_RECOVERY_BLOCKED" || apiError?.code === "BOOKING_RECOVERY_PAUSED") {
+      if (apiError?.code === "BOOKING_RECOVERY_BLOCKED") {
         this.pauseRecovery(record,previous);
+        return;
+      }
+      if (apiError?.status === 404 && apiError.code === "INTENT_NOT_FOUND" && !record.terminalIntent && !record.bookingId
+        && this.now() >= Date.parse(record.createdAt) + neverReceived) {
+        this.journal.finish(record);
+        this.publish({ ...initialBooking, message:"Platba sa nezačala. Objednávka nevznikla a suma nebola rezervovaná." });
         return;
       }
       const denied = apiError?.status === 401 || apiError?.status === 403;
@@ -234,7 +247,7 @@ export class BookingCreation {
       } else if (terminal) {
         this.publish({ ...terminal, record, readError:"Aktuálny stav sa nepodarilo overiť." });
       } else {
-        this.publish({ ...initialBooking, status:"uncertain", record, message:"Výsledok objednávky zatiaľ nepoznáme. Skontrolujte stav; nevytvárajte ďalšiu objednávku." });
+        this.publish({ ...initialBooking, status:"uncertain", record, intent:previous?.intent, message:"Výsledok platby sa zatiaľ overuje. Nevytvárajte ďalšiu objednávku." });
       }
     } finally { this.scheduleRecovery(); }
   }
@@ -256,7 +269,7 @@ export class BookingCreation {
       return;
     }
     const status = intent.status === "AUTHORIZED" ? "authorized" : "verifying";
-    const message = {authorized:intent.mode === "DEMO" ? "Ukážková autorizácia bez skutočnej úhrady. Čakáme na potvrdenie objednávky." : "Suma je rezervovaná na karte. Čakáme na potvrdenie objednávky.",verifying:"Čakáme na potvrdenie platby. Objednávka zatiaľ nie je potvrdená."}[status];
+    const message = {authorized:intent.mode === "DEMO" ? "Ukážková autorizácia bez skutočnej úhrady. Čakáme na potvrdenie objednávky." : "Suma rezervovaná. Čakáme na potvrdenie objednávky.",verifying:"Overujeme rezerváciu platby. Objednávka zatiaľ nie je potvrdená."}[status];
     if (intent.status === "UNKNOWN" && record.reconcileKey) {record={...record};delete record.reconcileKey;this.journal.save(record);}
     this.publish({status,record,booking:null,intent,message});
   }
@@ -273,7 +286,7 @@ export class BookingCreation {
   async reconcile() {
     if (this.state.status !== "verifying" || !this.state.record) return;
     const saved=this.retained(this.state.record);
-    if (!saved || saved.terminalIntent || saved.readAttempt || this.now() < this.timing(saved).retryAfterUntil) return;
+    if (!saved || saved.terminalIntent || this.now() < this.timing(saved).retryAfterUntil) return;
     const b=this.binding(), record={...saved,reconcileKey:saved.reconcileKey ?? crypto.randomUUID()};
     try {
       this.journal.save(record);this.publish({...this.state,record,status:"checking",message:"Overujeme platbu…"});
@@ -287,10 +300,9 @@ export class BookingCreation {
     const saved = this.retained(stored);
     if (!saved) return;
     const record = stored.terminalIntent && !saved.terminalIntent ? { ...saved, terminalIntent:stored.terminalIntent } : saved;
-    if (record.readAttempt) { this.pauseRecovery(record,previous); return; }
     const timing = this.timing(record), now = this.now();
     if (now < timing.retryAfterUntil || automatic && (!this.recoveryMounted || document.visibilityState !== "visible"
-      || !this.canRecoverAutomatically(previous) || now < timing.nextCheckAt || now >= Date.parse(record.createdAt) + recoveryWindow)) {
+      || !this.canRecoverAutomatically(previous) || now < timing.nextCheckAt)) {
       if (automatic) this.scheduleRecovery();
       return;
     }
@@ -307,8 +319,7 @@ export class BookingCreation {
       this.automaticRead = null;
       if (this.state === checking && b.signal.aborted) {
         const retained=this.retained(record);
-        if (retained?.readAttempt) this.pauseRecovery(retained,previous);
-        else if (retained) this.publish({ ...previous, record:retained });
+        if (retained) { this.noteRead(retained); this.publish({ ...previous, record:retained }); }
       }
       else this.scheduleRecovery();
     }
@@ -316,7 +327,7 @@ export class BookingCreation {
   async replay() {
     if ((!["recovery","uncertain","authorized"].includes(this.state.status) && !(this.state.status === "verifying" && this.state.intent?.status === "PENDING_AUTHORIZATION")) || !this.state.record) return;
     const record = this.retained(this.state.record);
-    if (!record || record.terminalIntent || record.readAttempt || this.now() < this.timing(record).retryAfterUntil) return;
+    if (!record || record.terminalIntent || this.now() < this.timing(record).retryAfterUntil) return;
     const b = this.binding();
     this.publish({ ...this.state, status: "creating", booking: null, message: "Opakujeme pôvodný pokus…" }); await this.send(record,b);
   }

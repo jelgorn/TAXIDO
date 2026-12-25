@@ -66,8 +66,10 @@ class BookingViewModel(private val auth: AuthRepository, private val commands: B
             try {
                 val result = withContext(io) { withTimeout(60_000) { block(epoch) } }
                 if (ticket == generation && auth.state.value.epoch == epoch) {
+                    // An outage does not erase what the server last confirmed about this payment.
+                    val known = current.payment.takeIf { result.failure?.transient == true && it != null && it.id == result.pending?.intentId }
                     mutable.value = BookingState(result.pending, result.booking, ready = true, failure = result.failure,
-                        code = result.code, epoch = epoch, payment = result.payment, cardAvailable = result.cardAvailable)
+                        code = result.code, epoch = epoch, payment = result.payment ?: known, cardAvailable = result.cardAvailable)
                     if (!commits) retryLater(result.failure)
                 }
             } catch (_: TimeoutCancellationException) {

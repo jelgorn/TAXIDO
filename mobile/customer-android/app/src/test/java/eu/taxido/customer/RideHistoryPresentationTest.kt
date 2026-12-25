@@ -25,15 +25,18 @@ class RideHistoryPresentationTest {
 
     @Test fun paidByCardAppearsOnlyForConfirmedCaptureOnACompletedFreshRide() {
         val captured = cardRide(paymentStatus = "CAPTURED")
-        assertEquals("Zaplatené kartou", captured.paymentResult(true).headline)
+        assertEquals("Platba úspešná", captured.paymentResult(true).headline)
         assertEquals("2,46\u00A0€", captured.priceText())
-        assertEquals(PaymentResultKind.UNCONFIRMED, kind(captured, fresh = false))
-        assertNotEquals("Zaplatené kartou", captured.paymentResult(false).headline)
+        // An outage keeps the last confirmed state and labels it; it never upgrades a reservation to a payment.
+        assertEquals(PaymentResultKind.PAID, kind(captured, fresh = false))
+        assertTrue(captured.paymentResult(false).body.contains("Posledný potvrdený stav"))
+        assertFalse(captured.paymentResult(true).body.contains("Posledný potvrdený stav"))
+        assertEquals(PaymentResultKind.PROCESSING, kind(cardRide(paymentStatus = "AUTHORIZED"), fresh = false))
         assertEquals(PaymentResultKind.UNDER_REVIEW, kind(cardRide(paymentStatus = "CAPTURED", reconciliation = "REVIEW")))
         // Every other receipt state, on the same completed ride, must never claim a paid ride.
         for (s in listOf("UNSETTLED", "AUTHORIZED", "VOIDED", "REFUNDED", "RECONCILIATION_REQUIRED", "UNKNOWN", "SOMETHING_NEW")) {
             val ride = cardRide(paymentStatus = s)
-            assertNotEquals(s, "Zaplatené kartou", ride.paymentResult(true).headline)
+            assertNotEquals(s, "Platba úspešná", ride.paymentResult(true).headline)
             assertNotEquals(s, PaymentResultKind.PAID, kind(ride))
         }
     }
@@ -58,7 +61,8 @@ class RideHistoryPresentationTest {
     @Test fun paymentArtworkNeverClaimsMoreThanTheKnownOutcome() {
         val success = R.drawable.illustration_payment_success; val pending = R.drawable.illustration_payment_pending; val failed = R.drawable.illustration_payment_failed
         assertEquals(success, cardRide(paymentStatus = "CAPTURED").paymentResult(true).illustration)
-        assertEquals(pending, cardRide(paymentStatus = "CAPTURED").paymentResult(false).illustration)
+        // During an outage the last confirmed result stays; its text says that it is being refreshed.
+        assertEquals(success, cardRide(paymentStatus = "CAPTURED").paymentResult(false).illustration)
         for (s in listOf("UNKNOWN", "RECONCILIATION_REQUIRED", "AUTHORIZED", "UNSETTLED"))
             assertEquals(s, pending, cardRide(paymentStatus = s).paymentResult(true).illustration)
         for (s in listOf("VOIDED", "REFUNDED")) assertNull(s, cardRide(paymentStatus = s).paymentResult(true).illustration)
