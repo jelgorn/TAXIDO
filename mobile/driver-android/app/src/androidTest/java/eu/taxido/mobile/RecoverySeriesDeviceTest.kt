@@ -304,6 +304,7 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
      */
     private fun completeWithUnknownOutcome(c: JSONObject, ride: Int, fault: String, history: String = "none") {
         record(ride, "scenario", "$history+$fault")
+        privacy.stage = "focused-$ride-prepare-$history"
         when (history) {
             "network" -> {
                 waitText("Ste online")
@@ -320,8 +321,12 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
                 control(c, "/c/series/fault/online")
             }
             "gps" -> {
-                waitText("Ste online"); awaitLocation()
+                privacy.stage = "focused-$ride-gps-online"
+                waitText("Ste online")
+                privacy.stage = "focused-$ride-gps-position"
+                awaitLocation()
                 control(c, "/c/gps/pause")
+                privacy.stage = "focused-$ride-gps-expiry"
                 compose.waitUntil(60_000) { app.currentShift!!.location.state.value.receipt == null }
                 control(c, "/c/gps/resume")
                 waiting(c, ride); control(c, "/c/series/book"); accept(c, ride, holdGps = true); drive(ride)
@@ -390,7 +395,7 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
         record(ride, "retryAttempts", attempts)
         assertTrue("Stored COMPLETE was not resolved by two explicit retries", resolved)
         click("Zobraziť aktívnu jazdu")
-        control(c, "/c/series/verify/$ride"); record(ride, "serverVerified", true)
+        finish(c, ride) // The confirmed completion stays on screen until the driver returns to the map.
         return attempts == 1
     }
 
@@ -441,11 +446,10 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
         // Restoring read the state only: no COMPLETE was replayed before the driver confirmed the retry.
         assertEquals(saved.getString("completePosts"), control(c, "/c/series/state").getString("completePosts"))
         val first = retryStoredComplete(c, ride)
-        // Location sharing is not restored silently after a process death.
+        // After a process death the visible app resumes location sharing by itself, without any tap.
         privacy.stage = "focused-${ride + 1}-resume"
-        val resumedAutomatically = app.currentShift?.state?.value?.active == true
-        record(ride + 1, "shiftResumedByItself", resumedAutomatically)
-        if (!resumedAutomatically) consent()
+        compose.waitUntil(30_000) { app.currentShift?.state?.value?.status == eu.taxido.mobile.core.location.ShiftStatus.RUNNING }
+        record(ride + 1, "shiftResumedByItself", true)
         record(ride + 1, "scenario", "cleanAfterReplacement")
         waiting(c, ride + 1); control(c, "/c/series/book"); accept(c, ride + 1); drive(ride + 1); complete(c, ride + 1)
         File(context.noBackupFilesDir, "complete-recovery-results.json").writeText(

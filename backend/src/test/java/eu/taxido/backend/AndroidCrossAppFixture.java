@@ -643,12 +643,11 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
             require(env.sql.queryForObject("SELECT bool_and(taxido.booking_lifecycle_violation(id) IS NULL) FROM taxido.booking",Boolean.class));
             for(UUID id:seriesBookings)require(seriesTimestamps.get(id).equals(lifecycle(id)));
             List<Map<String,Object>> posted=new ArrayList<>();
-            int extra=0;
             for(UUID id:seriesBookings) {
-                int complete=posted(id,"complete");require(complete==1 || complete==2);extra+=complete-1;
+                // A lost reply is confirmed from history and an undelivered one retried: Spring gets exactly one POST.
+                int complete=posted(id,"complete");require(complete==1);
                 posted.add(Map.of("arrive",posted(id,"arrive"),"start",posted(id,"start"),"complete",complete));
             }
-            require(extra==lost);
             evidence.put("completeRecoveryFocused",Map.of("rides",rides,"postsPerRide",posted,"lostCompleteReplies",lost,
                     "droppedCompleteRequests",dropped,"completeStatuses",completeStatuses.toString(),"captures",rides,"earnings",rides,
                     "completeTransitions",rides,"activeReservations",0,"lifecycleTimestampsUnchanged",true));
@@ -736,7 +735,7 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
             for(UUID id:seriesBookings)require(seriesTimestamps.get(id).equals(lifecycle(id)));
             List<Map<String,Object>> posted=new ArrayList<>();
             for(UUID id:seriesBookings)posted.add(Map.of("arrive",posted(id,"arrive"),"start",posted(id,"start"),"complete",posted(id,"complete")));
-            require(posted(seriesBookings.get(7),"complete")==2);
+            require(posted(seriesBookings.get(7),"complete")==1);
             evidence.put("stateRecoverySeries",Map.of("rides",20,"postsPerRide",posted,"refusedWhileOffline",refusedWhileOffline.get(),
                     "lostCompleteReplies",lostCompleteReplies.get(),"captures",20,"earnings",20,"activeReservations",0,
                     "onePerRideAssignStartComplete",true,"lifecycleTimestampsUnchanged",true));
