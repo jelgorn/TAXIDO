@@ -22,6 +22,7 @@ import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import java.io.File
 import kotlinx.coroutines.*
 
@@ -557,6 +558,7 @@ class DriverWorkspaceDeviceTest {
         @Volatile var earningsSummary: String? = null
         @Volatile var completionPaymentStatus: String? = null
         @Volatile var pending: PendingCommand? = null
+        val profileReads = AtomicInteger()
         @Volatile var declineGate: CompletableDeferred<Unit>? = null
         fun tokens()=Tokens("a".repeat(43),time.plusSeconds(900),"r".repeat(43),time.plusSeconds(86400))
         override suspend fun login(email:String,password:String,epoch:Long)=tokens()
@@ -618,10 +620,12 @@ class DriverWorkspaceDeviceTest {
             return when {
                 path.endsWith("/earnings/sandbox/summary") -> earningsSummary ?: throw AuthException(Failure.NOT_FOUND)
                 path.endsWith("/readiness") -> {
+                    profileReads.incrementAndGet()
                     val active = activeBooking() ?: "null"
                     """{"profile":${profile()},"activeVehicle":${car()},"activeBooking":$active}"""
                 }
                 path.endsWith("/me") -> {
+                    profileReads.incrementAndGet()
                     profile()
                 }
                 path.endsWith("/vehicles") -> """[{"assignmentId":"$offer","vehicle":${car()},"assignedAt":"$time","endedAt":null}]"""
