@@ -106,7 +106,7 @@ CONFIG = dict(DEBUG=True, APPLICATION_ID=gate.APP, BUILD_TYPE='debug', VERSION_C
               PUSH_APIKEY='', PUSH_APPID='', PUSH_ENVIRONMENT='test', PUSH_PROJECTID='',
               PUSH_SENDERID='', RIDE_TRACKING_ENABLED=False, DRIVER_SSE_ENABLED=False,
               ADAPTIVE_GPS_ENABLED=False, TRACKING_GRANT_ENABLED=False, PLACE_NAMES=False,
-              LOCAL_MEASUREMENT=True)
+              LOCAL_MEASUREMENT=True, WEB_BASE_URL='')
 
 
 def java_config(values):
