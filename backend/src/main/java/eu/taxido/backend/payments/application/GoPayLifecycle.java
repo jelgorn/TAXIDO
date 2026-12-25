@@ -22,8 +22,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
-import eu.taxido.backend.notifications.application.PushEvents;
-import eu.taxido.backend.notifications.application.PushEventType;
 
 /** Durable consent and provider evidence, without impersonating a customer's live browser session. */
 @Service
@@ -32,12 +30,10 @@ public class GoPayLifecycle {
     private final PaymentIntentRepository intents;private final GoPayOperationRepository operations;
     private final IdentityAccountAccess accounts;private final GoPayPaymentGateway gateway;private final GoPayConfiguration config;
     private final BookingService bookings;private final eu.taxido.backend.bookings.application.BookingPaymentAccess bookingReads;private final PaymentRepository records;private final TransactionTemplate transactions;private final Clock clock;
-    private final PushEvents push;
     private volatile boolean stopping;
     public GoPayLifecycle(PaymentIntentRepository intents,GoPayOperationRepository operations,IdentityAccountAccess accounts,
-            GoPayPaymentGateway gateway,GoPayConfiguration config,BookingService bookings,eu.taxido.backend.bookings.application.BookingPaymentAccess bookingReads,PaymentRepository records,TransactionTemplate transactions,Clock clock,PushEvents push) {
+            GoPayPaymentGateway gateway,GoPayConfiguration config,BookingService bookings,eu.taxido.backend.bookings.application.BookingPaymentAccess bookingReads,PaymentRepository records,TransactionTemplate transactions,Clock clock) {
         this.intents=intents;this.operations=operations;this.accounts=accounts;this.gateway=gateway;this.config=config;this.bookings=bookings;this.bookingReads=bookingReads;this.records=records;this.transactions=transactions;this.clock=clock;
-        this.push=push;
     }
     private record Work(Intent intent,Provider provider,Operation operation,String email,ReviewRequest review) {
         @Override public String toString() {return "GoPayWork[redacted]";}
@@ -367,8 +363,6 @@ public class GoPayLifecycle {
         if(record!=null && receipt!=null) {
             if(!records.financial(receipt,record,i.owner(),mutation,at))
                 throw new IllegalStateException("Verified GoPay effect cannot advance receipt");
-            if(record.equals("CAPTURED") || record.equals("VOIDED"))
-                push.customerRide(PushEventType.valueOf(record),i.booking(),i.owner(),at);
         } else restoreCapture(i,p,receipt,at);
         finishFinancialWork(work,i,p,record!=null || kind!=null && confirmed(p,kind)?kind:null);
     }

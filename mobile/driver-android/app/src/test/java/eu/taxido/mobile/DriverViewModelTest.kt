@@ -327,26 +327,6 @@ class DriverViewModelTest {
             assertNull(m.state.value.ride)
         } finally { release.complete(Unit); m.foreground(false, false, false); models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
-    @Test fun notificationCannotDisplaceAnActiveReadInFlight() = runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val (repo, api) = f.repository(); val m = model(repo)
-        try {
-            m.foreground(true, false, false); runCurrent()
-            api.hasActive = true; api.activeBody = RideFixtures.ride()
-            val release = CompletableDeferred<Unit>()
-            api.onRequest = { if (it.path.endsWith("/readiness")) release.await() }
-            m.refresh(); runCurrent()
-            assertTrue(m.state.value.refreshing)
-            // The actual Workspace tap path, using its real ViewModel and session guard.
-            if (m.state.value.canOpenOfferFromPush(repo.auth.state.value, repo.identity, repo.epoch)) {
-                m.section(DriverSection.OFFERS); m.selectOffer(f.offer)
-            }
-            assertNull("An unfinished active read must defer notification selection", m.state.value.selectedId)
-            release.complete(Unit); runCurrent()
-            assertEquals(f.booking, m.state.value.active!!.bookingId)
-            assertTrue(api.calls.all { it.method == "GET" })
-        } finally { m.foreground(false, false, false); models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
-    }
     @Test fun selectingTheCurrentRideSectionDoesNotDestroyItsVerifiedDetail() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val (repo, api) = f.repository(); val m = model(repo)
@@ -361,32 +341,7 @@ class DriverViewModelTest {
             assertTrue(m.state.value.rideFresh); assertEquals(reads, api.calls.size)
         } finally { m.foreground(false, false, false); models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
-    @Test fun delayedAndRepeatedOfferSelectionLeavesAllLoadedRidePhasesUntouched() = runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        try {
-            for (phase in listOf("ASSIGNED", "ARRIVED", "IN_PROGRESS")) {
-                val (repo, api) = f.repository(); val m = model(repo)
-                try {
-                    api.hasActive = true; api.activeBody = RideFixtures.ride(phase); api.contactBody = RideFixtures.contact()
-                    m.section(DriverSection.ACTIVE); m.foreground(true, false, false); runCurrent()
-                    val ride = m.state.value.ride
-                    val reads = api.calls.size
-                    repeat(2) {
-                        if (m.state.value.canOpenOfferFromPush(repo.auth.state.value, repo.identity, repo.epoch)) {
-                            m.section(DriverSection.OFFERS); m.selectOffer(f.offer)
-                        }
-                    }
-                    assertEquals(DriverSection.ACTIVE, m.state.value.section)
-                    assertEquals(ride, m.state.value.ride); assertTrue(m.state.value.rideFresh)
-                    assertEquals(reads, api.calls.size)
-                    advanceTimeBy(5000); runCurrent()
-                    assertEquals(ride, m.state.value.ride); assertTrue(m.state.value.rideFresh)
-                    assertTrue(api.calls.all { it.method == "GET" })
-                } finally { m.foreground(false, false, false) }
-            }
-        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
-    }
-    @Test fun repeatedNotificationSelectionUsesOneDetailReadAndNoMutationEvenForClosedOffers() = runTest {
+    @Test fun repeatedOfferSelectionUsesOneDetailReadAndNoMutationEvenForClosedOffers() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
             for (status in listOf("OFFERED", "EXPIRED", "REVOKED")) {
@@ -394,7 +349,6 @@ class DriverViewModelTest {
                 try {
                     api.status = status
                     m.foreground(true, false, false); runCurrent()
-                    assertTrue(m.state.value.canOpenOfferFromPush(repo.auth.state.value, repo.identity, repo.epoch))
                     m.section(DriverSection.OFFERS); m.selectOffer(f.offer); runCurrent()
                     val reads = api.calls.size
                     repeat(2) { m.selectOffer(f.offer); runCurrent() }

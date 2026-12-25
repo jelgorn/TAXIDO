@@ -1,12 +1,9 @@
 package eu.taxido.mobile.app
 
-import android.widget.Toast
-import eu.taxido.mobile.core.push.PushOpenInbox
 
 import eu.taxido.mobile.feature.session.*
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import android.os.Bundle
-import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -16,7 +13,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import eu.taxido.mobile.core.ui.*
 import eu.taxido.mobile.feature.driver.*
@@ -53,11 +49,6 @@ import eu.taxido.mobile.feature.driver.DriverWorkspace
 import eu.taxido.mobile.feature.login.LoginScreen
 
 class MainActivity : ComponentActivity() {
-    private var pushIntent by mutableStateOf<Intent?>(null)
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        pushIntent = intent
-    }
     private var applyBars: () -> Unit = {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,7 +58,6 @@ class MainActivity : ComponentActivity() {
             provider.view.animate().alpha(0f).setDuration(200L)
                 .withEndAction { provider.remove(); applyBars() }.start()
         }
-        pushIntent = intent
         // Compose owns system-bar and IME insets, including on Android versions before enforced edge-to-edge.
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         val auth = (application as TaxidoApplication).auth
@@ -101,25 +91,10 @@ class MainActivity : ComponentActivity() {
                                 SessionStatusScreen("Pripojenie k službe nie je nastavené", "Obráťte sa na správcu aplikácie.")
                             } else {
                                 val state by model.state.collectAsStateWithLifecycle()
-                                (application as TaxidoApplication).push?.let { push ->
-                                    val pushStatus by push.state.collectAsStateWithLifecycle()
-                                    if (state.status != SessionStatus.AUTHENTICATED && pushStatus == eu.taxido.mobile.core.push.RegistrationStatus.REVOCATION_UNCONFIRMED)
-                                        DriverText("Vypnutie upozornení na tomto zariadení sa nepodarilo potvrdiť. Overíme ho pri ďalšom prihlásení.",14,color=DriverStyle.muted)
-                                }
-                                LaunchedEffect(pushIntent, state.status, state.epoch) {
-                                    if (state.status == SessionStatus.AUTHENTICATED && pushIntent?.action?.startsWith(eu.taxido.mobile.core.push.AndroidPush.TAP + ":") == true) {
-                                        if ((application as TaxidoApplication).push?.open(pushIntent) == PushOpenInbox.Admission.CAPACITY_FULL) {
-                                            Toast.makeText(this@MainActivity,
-                                                "Otváranie z upozornení je dočasne nedostupné. Ponuky nájdete v zozname.",
-                                                Toast.LENGTH_LONG).show()
-                                        }
-                                    }
-                                }
                                 DisposableEffect(model) {
                                     val observer = LifecycleEventObserver { _, event ->
                                         if (event == Lifecycle.Event.ON_RESUME) {
                                             model.revalidate()
-                                            (application as TaxidoApplication).push?.refresh()
                                         }
                                     }
                                     lifecycle.addObserver(observer)

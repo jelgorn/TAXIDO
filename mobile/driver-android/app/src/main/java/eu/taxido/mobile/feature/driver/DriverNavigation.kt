@@ -1,10 +1,6 @@
 package eu.taxido.mobile.feature.driver
 
 import eu.taxido.mobile.core.location.ShiftState
-import eu.taxido.mobile.core.auth.SessionState
-import eu.taxido.mobile.core.auth.SessionStatus
-import eu.taxido.mobile.core.model.Identity
-import eu.taxido.mobile.core.model.Role
 import java.time.Instant
 
 
@@ -58,10 +54,6 @@ fun DriverState.vehicleReady(): Boolean = vehicle?.let { it.active && it.approva
 
 fun DriverState.canStartShift(): Boolean = fresh && !busy && pending == null &&
     profile?.online == true && profile.approvalStatus == Approval.APPROVED && vehicleReady()
-
-fun DriverState.canOpenOfferFromPush(session: SessionState, identity: Identity, epoch: Long): Boolean =
-    fresh && !refreshing && !busy && pending == null && active == null && session.status == SessionStatus.AUTHENTICATED &&
-        session.epoch == epoch && session.identity == identity && Role.DRIVER in identity.roles
 
 /** Presentation interruption only; acceptance still belongs to DriverCommands. */
 fun DriverState.canReturnAfterCompletion(bookingId: java.util.UUID?): Boolean =

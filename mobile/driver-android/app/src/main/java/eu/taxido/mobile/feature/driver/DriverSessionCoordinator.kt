@@ -834,7 +834,7 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
         requestRefresh(manual = true)
     }
 
-    /** Push hints and command receipts revoke authority until the next successful REST read. */
+    /** Command receipts revoke authority until the next successful REST read. */
     fun requestRefresh(manual: Boolean = false) {
         if (manual) manualReadRequests.value++
         wake.trySend(Unit)

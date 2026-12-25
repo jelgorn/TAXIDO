@@ -44,7 +44,7 @@ Typy, presné názvy constraints/indexov, delete actions a oprávnenia určuje S
 | V13–V15 | Atómová akceptácia/kapacita, príchod a štart jazdy |
 | V16–V19 | Dokončenie/abort, release receipts, commit-time lifecycle integrita a historické uzavretia |
 | V20–V23 | Least privilege, Google identita/OAuth, nové email kódy, ADMIN offer actor |
-| V24–V27 | Aktuálna Driver poloha, automatický dispatch, push outbox a ride tracking |
+| V24–V27 | Aktuálna Driver poloha, automatický dispatch, push outbox (zrušený vo V76) a ride tracking |
 | V28–V30 | Demo payments, intent pred Bookingom a schvaľovaná retention |
 | V31 | Nemenný Driver DEMO earnings account, commission snapshot, accrual a payment confirmation event |
 | V32–V35 | 15-sekundové automatické ponuky, historický H3 experiment, povinný PostGIS a dispatch bez manuálneho takeover |
@@ -55,6 +55,7 @@ Typy, presné názvy constraints/indexov, delete actions a oprávnenia určuje S
 | V52 | Dôkaz bezpečného legacy DEMO výberu, izolácia cleanupu a konečná kontrola termínu sandbox admission. [Platobný kontrakt](web-payment-intent-lifecycle.md#legacy-intent-retention-v52). |
 | V71 | Platba iba kartou: CHECK constraints prijímajú len CARD, zaniká V36 guard hotovosti a `legacy_cash_booking`. Dáta sa nemažú; prípadný hotovostný riadok migráciu zastaví. |
 | V74 | Samoregistrácia vodiča: `driver_registration`, referencie na súbory mimo DB a funkcia prideľujúca rolu DRIVER iba k dokončenému profilu |
+| V76 | Odstránenie push: ruší `push_delivery`, `push_event`, `push_pacing`, `mobile_device_registration` a `cleanup_mobile_push()`. Číslo V75 patrí GoPay zmene, ktorá sa musí nasadiť pred V76. |
 
 Kandidát V52 nahrádza telá `taxido.cleanup_payment_intents` a `taxido.reserve_staging_sandbox_quote` pri zachovaní vlastníkov, ACL, podpisov funkcií a auditu. Fyzické väzby k intentu zahŕňajú jeho eventy, booking, payment record, GoPay payment a reconcile request. GoPay operácie, observations, audity, notification buckets a sandbox rezervácie sú odvodené cez provider parent alebo jeho identitu. Booking sa kontroluje aj cez spoločný quote. Sandbox approval môže rezervovať quote bez priameho FK na quote alebo intent. Cleanup pri `READ COMMITTED` kontroluje oba identifikátory pod zdieľaným zámkom. Admission získa write lock pred riadkom approval a budgetom a po zápise overí všetky tri termíny. Všetky existujúce constraints a triggery ostávajú v platnosti. [Finálne overenie](../STATUS.md).
 
@@ -95,7 +96,6 @@ koordinačných a retenčných tabuliek. „Vlastník“ znamená backendovú zo
 | Booking / bookings | `booking`, `booking_stop`, `booking_transition_audit`, `booking_creation_idempotency` | Prijatý snapshot, lifecycle, stops, audit a durable replay receipt; V10–V18, V28–V29 |
 | Dispatch / dispatch | `dispatch_offer`, `dispatch_offer_audit`, `dispatch_capacity_reservation`, `dispatch_capacity_release_audit`, `automatic_dispatch_state`, `automatic_dispatch_audit`, `automatic_dispatch_quota`, `automatic_dispatch_quota_slot`, `ride_current_location` | Ponuky, rezervovaná kapacita, jej uvoľnenie, workflow lease/generation, spoločná kvóta a aktuálna ride poloha; V12–V19, V23, V25, V27 |
 | Payments / payments | `payment_record`, `payment_event`, `payment_intent`, `payment_intent_event`, `legacy_card_booking`, `payment_intent_retention_policy`, `payment_intent_cleanup_audit` | Demo finančný stav, autorizácia pred Bookingom, immutable receipts, legacy register a schválený cleanup; V28–V30 |
-| Notifications / notifications | `mobile_device_registration`, `push_event`, `push_delivery`, `push_pacing` | Driver device identita, šifrovaný routing, outbox fan-out, delivery lease a globálny pacing; V26 |
 | Driver Earnings / earnings | `earning_account`, `earning_commission_policy`, `driver_earning`, `earning_event` | V31: stabilný účet vodiča, nemenná DEMO policy a pôvodný gross snapshot; UNIQUE Booking/rezervácia, presný completed/released FK a accepted vehicle/offer attribution. Event sequence 1 akruuje, 2 potvrdzuje iba existujúci úspešný DEMO PaymentEvent. Žiadny mutable balance ani delete/retention mechanizmus. |
 
 EARN-01 dodatok (6. 11. 2026, baseline `70472235a79f697e645e1405962f8e64b75b093f` + dirty EARN-01):
@@ -213,28 +213,21 @@ V29 deferred triggers kontrolujú vzájomný binding všetkých troch záznamov 
 Neúspešný nový intent nemusí a nesmie automaticky vytvoriť Booking. Historické CARD záznamy nemožno
 interpretovať ako povinne patriace k intentu. `legacy_card_booking` má PK/FK na Booking a zachováva pre-V29 výnimky.
 
-### Lokácia a push
+### Lokácia
 
 ```mermaid
 erDiagram
     driver_profile ||--o| driver_current_location : "FK a PK driver_id"
     booking ||--o| ride_current_location : "FK a PK booking_id"
     identity_session ||--o{ ride_current_location : "FK source_session_id CASCADE"
-    driver_profile ||--o{ mobile_device_registration : "composite FK driver account"
-    dispatch_offer ||--o| push_event : "FK offer_id UNIQUE"
-    push_event ||--o{ push_delivery : "FK event_id CASCADE"
-    mobile_device_registration ||--o{ push_delivery : "FK registration_id"
 ```
 
 Ride bod má aj composite FK na rezerváciu/booking/driver. Dispatch bod V24 nemá session FK ani históriu vzoriek.
-Device má account FK a nullable refresh-family FK `ON DELETE SET NULL`; aplikácia znovu overuje aktívnu rodinu a Driver oprávnenie.
-Delivery je UNIQUE pre `(event_id,registration_id)`; generation sa musí revalidovať pri doručení.
 
 | Logická referencia bez príslušného priameho FK | Kde sa význam kontroluje |
 |---|---|
 | `booking.tariff_version_id` → tarifa | V10 je to snapshot hodnota a JSON CHECK, nie priamy tariff FK; Booking odkazuje na quote. Payment binding používa ďalšie composite constraints |
-| `automatic_dispatch_state.claim_owner`, `push_delivery.claim_owner` | UUID vlastníka workera/lease, nie identity account FK |
-| `push_delivery.registration_generation` | Porovnanie s device generation v PushDelivery; nie FK na verziu registrácie |
+| `automatic_dispatch_state.claim_owner` | UUID vlastníka workera/lease, nie identity account FK |
 | `payment_intent_cleanup_audit.intent_ids` | Pole identít odstránených intentov zámerne bez FK; musí zostať čitateľné po zmazaní |
 
 ## 6. Vlastníctvo a prístup zo Springu
@@ -242,7 +235,7 @@ Delivery je UNIQUE pre `(event_id,registration_id)`; generation sa musí revalid
 Jeden monolit používa spoločnú DB a runtime rolu. Doménové vlastníctvo sa vynucuje application hranicami,
 SQL umiestnením a vybranými [ModuleBoundaryTest](../../backend/src/test/java/eu/taxido/backend/ModuleBoundaryTest.java), nie loginom pre každý modul.
 Customers/Drivers/Vehicles používajú JPA repositories; Drivers/Vehicles majú aj SQL/audit adaptéry. Identity, Pricing,
-Bookings, Dispatch, Payments a Notifications majú explicitné JdbcTemplate repositories. Všetku persistence nemožno označiť za JPA.
+Bookings, Dispatch a Payments majú explicitné JdbcTemplate repositories. Všetku persistence nemožno označiť za JPA.
 
 | Doména | Repositories / zodpovedná služba | Relevantná testová definícia |
 |---|---|---|
@@ -254,7 +247,6 @@ Bookings, Dispatch, Payments a Notifications majú explicitné JdbcTemplate repo
 | Dispatch | [dispatch/repository](../../backend/src/main/java/eu/taxido/backend/dispatch/repository), DispatchService/AutomaticDispatchCoordination | [DispatchAcceptanceIntegrationTest](../../backend/src/test/java/eu/taxido/backend/DispatchAcceptanceIntegrationTest.java), [AutomaticDispatchMultiJvmIntegrationTest](../../backend/src/test/java/eu/taxido/backend/AutomaticDispatchMultiJvmIntegrationTest.java) |
 | Payment | [payments/repository](../../backend/src/main/java/eu/taxido/backend/payments/repository), PaymentIntentService/PaymentService | [BookingCreationIntegrationTest](../../backend/src/test/java/eu/taxido/backend/BookingCreationIntegrationTest.java), [RuntimeLeastPrivilegeIntegrationTest](../../backend/src/test/java/eu/taxido/backend/RuntimeLeastPrivilegeIntegrationTest.java) |
 | Lokácia | [DriverLocationRepository](../../backend/src/main/java/eu/taxido/backend/drivers/repository/DriverLocationRepository.java), [RideLocationRepository](../../backend/src/main/java/eu/taxido/backend/dispatch/repository/RideLocationRepository.java) | [DriverLocationIntegrationTest](../../backend/src/test/java/eu/taxido/backend/DriverLocationIntegrationTest.java), [RideLocationIntegrationTest](../../backend/src/test/java/eu/taxido/backend/RideLocationIntegrationTest.java) |
-| Push | [PushRepository](../../backend/src/main/java/eu/taxido/backend/notifications/repository/PushRepository.java), PushDelivery | [MobilePushIntegrationTest](../../backend/src/test/java/eu/taxido/backend/MobilePushIntegrationTest.java) |
 
 ## 7. Integrita, constraints a indexy
 
@@ -307,13 +299,12 @@ Plný fyzický zoznam a predicates zostávajú v migráciách; EXPLAIN ani objem
   pri accept rezervuje kapacitu, uzavrie ponuky a priradí Booking atómovo; complete/abort uvoľnia kapacitu so zodpovedajúcimi receipts.
   Deferred constraints preto neznamenajú eventual consistency medzi samostatnými commitmi.
 - Repositories používajú FOR UPDATE a vybrané FOR UPDATE SKIP LOCKED pre bounded workers.
-  Existujú aj advisory locks: zámok priradenia vozidiel (exclusive/shared), tarify/quote a device registrácia.
+  Existujú aj advisory locks: zámok priradenia vozidiel (exclusive/shared) a tarify/quote.
   Poradie účtových, Booking, Driver/Vehicle a offer zámkov treba zachovať podľa konkrétnej služby; nejde o jeden univerzálny globálny lock.
-- Automatický dispatch a push používajú DB lease/generation fencing a spoločné pacing riadky pre viac JVM.
+- Automatický dispatch používa DB lease/generation fencing a spoločné pacing riadky pre viac JVM.
   Expirácia lease sama nedokazuje, že externý provider nič nevykonal; UNKNOWN nie je bezpečné premeniť na úspech alebo slepý retry.
-- [QuoteService](../../backend/src/main/java/eu/taxido/backend/pricing/application/QuoteService.java), automatická ETA evaluácia,
-  [PaymentIntentService](../../backend/src/main/java/eu/taxido/backend/payments/application/PaymentIntentService.java) a
-  [PushDelivery](../../backend/src/main/java/eu/taxido/backend/notifications/application/PushDelivery.java) oddeľujú príslušné provider I/O od business DB transakcií.
+- [QuoteService](../../backend/src/main/java/eu/taxido/backend/pricing/application/QuoteService.java), automatická ETA evaluácia
+  a [PaymentIntentService](../../backend/src/main/java/eu/taxido/backend/payments/application/PaymentIntentService.java) oddeľujú príslušné provider I/O od business DB transakcií.
   CARD intent má samostatné durable authorization receipts, potom atómový Booking/payment binding cez MANDATORY hranicu.
   Toto tvrdenie sa nevzťahuje paušálne na každé volanie staršieho interného demo payment adaptéra.
 - JPA a JdbcTemplate sa používajú v existujúcich Spring transakciách; zmena prístupovej vrstvy nesmie obísť doménové lock/receipt hranice.
@@ -345,7 +336,7 @@ a [V20](../../backend/src/main/resources/db/migration/V20__runtime_least_privile
 
 Role granty a prvý ADMIN sa nerobia ľubovoľným INSERT runtime roly do role tabuľky. SECURITY DEFINER vstupy
 majú vlastné validácie, obmedzený EXECUTE a fixný search_path; nejde o všeobecnú obchádzku doménovej autorizácie.
-V26 push cleanup a V30 intent cleanup sú ďalšie úzke definer vstupy; ich existencia nedáva runtime všeobecný DELETE.
+V30 intent cleanup je ďalší úzky definer vstup; jeho existencia nedáva runtime všeobecný DELETE.
 Presné efektívne ACL sú výsledkom všetkých GRANT/REVOKE v poradí migrácií, nie iba počiatočného bootstrapu.
 
 Least privilege sa kombinuje so Spring session/role/ownership kontrolami, nejde o tvrdenie o per-user DB login alebo row-level-security politike.
@@ -370,7 +361,6 @@ DOC-03B žiadnu migráciu, bootstrap ani Flyway clean nevykonal.
 |---|---|
 | Identity operatívne dáta | IdentityRepository cleanup odstraňuje rate-limit/email okná po dodatočnom dni a expirované sessions/refresh rodiny po 7 dňoch; CASCADE väzby rešpektujú schému. PasswordResetRepository má reset expiry + 1 deň a notices created + 7 dní; OAuth ledger sa purguje po expiry |
 | Driver/ride GPS | Uchováva sa iba posledný bod. DriverLocationRepository/RideLocationRepository mažú bounded batches LIMIT 500 so SKIP LOCKED; retention je konfigurovateľná, verzionovaný default 5 minút. Read freshness a fyzické zmazanie sú rozdielne hranice |
-| Push V26 | `cleanup_mobile_push()` maže najviac 500 events starších než expiry + 7 dní (delivery cez CASCADE), revokuje/sanitizuje neaktívne device po 30 dňoch a maže staré revoked device bez delivery referencií v bounded batch |
 | Payment intents V30 | Default OFF. Schválená policy vyžaduje approval reference, 7–3650 dní a batch 1–100. Funkcia znovu overuje live ADMIN/session, zamkne policy a idempotentný batch; eligible sú staré REJECTED/EXPIRED bez Bookingu, payment record, autorizácie či claimu. Events/intent zmaže s immutable cleanup receipt v jednej transakcii |
 | Business a finančná história | Žiadny všeobecný automatický purge Bookings, reservations, payment records alebo auditov sa tým nezavádza. UNKNOWN/PENDING/AUTHORIZED ani úspešne autorizované EXPIRED intenty nie sú V30 cleanup kandidáti |
 

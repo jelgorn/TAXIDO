@@ -22,7 +22,7 @@ Pri zmene stavu uprav príslušný riadok; neprilepuj denník behov.
 | Živé Google Routes/Matrix/Maps/Places/Navigation | NEOVERENÉ pre aktuálny kód | Vlastné kľúče, billing, schválený účel |
 | GoPay Sandbox (autorizácia, capture) a produkčné platby | NEOVERENÉ / OFF | Schválený merchant, limity a individuálny súhlas; [runbook](operations/gopay-sandbox.md) |
 | Finančné vysporiadanie incidentov (ukončená rozbehnutá jazda, platba `REVIEW`) | OTVORENÉ; incident na produkčnej platbe blokovaný | Schválená politika capture/uvoľnenia/refundácie a jej vykonanie |
-| Fyzické zariadenia (GPS, FGS, navigácia, FCM, Doze/OEM), TalkBack | OTVORENÉ | Skúška na reálnych telefónoch |
+| Fyzické zariadenia (GPS, FGS, navigácia, zvuk ponuky, Doze/OEM), TalkBack | OTVORENÉ | Skúška na reálnych telefónoch |
 | Staging / hosted demo | NEOVERENÉ | [Staging deployment](operations/staging-deployment.md), [provider-off kandidát](operations/sandbox-candidate.md) |
 | Release readiness, signing, distribúcia, právne a platobné schválenia | NO-GO | Všetky gates vyššie a [pilotné brány](product/pilot-gates.md) |
 | KMP / iOS | ON HOLD | Nové produktové rozhodnutie po Android gates |
@@ -57,5 +57,5 @@ producenta ani CI kontrolu dokumentácie.
 **Data governance:** okrem sedemdňovej retencie neúspešných legacy DEMO intentov (schválené, predvolene OFF)
 čakajú na rozhodnutie vlastníka: rozsah reálnych dát pre demo, lehoty technických dát, história jázd
 (kontakt/trasa), ukladanie Google výsledkov, zrušenie účtu, dĺžka idempotentného replayu, staré fotografie
-vodiča, účtovné jadro, opakované GoPay overenia, obsah auditov, čistenie na zariadení a u FCM a lehota
+vodiča, účtovné jadro, opakované GoPay overenia, obsah auditov, čistenie na zariadení a lehota
 záloh. Do rozhodnutia sa nič nemaže nad rámec implementovaných čistení.

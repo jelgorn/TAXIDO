@@ -38,14 +38,14 @@ Driver APK. Nepoužívame deprecated ListenableResultFuture ani SupportNavigatio
 
 ## Konfigurácia a opt-in
 
-V **ignorovanom** `mobile/driver-android/local.properties`, oddelene od Firebase a backend Routes credential:
+V **ignorovanom** `mobile/driver-android/local.properties`, oddelene od backend Routes credential:
 
 ```properties
 taxido.debug.navigation.apiKey=
 taxido.release.navigation.apiKey=
 ```
 
-Prázdny key = NOT_CONFIGURED; SDK sa neinicializuje ani neroutuje, I20–I22/MD01/MD02 zostávajú funkčné.
+Prázdny key = NOT_CONFIGURED; SDK sa neinicializuje ani neroutuje, I20–I22/MD02 zostávajú funkčné.
 Žiadny produkčný default/fallback key. Build vloží príslušný Android key do manifest metadata
 `com.google.android.geo.API_KEY` a variant BuildConfig. Android key je runtime dostupný identifikátor,
 nie serverový secret. Nezapisovať živé hodnoty do Git, issue, testov, logov ani CLI. Žiadny service-account key v APK.
@@ -58,7 +58,7 @@ debug `eu.taxido.mobile.debug` + skutočný debug signing SHA-1; release `eu.tax
 Samostatné debug/release kľúče/prostredia; serverový Routes key sa nekopíruje do zariadenia.
 
 Dodanie schváleného staging key a vedomý štart v UI sú opt-in. Táto implementácia sama nepovoľuje
-platené produkčné routovanie. Firebase konfigurácia je nezávislá a nenahrádza Navigation projekt.
+platené produkčné routovanie.
 Rollback: odstrániť príslušný key z build konfigurácie, rebuild; pri incidente odvolať/rotovať Android key
 v Cloud Console a zachovať I22. Už odoslaný route request nemožno refundovať klientskym STOP.
 

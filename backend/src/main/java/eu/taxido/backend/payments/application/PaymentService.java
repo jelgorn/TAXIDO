@@ -10,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional(readOnly=true)
-public class PaymentService implements eu.taxido.backend.notifications.application.PushPaymentAccess {
+public class PaymentService {
     private final PaymentRepository repository;private final BookingPaymentAccess bookings;private final IdentityAccountAccess accounts;
     private final eu.taxido.backend.payments.repository.GoPayOperationRepository operations;private final eu.taxido.backend.payments.infrastructure.GoPayConfiguration config;
     private final NativeCheckoutAdmission admission;
@@ -29,9 +29,6 @@ public class PaymentService implements eu.taxido.backend.notifications.applicati
     }
     public boolean cardAdvertised() {return cardEnabled() && config.scenarioAJournal()==null && admission.available(accounts.requireAuthenticatedAccount());}
     public boolean dispatchAuthorized(UUID booking) {return repository.authorized(booking);}
-    @Override public boolean hasVerifiedStatus(UUID booking,String status) {
-        return repository.find(booking,false).filter(p->"GOPAY".equals(p.mode()) && status.equals(p.status())).isPresent();
-    }
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
     public void bindAuthorized(UUID booking,AuthorizedIntentAccess.Authorization authorization) {
         if(!cardEnabled() && !stagingSandboxEnabled())throw cardUnavailable();

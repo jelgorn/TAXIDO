@@ -4,7 +4,6 @@ import eu.taxido.customer.core.model.Role
 import eu.taxido.customer.core.network.AuthException
 import eu.taxido.customer.core.network.AuthJson
 import eu.taxido.customer.core.network.Failure
-import eu.taxido.customer.core.push.validatePushRegistration
 import eu.taxido.customer.feature.booking.PaymentIntentJson
 import eu.taxido.customer.feature.booking.PaymentIntentStatus
 import java.math.BigDecimal
@@ -49,20 +48,6 @@ class ApiCompatibilityTest {
             assertEquals(Failure.PROTOCOL, assertThrows(AuthException::class.java) {
                 PaymentIntentJson.view(invalid, id, quote)
             }.failure)
-        }
-    }
-
-    @Test fun registrationAcceptsMetadataAndStillRequiresAnActiveTypedReceipt() {
-        val baseline = """{"registrationId":"20000000-0000-4000-8000-000000000001","generation":1,"active":true}"""
-        validatePushRegistration(baseline)
-        validatePushRegistration(baseline.replaceFirst("{", """{"metadata":{"hint":true},"""))
-        for (invalid in listOf(baseline.replace("\"active\":true", "\"active\":false"),
-            baseline.replaceFirst("{", """{"active":true,"""),
-            baseline.replace("\"active\":true", "\"other\":true"),
-            baseline.replace("\"generation\":1", "\"generation\":1.5"),
-            baseline.replace("\"generation\":1", "\"generation\":\"1\""),
-            baseline.replace("20000000-0000-4000-8000-000000000001", "invalid"))) {
-            assertThrows(RuntimeException::class.java) { validatePushRegistration(invalid) }
         }
     }
 }

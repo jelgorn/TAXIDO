@@ -15,7 +15,6 @@ import eu.taxido.customer.feature.quote.QuoteRepository
 import eu.taxido.customer.feature.places.GooglePlacesProvider
 import eu.taxido.customer.core.location.AndroidCustomerLocationProvider
 import eu.taxido.customer.core.maps.GoogleCustomerMapAdapter
-import eu.taxido.customer.core.push.AndroidPush
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,8 +33,6 @@ class CustomerApplication : Application() {
     var bookings: BookingCommands? = null
         private set
     internal var realtime: eu.taxido.customer.feature.booking.CustomerRealtime? = null
-        private set
-    internal var push: AndroidPush? = null
         private set
     internal val routeDrafts by lazy { eu.taxido.customer.core.security.androidRouteDraftStore(this) }
     val places by lazy { GooglePlacesProvider(this, BuildConfig.GOOGLE_KEY) }
@@ -74,7 +71,6 @@ class CustomerApplication : Application() {
             quotes = QuoteRepository(it)
             rideOptions = eu.taxido.customer.feature.rideoptions.RideOptionsClient(api)
             bookings = BookingCommands(it, androidBookingStore(this))
-            push = AndroidPush(this, it, api)
             startSession(it)
         }
     }

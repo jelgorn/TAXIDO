@@ -238,7 +238,7 @@ public final class PersistentLocalDemo {
             demo.app=builder
                 .profiles("demo","test").run("--spring.datasource.url="+JDBC,"--spring.datasource.password="+demo.secrets.get("TAXIDO_DEMO_APP_PASSWORD"),
                     "--server.address=127.0.0.1","--server.port=18160","--taxido.identity.web.development-http=false",
-                    "--taxido.identity.google.enabled=false","--taxido.notifications.push.enabled=false","--taxido.notifications.push.registration-enabled=false",
+                    "--taxido.identity.google.enabled=false",
                     "--taxido.identity.delivery-enabled=false","--spring.mail.host=127.0.0.1","--spring.mail.port=11026",
                     "--spring.mail.username=","--spring.mail.password=","--spring.mail.properties.mail.smtp.auth=false",
                     "--spring.mail.properties.mail.smtp.ssl.enable=false","--spring.mail.properties.mail.smtp.starttls.enable=false",

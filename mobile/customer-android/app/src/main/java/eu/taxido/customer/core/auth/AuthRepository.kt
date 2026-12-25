@@ -68,7 +68,6 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
     private var verification: Verification? = null
     private val mutable = MutableStateFlow(SessionState())
     val state = mutable.asStateFlow()
-    internal var revokePushDevice: (suspend (String?, Long) -> Unit)? = null
 
     private fun checkEpoch(expected: Long) { if (epoch != expected) throw AuthException(Failure.STALE) }
     private fun begin(status: SessionStatus, busy: Boolean = false): Long = synchronized(guard) {
@@ -407,8 +406,6 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
                     return@withLock
                 }
                 pendingRevocation = token
-                try { withTimeout(30_000) { revokePushDevice?.invoke(original?.access, expected) } }
-                catch (_: Exception) { /* Refresh-family revocation remains authoritative. */ }
                 val result = try {
                     withTimeout(30_000) { api.logout(token, expected) }
                     LogoutResult.CONFIRMED

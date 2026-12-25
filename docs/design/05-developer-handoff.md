@@ -65,8 +65,8 @@ zachováva `FLAG_SECURE`.
 
 ## 5. Existuje vs. otvorené release gates
 
-Existencia kódu nie je aktivácia ani overenie. Release Customer build má `CUSTOMER_SSE`,
-tracking SSE a push vypnuté; live GoPay, hostované Google quotes, fyzické zariadenia, TalkBack
+Existencia kódu nie je aktivácia ani overenie. Release Customer build má `CUSTOMER_SSE`
+a tracking SSE vypnuté; live GoPay, hostované Google quotes, fyzické zariadenia, TalkBack
 a produkčné nasadenie sú otvorené gates. Aktuálny stav vlastní [STATUS](../STATUS.md) a
 [FEATURE_MATRIX](../FEATURE_MATRIX.md).
 

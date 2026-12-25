@@ -24,7 +24,7 @@ python -B ops/staging/candidate.py verify --run <RUN_ID> --source <CHECKOUT_SHA>
 | Payload v ZIPe | Identita |
 |---|---|
 | `backend.jar` | Spring Boot JAR, `TaxidoApplication`, verzia z Maven a kontrola balených SQL migrácií |
-| `customer-debug.apk` | Podpísaný debug APK `eu.taxido.customer.debug`, verzia z baleného manifestu, staging Firebase profil s prázdnymi údajmi a vypnutými Google a SSE cestami |
+| `customer-debug.apk` | Podpísaný debug APK `eu.taxido.customer.debug`, verzia z baleného manifestu, bez Google kľúčov a s vypnutými SSE cestami |
 | `driver-debug.apk` | Podpísaný debug APK `eu.taxido.mobile.debug`, rovnaký staging origin, samostatná app identita a vypnuté provider/realtime flagy |
 | `web-build.tar.gz` | Next.js production výstup pre `next start` s `.next`, `public`, Next konfiguráciou a zamknutými závislosťami. Po rozbalení mimo checkoutu použi `npm ci`, `NEXT_PUBLIC_BACKEND_ENABLED=true`, `TAXIDO_BACKEND_ORIGIN=https://taxido-candidate.test` a `npm start`. |
 
@@ -59,7 +59,7 @@ Navyše obsahuje skutočný checkout v `build_provenance`, identitu full CI na `
 každého baleného SQL a Git digesty POM, tooling a konfiguračných súborov v `runtime_requirements.configuration_files`.
 Runtime kontrakt viaže verejné originy, lokálny BFF upstream, preset `STAGING_PROVIDER_OFF` a `delivery: OFF`.
 Android receipt v2 viaže na digest APK package ID, verziu, variant, odtlačok podpisu SHA-256, origin a
-FCM/Google/SSE/tracking flagy. CI číta binárny manifest, DEX a podpis. APK obsahujú existujúce SDK,
+Google/SSE/tracking flagy. CI číta binárny manifest, DEX a podpis. APK obsahujú existujúce SDK,
 Driver location FGS a Customer location permissions. Adaptívne GPS je vypnuté. Vypnuté funkcie sa
 overujú na obsahu APK. Starší receipt v1 zostáva čitateľný pre uzavretý režim.
 Web receipt v2 uvádza presný upstream, build ID sa číta z balíka a Google mapy aj Customer SSE sú vypnuté.
@@ -94,13 +94,13 @@ credentials, test-only endpointy a loopback provider fixtures patria do izolovan
 
 | Vrstva | Čo sa mení pri schválenej aktivácii |
 |---|---|
-| Backend runtime a DB | Routes/Matrix, booking/search/dispatch a workery, SMTP doručenie, GoPay Sandbox transport/checkout/worker a earnings, FCM serverová registrácia/doručenie, realtime delivery/cursor a fleet tracking grant používajú existujúce serverové nastavenia. Tarifný cenník, coverage, policy, budget a finančné admission/recovery potrebujú vlastné schválené vstupy. Serverové routing alebo GoPay zmeny môžu použiť existujúcich REST klientov, len ak ich konkrétny pár prejde overením. |
-| Customer APK | Nový build pre iný API origin alebo App Links host, Google Maps/Places kľúč, SSE, tracking SSE, ride tracking alebo iný Firebase projekt/FCM režim. Základná poloha zariadenia už je v APK. Výmena serverového nastavenia nemení tieto konštanty. |
-| Driver APK | Nový build pre iný API origin, Maps/Navigation kľúč, SSE, tracking grant, ride tracking, adaptive GPS alebo iný Firebase projekt/FCM režim. Existujúci location foreground service a vlastníctvo GPS ostávajú základom. |
+| Backend runtime a DB | Routes/Matrix, booking/search/dispatch a workery, SMTP doručenie, GoPay Sandbox transport/checkout/worker a earnings, realtime delivery/cursor a fleet tracking grant používajú existujúce serverové nastavenia. Tarifný cenník, coverage, policy, budget a finančné admission/recovery potrebujú vlastné schválené vstupy. Serverové routing alebo GoPay zmeny môžu použiť existujúcich REST klientov, len ak ich konkrétny pár prejde overením. |
+| Customer APK | Nový build pre iný API origin alebo App Links host, Google Maps/Places kľúč, SSE, tracking SSE alebo ride tracking. Základná poloha zariadenia už je v APK. Výmena serverového nastavenia nemení tieto konštanty. |
+| Driver APK | Nový build pre iný API origin, Maps/Navigation kľúč, SSE, tracking grant, ride tracking alebo adaptive GPS. Existujúci location foreground service a vlastníctvo GPS ostávajú základom. |
 | Web | `NEXT_PUBLIC_BACKEND_ENABLED` a Customer SSE/tracking SSE sa viažu pri `next build`. Zmena BFF upstreamu vyžaduje balík s príslušnými prepismi a zhodnú konfiguráciu `next start`. Google Maps/Places číta verejný `public/map-config.json` za behu. Nové hodnoty vyžadujú schválený a hashovaný obsah balíka, aj keď sa JavaScript nemení. DNS/TLS/ingress a odtlačky pre Customer App Links sú runtime vstupy. |
 
 Hosted v2 vie schváliť výlučne Provider-OFF. Súčasný CI/receipt verifier nevie vydávať sady s
-Google SDK kľúčmi, GoPay alebo iným provider-ON backend presetom, zapnutým SSE/tracking či FCM.
+Google SDK kľúčmi, GoPay alebo iným provider-ON backend presetom, zapnutým SSE/tracking.
 Pred takým rolloutom doplň po schválení ownera do existujúceho toolingu samostatný fail-closed
 kontrakt. Nový manifest musí viazať integrovaný SHA/tree, presný úspešný full CI run/attempt,
 digesty všetkých štyroch výsledných payloadov a schválený allowlist schopností, obmedzení, prostredí
@@ -124,7 +124,7 @@ Pre prvé DEMO používaj V2 business payloady na `/api/v1` a REST s delivery OF
 |---|---|
 | N backend + N Web | Next BFF prechádza pripnutým allowlistom. Spring vlastní cookie, CSRF, booking, cenu a platbu. Customer payment/reconcile používa autoritatívne REST čítanie. |
 | N backend + N Customer | REST ownership a mutation recovery #45. Po cancel pokračuje čítanie aktuálnej jazdy a payment detailu aj po zmene výberu. Pri neskoršom povolení Customer SSE rátaj s 15 s heartbeat a účtovou finančnou invalidáciou #55. |
-| N backend + N Driver | REST readiness, offer a príkazový recovery GET. Po rotácii credentialov #56 obnoví koordinátor tú istú ONLINE službu a obnoví GPS/readiness autoritu z aktuálnej generácie. FCM OFF je prípustné pri kontrolovanom foreground scenári. Po samostatnej aktivácii #54 používa Driver 4 s idle heartbeat, 9 s watchdog, bounded REST recovery a finančnú invalidáciu pre completion/earnings. |
+| N backend + N Driver | REST readiness, offer a príkazový recovery GET. Po rotácii credentialov #56 obnoví koordinátor tú istú ONLINE službu a obnoví GPS/readiness autoritu z aktuálnej generácie. Po samostatnej aktivácii #54 používa Driver 4 s idle heartbeat, 9 s watchdog, bounded REST recovery a finančnú invalidáciu pre completion/earnings. |
 | N backend + aktuálny ingress | Mobilný Bearer ingress musí povoliť presne `GET /api/v1/drivers/me/readiness` (#30) a `GET /api/v1/drivers/me/bookings/{id}/arrival-start-status` (#50). Next cookie/CSRF a mobilné Bearer routy ostávajú oddelené. SSE location má 45 s čítací timeout, vypnuté buffering/cache/gzip a preposiela autorizovaný stream. |
 | Starší Driver + nový backend | Rovnaký heartbeat formát a kratší 4 s interval sú podľa ADR kompatibilné s pôvodným 35 s read limitom. Zmiešaná release sada potrebuje presné buildy a vlastný dôkaz. |
 | Nový Driver + starší backend/ingress | SSE s 15 s serverovým heartbeatom nevyhovuje 9 s watchdogu. REST rollback vyžaduje kompatibilný APK s SSE OFF, dostupné readiness a command recovery GET a zhodnú schému. Starší backend či ingress bez týchto endpointov nespĺňa recovery. |
@@ -136,7 +136,7 @@ account-only stream. Spáruj Driver grant a ride tracking flagy, Customer tracki
 a chránený REST so serverovým fleet gate iba podľa [ADR-005](../architecture/adr-005-transactional-realtime.md).
 Zachovaj poradie backend s delivery OFF → kompatibilný APK → samostatne schválená aktivácia.
 Pred rollbackom vyžaduj podľa kombinácie delivery OFF, zatvorenie otvorených streamov, kompatibilné
-tracking klientské nastavenia a odobranie neplatnej GPS autority. FCM zmeny #129 sú samostatné.
+tracking klientské nastavenia a odobranie neplatnej GPS autority.
 
 ## Overenie bez providera
 

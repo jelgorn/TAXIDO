@@ -13,14 +13,14 @@ import tempfile
 import time
 import zipfile
 
-from preflight import SCHEMA_VERSION, InvalidConfig, check_database, jdbc_parts, private_external_file, read_pairs, validate
+from preflight import MIGRATIONS, SCHEMA_VERSION, InvalidConfig, check_database, jdbc_parts, private_external_file, read_pairs, validate
 
 ROOT = Path('/srv/taxido-staging')
 CONFIG = Path('/etc/taxido-staging')
 SERVICE = 'taxido-staging.service'
 # Allow systemd to finish the 120 s stop from taxido-staging.service.example.
 SERVICE_STOP_TIMEOUT = 130
-VERSIONS = ','.join(map(str, range(1, SCHEMA_VERSION + 1)))
+VERSIONS = ','.join(map(str, MIGRATIONS))
 MIGRATION = re.compile(r'BOOT-INF/classes/db/migration/(V[1-9][0-9]*__[A-Za-z0-9_]+\.sql)')
 SHA256 = re.compile(r'[a-f0-9]{64}')
 HOSTED_TOOLING = {
@@ -239,7 +239,7 @@ def deploy(candidate, expected, work, private, *, preflight_only=False, manifest
     migrations = work / 'src/main/resources/db/migration'
     migrations.mkdir(parents=True)
     candidate_sql = migration_hashes(candidate, migrations)
-    if len(candidate_sql) != SCHEMA_VERSION:
+    if len(candidate_sql) != len(MIGRATIONS):
         raise Blocked('ARTIFACT_MIGRATIONS')
     pom_sha = None
     approval = expected

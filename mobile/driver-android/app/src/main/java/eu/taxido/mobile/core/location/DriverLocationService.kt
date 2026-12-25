@@ -14,7 +14,7 @@ import eu.taxido.mobile.R
 import eu.taxido.mobile.app.MainActivity
 import eu.taxido.mobile.app.TaxidoApplication
 
-/** No boot/push entry point, binder, credentials or persisted consent. */
+/** No boot entry point, binder, credentials or persisted consent. */
 class DriverLocationService : Service() {
     companion object {
         const val CHANNEL = "driver_shift_location_v1"

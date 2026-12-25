@@ -10,8 +10,6 @@ import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.feature.offers.*
 import eu.taxido.mobile.feature.ride.*
 import eu.taxido.mobile.core.navigation.*
-import eu.taxido.mobile.core.push.PushCorrection
-import eu.taxido.mobile.core.push.PushCorrectionType
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.*
@@ -390,22 +388,14 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         if (mutable.value.section == DriverSection.VEHICLE) loadAssignments()
     }
 
-    /** Read for a push tap without restarting offer polling, navigation or location. */
-    suspend fun verifyPushOffer(id: UUID): OfferView? = try { coordinator.offerDetail(id) }
+    private suspend fun verifyOffer(id: UUID): OfferView? = try { coordinator.offerDetail(id) }
         catch (_: AuthException) { null }
-
-    fun showPushOffer(offer: OfferView) {
-        val current = mutable.value
-        if (visible && !current.busy && !current.refreshing && current.pending == null && current.active == null)
-            mutable.value = current.moveTo(DriverSection.OFFERS).copy(selectedId = offer.offerId,
-                detail = coordinator.observedOffer(offer.offerId) ?: offer)
-    }
 
     internal suspend fun recoverOfferLocation(id: UUID, remainingMillis: Long) {
         if (!ownsOpenOffer(id) || remainingMillis <= 0) return
         withTimeoutOrNull(remainingMillis) {
             if (shift?.recoverOfferLocation(remainingMillis) != true || !ownsOpenOffer(id)) return@withTimeoutOrNull
-            val detail = withTimeoutOrNull(3_000) { verifyPushOffer(id) } ?: return@withTimeoutOrNull
+            val detail = withTimeoutOrNull(3_000) { verifyOffer(id) } ?: return@withTimeoutOrNull
             currentCoroutineContext().ensureActive()
             if (ownsOpenOffer(id)) mutable.update { it.copy(detail = coordinator.observedOffer(id) ?: detail) }
         }
@@ -416,31 +406,6 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             !it.busy && it.active == null && !coordinator.endedOffer(id)
     }
 
-    suspend fun applyPushCorrection(signal: PushCorrection) {
-        val snapshot = mutable.value
-        if (!visible || !coordinator.ownsForeground(this) || !snapshot.fresh || snapshot.busy || snapshot.pending != null) return
-        if (signal.type == PushCorrectionType.OFFER_UNAVAILABLE) {
-            val visibleOffer = snapshot.selectedId == signal.subject || snapshot.offers?.items?.any { it.offerId == signal.subject } == true
-            if (!visibleOffer) return
-            val confirmed = verifyPushOffer(signal.subject) ?: return
-            if (!confirmed.terminal) return
-            val current = mutable.value
-            if (!visible || !coordinator.ownsForeground(this) || current.busy || current.pending != null) return
-            mutable.value = current.copy(offers = current.offers?.let { page ->
-                page.copy(items = page.items.map { if (it.offerId == signal.subject) confirmed else it })
-            }, detail = if (current.selectedId == signal.subject) confirmed else current.detail)
-        } else if (snapshot.active?.bookingId == signal.subject) {
-            val status = try { repository.historyDetail(signal.subject).ride.status } catch (_: AuthException) { return }
-            if ("DRIVER_RIDE_$status" != signal.type.name) return
-            val current = mutable.value
-            if (visible && coordinator.ownsForeground(this) && current.active?.scope == snapshot.active.scope) {
-                navigation?.stop()
-                coordinator.invalidateBooking(signal.subject, terminal = true)
-                clearContact()
-                mutable.value = mutable.value.copy(active = null, ride = null, rideFresh = false, rideDecision = null)
-            }
-        }
-    }
     private fun DriverState.moveTo(section: DriverSection): DriverState {
         if (this.section == section) return this
         if (this.section == DriverSection.VEHICLE) assignmentRead?.cancel()

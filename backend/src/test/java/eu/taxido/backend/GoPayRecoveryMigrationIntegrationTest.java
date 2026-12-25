@@ -64,7 +64,7 @@ class GoPayRecoveryMigrationIntegrationTest {
                 """,Integer.class)).isZero();
         assertThat(owner.queryForObject("SELECT state FROM taxido.gopay_operation WHERE intent_id=?",String.class,missing)).isEqualTo("UNKNOWN");
         owner.execute("DROP TABLE taxido.gopay_review_request");
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(11);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(12);
         latest.validate();
         assertThat(latest.migrate().migrationsExecuted).isZero();
         assertThat(runtime.queryForObject("SELECT state||':'||send_certainty||':'||review_reason FROM taxido.gopay_operation WHERE intent_id=?",String.class,missing))

@@ -11,7 +11,7 @@
 ## Aktuálny stav a stop podmienky
 
 - GoPay transport, worker aj checkout sú predvolene **OFF**. Lokálna príprava nepovoľuje živé GoPay,
-  Google, FCM, produkčné PKI, CAPTURE ani release. Produkčný checkout tento runbook nepodporuje.
+  Google, produkčné PKI, CAPTURE ani release. Produkčný checkout tento runbook nepodporuje.
 - **Živé OWNED quote sú blokované (#69).** Pre syntetické overenie použi offline CARD.
 - Scenáre A/B (V40) sú vyradené (#127): nové finančné session sa nimi nezakladajú. Ostáva recovery a
   zatvorenie ingressu pre existujúce journaly ([detail](#gopay-04a-isolated-local-osrm-proposal-and-scenario-a-approval-gates)).

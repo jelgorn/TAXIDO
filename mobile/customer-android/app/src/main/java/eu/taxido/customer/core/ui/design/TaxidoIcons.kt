@@ -35,8 +35,6 @@ object TaxidoIcons {
     val Phone = R.drawable.ph_phone_regular
     // Account
     val PersonalData = R.drawable.ph_identification_card_regular
-    val Notifications = R.drawable.ph_bell_regular
-    val NotificationStatusBar = R.drawable.ph_bell_fill
     val Settings = R.drawable.ph_gear_six_regular
     val Help = R.drawable.ph_question_regular
     // Ride and states
@@ -53,7 +51,6 @@ object TaxidoIcons {
     val Star = R.drawable.ph_star_regular
     val StarChosen = R.drawable.ph_star_fill
     // Empty and error states without approved artwork
-    val NoNotifications = R.drawable.ph_bell_slash_duotone
     val Offline = R.drawable.ph_wifi_slash_duotone
     val LoadFailed = R.drawable.ph_warning_circle_duotone
 }

@@ -39,7 +39,7 @@ def selected_origins():
 
 def android_config(component, origins):
     android, web = (origins["android"], origins["web"]) if origins else (ORIGIN, ORIGIN)
-    properties = f"taxido.debug.baseUrl={android}\ntaxido.debug.firebase.environment=staging\n"
+    properties = f"taxido.debug.baseUrl={android}\n"
     if component == "customer":
         properties += f"taxido.auth.linkHost={web.removeprefix('https://')}\n"
     return properties
@@ -106,8 +106,6 @@ def android_identity(component, payload, origins):
     require(constants.get("BUILD_TYPE") == '"debug"' and constants.get("APPLICATION_ID") == json.dumps(application_id),
             "APK_IDENTITY")
     closed_values = dict.fromkeys(ANDROID_OFF_FLAGS[component], "false")
-    closed_values.update(PUSH_APPID='""', PUSH_APIKEY='""', PUSH_PROJECTID='""', PUSH_SENDERID='""',
-                         PUSH_ENVIRONMENT='"staging"')
     manifest = command(sdk_tool("aapt"), "dump", "xmltree", str(payload), "AndroidManifest.xml")
     maps = re.findall(r'^\s*A: android:name\([^\n]+="com\.google\.android\.geo\.API_KEY"[^\n]*\n'
                       r'\s*A: android:value\([^\n]+="([^"]*)" \(Raw: "[^"]*"\)$', manifest, re.M)
@@ -128,7 +126,7 @@ def android_identity(component, payload, origins):
     require(len(signers) == 1 and SHA256.fullmatch(signers[0]), "APK_SIGNER")
     identity = {"application_id": application_id, "version_name": name, "version_code": int(code), "variant": "debug",
                 "environment": HOSTED_ENVIRONMENT if origins else "CLOSED_STAGING", "providers": "OFF",
-                "api_origin": android, "signing_certificate_sha256": signers[0], "fcm": "OFF", "google_sdk": "OFF",
+                "api_origin": android, "signing_certificate_sha256": signers[0], "google_sdk": "OFF",
                 "gps": "EXISTING_FGS" if component == "driver" else "DEVICE_LOCATION",
                 "flags": dict.fromkeys(ANDROID_OFF_FLAGS[component], "OFF")}
     if component == "customer":

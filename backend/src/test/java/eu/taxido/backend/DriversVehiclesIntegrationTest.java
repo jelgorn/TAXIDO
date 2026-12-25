@@ -96,7 +96,7 @@ class DriversVehiclesIntegrationTest {
                 .defaultSchema("taxido").createSchemas(false).target("5").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), "taxido_migration", MIGRATION_PASSWORD)
                 .defaultSchema("taxido").createSchemas(false).cleanDisabled(true).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(69);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(70);
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.password", () -> APP_PASSWORD);
     }
@@ -132,31 +132,7 @@ class DriversVehiclesIntegrationTest {
     @AfterEach void clearActor() { SecurityContextHolder.clearContext(); }
 
     private void truncateAccounts() {
-        // Match cleanup_mobile_push(): lock push_event before the cascade reaches device registrations.
-        migration.execute("TRUNCATE taxido.push_event, taxido.identity_account CASCADE");
-    }
-
-    @Test
-    void fixtureCanOverlapPushRetention() throws Exception {
-        var owner=migration.getDataSource();
-        try (var executor=Executors.newSingleThreadExecutor();
-             var retention=owner.getConnection(); var sql=retention.createStatement()) {
-            retention.setAutoCommit(false);
-            // Pause at the first DELETE in cleanup_mobile_push(), even on an empty outbox.
-            sql.execute("DELETE FROM taxido.push_event WHERE false");
-            try (var row=sql.executeQuery("SELECT pg_backend_pid()")) {
-                row.next();
-                int pid=row.getInt(1);
-                var cleanup=executor.submit(this::truncateAccounts);
-                org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(10)).until(() ->
-                        migration.queryForObject("SELECT EXISTS (SELECT FROM pg_locks WHERE relation="
-                                + "'taxido.push_event'::regclass AND mode='AccessExclusiveLock' AND NOT granted "
-                                + "AND ?=ANY(pg_blocking_pids(pid)))", Boolean.class, pid));
-                sql.execute("SELECT taxido.cleanup_mobile_push()");
-                retention.commit();
-                cleanup.get(10, TimeUnit.SECONDS);
-            }
-        }
+        migration.execute("TRUNCATE taxido.identity_account CASCADE");
     }
 
     @Test
@@ -545,7 +521,7 @@ class DriversVehiclesIntegrationTest {
     void v6UpgradeRepeatValidateAndRuntimeDdlHistoryProtection() {
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("74");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("76");
         for (String table:List.of("driver_profile", "vehicle", "driver_vehicle_assignment")) {
             for (String sql:List.of("ALTER TABLE taxido."+table+" ADD bad integer", "DROP TABLE taxido."+table,
                     "TRUNCATE taxido."+table, "DELETE FROM taxido."+table)) {

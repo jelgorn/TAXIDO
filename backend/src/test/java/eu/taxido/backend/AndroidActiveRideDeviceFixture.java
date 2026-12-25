@@ -55,7 +55,7 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
         customerA = customer("a", "I22A", "+421900000021"); customerB = customer("b", "I22B", "+421900000022");
         driver = driver("A"); other = driver("B");
         try (var connection = env.app.getBean(javax.sql.DataSource.class).getConnection()) { require(connection.getMetaData().getUserName().equals("taxido_app")); }
-        require(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success", Integer.class) == 74);
+        require(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success", Integer.class) == 76);
         gateway = HttpServer.create(new InetSocketAddress("127.0.0.1", apiPort), 0); gateway.setExecutor(workers); gateway.createContext("/api/v1/", this::forward); gateway.start();
         control = HttpServer.create(new InetSocketAddress("127.0.0.1", controlPort), 0); control.setExecutor(workers); control.createContext("/", this::control); control.start();
     }
@@ -95,9 +95,6 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
             if (path.endsWith("/location") && response.statusCode() == 200) locationUploads.incrementAndGet();
             if (method.equals("POST") && path.contains("/bookings/")) posts.computeIfAbsent(path, ignored -> new AtomicInteger()).incrementAndGet();
             String loss = drop.get();
-            if (loss.equals("device") && method.equals("DELETE") && path.contains("/devices/") && response.statusCode() == 200 && drop.compareAndSet(loss, "")) {
-                dropped.incrementAndGet(); exchange.close(); return;
-            }
             if (!loss.isEmpty() && method.equals("POST") && path.endsWith("/" + loss) && response.statusCode() == 200 && drop.compareAndSet(loss, "")) {
                 // The complete real Spring response has been received: its transaction has committed.
                 blockReads = !loss.equals("complete"); hideHistory = loss.equals("complete"); dropped.incrementAndGet(); exchange.close(); return;

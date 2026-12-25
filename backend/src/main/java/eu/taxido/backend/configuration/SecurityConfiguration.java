@@ -107,8 +107,6 @@ class SecurityConfiguration {
                         .requestMatchers(HttpMethod.POST, "/api/v1/realtime/driver/offers/*/receipts/*").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/customers/me").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/customers/me").hasRole("CUSTOMER")
-                        .requestMatchers(HttpMethod.PUT, "/api/v1/customers/me/devices/*").hasRole("CUSTOMER")
-                        .requestMatchers(HttpMethod.DELETE, "/api/v1/customers/me/devices/*").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/quotes").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/quotes/*").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/payments/methods", "/api/v1/bookings/*/payment").hasRole("CUSTOMER")
@@ -138,8 +136,6 @@ class SecurityConfiguration {
                                 "/api/v1/drivers/me/earnings/sandbox/*").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/drivers/me/presence").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/drivers/me/location").hasRole("DRIVER")
-                        .requestMatchers(HttpMethod.PUT, "/api/v1/drivers/me/devices/*").hasRole("DRIVER")
-                        .requestMatchers(HttpMethod.DELETE, "/api/v1/drivers/me/devices/*").hasRole("DRIVER")
                         // Own data only; a signed-in account becomes a driver by completing these.
                         .requestMatchers("/api/v1/driver-registration", "/api/v1/driver-registration/**").authenticated()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")

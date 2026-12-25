@@ -68,8 +68,6 @@ android {
             manifestPlaceholders["navigationApiKey"] = if (synthetic || driverMapResources != null) "" else local.getProperty("taxido.debug.navigation.apiKey", "")
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.debug.baseUrl"))
             buildConfigField("String", "WEB_BASE_URL", endpoint("taxido.debug.webUrl"))
-            for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))
-                buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.debug.firebase.$key", if (key == "environment") "test" else ""))
         }
         release {
             buildConfigField("boolean", "LOCAL_MEASUREMENT", "false")
@@ -80,8 +78,6 @@ android {
             manifestPlaceholders["navigationApiKey"] = local.getProperty("taxido.release.navigation.apiKey", "")
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.release.baseUrl"))
             buildConfigField("String", "WEB_BASE_URL", endpoint("taxido.release.webUrl"))
-            for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))
-                buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.release.firebase.$key"))
             // Unsigned output; signing material is supplied outside this repository.
             isMinifyEnabled = true
             isShrinkResources = true
@@ -143,7 +139,6 @@ dependencies {
     coreLibraryDesugaring(libs.desugar)
     implementation(libs.google.navigation)
     implementation(libs.play.services.location)
-    implementation(libs.firebase.messaging)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
     implementation(libs.activity.compose)

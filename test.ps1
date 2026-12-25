@@ -21,7 +21,7 @@ function Invoke-Checked([string]$Program, [string[]]$Arguments) {
 
 try {
     foreach ($item in Get-ChildItem Env:) {
-        if ($item.Name -match '^(TAXIDO_|SPRING_|NEXT_PUBLIC_|GOOGLE_|GOPAY_|FIREBASE_|ORG_GRADLE_PROJECT_|MAVEN_|DOCKER_|TESTCONTAINERS_)|^(JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS|_JAVA_OPTIONS|GRADLE_OPTS|JAVA_OPTS|NODE_OPTIONS)$') {
+        if ($item.Name -match '^(TAXIDO_|SPRING_|NEXT_PUBLIC_|GOOGLE_|GOPAY_|ORG_GRADLE_PROJECT_|MAVEN_|DOCKER_|TESTCONTAINERS_)|^(JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS|_JAVA_OPTIONS|GRADLE_OPTS|JAVA_OPTS|NODE_OPTIONS)$') {
             # Keep toolchain discovery, but drop environment-supplied runtime overrides.
             if ($item.Name -in 'MAVEN_HOME','MAVEN_USER_HOME') { continue }
             $original[$item.Name] = $item.Value

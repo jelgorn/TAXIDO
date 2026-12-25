@@ -64,9 +64,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
     override suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long): String {
         val quote = path == "/api/v1/quotes" && method == "POST" ||
             path.matches(Regex("/api/v1/quotes/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")) && method == "GET"
-        val device = path.matches(Regex("/api/v1/customers/me/devices/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")) &&
-            (method == "PUT" && body != null || method == "DELETE" && body == null)
-        require(quote || device || path == "/api/v1/customers/me" && method in setOf("GET", "POST", "PATCH"))
+        require(quote || path == "/api/v1/customers/me" && method in setOf("GET", "POST", "PATCH"))
         return send(method, path, body, access, epoch, if (quote && method == "POST") setOf(201) else if (method == "POST") setOf(200, 201) else setOf(200))
     }
     /** Public, credential-free estimate call: no Authorization header and no cookies (CookieJar.NO_COOKIES). One call = four estimates. */

@@ -19,8 +19,6 @@ import eu.taxido.backend.customers.application.BookingCustomerDetails;
 import eu.taxido.backend.customers.application.CustomerService;
 import eu.taxido.backend.pricing.application.QuoteService;
 import eu.taxido.backend.identity.application.IdentityAccountAccess;
-import eu.taxido.backend.notifications.application.PushEvents;
-import eu.taxido.backend.notifications.application.PushEventType;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -40,10 +38,8 @@ public class BookingService {
     private final eu.taxido.backend.payments.application.PaymentService payments;
     private final eu.taxido.backend.payments.application.AuthorizedIntentAccess intents;
     private final eu.taxido.backend.earnings.application.EarningsService earnings;
-    private final PushEvents push;
-    public BookingService(BookingRideData rideData,BookingRepository repository,CustomerService customers,QuoteService quotes,Clock clock,BookingSearchPolicy search,IdentityAccountAccess accounts,eu.taxido.backend.payments.application.PaymentService payments,eu.taxido.backend.payments.application.AuthorizedIntentAccess intents,eu.taxido.backend.earnings.application.EarningsService earnings,PushEvents push) {
+    public BookingService(BookingRideData rideData,BookingRepository repository,CustomerService customers,QuoteService quotes,Clock clock,BookingSearchPolicy search,IdentityAccountAccess accounts,eu.taxido.backend.payments.application.PaymentService payments,eu.taxido.backend.payments.application.AuthorizedIntentAccess intents,eu.taxido.backend.earnings.application.EarningsService earnings) {
         this.rideData=rideData;this.repository=repository;this.customers=customers;this.quotes=quotes;this.clock=clock;this.search=search;this.accounts=accounts;this.payments=payments;this.intents=intents;this.earnings=earnings;
-        this.push=push;
     }
     /** The only way a booking is created: the payment lifecycle binds one authorized intent, whose ID is the idempotency key. */
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
@@ -131,7 +127,6 @@ public class BookingService {
         var now=clock.instant().truncatedTo(ChronoUnit.MICROS);
         repository.transitionAudit(booking.id(),target,actor,now);
         payments.lifecycle(booking.id(),target.name());
-        push.customerRide(PushEventType.valueOf(target.name()),booking.id(),booking.ownerAccountId(),now);
     }
     /** Trusted internal read for future Dispatch, with no customer contact data or state mutation. */
     public Optional<DispatchContext> dispatchContext(UUID id) {
@@ -180,7 +175,6 @@ public class BookingService {
                 || driver==null || reservation==null || !BookingStateMachine.permits(booking.status(),BookingStatus.ASSIGNED)
                 || !repository.transition(id,BookingStatus.ASSIGNED)) throw conflict("BOOKING_STATE_CONFLICT","Booking is no longer assignable.");
         repository.assignmentAudit(id,actor,driver,reservation,confirmedAt);
-        push.customerRide(PushEventType.ASSIGNED,id,booking.ownerAccountId(),confirmedAt);
     }
     /** Trusted Dispatch read: the reservation must match the immutable acceptance audit. */
     public DriverBookingContext driverBooking(UUID id,UUID driver,UUID reservation) {
@@ -207,7 +201,6 @@ public class BookingService {
         }
         if(!repository.arrive(id,now)) throw conflict("BOOKING_STATE_CONFLICT","Booking does not allow arrival in its current state.");
         repository.arrivalAudit(id,actor,driver,reservation,now,mode,check);
-        push.customerRide(PushEventType.ARRIVED,id,booking.ownerAccountId(),now);
         return driverContext(booking,"ARRIVED",now,null);
     }
     /** Same Account -> Booking -> Driver boundary as arrival; accepted capacity remains ACTIVE. */
@@ -225,7 +218,6 @@ public class BookingService {
                 || confirmed.isEmpty() || !arrived.equals(confirmed.get()) || now.isBefore(arrived)
                 || !repository.startRide(id,now)) throw conflict("BOOKING_STATE_CONFLICT","Booking does not allow starting in its current state.");
         repository.startAudit(id,actor,driver,reservation,now);
-        push.customerRide(PushEventType.IN_PROGRESS,id,booking.ownerAccountId(),now);
         return driverContext(booking,"IN_PROGRESS",arrived,now);
     }
     private DriverBookingContext driverContext(Booking booking) {
@@ -266,7 +258,6 @@ public class BookingService {
                 || !repository.completeRide(id,now)) throw conflict("BOOKING_STATE_CONFLICT","Booking does not allow completion in its current state.");
         repository.completionAudit(id,actor,driver,reservation,now);
         payments.lifecycle(id,"COMPLETED");
-        push.customerRide(PushEventType.COMPLETED,id,booking.ownerAccountId(),now);
         return new CompletionContext(id,"COMPLETED",arrived,started,now);
     }
     public record CompletionContext(UUID bookingId,String status,java.time.Instant arrivedAt,java.time.Instant startedAt,java.time.Instant completedAt) { }
@@ -316,7 +307,6 @@ public class BookingService {
         }
         // An incident neither captures nor voids the hold; finance decides it. Before the ride starts the hold is released.
         if(started) payments.holdForReview(booking.id()); else payments.lifecycle(booking.id(),"ABORTED");
-        push.customerRide(PushEventType.ABORTED,booking.id(),booking.ownerAccountId(),now);
         return now;
     }
     public record OperatorAbort(UUID decision,java.time.Instant at,AbortReason reason,UUID operator,byte[] keyHash,byte[] requestHash) { }

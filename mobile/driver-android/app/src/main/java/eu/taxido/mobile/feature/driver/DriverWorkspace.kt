@@ -56,8 +56,6 @@ import java.time.Duration
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -65,8 +63,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Composable
 fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, commands: DriverCommands,
     navigationEngine: DriverNavigationEngine? = null, onLogout: () -> Unit = {}, onRevalidate: () -> Unit = {},
-    push: eu.taxido.mobile.core.push.AndroidPush? =
-        (LocalContext.current.applicationContext as? eu.taxido.mobile.app.TaxidoApplication)?.push,
     navigationViewport: (@Composable (Modifier) -> Unit)? = null) {
     val activityContext = LocalContext.current
     val activity = generateSequence(activityContext) { (it as? android.content.ContextWrapper)?.baseContext }
@@ -218,44 +214,6 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 if (model.state.value.fresh) ownProfileId?.let { readProfile(it) }
             }
         } finally { accountRefreshing = false }
-    }
-    if (push != null) {
-        val tap by push.tap.collectAsStateWithLifecycle()
-        LaunchedEffect(tap, lifecycleState, epoch) {
-            val target = tap ?: return@LaunchedEffect
-            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@LaunchedEffect
-            if (target.epoch != epoch || !target.belongsTo(auth.state.value)) {
-                push.consumed(target)
-                return@LaunchedEffect
-            }
-            // Poll changes release the wait without replacing this request's verification job.
-            suspend fun awaitRead() = model.state.first {
-                it.active != null || it.pending != null || !it.busy && !it.refreshing && (it.fresh || it.failure != null)
-            }
-            if (awaitRead().canOpenOfferFromPush(auth.state.value, identity, epoch) && push.tap.value == target &&
-                lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                val verified = auth.revalidate()
-                currentCoroutineContext().ensureActive()
-                if (verified && target.belongsTo(auth.state.value) && push.tap.value == target) {
-                    val current = awaitRead()
-                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && push.isCurrent(target) &&
-                        current.canOpenOfferFromPush(auth.state.value, identity, epoch)) {
-                        val offer = model.verifyPushOffer(target.signal.offerId)
-                        if (offer != null && push.isCurrent(target) && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
-                            awaitRead().canOpenOfferFromPush(auth.state.value, identity, epoch) && push.isCurrent(target)) {
-                            destination = DriverDestination.OFFERS
-                            model.showPushOffer(offer)
-                        }
-                    }
-                }
-            }
-            push.consumed(target)
-        }
-        LaunchedEffect(push, epoch) {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                push.foregroundCorrections.collect(model::applyPushCorrection)
-            }
-        }
     }
     val location by model.location.state.collectAsStateWithLifecycle()
     val mapRide = state.ride?.takeIf { it.scope == state.active?.scope }
@@ -787,7 +745,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                             settingsLauncher.launch(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                                 android.net.Uri.parse("package:" + context.packageName)))
                         }) else null) {
-                        if(push!=null) eu.taxido.mobile.feature.notifications.NotificationSettings(push)
+                        eu.taxido.mobile.feature.notifications.NotificationSettings()
                     }
                 }
             },

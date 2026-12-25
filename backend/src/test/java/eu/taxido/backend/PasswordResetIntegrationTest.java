@@ -99,7 +99,7 @@ class PasswordResetIntegrationTest {
                 .defaultSchema("taxido").createSchemas(false).target("3").load().migrate();
         flyway = Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), "taxido_migration", MIGRATION_PASSWORD)
                 .defaultSchema("taxido").createSchemas(false).cleanDisabled(true).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(71);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(72);
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.password", () -> APP_PASSWORD);
         registry.add("spring.mail.host", MAILPIT::getHost);
@@ -125,8 +125,7 @@ class PasswordResetIntegrationTest {
     @BeforeEach
     void fixture() throws Exception {
         migration = new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(), "taxido_migration", MIGRATION_PASSWORD));
-        // Match cleanup_mobile_push(): acquire push_event before device registrations.
-        migration.execute("TRUNCATE taxido.push_event, taxido.identity_account CASCADE");
+        migration.execute("TRUNCATE taxido.identity_account CASCADE");
         migration.execute("TRUNCATE taxido.identity_rate_limit");
         assertThat(mailRequest("DELETE", "/api/v1/messages").statusCode()).isEqualTo(200);
         account = seed(EMAIL, "ACTIVE");
@@ -578,7 +577,7 @@ class PasswordResetIntegrationTest {
     void v4RepeatValidateAndLeastPrivilegeConstraints() throws Exception {
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("74");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("76");
         deliveredToken();
         for (String sql : List.of("ALTER TABLE taxido.identity_password_reset ADD bad integer",
                 "DROP TABLE taxido.identity_password_reset", "TRUNCATE taxido.identity_password_reset",

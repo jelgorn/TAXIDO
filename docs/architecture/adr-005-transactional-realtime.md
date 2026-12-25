@@ -13,12 +13,15 @@
 > rovnaký advisory zámok dnes chráni priradenie vozidiel (`OperationalContextLock`). „Fleet gate“ pri
 > nasadzovaní znamená sadu inštancií/klientov, nie taxi flotilu.
 
+> Push (FCM) bol neskôr odstránený spolu s tabuľkami `push_*` a registráciou zariadení (V76).
+> Klienta s uspatou alebo zatvorenou aplikáciou nič nezobudí; stav obnoví SSE alebo REST po návrate.
+
 ## Rozhodnutie
 
 TAXIDO zostáva modulárny monolit. REST/HTTPS obsluhuje business príkazy, GPS príjem a
 autoritatívne čítania. PostgreSQL vlastní stav a v tej istej transakcii uchováva
 trvalé invalidácie. SSE poskytne jednosmerný tok s doručením aspoň raz, deduplikáciou
-a obnovou z REST. FCM slúži ako best-effort oznámenie a prebudenie klienta pri uspatí aplikácie.
+a obnovou z REST.
 Otvorený SSE stream nikdy nepreberá autoritu nad príkazmi, platbami, session ani GPS.
 
 Počet komponentov a prevádzkových závislostí zostáva nízky. SSE prináša limity proxy,
@@ -36,18 +39,7 @@ coordination majú vlastné auditné riadky alebo receipts. Tie dokumentujú pr�
 fakty. Doménové revízie payment intentu, providerovej operácie a platby, V25 lease generation,
 verzia V51 perzistentného snapshotu a V53 revízia invalidácie majú odlišný význam.
 
-Existujúci [PushEvents](../../backend/src/main/java/eu/taxido/backend/notifications/application/PushEvents.java)
-má povinnú business transakciu. Ponuku produkuje `DispatchService`, zmeny rezervácie
-`BookingService`, uvoľnenie aktívnej jazdy `DispatchService` a finančný výsledok
-`GoPayLifecycle`. V26/V45 `push_event` a `push_delivery` viažu FCM signál na typ,
-expiráciu, konkrétne registrácie a ich generation. Unikátne kľúče potláčajú duplicitné
-signály a delivery. [PushDelivery](../../backend/src/main/java/eu/taxido/backend/notifications/application/PushDelivery.java)
-kontroluje aktuálne oprávnenie, stav a expiráciu pri odoslaní. Používa claim s lease a
-generation, pacing, obmedzené retry a zaznamená prijatie providerom. Rozsah existujúcej
-push retencie vlastní [FCM kontrakt](push.md). FCM signalizačné
-záznamy sa zachovajú kvôli existujúcim klientom a transportnej politike. Jeden commit
-môže vyvolať V53 invalidáciu aj FCM signál. V53 preberá fakty z autoritatívneho zápisu
-a žiaden z týchto výstupov nerozhoduje o business stave.
+V53 preberá fakty z autoritatívneho zápisu a jeho výstup nerozhoduje o business stave.
 
 Všetky udalosti v tabuľke sú invalidácie, s jediným payload poľom `snapshotId`.
 Každý riadok vzniká v business transakcii z uvedeného faktu. Klient obnoví vlastnenú REST
@@ -269,14 +261,13 @@ Distribuovaný N/N−1 SSE reader je samostatná kontrola RT-02 až RT-04.
   ani refresh credential. Pri odoslaní RT-02 znovu overí session, owner prístup a prípadný
   consent ku konkrétnemu resource. Po rotate, revoke, logout, expiry alebo account switch
   ukončí starý stream a zahodí jeho výsledky. Logy/metry bez payloadu, tokenov, ID účtu a GPS.
-- Doručenie po SSE, pokus o doručenie cez FCM, prijatie FCM providerom a receipt ACK sú
-  samostatné fakty. Receipt ACK ponuky znamená iba príjem. ACCEPT používa pôvodný REST
+- Doručenie po SSE a receipt ACK sú samostatné fakty. Receipt ACK ponuky znamená iba príjem. ACCEPT používa pôvodný REST
   príkaz a pôvodné pravidlá. Heartbeat bez SQL nesmie obnoviť readiness. Dedičnosť
   idempotency pre externý business príkaz rieši jeho vlastník a jeho vlastné receipts.
 - RT-02 použije jednorazový after-commit podnet s durable replay fallbackom. Podnet môže
   zaniknúť. Krátka DB transakcia načíta dávku, spojenie ju nedrží počas streamu. Stavy
-  pokusu budú queued, attempted, write completed alebo failed. Socket write ani FCM
-  provider ACK nepotvrdzujú klientsku reconciliáciu. Pri páde procesu klient obnoví
+  pokusu budú queued, attempted, write completed alebo failed. Socket write
+  nepotvrdzuje klientsku reconciliáciu. Pri páde procesu klient obnoví
   súvislý posledný potvrdený kurzor alebo REST snapshot. ACK bude idempotentný pre
   scope/session a eventId, s overením expiračnej a revokačnej hranice.
 - Expirácia eventu, platnosť kurzora, fyzická retencia eventov, ACK/delivery retencia,
@@ -292,7 +283,7 @@ Distribuovaný N/N−1 SSE reader je samostatná kontrola RT-02 až RT-04.
   readiness, vlastné ponuky a detail dotknutej jazdy. Customer/Web potrebujú relevantné
   booking/ride a payment projekcie vrátane aktívne obnovovaného intentu. Pri vynechaní
   projekcie sa globálny watermark tej relácie nevydá. Zaviesť bounded queue/executor,
-  odpojenie pomalých klientov, idempotentný receipt ACK a kontrolované FCM TTL.
+  odpojenie pomalých klientov a idempotentný receipt ACK.
   Pri zmene DB politiky najprv zastaviť SSE, odvodniť existujúcich writerov, prepnúť
   epochu a nanovo vyžiadať snapshoty. Až potom sprístupniť novú epochu. Kľúč ani replay
   sa nezapínajú deploymentom V53–V54. #27 a #30 vlastnia scheduler izoláciu a ingress.
@@ -481,8 +472,7 @@ a odobrať realtime pravidlá z povolených ciest pri zachovaní tracking REST. 
 overiť `nginx -t` a po ňom bežné REST čítania. Zmenu DB epochy vykonať podľa postupu vyššie.
 V55 receipt ukladá iba kľúč `(session_id,event_id)` a čas prijatia. Schválený
 cleanup/erasure a retenčné lehoty pre outbox a receipts zostávajú v #33/#34.
-FCM používa svoj existujúci samostatný wake-up tok. Prijatie FCM providerom a úspešný
-socket flush sa merajú oddelene od klientského ACK.
+Úspešný socket flush sa meria oddelene od klientského ACK.
 
 ## RT-02A — aktívny snapshot pre #54 a #55
 
