@@ -363,7 +363,7 @@ class GoPayFoundationIntegrationTest {
     @Test void upgradedRuntimeCleansOnlyProvenLegacyFailuresThroughTheAdminEndpoint() throws Exception {
         try(var app=new SpringApplicationBuilder(TaxidoApplication.class).profiles("test").run(
                 "--spring.datasource.url="+POSTGRES.getJdbcUrl(),"--spring.datasource.password="+APP,
-                "--server.address=127.0.0.1","--server.port=0","--taxido.google.usage.paid-calls-enabled=false",
+                "--server.address=127.0.0.1","--server.port=0",
                 "--taxido.payments.gopay.enabled=false","--taxido.payments.gopay.worker-enabled=false",
                 "--taxido.payments.gopay.checkout-enabled=false","--taxido.pricing.routing.provider=DISABLED")) {
             int port=((WebServerApplicationContext)app).getWebServer().getPort();

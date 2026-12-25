@@ -20,8 +20,7 @@ Komponenty: **BE** backend, **DB** migrácie, **WEB** Next.js, **CA** Customer A
 | Sandbox zárobky vodiča (nevyplatiteľné) a historický DEMO ledger | BE, DB, DA | OFF |
 | Realtime: outbox, SSE, snapshot, polling fallback | BE, DB, WEB, CA, DA | Zber a SSE OFF; release klienti false |
 | Poloha vodiča, ride tracking a jeho zobrazenie zákazníkovi | BE, DB, WEB, CA, DA | Opt-in; Customer/Web tracking OFF predvolene |
-| Google Routes/Matrix/Maps/Places/Navigation | BE, WEB, CA, DA | OFF bez kľúča; Places booking má samostatnú schvaľovaciu bránu |
+| Google Routes/Matrix/Maps/Places/Navigation | BE, WEB, CA, DA | OFF bez kľúča |
 | Push (FCM): registrácia zariadení a outbox | BE, DB, CA, DA | OFF |
-| Google usage budget (strop platených volaní) | BE | Platené volania OFF predvolene |
 | Výplaty, peňaženka, promo, chat, notification inbox, plánované rezervácie | — | Nie sú |
 | KMP / iOS | — | Plánované, ON HOLD |

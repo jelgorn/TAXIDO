@@ -29,8 +29,6 @@ import eu.taxido.backend.dispatch.application.AutomaticDispatchCoordination;
 import eu.taxido.backend.dispatch.application.AutomaticDispatchSettings;
 import eu.taxido.backend.dispatch.application.DispatchException;
 import eu.taxido.backend.dispatch.application.DriverPickupEtaProvider;
-import eu.taxido.backend.pricing.application.GoogleCallBudget;
-import eu.taxido.backend.pricing.application.GoogleUsageBudget;
 import eu.taxido.backend.pricing.application.GoogleUsageTelemetry;
 import static eu.taxido.backend.pricing.application.GoogleUsageTelemetry.Unit.MATRIX_ELEMENT;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -51,25 +49,18 @@ public final class GoogleRouteMatrixEtaProvider implements DriverPickupEtaProvid
     private final URI endpoint;
     private final Semaphore permits;
     private final EtaProviderGuard guard;
-    private final GoogleUsageBudget usage;
     private final GoogleUsageTelemetry telemetry;
-    private final boolean localDevelopment;
 
-    public GoogleRouteMatrixEtaProvider(AutomaticDispatchSettings settings,Clock clock,ObjectMapper mapper,GoogleCallBudget budget,
-            MeterRegistry metrics,GoogleUsageBudget usage,GoogleUsageTelemetry telemetry) {
-        this(settings,clock,mapper,budget,metrics,usage,telemetry,false);
-    }
-    GoogleRouteMatrixEtaProvider(AutomaticDispatchSettings settings,Clock clock,ObjectMapper mapper,GoogleCallBudget budget,
-            MeterRegistry metrics,GoogleUsageBudget usage,GoogleUsageTelemetry telemetry,boolean localDevelopment) {
-        this.localDevelopment=localDevelopment;
-        this.settings=settings;this.clock=clock;this.metrics=metrics;this.usage=usage;this.telemetry=telemetry;
+    public GoogleRouteMatrixEtaProvider(AutomaticDispatchSettings settings,Clock clock,ObjectMapper mapper,
+            MeterRegistry metrics,GoogleUsageTelemetry telemetry) {
+        this.settings=settings;this.clock=clock;this.metrics=metrics;this.telemetry=telemetry;
         var factory=mapper.tokenStreamFactory().rebuild().enable(tools.jackson.core.StreamReadFeature.STRICT_DUPLICATE_DETECTION)
                 .streamReadConstraints(tools.jackson.core.StreamReadConstraints.builder().maxNestingDepth(16).maxNumberLength(32).maxStringLength(settings.maxResponseBytes()).build()).build();
         this.mapper=new ObjectMapper(factory).rebuild().enable(tools.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
         endpoint=endpoint(settings);
         if(settings.apiKey()==null || !settings.apiKey().matches("[A-Za-z0-9_-]{20,200}")) throw new IllegalArgumentException("A restricted server Matrix key is required");
-        permits=new Semaphore(settings.concurrentRequests());guard=new EtaProviderGuard(settings,localDevelopment?null:budget,clock);
-        // HTTP/2 can replay a refused stream outside the per-attempt reservation.
+        permits=new Semaphore(settings.concurrentRequests());guard=new EtaProviderGuard(settings);
+        // HTTP/2 can replay a refused stream outside the bounded retry count.
         client=HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(settings.connectTimeout()).followRedirects(HttpClient.Redirect.NEVER)
                 .proxy(new ProxySelector() {
@@ -77,7 +68,6 @@ public final class GoogleRouteMatrixEtaProvider implements DriverPickupEtaProvid
                     public void connectFailed(URI uri,SocketAddress address,IOException failure) { }
                 }).build();
     }
-    @Override public boolean dispatchEnabled() {return localDevelopment || usage.matrixConfigured();}
     public EtaBatch estimate(DispatchPickup pickup,List<LocationSnapshot> candidates,Instant deadline) {
         return rejected("claim",Outcome.PROVIDER_DISABLED);
     }
@@ -86,7 +76,6 @@ public final class GoogleRouteMatrixEtaProvider implements DriverPickupEtaProvid
     }
     @Override public EtaBatch estimateClaimed(DispatchPickup pickup,List<LocationSnapshot> candidates,Instant deadline,
             AutomaticDispatchClaim claim,AutomaticDispatchCoordination coordination) {
-        if(!dispatchEnabled()) return rejected("disabled",Outcome.PROVIDER_DISABLED);
         if(pickup==null || claim==null || !pickup.bookingId().equals(claim.bookingId())) return rejected("claim",Outcome.PROVIDER_DISABLED);
         if(pickup==null || deadline==null || candidates==null || candidates.isEmpty() || candidates.size()>settings.candidates()
                 || candidates.stream().map(LocationSnapshot::driverId).distinct().count()!=candidates.size()) throw new IllegalArgumentException("Invalid ETA batch");
@@ -113,19 +102,9 @@ public final class GoogleRouteMatrixEtaProvider implements DriverPickupEtaProvid
             for(int attempt=0;attempt<=settings.retries();attempt++) {
                 long left=Math.min(hardEnd-System.nanoTime(),Duration.between(clock.instant(),end).toNanos());
                 if(left<TimeUnit.MILLISECONDS.toNanos(50)) return rejected("deadline",Outcome.TIMEOUT);
-                if(!guard.budget(pickup,elements,attempt==0)) return rejected("local_limit",Outcome.BUDGET_EXHAUSTED);
                 try {
-                    if(localDevelopment && !usage.matrixConfigured()) {
-                        if(!coordination.canSendLocalMatrix(claim)) return rejected("dispatch_fence",Outcome.STALE_SNAPSHOT);
-                    } else {
-                        var reservation=coordination.reserveEta(claim,elements,attempt==0);
-                        if(!reservation.allowed()) return rejected("dispatch_admission",Outcome.BUDGET_EXHAUSTED);
-                        if(!coordination.canSendGoogle(claim,reservation.billingMonth())) return rejected("dispatch_fence",Outcome.STALE_SNAPSHOT);
-                    }
-                } catch(GoogleUsageBudget.Exhausted exhausted) {
-                    return rejected("usage_limit",Outcome.BUDGET_EXHAUSTED);
-                } catch(GoogleUsageBudget.PolicyMismatch mismatch) {
-                    return rejected("policy_mismatch",Outcome.PROVIDER_FAILURE);
+                    if(!coordination.reserveEta(claim,elements,attempt==0) || !coordination.canSendEta(claim))
+                        return rejected("dispatch_fence",Outcome.STALE_SNAPSHOT);
                 } catch(DispatchException fenced) {
                     return rejected("claim",Outcome.STALE_SNAPSHOT);
                 } catch(DataAccessException | TransactionException unavailable) {

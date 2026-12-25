@@ -76,7 +76,6 @@ class BookingStateIntegrationTest {
     private static final String PASSWORD="Booking-integration-password",APP_PASSWORD=UUID.randomUUID().toString(),MIGRATION_PASSWORD=UUID.randomUUID().toString();
     private static final String API="/api/v1/bookings",TARIFFS="/api/v1/admin/pricing/tariffs";
     private static final GoogleRoutesMock ROUTING=new GoogleRoutesMock();
-    private static Path coverage;
     private static Flyway flyway;
     private static Map<String,Object> historicalBefore,historicalAfter;
     private static Map<String,Object> historicalClassification;
@@ -94,18 +93,13 @@ class BookingStateIntegrationTest {
         historicalAfter=history(upgradeJdbc,historical,true);
         V2SyntheticHistory.prepare(upgradeJdbc);
         flyway=upgrade.target("latest").load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(10);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(11);
         assertThat(upgradeJdbc.queryForObject("SELECT count(*) FROM taxido.booking_stop WHERE booking_id=? AND name IS NULL AND formatted_address IS NULL AND place_id IS NULL AND source='UNKNOWN' AND verification='UNVERIFIED'",Integer.class,historical)).isEqualTo(2);
         assertThat(upgradeJdbc.queryForObject("SELECT search_deadline FROM taxido.booking WHERE id=?",java.sql.Timestamp.class,historical)).isNull();
         historicalClassification=upgradeJdbc.queryForMap("SELECT actor_type,reason_code FROM taxido.booking_transition_audit WHERE booking_id=?",historical);
-        coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
-        Files.writeString(coverage,"""
-                {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
-                "minLatitude":48,"maxLatitude":49,"minLongitude":17,"maxLongitude":18}]}
-                """);
         registry.add("taxido.bookings.search.enabled",()->true);registry.add("taxido.bookings.search.timeout",()->"PT10M");registry.add("taxido.bookings.search.batch-size",()->2);
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
-        ROUTING.configure(registry,coverage);
+        ROUTING.configure(registry);
     }
     @Autowired private eu.taxido.backend.payments.application.GoPayLifecycle goPayWorker;
     @Autowired private JdbcTemplate runtime;
@@ -124,7 +118,6 @@ class BookingStateIntegrationTest {
     @BeforeEach void fixture() throws Exception {
         migration=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD));
         migration.execute("TRUNCATE taxido.pricing_tariff_version CASCADE");migration.execute("TRUNCATE taxido.identity_account CASCADE");migration.execute("TRUNCATE taxido.identity_rate_limit");
-        migration.update("UPDATE taxido.google_billing_policy SET approved_scope='taxido-test' WHERE approved_scope IS NULL");
         ROUTING.reset();jar.clear();clock.now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);String hash=passwords.encode(PASSWORD);
         admin=seed("admin@example.test","ADMIN",hash);customer=seed("customer@example.test","CUSTOMER",hash);other=seed("other@example.test","CUSTOMER",hash);driver=seed("driver@example.test","DRIVER",hash);
         for(Actor actor:List.of(customer,other)) assertThat(post("/api/v1/customers/me",Map.of("firstName","Test","lastName","Customer","phoneNumber","+421900123456"),actor,null).statusCode()).isEqualTo(201);
@@ -137,7 +130,7 @@ class BookingStateIntegrationTest {
         });
         assertThat(post(TARIFFS+"/"+tariffId+"/activate",null,admin,null).statusCode()).isEqualTo(200);quote=createQuote(customer,false);
     }
-    @AfterAll static void stop() throws Exception {ROUTING.close();if(coverage!=null) {Files.deleteIfExists(coverage);Files.deleteIfExists(coverage.getParent());}}
+    @AfterAll static void stop() throws Exception {ROUTING.close();}
 
     @Test void actualV10BookingSnapshotsAndCreateAuditSurviveUpgradeWithoutInventedDeadline() {
         assertThat(historicalAfter).isEqualTo(historicalBefore);
@@ -278,7 +271,7 @@ class BookingStateIntegrationTest {
         assertThat(request("PATCH",API+"/"+id,Map.of("status","EXPIRED"),customer.token(),null,null,new LinkedHashMap<>()).statusCode()).isEqualTo(403);assertCounts(1,2,1,1);
     }
     @Test void v11GrantsOnlyStatusUpdateAndKeepsAllHistoricalDataAppendOnly() throws Exception {
-        String id=created();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("71");
+        String id=created();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("73");
         for(String sql:List.of("UPDATE taxido.booking SET contact_name='X'","UPDATE taxido.booking SET quote_snapshot='{}'::jsonb","UPDATE taxido.booking SET quote_id=quote_id","UPDATE taxido.booking SET search_deadline=now()","UPDATE taxido.booking SET created_at=now()","UPDATE taxido.booking_stop SET position=position","UPDATE taxido.booking_transition_audit SET actor_type='SYSTEM'","UPDATE taxido.booking_creation_idempotency SET response_snapshot='{}'::jsonb","DELETE FROM taxido.booking","DELETE FROM taxido.booking_transition_audit","ALTER TABLE taxido.booking ADD bad integer")) assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         assertThat(runtime.queryForObject("SELECT has_column_privilege(current_user,'taxido.booking','status','UPDATE')",Boolean.class)).isTrue();assertThat(cancel(id,customer).statusCode()).isEqualTo(200);
     }

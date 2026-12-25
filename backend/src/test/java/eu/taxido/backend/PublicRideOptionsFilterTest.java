@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.*;
 class PublicRideOptionsFilterTest {
     static final String BODY="{\"pickup\":{\"latitude\":48.1,\"longitude\":17.1},\"dropoff\":{\"latitude\":48.2,\"longitude\":17.2}}";
     final AtomicInteger calls=new AtomicInteger();
-    PublicEstimateAdmission admission=new PublicEstimateAdmission(true,1,10,3,1);
+    PublicEstimateAdmission admission=new PublicEstimateAdmission(true,10,3,1);
     MockHttpServletResponse run(String body,boolean chunked) throws Exception {
         var request=new MockHttpServletRequest() {@Override public long getContentLengthLong() {return chunked?-1:super.getContentLengthLong();}};
         request.setMethod("POST");request.setServletPath(PublicRideOptionsFilter.PATH);request.setContentType("application/json");
@@ -65,15 +65,15 @@ class PublicRideOptionsFilterTest {
         assertThat(run(BODY.substring(0,BODY.length()-1)+",\"stops\":[null]}",true).getStatus()).isEqualTo(400);
     }
     @Test void disabledAndUnverifiedMultiInstanceConfigurationFailClosed() throws Exception {
-        assertThatThrownBy(()->new PublicEstimateAdmission(true,2,10,3,1)).isInstanceOf(IllegalArgumentException.class);
-        admission=new PublicEstimateAdmission(false,0,10,3,1);assertThat(run(BODY,false).getStatus()).isEqualTo(503);assertThat(calls.get()).isZero();
+        assertThatThrownBy(()->new PublicEstimateAdmission(true,601,3,1)).isInstanceOf(IllegalArgumentException.class);
+        admission=new PublicEstimateAdmission(false,10,3,1);assertThat(run(BODY,false).getStatus()).isEqualTo(503);assertThat(calls.get()).isZero();
     }
     @Test void aggregateAndConcurrencyLimitsAndFailureCircuitAreBounded() {
-        var limiter=new PublicEstimateAdmission(true,1,3,3,1);
+        var limiter=new PublicEstimateAdmission(true,3,3,1);
         limiter.acquire("a");assertThatThrownBy(()->limiter.acquire("b")).hasMessageContaining("limit");limiter.release(true);
         limiter.acquire("b");limiter.release(true);limiter.acquire("c");limiter.release(true);
         assertThatThrownBy(()->limiter.acquire("d")).hasMessageContaining("temporarily unavailable");
-        var aggregate=new PublicEstimateAdmission(true,1,2,2,1);
+        var aggregate=new PublicEstimateAdmission(true,2,2,1);
         aggregate.acquire("a");aggregate.release(false);aggregate.acquire("b");aggregate.release(false);
         assertThatThrownBy(()->aggregate.acquire("c")).hasMessageContaining("limit");
     }

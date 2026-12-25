@@ -86,15 +86,10 @@ FCM zostáva best-effort signálom na prebudenie. SSE aktivácia vyžaduje samos
 
 ## 1. Účel a hranice
 
-FINOPS-01B vlastní spoločnú Google usage rezerváciu v aplikačnej vrstve Pricingu. Routes používa
-samostatnú krátku transakciu pred každým pokusom. Dispatch používa rovnaký aplikačný port v
-existujúcej transakcii V25. Poradie pre Matrix je stav bookingu, V25 singleton, V25 slot, mesačný
-a denný Matrix riadok. Routes zamyká mesačný a denný Routes riadok. Po rozpočtovom čakaní
-Dispatch overí lease v transakcii a po commite načíta aktuálny lease podľa ownera a generation.
-Pricing potom porovná čerstvý DB čas s koncom lease a pacifickým billing mesiacom rezervácie.
-Adaptér opäť uplatní existujúce search a round deadlines pred odoslaním.
-Routes používa rovnaké overenie mesiaca po vlastnom commite. Zlyhanie rezervácie rollbackne aj V25.
-V25 aj Google emitujú úspešnú rezerváciu po potvrdenom commite. [Overenie](../STATUS.md)
+Google spotrebné kvóty sa spravujú iba v Google Cloud. Pricing uplatňuje per-account limit záväzných
+quote; Dispatch pred každým Matrix pokusom potvrdí claim (owner, generation, lease) v transakcii a
+po commite ho overí znova. Adaptéry uplatňujú timeouty, ohraničené retry a circuit breaker.
+[Overenie](../STATUS.md)
 
 Tento dokument vlastní vnútornú architektúru. [Overview](overview.md) vlastní systémový kontext,
 [data-model](data-model.md) konceptuálny DB model a [Flyway](../../backend/src/main/resources/db/migration) fyzické DDL.
@@ -455,7 +450,6 @@ predvolene 4 vlákna a frontu 640.
 | [DispatchReconciliationWorker](../../backend/src/main/java/eu/taxido/backend/dispatch/infrastructure/DispatchReconciliationWorker.java) | `taskScheduler`, 30 s | `offers.worker-enabled`. Bounded DB dávka (predvolene 100), TTL/eligibility revalidácia, EXPIRED/REVOKED. Prijatie ponuky sa riadi 15-sekundovým deadline podľa PostgreSQL. |
 | Identity cleanup a [GoogleOidcFlow](../../backend/src/main/java/eu/taxido/backend/identity/infrastructure/GoogleOidcFlow.java) purge | `taskScheduler`, 60 min a 1 min | Lokálny DB cleanup nezávislý od SMTP. OAuth ledger sa čistí aj priebežne. |
 | Driver a ride location cleanup | `taskScheduler`, 1 min | Samostatné `location.cleanup-enabled` a `cleanup-delay`. Krátke transakcie a bounded SKIP LOCKED dávky. Retencia je v [dátovom modeli](data-model.md). |
-| [GoogleUsageBudget](../../backend/src/main/java/eu/taxido/backend/pricing/application/GoogleUsageBudget.java) refresh | `taskScheduler`, 30 s | Lokálny DB read a metriky. |
 | [GoPayWorker](../../backend/src/main/java/eu/taxido/backend/payments/infrastructure/GoPayWorker.java) | `goPayScheduler`, 1 s | Explicitný opt-in, default OFF. Sekvenčne do 16 operácií v batche, plus do 16 expirovaných lease a 16 kandidátov na binding. |
 | [IdentityEmailDispatcher](../../backend/src/main/java/eu/taxido/backend/identity/infrastructure/IdentityEmailDispatcher.java) | `identityMailScheduler`, 1 s, prvý tick po 1 s | `taxido.identity.delivery-enabled`, OFF v základnej konfigurácii a v stagingovej šablóne. Najviac jedno overenie, jeden reset a jedno oznámenie za tick. DB claim zaznamená bounded retry, potvrdenie nasleduje po SMTP. |
 | [PushWorker](../../backend/src/main/java/eu/taxido/backend/notifications/infrastructure/PushWorker.java) a [PushRetention](../../backend/src/main/java/eu/taxido/backend/notifications/infrastructure/PushRetention.java) | `pushScheduler`, 1 s a 1 min | Sekvenčný processOne podľa push flagu, DB claim/generation, pacing, TTL a samostatný DB cleanup. |

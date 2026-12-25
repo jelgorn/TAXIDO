@@ -101,13 +101,12 @@ class AutomaticDispatchAd02IntegrationTest {
         var accepted=far.client().call("POST",path+"/accept",null,200);assertThat(accepted.get("status").asString()).isEqualTo("ASSIGNED");
         far.client().call("POST",path+"/accept",null,200);assertThat(count("dispatch_capacity_reservation",booking,"status='ACTIVE'")).isEqualTo(1);
         assertThat(customer.call("GET","/bookings/"+booking,null,200).get("status").asString()).isEqualTo("ASSIGNED");
-        assertThat(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class)).isEqualTo(71);
+        assertThat(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class)).isEqualTo(73);
         complete(far,booking);
     }
     private long matrixDailyUnits() {
         return env.sql.queryForObject("""
-                SELECT coalesce(sum(reserved_units),0) FROM taxido.google_usage_counter
-                WHERE unit_kind='MATRIX_ELEMENT' AND period_kind='DAY'
+                SELECT coalesce(sum(eta_elements),0) FROM taxido.automatic_dispatch_state
                 """,Long.class);
     }
     @Test void changedGpsDuringProviderCallRejectsEveryOldDecision() throws Exception {

@@ -36,7 +36,6 @@
   "publicPreflightSha256": "REQUIRES_PUBLIC_PREFLIGHT_SHA256",
   "secretFile": "REQUIRES_EXISTING_PROTECTED_DPAPI_CREDENTIAL_FILE",
   "originalFinancialSha256": "REQUIRES_READ_ONLY_ORIGINAL_FINANCIAL_SNAPSHOT_SHA256",
-  "coverageApprovalReference": "",
   "tariffApprovalReference": "",
   "approvedTariffVersion": 0,
   "approvedTariffFrom": null,

@@ -32,7 +32,7 @@ class GooglePlacesProvider(private val context: Context, private val key: String
         if (!configured) throw PlaceException(PlaceFailure.NOT_CONFIGURED)
         val cancellation = CancellationTokenSource()
         val request = FindAutocompletePredictionsRequest.builder().setQuery(query).setCountries("SK")
-            // Slovakia search envelope, not an assertion of backend approved coverage.
+            // Slovakia search envelope for suggestions.
             .setLocationBias(RectangularBounds.newInstance(LatLng(47.6, 16.8), LatLng(49.7, 22.7)))
             .setRegionCode("SK").setSessionToken((session as Session).token).setCancellationToken(cancellation.token).build()
         return await(cancellation) { client().findAutocompletePredictions(request) }.autocompletePredictions.map {

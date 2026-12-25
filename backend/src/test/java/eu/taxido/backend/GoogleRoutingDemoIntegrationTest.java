@@ -9,10 +9,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CopyOnWriteArrayList;
 import eu.taxido.backend.dispatch.application.AutomaticDispatchEvaluation;
 import eu.taxido.backend.payments.application.GoPayLifecycle;
-import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -23,10 +21,7 @@ class GoogleRoutingDemoIntegrationTest {
     @Test void sharedPresetRoutesConfirmedStopsThroughV63AndScheduledMatrixDispatch() throws Exception {
         var fixture=new AutomaticDispatchAd02IntegrationTest();
         try {
-            fixture.startWith("--spring.config.additional-location=file:./config/google-routing-demo.properties",
-                    "--taxido.google.usage.routes.daily-limit=3","--taxido.google.usage.routes.monthly-limit=3",
-                    "--taxido.google.usage.routes.daily-owned-reserve=0","--taxido.google.usage.routes.monthly-owned-reserve=0",
-                    "--taxido.google.usage.matrix.daily-element-limit=2","--taxido.google.usage.matrix.monthly-element-limit=2");
+            fixture.startWith("--spring.config.additional-location=file:./config/google-routing-demo.properties");
             fixture.restore();
             var env=fixture.env;
             var customer=fixture.customer;
@@ -106,31 +101,17 @@ class GoogleRoutingDemoIntegrationTest {
             assertThat(request.path("origins")).hasSize(2);
             assertThat(request.path("destinations")).hasSize(1);
             assertThat(request.at("/destinations/0/waypoint/location/latLng/latitude").decimalValue()).isEqualByComparingTo("48.123456");
-
-            var next=fixture.booking();
-            var rejected=env.app.getBean(MeterRegistry.class).counter("taxido.google.usage.rejected","unit","MATRIX_ELEMENT","reason","usage_limit");
-            await().atMost(Duration.ofSeconds(15)).untilAsserted(()->assertThat(rejected.count()).isEqualTo(1));
-            assertThat(fixture.count("dispatch_offer",next,"true")).isZero();
-            assertThat(fixture.matrix.calls.get()).isOne();
-            assertThat(customer.call("POST","/quotes",quoteBody,429).path("code").asString()).isEqualTo("ROUTING_RATE_LIMITED");
-            assertThat(env.routing.calls.get()).isEqualTo(3);
-            assertThat(env.sql.queryForList("""
-                    SELECT reserved_units FROM taxido.google_usage_counter ORDER BY unit_kind,period_kind
-                    """,Long.class)).containsExactly(2L,2L,3L,3L);
         } finally {
             fixture.stop();
         }
     }
 
     @ParameterizedTest @ValueSource(strings={"DISCONNECT","TIMEOUT","HTTP503"})
-    void matrixPostsEachObserveTheirCommittedReservation(String failure) throws Exception {
+    void matrixRetryIsBoundedAndCreatesNoOffer(String failure) throws Exception {
         var fixture=new AutomaticDispatchAd02IntegrationTest();
         try {
-            fixture.startWith("--taxido.dispatch.automatic.response-timeout=PT1S",
-                    "--taxido.google.usage.matrix.daily-element-limit=4","--taxido.google.usage.matrix.monthly-element-limit=4");
+            fixture.startWith("--taxido.dispatch.automatic.response-timeout=PT1S");
             fixture.restore();
-            var observed=new CopyOnWriteArrayList<List<Long>>();
-            fixture.matrix.beforeResponse=()->observed.add(matrixUnits(fixture));
             fixture.matrix.disconnect=failure.equals("DISCONNECT");
             if(failure.equals("TIMEOUT")) fixture.matrix.delayMillis=3000;
             if(failure.equals("HTTP503")) fixture.matrix.status=503;
@@ -138,17 +119,9 @@ class GoogleRoutingDemoIntegrationTest {
             assertThat(fixture.evaluateClaimed(booking).status()).isEqualTo(AutomaticDispatchEvaluation.Status.ETA_PROVIDER_UNAVAILABLE);
             assertThat(fixture.matrix.requestLines).containsExactly("POST HTTP/1.1","POST HTTP/1.1");
             assertThat(fixture.matrix.upgrades.get()).isZero();
-            assertThat(observed).containsExactly(List.of(2L,2L),List.of(4L,4L));
-            assertThat(matrixUnits(fixture)).containsExactly(4L,4L);
             assertThat(fixture.count("dispatch_offer",booking,"true")).isZero();
         } finally {
             fixture.stop();
         }
-    }
-
-    private List<Long> matrixUnits(AutomaticDispatchAd02IntegrationTest fixture) {
-        return fixture.env.sql.queryForList("""
-                SELECT reserved_units FROM taxido.google_usage_counter WHERE unit_kind='MATRIX_ELEMENT' ORDER BY period_kind
-                """,Long.class);
     }
 }

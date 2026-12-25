@@ -22,7 +22,6 @@ import eu.taxido.backend.identity.infrastructure.TokenSecrets;
 import eu.taxido.backend.identity.infrastructure.WebCookiePolicy;
 import eu.taxido.backend.pricing.application.QuoteService;
 import eu.taxido.backend.pricing.domain.RouteRequest;
-import eu.taxido.backend.pricing.infrastructure.PilotCoverage;
 import eu.taxido.backend.pricing.infrastructure.PilotTariffDraftPlan;
 import eu.taxido.backend.identity.repository.IdentityRepository;
 import org.flywaydb.core.Flyway;
@@ -63,7 +62,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles("test")
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={
-        "taxido.pricing.public.enabled=true","taxido.pricing.public.verified-instance-count=1",
+        "taxido.pricing.public.enabled=true",
         "taxido.pricing.public.client-requests-per-minute=10"})
 @Import(RoutingQuoteIntegrationTest.Configuration.class)
 class RoutingQuoteIntegrationTest {
@@ -71,7 +70,6 @@ class RoutingQuoteIntegrationTest {
     private static final String APP_PASSWORD=UUID.randomUUID().toString(),MIGRATION_PASSWORD=UUID.randomUUID().toString();
     private static final String QUOTES="/api/v1/quotes",TARIFFS="/api/v1/admin/pricing/tariffs";
     private static final GoogleRoutesMock ROUTING=new GoogleRoutesMock();
-    private static Path coverage;
     @Container static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("taxido_routing_test").withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD",APP_PASSWORD).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",MIGRATION_PASSWORD)
@@ -79,13 +77,8 @@ class RoutingQuoteIntegrationTest {
             .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/bootstrap.sql").toAbsolutePath()),"/opt/taxido/bootstrap.sql");
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load().migrate();
-        coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"routing-test-").resolve("coverage.json");
-        Files.writeString(coverage,"""
-                {"approvalReference":"LOCAL_MOCK_TEST_ONLY","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
-                "minLatitude":48,"maxLatitude":49,"minLongitude":17,"maxLongitude":18}]}
-                """);
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
-        ROUTING.configure(registry,coverage);
+        ROUTING.configure(registry);
     }
     @Autowired private JdbcTemplate runtime;
     @Autowired private PasswordEncoder passwords;
@@ -103,14 +96,13 @@ class RoutingQuoteIntegrationTest {
     @BeforeEach void fixture() throws Exception {
         migration=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD));
         migration.execute("TRUNCATE taxido.pricing_tariff_version CASCADE");migration.execute("TRUNCATE taxido.identity_account CASCADE");migration.execute("TRUNCATE taxido.identity_rate_limit");
-        migration.update("UPDATE taxido.google_billing_policy SET approved_scope='taxido-test' WHERE approved_scope IS NULL");
         ROUTING.reset();jar.clear();clock.now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);String hash=passwords.encode(PASSWORD);
         admin=seed("admin@example.test","ADMIN",hash);customer=seed("customer@example.test","CUSTOMER",hash);other=seed("other@example.test","CUSTOMER",hash);
         currentTariff=tariffSet(tariff(1));
         assertThat(post(TARIFFS+"/"+currentTariff+"/activate",null,admin).statusCode()).isEqualTo(200);
     }
     @AfterEach void clear() {SecurityContextHolder.clearContext();}
-    @AfterAll static void closeMock() throws Exception {ROUTING.close();if(coverage!=null) {Files.deleteIfExists(coverage);Files.deleteIfExists(coverage.getParent());}}
+    @AfterAll static void closeMock() throws Exception {ROUTING.close();}
 
     @ParameterizedTest @CsvSource({"2,5.00,7.00,10.00,9.00","5,5.00,7.00,10.00,9.00",
             "10,10.00,13.00,18.00,15.00","15,15.00,19.50,27.00,22.50"})
@@ -188,8 +180,9 @@ class RoutingQuoteIntegrationTest {
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isZero();
     }
     private List<PilotTariffDraftPlan.DraftRequest> pilotPlan(long version,Instant until) throws Exception {
-        return PilotTariffDraftPlan.generate(Path.of("config/pilot-tariffs.json"),new PilotCoverage(coverage,mapper),
-                new RouteRequest.Point(new BigDecimal("48.1"),new BigDecimal("17.1")),version,clock.now.minusSeconds(60),until);
+        return PilotTariffDraftPlan.generateNationwide(Path.of("config/pilot-tariffs.json"),version,clock.now.minusSeconds(60),until).stream()
+                .map(d->new PilotTariffDraftPlan.DraftRequest(d.versionNumber(),"TEST",d.serviceType(),d.vehicleCategory(),d.currency(),
+                        d.perKmNet(),d.outsidePerKmNet(),d.minimumNet(),d.vatPercent(),d.validFrom(),d.validUntil())).toList();
     }
     private List<String> createPilotDrafts(long version,Instant until) throws Exception {
         var ids=new java.util.ArrayList<String>();

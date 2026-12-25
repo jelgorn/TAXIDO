@@ -331,8 +331,7 @@ k aktuálnej schéme.
   `Run-GoPaySandboxTunnel.ps1 -Action Stop -RunDirectory <dir>`. Guard odmietne zastavenie pri
   otvorenej platbe, holde, nedokončenej operácii, REVIEW alebo nedostupnom dôkaze; vtedy ponechaj
   connector, worker, operátorský prístup a DB. Po journale beh nikdy neopakuj.
-- Merané návrhy pre OSRM cestu (nie schválenie): [coverage](../../backend/config/gopay-04a-coverage.draft.json),
-  [route](../../backend/config/gopay-04a-route.draft.json) (1 376,2 m / 217,7 s),
+- Merané návrhy pre OSRM cestu (nie schválenie): [route](../../backend/config/gopay-04a-route.draft.json) (1 376,2 m / 217,7 s),
   [tarifa](../../backend/config/gopay-04a-tariff.draft.json). Compose pre lokálny OSRM už v checkoute
   nie je ([historická verzia](https://github.com/jelgorn/TAXIDO/blob/60762a0241516de28c579eb96ce648c832ee3963/ops/staging/compose.gopay-osrm.yaml)).
   Staging preflight pripúšťa len routing `DISABLED` alebo `GOOGLE`; platené Google volania potrebujú

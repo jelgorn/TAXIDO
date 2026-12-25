@@ -60,9 +60,9 @@
    cookie/CSRF a Bearer ownership, REST recovery, disabled provider výsledky a schopnosť Spring/DB
    prežiť reštart s perzistentnými dátami. Priprav výlučne syntetický ADMIN, Customer a dvojicu
    Driver účtov, vozidiel a assignmentov. Heslá, tokeny ani raw diagnostika nepatria do evidencie.
-8. Pred booking admission nech #82 schváli EUR hodnoty a pokrytie, publikuje úplný verziovaný cenník
+8. Pred booking admission nech #82 schváli EUR hodnoty, publikuje úplný verziovaný cenník
    Economy/Business/First Class/XX7 a zvolí sandbox commission policy 2 (5 %). Google aktivuj až po
-   #7/#69, schválení scope, coverage, provenance a budgetu. GoPay Sandbox aktivuj až po schválení
+   #7/#69, schválení provenance. GoPay Sandbox aktivuj až po schválení
    merchant/v3, callback ingressu, finančných limitov, selectoru, okna a recovery podľa
    [GoPay runbooku](gopay-sandbox.md). Hostové, finančné a fyzické výsledky eviduj v #66/#83/#41.
 
@@ -135,7 +135,7 @@ efektívnych práv vrátane `PUBLIC EXECUTE` naďalej platia. `taxido_migration`
    finančné väzby, TLS/runtime ACL, kompatibilný JAR a Provider-OFF health. Použi schválený
    rollback obnovou pre-upgrade zálohy spolu s kompatibilným JAR-om. Po nových zápisoch treba
    najprv rozhodnúť, ako zachovať ich účtovné a prevádzkové účinky.
-4. Tarifu schváľ samostatne pre konkrétne prostredie, coverage, interval, menu a všetky štyri
+4. Tarifu schváľ samostatne pre konkrétne prostredie, interval, menu a všetky štyri
    sadzby. Publikuj cez autorizovaného ADMIN až po potvrdení obnovy a schválení. Prípadný návrat
    k sadzbám je publikácia vyššej verzie so schválenými hodnotami.
 5. Pre Sandbox earnings V2 získa samostatné schválenie prevádzkovateľ v rámci #83 a viaže ho na

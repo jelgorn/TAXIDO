@@ -18,7 +18,7 @@ public class AutomaticDispatchRepository {
     private final JdbcTemplate jdbc;
     public AutomaticDispatchRepository(JdbcTemplate jdbc) {this.jdbc=jdbc;}
     public Instant now() {return jdbc.queryForObject("SELECT clock_timestamp()",(rs,row)->rs.getTimestamp(1).toInstant());}
-    public void requireStorage() {if(jdbc.queryForObject("SELECT count(*) FROM taxido.automatic_dispatch_quota WHERE id=1",Integer.class)!=1) throw new IllegalStateException("Automatic dispatch storage is not installed");}
+    public void requireStorage() {if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT to_regclass('taxido.automatic_dispatch_state') IS NOT NULL",Boolean.class))) throw new IllegalStateException("Automatic dispatch storage is not installed");}
     public List<UUID> due(int limit) {
         return jdbc.query("SELECT b.id FROM ("+BookingDispatchDiscovery.relationSql()+") b LEFT JOIN taxido.automatic_dispatch_state s ON s.booking_id=b.id "
                 +"WHERE (s.booking_id IS NULL AND b.status='SEARCHING' AND b.payment_authorized AND b.search_deadline>clock_timestamp()) "
@@ -72,16 +72,10 @@ public class AutomaticDispatchRepository {
         return jdbc.update("UPDATE taxido.automatic_dispatch_state SET claim_owner=NULL,lease_until=NULL,last_outcome=?,next_attempt_at=clock_timestamp()+(?*interval '1 millisecond'),updated_at=clock_timestamp() "
                 +"WHERE booking_id=? AND mode='AUTO' AND claim_owner=? AND generation=? AND lease_until>clock_timestamp()",outcome,delay.toMillis(),claim.bookingId(),claim.owner(),claim.generation())==1;
     }
-    public boolean reserve(AutomaticDispatchClaim claim,int elements,boolean round,int roundsLimit,int elementsLimit,int callsLimit,int globalElements) {
-        jdbc.queryForList("SELECT id FROM taxido.automatic_dispatch_quota WHERE id=1 FOR UPDATE");
-        Instant time=now();
-        var usage=jdbc.queryForMap("SELECT count(*) AS calls,coalesce(sum(elements),0) AS elements FROM taxido.automatic_dispatch_quota_slot WHERE used_at>?",Timestamp.from(time.minusSeconds(60)));
-        if(((Number)usage.get("calls")).intValue()>=callsLimit || ((Number)usage.get("elements")).intValue()+elements>globalElements) return false;
-        var slot=jdbc.queryForObject("SELECT id FROM taxido.automatic_dispatch_quota_slot WHERE used_at IS NULL OR used_at<=? ORDER BY used_at NULLS FIRST,id LIMIT 1 FOR UPDATE",Integer.class,Timestamp.from(time.minusSeconds(60)));
-        if(jdbc.update("UPDATE taxido.automatic_dispatch_state SET eta_rounds=eta_rounds+?,eta_requests=eta_requests+1,eta_elements=eta_elements+?,updated_at=clock_timestamp() "
-                +"WHERE booking_id=? AND mode='AUTO' AND claim_owner=? AND generation=? AND lease_until>clock_timestamp() AND eta_rounds+?<=? AND eta_elements+?<=?",
-                round?1:0,elements,claim.bookingId(),claim.owner(),claim.generation(),round?1:0,roundsLimit,elements,elementsLimit)!=1) return false;
-        jdbc.update("UPDATE taxido.automatic_dispatch_quota_slot SET used_at=?,elements=? WHERE id=?",Timestamp.from(time),elements,slot);return true;
+    public boolean recordEtaRequest(AutomaticDispatchClaim claim,int elements,boolean round) {
+        return jdbc.update("UPDATE taxido.automatic_dispatch_state SET eta_rounds=eta_rounds+?,eta_requests=eta_requests+1,eta_elements=eta_elements+?,updated_at=clock_timestamp() "
+                +"WHERE booking_id=? AND mode='AUTO' AND claim_owner=? AND generation=? AND lease_until>clock_timestamp()",
+                round?1:0,elements,claim.bookingId(),claim.owner(),claim.generation())==1;
     }
     public long backlog() {return jdbc.queryForObject("SELECT count(*) FROM taxido.automatic_dispatch_state WHERE mode='AUTO'",Long.class);}
     private void audit(UUID id,UUID actor,String previous,String target,String reason) {

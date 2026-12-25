@@ -18,10 +18,10 @@ interface RideOptionsTransport {
 /** Why an estimate could not be produced. Each value has its own presentation text and recovery action. */
 enum class RideOptionsFailure {
     OFFLINE, TIMEOUT, SERVER_UNAVAILABLE, ESTIMATES_DISABLED, RATE_LIMITED,
-    ROUTE_NOT_FOUND, OUTSIDE_COVERAGE, POINT_SOURCE_UNSUPPORTED, REJECTED, INVALID_RESPONSE;
+    ROUTE_NOT_FOUND, POINT_SOURCE_UNSUPPORTED, REJECTED, INVALID_RESPONSE;
 
     /** The route itself must change; retrying the same request cannot help. */
-    val needsRouteEdit: Boolean get() = this in setOf(ROUTE_NOT_FOUND, OUTSIDE_COVERAGE, POINT_SOURCE_UNSUPPORTED, REJECTED)
+    val needsRouteEdit: Boolean get() = this in setOf(ROUTE_NOT_FOUND, POINT_SOURCE_UNSUPPORTED, REJECTED)
 }
 
 sealed interface RideOptionsResult {
@@ -59,7 +59,6 @@ class RideOptionsClient(private val transport: RideOptionsTransport,
 
 internal fun AuthException.toRideOptionsFailure(): RideOptionsFailure = when (code) {
     "ROUTE_NOT_FOUND" -> RideOptionsFailure.ROUTE_NOT_FOUND
-    "ROUTING_OUTSIDE_COVERAGE" -> RideOptionsFailure.OUTSIDE_COVERAGE
     "ROUTE_POINT_SOURCE_UNSUPPORTED" -> RideOptionsFailure.POINT_SOURCE_UNSUPPORTED
     "PUBLIC_ESTIMATES_DISABLED" -> RideOptionsFailure.ESTIMATES_DISABLED
     "PUBLIC_BUDGET_EXHAUSTED" -> RideOptionsFailure.RATE_LIMITED

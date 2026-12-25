@@ -220,7 +220,7 @@ Explicitná akcia vyžiada `POST /api/v1/quotes`. [QuoteRepository](../../mobile
 podporuje aj GET známeho quote. Overuje account, kategóriu, zhodu a poradie bodov, EUR, súčty,
 tarifu a časové hranice. ViewModel sleduje expiry a blokuje staré výsledky podľa session,
 draft revision a generation. Pri strate odpovede na POST vyžaduje ďalší výpočet novú explicitnú
-akciu. Cestný routing, pokrytie, tarifu, výslednú cenu a platnosť určuje Spring Pricing.
+akciu. Cestný routing, tarifu, výslednú cenu a platnosť určuje Spring Pricing.
 Platný quote neposkytuje rezerváciu vodiča.
 
 INT-04: v kroku výberu kategórie `RouteViewModel` pošle pre potvrdenú trasu jednu verejnú požiadavku `POST /api/v1/public/ride-options`
@@ -346,7 +346,7 @@ s pridelením vodiča. Produktový kontrakt #45.
   kľúč. Mapu v editore trasy a detaile otvára používateľ. Bez konfigurácie alebo pri
   výpadku UI ponúka textový stav a dostupné vstupy, ručné
   diagnostické súradnice sú debug-only. Klik na mapu vyberá súradnice, neposkytuje reverse
-  geocode ani cestnú trasu. Funkčný kľúč, pokrytie, billing a live kvalita potrebujú vlastné overenie.
+  geocode ani cestnú trasu. Funkčný kľúč, billing a live kvalita potrebujú vlastné overenie.
 - **Poloha vodiča.** [CustomerTrackingCore](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/CustomerTracking.kt)
   existuje, ale `trackingEnabled` je predvolene false a MainActivity ho nezapína.
   RideScreen nepripája renderer k `driverLocation`. Pri testovom zapnutí používa core
@@ -385,16 +385,14 @@ bez map paddingu). Kandidát žije v `RouteViewModel`; `RouteDraft`, odhady a qu
 
 #### Doplnenie FINAL-UI-POLISH-01 (2026-12-22)
 
-- Vyhľadané miesto si ponecháva súradnice a Place ID; text z Places sa nahradí adresou zo súradníc
-  ([analýza a otvorené otázky](google-places-eea-compliance.md)).
+- Vyhľadané miesto si ponecháva súradnice a Place ID; text z Places sa nahradí adresou zo súradníc.
 - Na kroku 2 nesie pätička jedinú akciu panela vozidiel. Checkout sa otvorí až pri záväznej ponuke; zmenenú cenu
   treba najprv potvrdiť. Krok 3 ostáva iba ako fallback bez odhadov.
 - Nadvihnutie špendlíka je len vizuálne a rešpektuje vypnuté systémové animácie.
 
-**Brána Places.** Reálny backend prijíma `PLACES` iba s `TAXIDO_LOCAL_PLACES_BOOKING_APPROVED=true`
-([demo](../demo/README.md), [ADR-006](adr-006-google-routing.md)). Bez nej odmietne požiadavku
-`ROUTE_POINT_SOURCE_UNSUPPORTED` a klient ju **neobchádza** prebalením súradníc na `MAP`; zobrazí návod
-vybrať nezávislý bod na mape alebo polohu zariadenia.
+**Places.** Backend s `GOOGLE` providerom a platným kľúčom prijíma `PLACES` bez ďalšej aktivácie.
+Pri zapnutých dispatch zónach ich odmietne `ROUTE_POINT_SOURCE_UNSUPPORTED` a klient požiadavku
+**neobchádza** prebalením súradníc na `MAP`.
 
 ## 10. Platby a hranice parity
 

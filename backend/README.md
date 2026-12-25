@@ -259,8 +259,7 @@ Podrobnosti a otvorené rozhodnutia: Onboarding implementácia.
 
 ## Príprava lokálnej tarifnej sady
 
-Google Routes používa celoštátnu sadu s nulovým `region_code`. PilotCoverage slúži historickému
-regionálnemu generátoru. Overený ADMIN vytvorí a aktivuje štyri existujúce vývojové sadzby cez
+Google Routes používa celoštátnu sadu s nulovým `region_code`. Overený ADMIN vytvorí a aktivuje štyri existujúce vývojové sadzby cez
 Bearer alebo cookie a CSRF. Startup a Flyway konfiguráciu taríf nemenia.
 [Offline DRAFT postup](../docs/architecture/pilot-pricing.md#celoštátna-sada-pre-lokálny-vývoj).
 
@@ -431,29 +430,15 @@ Benchmark používa izolovanú DB a syntetické údaje. Zapisuje `target/postgis
 Výsledky a rozsah overenia vlastní [STATUS](../docs/STATUS.md).
 
 
-## Serverový Google usage budget
+## Google volania: spotreba a ochrana
 
-`taxido.google.usage.paid-calls-enabled` má default `false`. Provider-OFF nepotrebuje
-Google kľúče ani finančné limity. FINOPS-01C pridáva PostgreSQL account admission pre Google
-owned quote cez V49. Kľúče `taxido.google.usage.owned-quote.max-requests` a
-`taxido.google.usage.owned-quote.window` majú predvolené hodnoty 5 a PT60S.
-Izolované testy používajú loopback fixtures. `dev.ps1` spúšťa profil `local` na `127.0.0.1` a
-povoľuje Routes a Matrix súčasne. Lokálny výpočet a dispatch používajú Google Cloud kvóty ako
-primárnu ochranu spotreby. Vynechávajú databázový Google usage ledger, zdieľané kvóty a account
-admission pre quote. Pred Matrix volaním stále platí kontrola aktuálneho stavu jazdy,
-claim ownera, generácie a lease. Nasledujúci databázový kontrakt platí pre hosted usage policy.
-[Lokálny postup](../docs/demo/README.md#lokálne-taxido-demo-s-google-api-a-gopay-sandbox)
+Finančné rozpočty a spotrebné kvóty Google sa spravujú výhradne v Google Cloud Console; TAXIDO
+ich nevedie ani nevynucuje (V73 odstránila predchádzajúce tabuľky). Po nastavení platných kľúčov
+fungujú integrácie bez ďalšej aktivácie. DEMO a PROD používajú vlastné kľúče v konfigurácii
+prostredia; aplikácia medzi nimi neprepína.
 
-Všetky repliky jedného logického rozpočtu potrebujú rovnakú zapisovateľnú PostgreSQL a
-`taxido.google.usage.billing-scope`. Konfigurácia pre Routes obsahuje denný a mesačný limit
-a dennú a mesačnú owned rezervu pod `taxido.google.usage.routes`. Matrix stropy elementov
-sú pod `taxido.google.usage.matrix`. V produkčnej konfigurácii úložisko nepredpisuje žiadne
-finančné hodnoty. PostgreSQL uloží politiku pri prvom úspešnom commite obdobia. Zmena limitov
-v otvorenom období vyžaduje riadený postup zachovávajúci spotrebu. V50 povolí iba scope
-pripnutý v DB a odmietne zmenu pripnutého scope.
-
-Commitnutú rezerváciu po timeoute, neistom commite alebo páde automaticky nevraciame.
-Rezervácie používajú UTC deň a pacifický mesiac. Po commite pred HTTP sa znovu kontroluje
-aktuálny pacifický mesiac a pri Matrixe aj claim lease a deadline. Schválená retencia
-je 90 uzavretých dní a 13 uzavretých mesiacov. Automatické mazanie od V48 nie je zavedené.
-[Transakcie](../docs/architecture/backend.md) · [Overenie](../docs/STATUS.md)
+Aplikácia si ponecháva ochranu pred zneužitím a chybami: per-account limit záväzných quote
+(`taxido.pricing.quote-rate-limit.max-requests` a `.window`, predvolene 5 za PT60S), limit verejných
+odhadov, ohraničený súbeh, timeouty, retry, circuit breaker a idempotenciu. HTTP 429 alebo výpadok
+Google vráti riadenú chybu a ďalšia požiadavka po obnovení služby prejde bez zásahu. Spotrebu
+sledujú čítače `taxido.google.provider.*`; účtované jednotky poskytuje Cloud Billing.

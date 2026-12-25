@@ -49,9 +49,9 @@ final class AndroidCustomerRouteFixture {
         String controlKey = UUID.randomUUID().toString();
         var posts = new AtomicInteger(); var intentPosts = new AtomicInteger(); var loseIntent = new AtomicBoolean(); var estimates = new AtomicInteger(); var estimatesAuthenticated = new AtomicInteger(); var bookings = new AtomicInteger(); var loseNext = new AtomicBoolean();
         try (var env = new FullRideTestEnvironment("d1", CheckoutConfiguration.class, "--taxido.pricing.quote-ttl=PT20S", "--taxido.pricing.google-routes.retries=0",
-                "--taxido.test.gopay.fixture=false", "--taxido.pricing.public.enabled=true", "--taxido.pricing.public.verified-instance-count=1")) {
+                "--taxido.test.gopay.fixture=false", "--taxido.pricing.public.enabled=true")) {
             require("taxido_app".equals(env.app.getEnvironment().getProperty("spring.datasource.username")));
-            require(env.sql.queryForObject("SELECT count(*) FROM taxido.flyway_schema_history WHERE success AND type='SQL'", Integer.class) == 71);
+            require(env.sql.queryForObject("SELECT count(*) FROM taxido.flyway_schema_history WHERE success AND type='SQL'", Integer.class) == 72);
             String email = "i24-customer-" + env.suffix + "@example.test", other = "i24-other-" + env.suffix + "@example.test";
             var primary = env.client(); UUID account = primary.register(email);
             var otherClient = env.client(); otherClient.register(other);

@@ -39,7 +39,6 @@ class ScopeTest(unittest.TestCase):
             "docs/migration/stabilization-f02-fix.md": set(),
             "docs/product/automatic-dispatch-ad02-evidence/fixture.sh": set(CHECKS),
             "backend/src/test/resources/application-test.yaml": {"backend"},
-            "backend/src/test/resources/pricing/pilot-coverage-fixture.json": set(CHECKS),
             "backend/src/main/java/Api.java": set(CHECKS),
             "backend/src/main/resources/db/migration/V1.sql": set(CHECKS),
             "docs/migration/stabilization-f02-preflight.sql": set(CHECKS),

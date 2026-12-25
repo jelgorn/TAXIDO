@@ -40,9 +40,6 @@ class StagingConfigurationContractTest {
         assertThat(automatic.enabled()).isFalse();
         assertThat(automatic.apiKey()).isEmpty();
         assertThat(automatic.candidates()).isEqualTo(5);
-        assertThat(automatic.maxRounds()).isEqualTo(1);
-        assertThat(automatic.bookingElements()).isEqualTo(4);
-        assertThat(automatic.elementsPerMinute()).isEqualTo(4);
         assertThat(automatic.retries()).isZero();
         assertThat(worker.workerEnabled()).isFalse();
         assertThat(worker.maxBookingAttempts()).isEqualTo(2);
@@ -56,8 +53,6 @@ class StagingConfigurationContractTest {
 
     @Test void valuePlaceholdersUseTheActualSpringEnvironmentNames() throws Exception {
         var env = environment();
-        assertThat(env.resolveRequiredPlaceholders("${taxido.google.calls-per-minute:120}")).isEqualTo("4");
-        assertThat(env.resolveRequiredPlaceholders("${taxido.google.pricing-reserve:20}")).isEqualTo("2");
         assertThat(env.resolveRequiredPlaceholders("${taxido.dispatch.automatic.worker-enabled:false}")).isEqualTo("false");
         assertThat(env.resolveRequiredPlaceholders("${TAXIDO_PUSH_ENVIRONMENT:test}")).isEqualTo("staging");
     }

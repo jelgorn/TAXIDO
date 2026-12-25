@@ -84,12 +84,7 @@ class GoogleRoutesQuoteIntegrationTest {
         registry.add("taxido.pricing.google-routes.isolated-test",()->true);
         registry.add("taxido.pricing.google-routes.connect-timeout",()->"PT0.5S");
         registry.add("taxido.pricing.google-routes.response-timeout",()->"PT1S");
-        registry.add("taxido.pricing.google-routes.requests-per-minute",()->600);
-        registry.add("taxido.google.usage.routes.daily-limit",()->4);
-        registry.add("taxido.google.usage.routes.monthly-limit",()->4);
-        registry.add("taxido.google.usage.routes.daily-owned-reserve",()->1);
-        registry.add("taxido.google.usage.routes.monthly-owned-reserve",()->1);
-        registry.add("taxido.google.usage.owned-quote.max-requests",()->5);
+        registry.add("taxido.pricing.quote-rate-limit.max-requests",()->5);
     }
     @Autowired private JdbcTemplate runtime;
     @Autowired private PasswordEncoder passwords;
@@ -101,7 +96,6 @@ class GoogleRoutesQuoteIntegrationTest {
     @Autowired private TransactionTemplate transactions;
     @Autowired private eu.taxido.backend.pricing.domain.RoutingProvider routing;
     @Autowired private io.micrometer.core.instrument.MeterRegistry meters;
-    @Autowired private eu.taxido.backend.pricing.application.GoogleUsageBudget budget;
     @Autowired private IdentityRepository identities;
     @Autowired private MutableClock clock;
     @LocalServerPort private int port;
@@ -111,9 +105,7 @@ class GoogleRoutesQuoteIntegrationTest {
     private final Map<String,String> jar=new LinkedHashMap<>();
     @BeforeEach void fixture() throws Exception {
         migration=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD));
-        migration.update("UPDATE taxido.google_billing_policy SET approved_scope='taxido-test' WHERE approved_scope IS NULL");
         migration.execute("TRUNCATE taxido.pricing_tariff_version CASCADE");migration.execute("TRUNCATE taxido.identity_account CASCADE");migration.execute("TRUNCATE taxido.identity_rate_limit");
-        migration.execute("TRUNCATE taxido.google_usage_counter");
         GOOGLE.reset();jar.clear();clock.now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);String hash=passwords.encode(PASSWORD);
         admin=seed("admin@example.test","ADMIN",hash);customer=seed("customer@example.test","CUSTOMER",hash);other=seed("other@example.test","CUSTOMER",hash);
         currentTariff=tariffSet(tariff(1));
@@ -175,10 +167,8 @@ class GoogleRoutesQuoteIntegrationTest {
         assertThat(q.get("route").get("provider").asString()).startsWith("fixture_google_");
         assertThat(q.get("route").get("encodedPolyline").asString()).isNotBlank();
         assertThat(GOOGLE.calls.get()).isEqualTo(1);
-        assertThat(usage()).containsExactly(1L,1L);
         String id=q.get("quoteId").asString();assertThat(tree(get(QUOTES+"/"+id,customer))).isEqualTo(q);
         assertThat(GOOGLE.calls.get()).isEqualTo(1);
-        assertThat(usage()).containsExactly(1L,1L);
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isEqualTo(1);
         assertThat(runtime.queryForObject("SELECT owner_account_id FROM taxido.pricing_quote",UUID.class)).isEqualTo(customer.id());
     }
@@ -214,42 +204,6 @@ class GoogleRoutesQuoteIntegrationTest {
         assertThat(GOOGLE.calls.get()).isEqualTo(1);
     }
 
-    @Test void committedReservationAcrossPacificResetCannotSendOrCreateAQuote() throws Exception {
-        var periodView=migration.queryForObject("SELECT pg_get_viewdef('taxido.google_usage_period'::regclass)",String.class);
-        migration.execute("CREATE TABLE taxido.test_google_clock (observed_at timestamptz NOT NULL)");
-        migration.execute("INSERT INTO taxido.test_google_clock VALUES ('2099-07-01T06:59:58Z')");
-        try {
-            migration.execute("CREATE OR REPLACE VIEW taxido.google_usage_period AS "
-                    +periodView.replace("clock_timestamp()", "(SELECT observed_at FROM taxido.test_google_clock)"));
-            migration.execute("""
-                    CREATE FUNCTION taxido.test_google_reset_on_commit() RETURNS trigger
-                    LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
-                    BEGIN
-                        UPDATE taxido.test_google_clock SET observed_at='2099-07-01T07:00:00Z';
-                        RETURN NULL;
-                    END
-                    $$
-                    """);
-            migration.execute("""
-                    CREATE CONSTRAINT TRIGGER test_google_reset_on_commit AFTER UPDATE ON taxido.google_usage_counter
-                    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.period_kind='MONTH')
-                    EXECUTE FUNCTION taxido.test_google_reset_on_commit()
-                    """);
-            var response=post(QUOTES,body(false),customer);
-            assertThat(response.statusCode()).isEqualTo(503);
-            assertThat(GOOGLE.calls.get()).isZero();
-            assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isZero();
-            assertThat(usage()).containsExactly(1L,1L);
-            assertThat(runtime.queryForObject("SELECT period_start FROM taxido.google_usage_counter WHERE period_kind='MONTH'",
-                    java.time.LocalDate.class)).isEqualTo(java.time.LocalDate.of(2099,6,1));
-        } finally {
-            migration.execute("DROP TRIGGER IF EXISTS test_google_reset_on_commit ON taxido.google_usage_counter");
-            migration.execute("DROP FUNCTION IF EXISTS taxido.test_google_reset_on_commit()");
-            migration.execute("CREATE OR REPLACE VIEW taxido.google_usage_period AS "+periodView);
-            migration.execute("DROP TABLE taxido.test_google_clock");
-        }
-    }
-
     @Test void aSingleTransferFlowsThroughHttpRoutingPricingAndStoredSnapshot() throws Exception {
         var response=post(QUOTES,body(true),customer);assertThat(response.statusCode()).isEqualTo(201);var q=tree(response);
         assertThat(GOOGLE.requests.getFirst().has("intermediates")).isFalse();
@@ -260,16 +214,13 @@ class GoogleRoutesQuoteIntegrationTest {
     @ParameterizedTest @ValueSource(strings={"JSON","ZERO","HTTP503","NO_ROUTE","EMPTY"})
     void routingFailuresCannotInsertQuote(String mode) throws Exception {
         double allowed=meter("taxido.google.quote.admission","decision","allowed");
-        double reserved=meter("taxido.google.usage.reservation.units","unit","ROUTES_HTTP_ATTEMPT");
         double retries=meter("taxido.google.provider.attempts","unit","ROUTES_HTTP_ATTEMPT","attempt","retry");
         GOOGLE.mode=mode;var response=post(QUOTES,body(false),customer);
         assertThat(response.statusCode()).isEqualTo((mode.equals("NO_ROUTE") || mode.equals("EMPTY"))?422:503);
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isZero();
         assertThat(GOOGLE.calls.get()).isEqualTo(mode.equals("HTTP503")?2:1);
         long attempts=GOOGLE.calls.get();
-        assertThat(usage()).containsExactly(attempts,attempts);
         assertThat(meter("taxido.google.quote.admission","decision","allowed")-allowed).isEqualTo(1);
-        assertThat(meter("taxido.google.usage.reservation.units","unit","ROUTES_HTTP_ATTEMPT")-reserved).isEqualTo(attempts);
         assertThat(meter("taxido.google.provider.attempts","unit","ROUTES_HTTP_ATTEMPT","attempt","retry")-retries).isEqualTo(attempts-1);
     }
 
@@ -281,21 +232,9 @@ class GoogleRoutesQuoteIntegrationTest {
             assertThat(response.statusCode()).isEqualTo(503);
             assertThat(tree(response).get("code").asString()).isEqualTo("ROUTING_UNAVAILABLE");
             assertThat(GOOGLE.calls.get()).isZero();
-            assertThat(usage()).isEmpty();
             assertThat(meter("taxido.google.usage.rejected","unit","ROUTES_HTTP_ATTEMPT","reason","account_unavailable")-previous).isEqualTo(1);
         } finally {
             migration.execute("ALTER TABLE taxido.identity_rate_limit DROP CONSTRAINT finops_test_deny_quote");
-        }
-    }
-
-    @Test void capacityGaugesReadDatabaseAmountsAndConfiguredCaps() throws Exception {
-        assertThat(post(QUOTES,body(false),customer).statusCode()).isEqualTo(201);
-        budget.refreshCapacity();
-        for(String period:List.of("DAY","MONTH")) {
-            var query=meters.get("taxido.google.usage.limit").tags("unit","ROUTES_HTTP_ATTEMPT","period",period,"allocation","total");
-            assertThat(query.gauge().value()).isEqualTo(4);
-            assertThat(meters.get("taxido.google.usage.remaining").tags("unit","ROUTES_HTTP_ATTEMPT","period",period,"allocation","total").gauge().value()).isEqualTo(3);
-            assertThat(meters.get("taxido.google.usage.reserved").tags("unit","ROUTES_HTTP_ATTEMPT","period",period,"allocation","total").gauge().value()).isEqualTo(1);
         }
     }
 
@@ -304,54 +243,18 @@ class GoogleRoutesQuoteIntegrationTest {
         return counter==null?0:counter.count();
     }
 
-    @Test void onlyOwnedQuoteCanUseTheLastReservedUnitAndRetryNeedsItsOwnUnit() throws Exception {
-        var request=new RouteRequest(new RouteRequest.Point(new BigDecimal("48.1"),new BigDecimal("17.1")),
-                new RouteRequest.Point(new BigDecimal("48.4"),new BigDecimal("17.4")));
-        routing.publicRoute(request);
-        routing.route(request);
-        routing.publicRoute(request);
-        assertThatThrownBy(()->routing.publicRoute(request)).hasMessageContaining("limit");
-        assertThatThrownBy(()->routing.route(request)).hasMessageContaining("limit");
-        assertThat(GOOGLE.calls.get()).isEqualTo(3);
-        assertThat(usage()).containsExactly(3L,3L);
-
-        GOOGLE.mode="HTTP503";
-        assertThat(post(QUOTES,body(false),customer).statusCode()).isEqualTo(429);
-        assertThat(GOOGLE.calls.get()).isEqualTo(4);
-        assertThat(usage()).containsExactly(4L,4L);
-        assertThat(runtime.queryForList("SELECT nonowned_units FROM taxido.google_usage_counter ORDER BY period_kind",Long.class))
-                .containsExactly(3L,3L);
-    }
-
-    @Test void databaseReservationFailurePreventsTheHttpCall() throws Exception {
-        String function="taxido.reserve_google_usage(text,text,text,bigint,bigint,bigint,bigint,bigint)";
-        migration.execute("REVOKE EXECUTE ON FUNCTION "+function+" FROM taxido_app");
-        try {
-            assertThat(post(QUOTES,body(false),customer).statusCode()).isEqualTo(503);
-            assertThat(GOOGLE.calls.get()).isZero();
-            assertThat(usage()).isEmpty();
-        } finally {
-            migration.execute("GRANT EXECUTE ON FUNCTION "+function+" TO taxido_app");
-        }
-    }
-
     @ParameterizedTest @ValueSource(strings={"DISCONNECT","TIMEOUT"})
-    void everyWirePostHasItsOwnCommittedDailyAndMonthlyReservation(String failure) throws Exception {
-        var observed=new java.util.concurrent.CopyOnWriteArrayList<List<Long>>();
-        GOOGLE.beforeResponse=()->observed.add(usage());
+    void lostResponsesAreRetriedOnceAndLaterRequestsRecover(String failure) throws Exception {
         if(failure.equals("TIMEOUT")) GOOGLE.delayMillis=2000;
         else GOOGLE.mode=failure;
 
         assertThat(post(QUOTES,body(false),customer).statusCode()).isEqualTo(503);
         assertThat(GOOGLE.requestLines).containsExactly("POST HTTP/1.1","POST HTTP/1.1");
         assertThat(GOOGLE.upgrades.get()).isZero();
-        assertThat(observed).containsExactly(List.of(1L,1L),List.of(2L,2L));
-        assertThat(usage()).containsExactly(2L,2L);
+        GOOGLE.delayMillis=0;GOOGLE.mode="OK";
+        assertThat(post(QUOTES,body(false),customer).statusCode()).isEqualTo(201);
     }
 
-    private List<Long> usage() {
-        return runtime.queryForList("SELECT reserved_units FROM taxido.google_usage_counter ORDER BY period_kind",Long.class);
-    }
     @Test void missingTariffRefusesRealRoadRouteWithoutInventingFare() throws Exception {
         post(TARIFFS+"/"+currentTariff+"/retire",null,admin);
         var response=post(QUOTES,body(false),customer);assertThat(response.statusCode()).isEqualTo(409);

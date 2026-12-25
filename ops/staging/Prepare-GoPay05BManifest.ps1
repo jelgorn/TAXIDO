@@ -67,8 +67,7 @@ $state|Add-Member NoteProperty backendJarSha256 (Get-FileHash -LiteralPath $Back
 $state|Add-Member NoteProperty preparationStatus 'PENDING_OWNER_APPROVAL_NOT_LAUNCHABLE'
 $state|Add-Member NoteProperty proposedTariff $tariff
 $state|Add-Member NoteProperty proposedTariffVersionCurrentlyFree $true
-$state|Add-Member NoteProperty pendingApprovals @('B coverage/route','Exact tariff and UTC interval','Persistent Driver/vehicle/position writes','Local B runtime/private mailbox','Public tunnel/nonfinancial preflight','One financial B plus exact quote APPROVE','Conditional pre-capture VOID cleanup; no automatic refund')
-Copy-Item -LiteralPath (Join-Path $root 'backend/config/gopay-05b-coverage.draft.json') -Destination "$directory/coverage.draft.json"
+$state|Add-Member NoteProperty pendingApprovals @('B route','Exact tariff and UTC interval','Persistent Driver/vehicle/position writes','Local B runtime/private mailbox','Public tunnel/nonfinancial preflight','One financial B plus exact quote APPROVE','Conditional pre-capture VOID cleanup; no automatic refund')
 'CLOSED'|Set-Content -LiteralPath "$directory/checkout.closed"
 $state|ConvertTo-Json -Depth 14|Set-Content -LiteralPath "$directory/runtime.json" -Encoding utf8NoBOM
 Assert-DemoPrivatePath "$directory/runtime.json"

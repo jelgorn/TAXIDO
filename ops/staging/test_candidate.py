@@ -202,8 +202,7 @@ class CandidateTest(unittest.TestCase):
         for key, value, code in (
             ("TAXIDO_GOPAY_PRODUCTION_CLIENT_SECRET", "fixture-production-input", "GOPAY_SANDBOX_ONLY"),
             ("TAXIDO_GOPAY_ENABLED", "true", "DEFAULT_OFF_OR_EXPLICIT_CONFIG_REVIEW"),
-            ("TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED", "true", "GOOGLE_SERVER_USAGE_OFF"),
-            ("TAXIDO_HOSTED_GOOGLE_APPROVED_SCOPE", "routes-matrix-transient", "ENV_CONTRACT"),
+            ("TAXIDO_UNKNOWN_SETTING", "true", "ENV_CONTRACT"),
         ):
             with self.subTest(key=key), patch.dict(self.env, {key: value}):
                 self.write_env()
@@ -326,7 +325,6 @@ class CandidateTest(unittest.TestCase):
             ("TAXIDO_GOPAY_ENABLED", "true", "DEFAULT_OFF_OR_EXPLICIT_CONFIG_REVIEW"),
             ("TAXIDO_GOPAY_ENVIRONMENT", "PRODUCTION", "GOPAY_SANDBOX_ONLY"),
             ("TAXIDO_GOOGLE_ROUTES_ENDPOINT", "https://routes.private.test", "REVIEWED_SMOKE_LIMITS"),
-            ("TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED", "true", "GOOGLE_SERVER_USAGE_OFF"),
             ("TAXIDO_REALTIME_DELIVERY_ENABLED", "true", "ENV_CONTRACT"),
             ("SPRING_PROFILES_ACTIVE", "production", "STAGING_PROFILE"),
             ("TAXIDO_ROUTING_PROVIDER", "OSRM", "ROUTING_PROVIDER"),
@@ -362,7 +360,7 @@ class CandidateTest(unittest.TestCase):
             self.assertEqual(result["candidate_id"], manifest["candidate_id"])
             self.assertNotIn(self.env["TAXIDO_DB_APP_PASSWORD"], json.dumps(result))
             self.assertEqual((self.bundle / "manifest.json").read_bytes(), original)
-        with patch.dict(self.env, {"TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED": "true"}):
+        with patch.dict(self.env, {"TAXIDO_GOPAY_ENABLED": "true"}):
             self.write_env()
             result = c.run("verify", self.bundle, 123, self.source, self.env_file)
             self.assertEqual(result["status"], "BLOCKED")

@@ -361,9 +361,9 @@ Oprávnenia, referrer obmedzenia, billing, kvóty a živé Maps/Places/Routes/Ma
 
 [Basic Autocomplete](https://developers.google.com/maps/documentation/javascript/places-ui-kit/basic-autocomplete) po výbere vyprázdni vstup. Klient ho nahradí kompaktným detailom Google a ponechá atribúciu a odkazy. Cez [verejné rozhranie](https://developers.google.com/maps/documentation/javascript/adopt-places-ui-kit) kontroluje ID a polohu po `gmp-load`. Po opätovnom pripojení editora s ID môže UI Kit znovu načítať detail. Presúvanie značky nevolá geokódovanie ani routing. Mapu cesty kreslí iba geometria z overenej odpovede.
 
-**Lokálny kontrakt.** Google Places ostáva náhľad s atribúciou. Na výpočet ceny zákazník vyberie samostatný bod na mape alebo použije GPS. Server odmietne deklarované Places súradnice pred výpočtom. Tarifný resolver dnes robí priestorovú klasifikáciu voči coverage bunkám a použitie Places súradníc na takúto analýzu obmedzuje Google EEA §3.3.2(c). V65/V67 uchovávajú schému a cleanup pre dočasné vstupy. [Lokálny postup](../demo/README.md#lokálne-taxido-demo-s-google-api-a-gopay-sandbox) · [Google EEA Terms](https://cloud.google.com/terms/maps-platform/eea)
-
-[Routes](https://developers.google.com/maps/documentation/routes/specify_location) prijíma súradnice. [EEA §15–16 a §20](https://cloud.google.com/terms/maps-platform/eea/maps-service-terms) rozlišujú Places API, UI Kit a Routes. Pre súradnice povoľujú dočasnú cache do 30 dní s následným výmazom. §16.1 chráni atribúciu, odkazy a oznámenia. [Places API policies](https://developers.google.com/maps/documentation/places/web-service/policies) osobitne upozorňujú na priestorovú analýzu bodu voči polygónu. Pred priamym použitím treba v [#69](https://github.com/jelgorn/TAXIDO/issues/69) doložiť aplikovateľnú zmluvu účtu, rozsah pre routing, coverage, PostGIS/dispatch, odvodené finančné dáta, atribúciu a výmaz vrátane kópií a záloh. Samotné časovanie databázovej údržby tieto práva nedokazuje.
+**Objednávkový tok.** S platným serverovým Google kľúčom a vypnutými dispatch zónami Spring prijíma
+body `PLACES`; inak zákazník použije bod na mape alebo GPS. V65/V67 uchovávajú schému a cleanup
+pre dočasné vstupy. Atribúciu a odkazy Google ponechaj. [Lokálny postup](../demo/README.md#lokálne-taxido-demo-s-google-api-a-gopay-sandbox)
 
 ### WEB-ROUTE-UX-02
 

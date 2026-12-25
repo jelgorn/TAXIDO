@@ -10,20 +10,10 @@
 
 ## 1. Účel a overený baseline
 
-FINOPS-01B pridáva vo [V48](../../backend/src/main/resources/db/migration/V48__google_usage_budget.sql)
-usage counter pre logický billing scope, druh jednotky a obdobie. V50 používa UTC deň a
-mesiac v `America/Los_Angeles` z jednej DB vzorky. Routes eviduje HTTP
-pokusy, Matrix elementy. Routes súčet zahŕňa samostatne evidované čerpanie public a demo. Rozdiel
-medzi celkovým a non-owned stropom chráni owned quote. Tabuľka obsahuje iba agregáty.
-
-`taxido_app` môže agregáty čítať a volať ohraničenú rezervačnú funkciu. Politiku pri prvom commite
-obdobia zadáva dôveryhodná konfigurácia deploymentu. Funkcia odmietne zmenu uloženej politiky.
-V50 pridáva singleton `google_billing_policy` spravovaný vlastníkom DB. Funkcia odmietne
-nepripnutý alebo odlišný scope. Runtime číta `google_usage_period` a nemá práva na zápis
-bindingu ani counterov. Legacy agregáty ostávajú uložené. Pri nejednoznačnom cutoveri
-rezervácie čakajú na uzavretie blokovaných období. Schválená retencia je
-90 uzavretých dní a 13 uzavretých mesiacov. V48 neposkytuje runtime mazanie ani cleanup worker.
-[Zdrojový stav a overenie](../STATUS.md)
+[V73](../../backend/src/main/resources/db/migration/V73__drop_google_usage_budgets.sql) odstraňuje
+Google usage countery, billing scope, rezervačnú funkciu a dispatch quota sloty z V25/V48/V50.
+Stĺpce `automatic_dispatch_state.eta_*` ostávajú ako evidencia pokusov. Staršie zmienky o kvótových
+tabuľkách v tomto dokumente opisujú históriu.
 
 Pred AUTH-UX-01 bol zdrojový rozsah Flyway V1–V41 na revízii uvedenej v metadátach; AUTH-UX-01 pridáva V42 v samostatnom scope nižšie. V34 vyžaduje PostGIS, V35 ruší manuálny dispatch/recovery, V36–V40 zavádzajú durable CARD-only GoPay a V41 zákaznícky detail jazdy. Aktuálne rozšírenia sú uvedené nižšie; živá DB sa v CLEANUP-15 nekontrolovala. [Výsledky](../STATUS.md).
 
@@ -242,7 +232,6 @@ Delivery je UNIQUE pre `(event_id,registration_id)`; generation sa musí revalid
 | `booking.tariff_version_id` → tarifa | V10 je to snapshot hodnota a JSON CHECK, nie priamy tariff FK; Booking odkazuje na quote. Payment binding používa ďalšie composite constraints |
 | `fleet_audit.target_id` | Polymorfný cieľ operácie; FleetService/Repository, nie univerzálny FK |
 | `automatic_dispatch_state.claim_owner`, `push_delivery.claim_owner` | UUID vlastníka workera/lease, nie identity account FK |
-| `automatic_dispatch_quota_slot` → singleton quota | Aplikačný zamykací protokol; slot tabuľka nemá parent quota FK |
 | `push_delivery.registration_generation` | Porovnanie s device generation v PushDelivery; nie FK na verziu registrácie |
 | `payment_intent_cleanup_audit.intent_ids` | Pole identít odstránených intentov zámerne bez FK; musí zostať čitateľné po zmazaní |
 
@@ -319,7 +308,7 @@ Plný fyzický zoznam a predicates zostávajú v migráciách; EXPLAIN ani objem
 - Repositories používajú FOR UPDATE a vybrané FOR UPDATE SKIP LOCKED pre bounded workers.
   Existujú aj advisory locks: Fleet kontext (exclusive/shared), tarify/quote a device registrácia.
   Poradie účtových, Booking, Driver/Vehicle a offer zámkov treba zachovať podľa konkrétnej služby; nejde o jeden univerzálny globálny lock.
-- Automatický dispatch a push používajú DB lease/generation fencing a spoločné kvótové/pacing riadky pre viac JVM.
+- Automatický dispatch a push používajú DB lease/generation fencing a spoločné pacing riadky pre viac JVM.
   Expirácia lease sama nedokazuje, že externý provider nič nevykonal; UNKNOWN nie je bezpečné premeniť na úspech alebo slepý retry.
 - [QuoteService](../../backend/src/main/java/eu/taxido/backend/pricing/application/QuoteService.java), automatická ETA evaluácia,
   [PaymentIntentService](../../backend/src/main/java/eu/taxido/backend/payments/application/PaymentIntentService.java) a

@@ -1,34 +1,44 @@
 package eu.taxido.backend.pricing.application;
 
+import java.time.Duration;
 import java.util.UUID;
 
 import eu.taxido.backend.identity.application.IdentityRateLimiter;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.TransactionException;
 
+/** Per-account abuse protection for routed quotes, not a Google spending quota. */
 @Component
-public class GoogleQuoteAdmission {
+public class QuoteRateLimiter {
     private final IdentityRateLimiter identity;
-    private final GoogleUsageSettings settings;
     private final GoogleUsageTelemetry telemetry;
+    private final int maximum;
+    private final Duration window;
 
-    public GoogleQuoteAdmission(IdentityRateLimiter identity, GoogleUsageSettings settings, GoogleUsageTelemetry telemetry) {
+    public QuoteRateLimiter(IdentityRateLimiter identity, GoogleUsageTelemetry telemetry,
+            @Value("${taxido.pricing.quote-rate-limit.max-requests:5}") int maximum,
+            @Value("${taxido.pricing.quote-rate-limit.window:PT60S}") Duration window) {
+        if (maximum < 1 || maximum >= 10000 || window == null
+                || window.compareTo(Duration.ofSeconds(1)) < 0 || window.compareTo(Duration.ofHours(1)) > 0) {
+            throw new IllegalArgumentException("Invalid quote rate limit");
+        }
         this.identity = identity;
-        this.settings = settings;
         this.telemetry = telemetry;
+        this.maximum = maximum;
+        this.window = window;
     }
 
     public void admit(UUID account) {
-        var policy = settings.ownedQuote();
-        if (account == null || !policy.valid()) {
+        if (account == null) {
             telemetry.account("unavailable");
             throw unavailable();
         }
         boolean allowed;
         try {
-            allowed = identity.admitGoogleQuote(account, policy.maxRequests(), policy.window());
+            allowed = identity.admitGoogleQuote(account, maximum, window);
         } catch (DataAccessException | TransactionException failure) {
             telemetry.account("unavailable");
             throw unavailable();
