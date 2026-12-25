@@ -149,3 +149,6 @@ Testy `DriverRealtimeCoordinatorTest` a `DriverRt03IndependentTest` používajú
 `DriverRt03RestParityTest` kontroluje predvolený REST režim. Skutočný Android/Spring kontrakt: v backende
 `test-compile dependency:build-classpath -Dmdep.includeScope=test -Dmdep.outputFile=target/rt03-cp.txt`, zostav
 `:app:assembleDebug :app:assembleDebugAndroidTest` a spusti `python scripts/run_rt03_device.py <serial>`.
+
+`DriverWorkspaceDeviceTest` (skriptované API bez GPS) sa na emulátore zostavuje s `-Ptaxido.uat.rideTracking=false`;
+s predvolene zapnutou polohou appka prijatie ponuky bez bežiaceho zdieľania nedovolí.

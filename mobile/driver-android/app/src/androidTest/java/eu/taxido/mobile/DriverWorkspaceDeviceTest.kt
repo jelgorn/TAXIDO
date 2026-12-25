@@ -99,12 +99,12 @@ class DriverWorkspaceDeviceTest {
         for (label in listOf("História jázd", "Moje vozidlo", "Odhlásiť sa")) compose.onNodeWithText(label).assertDoesNotExist()
         capture("navigation")
         compose.openDriverSection("Účet")
-        compose.onNodeWithText("Pomoc a podpora").reveal().performClick()
+        compose.onNodeWithText("Odhlásiť sa").reveal(); compose.onNodeWithText("Pomoc a podpora").performClick()
         compose.onNodeWithText("Kontakt pri jazde").assertIsDisplayed()
         compose.assertNoDriverNavigation()
         back()
         waitText("Testovací vodič")
-        compose.onNodeWithText("Schválený vodič").assertIsDisplayed()
+        compose.onNodeWithText("Schválený vodič").reveal()
         compose.onNodeWithText("Vozidlo schválené").assertExists()
         compose.onNodeWithText("Oprávnenia aplikácie v Androide").assertHasClickAction()
         compose.onNodeWithText("podľa systému", substring = true).assertExists()
@@ -1025,6 +1025,8 @@ class DriverWorkspaceDeviceTest {
                     calls.add("GET offer")
                     offerDetailBody()
                 }
+                path.endsWith("/driver-registration") ->
+                    """{"email":"driver@example.test","firstName":"Test","lastName":"Driver","phone":"+421900000000","termsAccepted":true,"files":{},"completed":true}"""
                 else -> error("Unexpected test read")
             }
         }
