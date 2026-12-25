@@ -48,6 +48,7 @@ final class SandboxCommissionMigrationFixture {
                 "--exclude-table=taxido.pricing_quote_route","--exclude-table=taxido.gopay_operation",
                 "--exclude-table=taxido.gopay_review_request","--exclude-table=taxido.sandbox_financial_budget",
                 "--exclude-table=taxido.booking_transition_audit","--exclude-table=taxido.booking_stop",
+                "--exclude-table=taxido.driver_registration","--exclude-table=taxido.driver_registration_file",
                 "--disable-triggers","--file=/tmp/pricing-v59-data.sql");
         command(postgres,"psql","-X","-q","-U",postgres.getUsername(),"-d",DATABASE,"-v","ON_ERROR_STOP=1",
                 "--single-transaction","-f","/tmp/pricing-v59-data.sql");
