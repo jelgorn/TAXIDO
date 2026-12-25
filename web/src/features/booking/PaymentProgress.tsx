@@ -77,10 +77,11 @@ export function PaymentProgress({ openGatewayRef, inline }: { inline: boolean; o
           <circle cx="32" cy="32" r="28" fill="none" stroke="var(--line)" strokeWidth="5" />
           <circle cx="32" cy="32" r="28" fill="none" stroke="var(--brand)" strokeWidth="5" strokeLinecap="round" strokeDasharray="64 176" />
         </svg>
-        <h1>{state.intent?.status === "AUTHORIZED" || bookingId ? "Suma rezervovaná" : "Overujeme rezerváciu platby"}</h1>
+        <h1>Overujeme rezerváciu platby</h1>
         <p role="status" aria-atomic="true">{bookingId ? "Načítavame vašu jazdu." : resolvedFailure ? "Načítavame váš výber jazdy." :
           offline ? "Ste offline. Po pripojení overenie automaticky dokončíme." :
           delayed ? <><span>Výsledok platby sa zatiaľ overuje.</span> Platbu zatiaľ neopakujte.</> :
+          state.intent?.status === "AUTHORIZED" ? "Suma rezervovaná. Vytvárame objednávku." :
           "Po potvrdení rezervácie začneme hľadať vášho vodiča."}</p>
         <div className="payment-assist">
           {problem && <Link className="textbtn" href="/pomoc">Pomoc s platbou</Link>}

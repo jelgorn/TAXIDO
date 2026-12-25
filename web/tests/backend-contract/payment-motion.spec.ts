@@ -32,7 +32,7 @@ test("animated checkout via intercepted gateway and owner recovery", async ({pag
   await page.goto("/platba/navrat?state=ignored");
   await expect(page.locator(".payment-center .flow-spinner")).toHaveCSS("animation-name","flow-spin");
   await expect.poll(() => state.intentReads).toBe(1);
-  await expect(page.getByText("Po potvrdení platby začneme hľadať vášho vodiča.")).toBeVisible();
+  await expect(page.getByText("Suma rezervovaná. Vytvárame objednávku.")).toBeVisible();
   state.created = true;
   state.intentStatus = "BOOKING_CREATED";
   await expect(page.getByRole("heading", {name:"Hľadáme vodiča"})).toBeVisible();
