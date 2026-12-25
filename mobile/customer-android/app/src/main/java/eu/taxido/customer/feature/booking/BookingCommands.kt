@@ -44,12 +44,14 @@ class BookingCommands(private val auth: AuthRepository, private val store: Pendi
         if (verified.epoch != epoch || owner(epoch) != account) throw AuthException(Failure.STALE)
         return body
     }
-    private suspend fun cardAvailable(epoch: Long): Boolean = try {
+    private suspend fun cardAvailable(epoch: Long): Boolean = try { readCardMethod(epoch) }
+    catch (cancelled: CancellationException) { throw cancelled }
+    catch (_: Exception) { owner(epoch); false }
+    private suspend fun readCardMethod(epoch: Long): Boolean {
         val root = Json.parseToJsonElement(payment(PaymentIntentRequest.Methods, epoch)).jsonObject
         require(root.text("provider") == "GOPAY")
-        root.getValue("card").jsonPrimitive.also { require(!it.isString) }.boolean
-    } catch (cancelled: CancellationException) { throw cancelled }
-    catch (_: Exception) { owner(epoch); false }
+        return root.getValue("card").jsonPrimitive.also { require(!it.isString) }.boolean
+    }
     suspend fun detail(id: UUID, epoch: Long): BookingView = BookingJson.view(response(BookingRequest.Detail(id), epoch)).also {
         if (it.id != id) throw AuthException(Failure.PROTOCOL)
     }
@@ -104,7 +106,10 @@ class BookingCommands(private val auth: AuthRepository, private val store: Pendi
 
     suspend fun restore(epoch: Long): BookingResult = locked {
         val account = owner(epoch)
-        val pending = store.load(account) ?: return@locked BookingResult(cardAvailable = cardAvailable(epoch))
+        val pending = store.load(account) ?: return@locked try { BookingResult(cardAvailable = readCardMethod(epoch)) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            // An unanswered question is not "card payment is off".
+            catch (error: Exception) { owner(epoch); BookingResult(failure = (error as? AuthException)?.failure?.takeIf { it.transient }) }
         reconcile(pending, epoch)
     }
     suspend fun create(quote: QuoteView, draft: RouteDraft, profile: CustomerProfile, epoch: Long): BookingResult = locked {

@@ -32,6 +32,9 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
     private val client = OkHttpClient.Builder()
         .cookieJar(CookieJar.NO_COOKIES)
         .retryOnConnectionFailure(false)
+        .eventListener(object : okhttp3.EventListener() {
+            override fun requestHeadersStart(call: Call) { call.request().tag(Sent::class.java)?.started = true }
+        })
         .addNetworkInterceptor { chain ->
             val response = chain.proceed(chain.request())
             // OkHttp may otherwise replay GET on 503 Retry-After: 0 inside a single call.
@@ -210,13 +213,16 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
         }
         request.method(method, requestBody)
         fun isStale() = synchronized(epochGuard) { epoch < minimumEpoch }
+        val sent = Sent()
+        request.tag(Sent::class.java, sent)
         // The coroutine deadline also covers a cancelled call whose callback is still waiting on DNS.
         suspend fun execute(): T = suspendCancellableCoroutine { continuation ->
             val call = (if (streaming) streamClient else client).newCall(request.build())
             continuation.invokeOnCancellation { call.cancel() }
             val callback = object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
-                    continuation.resumeWithException(AuthException(if (isStale()) Failure.STALE else Failure.NETWORK))
+                    continuation.resumeWithException(if (isStale()) AuthException(Failure.STALE)
+                        else AuthException(Failure.NETWORK, unsent = !sent.started))
                 }
 
                 override fun onResponse(call: Call, response: Response) {
@@ -247,6 +253,8 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
             if (streaming) execute() else withTimeoutOrNull(requestTimeoutMillis) { execute() } ?: throw AuthException(Failure.NETWORK)
         }
     }
+
+    private class Sent { @Volatile var started = false }
 
     private fun read(response: Response, expected: Set<Int>, limit: Long = 64L * 1024): String {
         if (!response.isSuccessful) {

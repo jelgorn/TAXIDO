@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import eu.taxido.customer.core.auth.*
 import eu.taxido.customer.core.ui.LocalContentShown
+import eu.taxido.customer.core.ui.SupportContact
 import eu.taxido.customer.core.ui.message
 import eu.taxido.customer.core.ui.design.*
 
@@ -171,6 +172,7 @@ fun CustomerAppShell(
                 ) {
                     TaxidoButton("Skúsiť znova", revalidate)
                     TaxidoButton("Odhlásiť sa", logout, variant = TaxidoButtonVariant.TEXT)
+                    SupportContact()
                 }
                 SessionStatus.LOGGING_OUT -> CustomerSessionPanel("Odhlasujeme vás", "Chvíľu strpenia, ukončujeme vaše prihlásenie.", busy = true)
                 SessionStatus.AUTHENTICATED -> if (!session.customerAccess())
@@ -183,6 +185,7 @@ fun CustomerAppShell(
                 }
                 SessionStatus.ROTATION_UNCERTAIN -> CustomerSessionPanel("Prihlásenie treba obnoviť", "Obnovenie prihlásenia sa nepodarilo potvrdiť. Prihláste sa znova.") {
                     TaxidoButton("Prejsť na prihlásenie", forget)
+                    SupportContact()
                 }
                 SessionStatus.LOGOUT_UNCONFIRMED -> CustomerSessionPanel("Odhlásenie nebolo potvrdené", "Zákaznícke údaje sú skryté. Zopakujte odhlásenie po obnovení pripojenia.") {
                     TaxidoButton("Zopakovať odhlásenie", logout)

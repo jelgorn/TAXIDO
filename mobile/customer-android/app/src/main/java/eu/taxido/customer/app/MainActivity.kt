@@ -44,6 +44,7 @@ import eu.taxido.customer.feature.route.RouteScreen
 import eu.taxido.customer.R
 import eu.taxido.customer.core.auth.SessionStatus
 import eu.taxido.customer.core.network.BookingScope
+import eu.taxido.customer.core.network.transient
 import eu.taxido.customer.core.push.AndroidPush
 import eu.taxido.customer.core.ui.LocalContentShown
 import kotlinx.coroutines.CoroutineStart
@@ -97,9 +98,10 @@ class MainActivity : ComponentActivity() {
                 AccountViewModel::class.java -> AccountViewModel(auth, requireNotNull(graph.accounts), FilePendingVerificationStore(noBackupFilesDir))
                 ProfileViewModel::class.java -> ProfileViewModel(auth, requireNotNull(graph.profiles))
                 RouteViewModel::class.java -> RouteViewModel(auth, requireNotNull(graph.quotes), graph.places, graph.location, graph.rideOptions,
-                    addresses = eu.taxido.customer.core.location.AndroidAddressResolver(applicationContext))
+                    addresses = eu.taxido.customer.core.location.AndroidAddressResolver(applicationContext), drafts = graph.routeDrafts)
                 RideViewModel::class.java -> RideViewModel(auth, requireNotNull(graph.bookings),
-                    trackingEnabled = graph.realtime == null && BuildConfig.RIDE_TRACKING_ENABLED, realtime = graph.realtime)
+                    trackingEnabled = graph.realtime == null && BuildConfig.RIDE_TRACKING_ENABLED, realtime = graph.realtime,
+                        retryJitter = { kotlin.random.Random.nextLong(1500) })
                 BookingViewModel::class.java -> BookingViewModel(auth, requireNotNull(graph.bookings))
                 else -> error("Unknown ViewModel")
             } as T
@@ -144,6 +146,10 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     LaunchedEffect(booking.booking?.id) { booking.booking?.let { route.bookingCreated(it.quoteId) } }
+                    // An unavailable backend or network is checked again by itself while the app is in front.
+                    LaunchedEffect(auth) {
+                        if (auth != null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { auth.recoverWhenUnavailable() }
+                    }
                     val push = graph.push
                     LaunchedEffect(push, rides) {
                         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -231,17 +237,23 @@ class MainActivity : ComponentActivity() {
                                     rides.show(eu.taxido.customer.core.network.BookingScope.ACTIVE, null, false)
                                 }
                             }
+                            val home = ride.takeIf { it.epoch == state.epoch && it.id == null && !it.overview && it.scope == eu.taxido.customer.core.network.BookingScope.ACTIVE }
                             HomeScreen(graph.map, navigation.sheet, shell::sheet,
                                 {
                                     if (paymentInProgress) shell.open(CustomerDestination.BOOKING_CONFIRMATION)
+                                    // A route restored after a restart is shown as it is; typing in the search would drop its destination.
+                                    else if (routeState.restored && routeState.draft.dropoff != null) shell.open(CustomerDestination.ROUTE)
                                     else { route.suggestPickup(); route.target("dropoff"); shell.open(CustomerDestination.ROUTE); route.openSearch() }
                                 },
-                                recovery = if (booking.epoch == state.epoch && (booking.pending != null || booking.failure != null)) ({ shell.open(CustomerDestination.BOOKING_CONFIRMATION) }) else null,
+                                recovery = if (booking.epoch == state.epoch && (booking.pending != null ||
+                                    booking.failure != null && !(booking.ready && booking.failure?.transient == true))) ({ shell.open(CustomerDestination.BOOKING_CONFIRMATION) }) else null,
                                 locate = {
                                     locationRequest = route.locationPermissionRequest(home = true)
                                     permission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
                                 },
-                                active = ride.items.takeIf { ride.epoch == state.epoch && !ride.overview && ride.scope == eu.taxido.customer.core.network.BookingScope.ACTIVE }?.maxByOrNull { it.createdAt },
+                                active = home?.items?.maxByOrNull { it.createdAt },
+                                checkingRide = home?.loaded != true, rideFailure = home?.failure, retryRide = rides::refresh,
+                                support = { shell.open(CustomerDestination.SUPPORT) },
                                 openActive = { id -> shell.rides(eu.taxido.customer.core.network.BookingScope.ACTIVE); shell.detail(id) },
                                 location = routeState.homeLocation.takeIf { routeState.epoch == state.epoch } ?: eu.taxido.customer.feature.route.HomeLocation())
                         },
@@ -249,7 +261,7 @@ class MainActivity : ComponentActivity() {
                         extra = { destination -> CustomerAccountPage(destination, { shell.back() },
                             notificationControls = if (push != null) {
                                 { eu.taxido.customer.feature.profile.RideNotificationControls(push) }
-                            } else null) },
+                            } else null, rideId = navigation.bookingId.takeIf { navigation.supportFromRide }) },
                         route = {
                             // A covered screen waits: the shell ignores navigation until the session is confirmed again.
                             val shown = LocalContentShown.current

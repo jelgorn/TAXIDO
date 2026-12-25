@@ -37,6 +37,7 @@ class CustomerApplication : Application() {
         private set
     internal var push: AndroidPush? = null
         private set
+    internal val routeDrafts by lazy { eu.taxido.customer.core.security.androidRouteDraftStore(this) }
     val places by lazy { GooglePlacesProvider(this, BuildConfig.GOOGLE_KEY) }
     val location by lazy { AndroidCustomerLocationProvider(this) }
     val map by lazy { GoogleCustomerMapAdapter(BuildConfig.GOOGLE_KEY.isNotEmpty()) }

@@ -36,7 +36,9 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
     private val io: CoroutineDispatcher = Dispatchers.IO,
     trackingEnabled: Boolean = false,
     private val trackingElapsed: () -> Long = android.os.SystemClock::elapsedRealtime,
-    private val trackingWall: () -> java.time.Instant = java.time.Instant::now, private val realtime: CustomerRealtime? = null) : ViewModel() {
+    private val trackingWall: () -> java.time.Instant = java.time.Instant::now, private val realtime: CustomerRealtime? = null,
+    /** Spreads repeated reads of many devices after a shared outage. */
+    private val retryJitter: () -> Long = { 0 }) : ViewModel() {
     private val tracking = CustomerTrackingCore(auth, viewModelScope, trackingEnabled, trackingElapsed, trackingWall)
     val driverLocation = realtime?.takeIf { it.trackingEnabled }?.location ?: tracking.state
     internal fun currentLocation(reading: TrackingReading): Boolean {
@@ -194,7 +196,9 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
         load(false)
     }
     fun refreshFromPush(booking: UUID) {
-        if ((mutation != null || read?.isActive != true) && (mutable.value.id == null || mutable.value.id == booking)) reload()
+        // A read loop that only waits for its next turn does not count as a read in flight.
+        if ((mutation != null || read?.isActive != true || mutable.value.id == null && !mutable.value.loading) &&
+            (mutable.value.id == null || mutable.value.id == booking)) reload()
     }
     /** A tap owns one read on the same network/epoch boundary as the visible ride. */
     suspend fun verifyPushRide(id: UUID, epoch: Long): BookingView? {
@@ -226,6 +230,7 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
         fun current() = ticket == generation && allowed() &&
             (realtime == null || auth.state.value.authorizes(epoch, access))
         mutable.value = snapshot.copy(loading = true, loadingMore = append, fresh = false, failure = null)
+        read?.cancel()
         read = viewModelScope.launch {
             var backoff = 5_000L
             while (current()) {
@@ -234,6 +239,8 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
                     if (!current()) break
                 }
                 var failedRead = false
+                var rejected = false
+                var retryAfter = 0L
                 try {
                     readWithinDeadline {
                         if (snapshot.id == null) {
@@ -312,27 +319,35 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
                     failedRead = true
                     failed(ticket, error.failure)
                     backoff = (backoff * 2).coerceAtMost(30_000)
+                    retryAfter = error.retryAfterMillis.coerceAtMost(3_600_000)
+                    // Asking again cannot change these answers.
+                    rejected = error.failure in setOf(Failure.FORBIDDEN, Failure.NOT_FOUND, Failure.UNAUTHORIZED,
+                        Failure.BAD_REQUEST, Failure.UNPROCESSABLE)
+                    if (rejected) pendingDetail = false
                     if (realtime != null) {
-                        if (error.failure in setOf(Failure.FORBIDDEN, Failure.NOT_FOUND, Failure.UNAUTHORIZED)) {
-                            pendingDetail = false
-                            break
-                        }
                         val now = realtime.now()
                         restRetryAt = now + minOf(error.retryAfterMillis, Long.MAX_VALUE - now)
                     }
                 }
-                if (snapshot.id == null || !current()) break
+                if (!current() || rejected) break
+                // A list is read again after a failure, and while it shows a live ride that no stream is following.
+                if (snapshot.id == null && (append || !failedRead && (realtime?.state?.value?.healthy == true || !followsRide()))) break
                 if (pendingDetail && !failedRead) continue
                 // A completed ride whose card capture is not final keeps the one existing read loop alive (no second poller).
                 val awaitingCapture = mutable.value.detail?.awaitsPaymentOutcome() == true
-                if (!pendingDetail && !awaitingCapture && (realtime?.state?.value?.healthy == true || mutable.value.detail?.status?.active() == false)) break
-                val wait = if (realtime != null && failedRead) backoff + kotlin.random.Random.nextLong(1500)
+                if (snapshot.id != null && !pendingDetail && !awaitingCapture && (realtime?.state?.value?.healthy == true || mutable.value.detail?.status?.active() == false)) break
+                val wait = if (failedRead) maxOf(backoff, retryAfter) + if (realtime != null) kotlin.random.Random.nextLong(1500) else retryJitter()
                     else if (awaitingCapture) maxOf(backoff, 8_000L) else backoff
                 val job = currentCoroutineContext().job
                 if (!pendingDetail) pollingDelay = job
                 try { delay(wait) } finally { if (pollingDelay === job) pollingDelay = null }
             }
         }
+    }
+    /** Home's ride card, or the overview's active section while only its first history page is shown. */
+    private fun followsRide() = mutable.value.let {
+        if (it.overview) it.activeItems.isNotEmpty() && it.items.size <= 20
+        else it.scope == BookingScope.ACTIVE && it.items.isNotEmpty()
     }
     private fun clearImage() {
         imageRead?.cancel()

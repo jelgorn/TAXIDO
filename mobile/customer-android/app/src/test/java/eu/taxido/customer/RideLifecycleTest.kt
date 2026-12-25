@@ -568,10 +568,11 @@ class RideLifecycleTest {
         assertEquals(cancelReconciled + activePage, api.calls)
         assertEquals(Failure.RATE_LIMITED, model.state.value.failure)
         assertFalse(model.state.value.fresh || model.state.value.loading || model.state.value.cancelUnknown)
-        advanceTimeBy(60_000); runCurrent()
+        // The failed list repeats by itself after the backoff, as a GET only.
+        advanceTimeBy(9_999); runCurrent()
         assertEquals(cancelReconciled + activePage, api.calls)
         api.reply = reply
-        model.refresh(); runCurrent()
+        advanceTimeBy(1); runCurrent()
         assertEquals(cancelReconciled + listOf(activePage, activePage), api.calls)
         assertTrue(model.state.value.loaded && model.state.value.fresh)
         assertNull(model.state.value.failure)

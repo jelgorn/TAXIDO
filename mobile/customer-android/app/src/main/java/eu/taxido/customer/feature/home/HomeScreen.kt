@@ -17,6 +17,8 @@ import eu.taxido.customer.app.HomeSheet
 import eu.taxido.customer.core.maps.CustomerMapAdapter
 import eu.taxido.customer.core.maps.CustomerMapSheet
 import eu.taxido.customer.core.location.LocationFailure
+import eu.taxido.customer.core.network.Failure
+import eu.taxido.customer.core.ui.message
 import eu.taxido.customer.feature.booking.BookingListItem
 import eu.taxido.customer.core.ui.design.*
 import eu.taxido.customer.feature.booking.label
@@ -27,7 +29,8 @@ import java.util.UUID
 @Composable
 fun HomeScreen(map: CustomerMapAdapter, sheet: HomeSheet, changeSheet: (HomeSheet) -> Unit, route: () -> Unit,
     recovery: (() -> Unit)? = null, locate: (() -> Unit)? = null,
-    active: BookingListItem? = null, openActive: ((UUID) -> Unit)? = null, location: HomeLocation = HomeLocation()) {
+    active: BookingListItem? = null, openActive: ((UUID) -> Unit)? = null, location: HomeLocation = HomeLocation(),
+    checkingRide: Boolean = false, rideFailure: Failure? = null, retryRide: () -> Unit = {}, support: (() -> Unit)? = null) {
     val chrome: @Composable BoxScope.() -> Unit = {
         locate?.let { center ->
             // A failed or refused location must say so; success needs no text.
@@ -63,9 +66,18 @@ fun HomeScreen(map: CustomerMapAdapter, sheet: HomeSheet, changeSheet: (HomeShee
                     TaxidoSurface(Modifier.fillMaxWidth()) {
                         Text(trip.status.label(), style = TaxidoType.sectionHeading)
                         Text("${trip.category.displayName()} · ${formatEuro(trip.gross)}", color = LocalTaxidoColors.current.mutedForeground)
+                        if (rideFailure != null) TaxidoFormFeedback("Posledný potvrdený stav. Spojenie obnovujeme.", TaxidoFeedbackTone.WARNING)
                         TaxidoButton("Otvoriť aktívnu jazdu", { openActive?.invoke(trip.id) }, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY)
                     }
                 }
+                // "No card" may only mean a confirmed answer: a pending or failed read says so.
+                if (active == null && rideFailure != null) TaxidoSurface(Modifier.fillMaxWidth()) {
+                    Text("Stav aktívnej jazdy sa nepodarilo overiť", style = TaxidoType.sectionHeading)
+                    Text(rideFailure.message() + " Skúšame to znova automaticky.", color = LocalTaxidoColors.current.mutedForeground)
+                    TaxidoButton("Overiť znova", retryRide, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY)
+                    support?.let { TaxidoButton("Kontaktovať podporu", it, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT) }
+                } else if (active == null && checkingRide) Text("Overujeme, či máte aktívnu jazdu…",
+                    color = LocalTaxidoColors.current.mutedForeground)
                 recovery?.let { TaxidoButton("Overiť objednávku", it, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY) }
             }
     }

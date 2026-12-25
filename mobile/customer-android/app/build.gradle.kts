@@ -29,6 +29,10 @@ fun googleKey(variant: String): String {
 }
 // Automated test tasks must never carry a live Google key; they run through test.ps1 with -Ptaxido.synthetic=true.
 val automatedTestRequested = gradle.startParameter.taskNames.any { Regex("(?i)unittest|androidtest|^connected").containsMatchIn(it) }
+// Support is e-mail only; an unset address hides the contact action instead of inventing one.
+val supportEmail = (providers.gradleProperty("taxido.support.email").orNull ?: local.getProperty("taxido.support.email", "")).trim().also {
+    require(it.isEmpty() || it.matches(Regex("[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"))) { "Invalid support e-mail" }
+}
 val authLinkHost = local.getProperty("taxido.auth.linkHost", "sandbox.taxido.eu").also {
     require(it.matches(Regex("[a-z0-9]+([.-][a-z0-9]+)*\\.[a-z]{2,}"))) { "Invalid auth link host" }
 }
@@ -45,6 +49,7 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "AUTH_LINK_HOST", "\"$authLinkHost\"")
+        buildConfigField("String", "SUPPORT_EMAIL", "\"$supportEmail\"")
         manifestPlaceholders["authLinkHost"] = authLinkHost
         manifestPlaceholders["customerNetworkConfig"] = "@xml/network_security_config"
     }
