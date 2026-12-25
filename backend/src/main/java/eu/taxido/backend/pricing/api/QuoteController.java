@@ -40,7 +40,7 @@ class QuoteController {
     ResponseEntity<PriceQuote> get(@PathVariable UUID id) {return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(quotes.get(id));}
     record Request(@Valid @NotNull Point pickup,@Valid @NotNull Point dropoff,
                    @NotNull @Pattern(regexp="TAXI") String serviceType,
-                   @NotNull @Pattern(regexp="ECONOMY|BUSINESS|FIRST_CLASS|XX7") String vehicleCategory,
+                   @NotNull @Pattern(regexp="ECONOMY|BUSINESS|FIRST_CLASS|XXL") String vehicleCategory,
                    /** Legacy field: intermediate stops are not supported, any non-empty list is rejected. */
                    @Size(max=0) List<Object> stops,
                    @Size(max=10) List<@NotNull PlaceLabel> labels) {

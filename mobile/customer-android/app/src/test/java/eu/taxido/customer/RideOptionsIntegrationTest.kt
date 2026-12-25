@@ -81,7 +81,7 @@ class RideOptionsIntegrationTest {
         {"category":"ECONOMY","grossTotal":2.46,"currency":"EUR","availability":"AVAILABILITY_UNKNOWN"},
         {"category":"BUSINESS","grossTotal":3.10,"currency":"EUR","availability":"AVAILABILITY_UNKNOWN"},
         {"category":"FIRST_CLASS","grossTotal":null,"currency":null,"availability":"UNPRICED"},
-        {"category":"XX7","grossTotal":null,"currency":null,"availability":"UNPRICED"}""") { r ->
+        {"category":"XXL","grossTotal":null,"currency":null,"availability":"UNPRICED"}""") { r ->
         confirmRoute(r.model); r.model.step(2); runCurrent()
         r.model.requestOffer(); runCurrent()
         assertNull(r.model.offers.value.priceChange); assertNotNull(r.model.offers.value.checkoutOffer(Instant.now()))

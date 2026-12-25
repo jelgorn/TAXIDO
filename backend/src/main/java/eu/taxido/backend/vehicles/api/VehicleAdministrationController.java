@@ -46,7 +46,7 @@ class VehicleAdministrationController {
             @NotBlank @Size(max=100) @Pattern(regexp="[^\\p{Cc}]+") String brand,
             @NotBlank @Size(max=100) @Pattern(regexp="[^\\p{Cc}]+") String model,
             @NotNull @Min(1) @Max(8) Integer passengerCapacity,
-            @NotNull @Pattern(regexp="ECONOMY|BUSINESS|FIRST_CLASS|XX7") String category,String color) {
+            @NotNull @Pattern(regexp="ECONOMY|BUSINESS|FIRST_CLASS|XXL") String category,String color) {
         VehicleRequest {
             brand=brand==null?null:brand.strip(); model=model==null?null:model.strip();
         }

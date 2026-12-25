@@ -16,7 +16,7 @@ export const vehicles = [
     seats: 4,
     price: "7,50",
     eta: "3",
-    image: "/assets/vehicle-comfort-v2.webp",
+    image: "/assets/vehicle-economy-v2.webp",
     tag: "Každodenná voľba",
   },
   {
@@ -42,7 +42,7 @@ export const publicVehicles = [
   { category: "ECONOMY", name: "Economy", desc: vehicles[0].desc, image: vehicles[0].image, tag: vehicles[0].tag },
   { category: "BUSINESS", name: "Business", desc: vehicles[1].desc, image: vehicles[1].image, tag: vehicles[1].tag },
   { category: "FIRST_CLASS", name: "First Class", desc: "Najvyššia trieda vozidla", image: "/assets/vehicle-first-class-v2.webp", tag: "First Class" },
-  { category: "XX7", name: "XXL", desc: vehicles[2].desc, image: vehicles[2].image, tag: vehicles[2].tag },
+  { category: "XXL", name: "XXL", desc: vehicles[2].desc, image: vehicles[2].image, tag: vehicles[2].tag },
 ] satisfies { category: RideCategory; name: string; desc: string; image: string; tag: string }[];
 const euros = new Intl.NumberFormat("sk-SK", { style: "currency", currency: "EUR" });
 type Props = {

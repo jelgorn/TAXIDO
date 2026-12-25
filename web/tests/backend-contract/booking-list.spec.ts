@@ -4,7 +4,7 @@ import { bookingFixture } from "../fixtures/booking.ts";
 import { quoteOwner } from "../fixtures/quote.ts";
 const id=(i:number)=>"55555555-5555-4555-8555-"+i.toString().padStart(12,"0");
 const cursor="A".repeat(39);
-function item(i=1,status="SEARCHING") {return {bookingId:id(i),quoteId:id(i+100),status,createdAt:"2026-01-01T00:00:00Z",vehicleCategory:["ECONOMY","BUSINESS","FIRST_CLASS","XX7"][(i-1)%4],currency:"EUR",grossTotal:10+i};}
+function item(i=1,status="SEARCHING") {return {bookingId:id(i),quoteId:id(i+100),status,createdAt:"2026-01-01T00:00:00Z",vehicleCategory:["ECONOMY","BUSINESS","FIRST_CLASS","XXL"][(i-1)%4],currency:"EUR",grossTotal:10+i};}
 async function fixture(page:Page) {
   const s={account:quoteOwner,roles:["CUSTOMER"],auth:200,fail:0,reads:[] as string[],posts:0,pending:null as Promise<void>|null,active:[item()],history:[] as ReturnType<typeof item>[],next:null as string|null,second:[] as ReturnType<typeof item>[]};
   await page.addInitScript(()=>localStorage.setItem("taxido.privacy-notice.v1",JSON.stringify({version:1,savedAt:Date.now()})));

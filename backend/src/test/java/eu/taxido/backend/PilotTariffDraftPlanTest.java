@@ -36,7 +36,7 @@ class PilotTariffDraftPlanTest {
     @CsvSource({"ECONOMY,2,4.07,5.00","ECONOMY,5,4.07,5.00","ECONOMY,10,8.13,10.00","ECONOMY,15,12.20,15.00",
             "BUSINESS,2,5.69,7.00","BUSINESS,5,5.69,7.00","BUSINESS,10,10.57,13.00","BUSINESS,15,15.85,19.50",
             "FIRST_CLASS,2,8.13,10.00","FIRST_CLASS,5,8.13,10.00","FIRST_CLASS,10,14.63,18.00","FIRST_CLASS,15,21.95,27.00",
-            "XX7,2,7.32,9.00","XX7,5,7.32,9.00","XX7,10,12.20,15.00","XX7,15,18.29,22.50"})
+            "XXL,2,7.32,9.00","XXL,5,7.32,9.00","XXL,10,12.20,15.00","XXL,15,18.29,22.50"})
     void configuredPilotRatesUseExistingCalculatorWithMinimumVatAndRounding(String category,String km,String net,String gross) throws Exception {
         var d=plan(RATES).stream().filter(r->r.vehicleCategory().equals(category)).findFirst().orElseThrow();
         var tariff=new TariffVersion(UUID.randomUUID(),d.versionNumber(),d.regionCode(),d.serviceType(),d.vehicleCategory(),d.currency(),

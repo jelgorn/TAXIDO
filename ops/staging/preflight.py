@@ -21,7 +21,7 @@ from private_config import PrivateFileError, open_private
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-SCHEMA_VERSION = 75
+SCHEMA_VERSION = 76
 
 
 class InvalidConfig(Exception):

@@ -15,7 +15,7 @@ import jakarta.persistence.Table;
 @Table(name = "vehicle", schema = "taxido")
 public class Vehicle {
     public enum Category {
-        ECONOMY(4), BUSINESS(4), FIRST_CLASS(3), XX7(7);
+        ECONOMY(4), BUSINESS(4), FIRST_CLASS(3), XXL(7);
         private final int maxPassengers;
         Category(int maxPassengers) { this.maxPassengers=maxPassengers; }
     }

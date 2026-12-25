@@ -8,7 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class VehicleCapacityTest {
     @ParameterizedTest
-    @CsvSource({"ECONOMY,4","BUSINESS,4","FIRST_CLASS,3","XX7,7"})
+    @CsvSource({"ECONOMY,4","BUSINESS,4","FIRST_CLASS,3","XXL,7"})
     void effectiveSeatsRespectPolicyAndPhysicalCapacity(Vehicle.Category category,int limit) {
         var fleetVehicle=new Vehicle("TEST012","Fixture","Eight",8,category,Instant.EPOCH);
         assertThat(fleetVehicle.passengerCapacity()).isEqualTo(8);

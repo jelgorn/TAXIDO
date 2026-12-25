@@ -61,7 +61,7 @@ class RideOptionsCoordinatorTest {
           {"category":"ECONOMY","grossTotal":20.00,"currency":"EUR","availability":"AVAILABILITY_UNKNOWN"},
           {"category":"BUSINESS","grossTotal":null,"currency":null,"availability":"UNPRICED"},
           {"category":"FIRST_CLASS","grossTotal":null,"currency":null,"availability":"UNPRICED"},
-          {"category":"XX7","grossTotal":null,"currency":null,"availability":"UNPRICED"}""") }
+          {"category":"XXL","grossTotal":null,"currency":null,"availability":"UNPRICED"}""") }
         val c = coordinator(this, transport, Offers { error("none") })
         c.routeChanged(routeA); runCurrent()
         c.routeChanged(routeB); runCurrent()

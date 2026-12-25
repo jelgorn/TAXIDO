@@ -1,7 +1,7 @@
 import { routes } from "./bratislava.json";
 
 export const cars = [
-  { name: "Comfort", description: "Na každodenné cesty", image: "comfort", rate: 1 },
+  { name: "Economy", description: "Na každodenné cesty", image: "economy", rate: 1 },
   { name: "Business", description: "Na pracovné stretnutia", image: "business", rate: 1.35 },
   { name: "First Class", description: "Na výnimočné príležitosti", image: "first-class", rate: 1.9 },
   { name: "XXL", description: "Pre skupiny a batožinu", image: "xxl", rate: 1.6 },

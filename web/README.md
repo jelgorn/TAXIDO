@@ -41,8 +41,8 @@ musia patriť tej istej schválenej doméne. [Kontrakt](../docs/architecture/cus
 ## Úvodná stránka, podpora a vodiči
 
 Úvod je v `src/features/landing/`; jeho trasy a ceny sú ilustračné, objednáva sa až na `/jazda`. Kontakt
-podpory a nahlasovanie chýb idú cez `mailto` z `src/lib/support.ts` (`SUPPORT_EMAIL` je pred spustením
-nutné nahradiť). Vodič si vytvorí bežný účet a z `/pre-vodicov` pošle e-mailom ID účtu; ADMIN ho založí cez
+podpory a nahlasovanie chýb idú cez `mailto` z `src/lib/support.ts` (`SUPPORT_EMAIL`; obe Android
+appky majú rovnakú adresu v `gradle.properties`). Vodič si vytvorí bežný účet a z `/pre-vodicov` pošle e-mailom ID účtu; ADMIN ho založí cez
 `POST /api/v1/admin/drivers`. Účty s rolou `DRIVER` web do objednávky nepustí (obmedzenie rozhrania, nie
 backendu).
 

@@ -18,7 +18,7 @@ final class BookingListBrowserFixture {
         if(!"yes".equals(System.getenv("TAXIDO_NEXT_BOOKING_LIFECYCLE")) || seeded) throw new IllegalStateException("Fresh isolated discovery fixture required");
         var clock=app.getBean(PublicRideOptionsBrowserFixture.FixtureClock.class);
         var route=new RouteRequest(new RouteRequest.Point(new BigDecimal("48.1"),new BigDecimal("17.1")),new RouteRequest.Point(new BigDecimal("48.2"),new BigDecimal("17.2")));
-        var categories=new String[]{"ECONOMY","BUSINESS","FIRST_CLASS","XX7"};
+        var categories=new String[]{"ECONOMY","BUSINESS","FIRST_CLASS","XXL"};
         // Newer than earlier expired-quote scenarios, so the frozen clock ties the first active page.
         clock.now=clock.instant().plusSeconds(400);
         for(int i=0;i<42;i++) {

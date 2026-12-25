@@ -48,7 +48,7 @@ Priložený `design-tokens.reference.json` je snapshot **referenčného** C2 var
 5. **QA-01** medzi web, Customer Android a Driver Android: svetlý/tmavý režim, 320–1440 web viewporty, 360/384 dp Android, 200 % font, dlhé adresy, IME, accessibility a screenshot pred/po.
 6. **R1 backend návrhy sú oddelené od UI refactoringu**: plánované jazdy, CARD/3DS/capture/refund, guest pricing, customer tracking/ETA a rozšírené fleet tvrdenia sú aktuálne **GAP**, nie funkčné API.
 
-**Autorita:** existujúci Spring controller + DTO + integration test majú prednosť pred HTML prototypom. UI nesmie počítať cenu, meniť business status lokálne, vytvárať fake ETA či kartovú platbu. Pre aktuálne dáta: `COMPLETED` ≠ `PAID`, `SEARCHING` ≠ `ASSIGNED`; quote vyžaduje CUSTOMER identitu; typy kategórií sú `ECONOMY / BUSINESS / FIRST_CLASS / XX7`; server quote neobsahuje road polyline.
+**Autorita:** existujúci Spring controller + DTO + integration test majú prednosť pred HTML prototypom. UI nesmie počítať cenu, meniť business status lokálne, vytvárať fake ETA či kartovú platbu. Pre aktuálne dáta: `COMPLETED` ≠ `PAID`, `SEARCHING` ≠ `ASSIGNED`; quote vyžaduje CUSTOMER identitu; typy kategórií sú `ECONOMY / BUSINESS / FIRST_CLASS / XXL`; server quote neobsahuje road polyline.
 
 ## Git a rollout
 

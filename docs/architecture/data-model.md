@@ -56,6 +56,7 @@ Typy, presné názvy constraints/indexov, delete actions a oprávnenia určuje S
 | V71 | Platba iba kartou: CHECK constraints prijímajú len CARD, zaniká V36 guard hotovosti a `legacy_cash_booking`. Dáta sa nemažú; prípadný hotovostný riadok migráciu zastaví. |
 | V74 | Samoregistrácia vodiča: `driver_registration`, referencie na súbory mimo DB a funkcia prideľujúca rolu DRIVER iba k dokončenému profilu |
 | V75 | GoPay: neodoslaný CAPTURE/VOID/REFUND prečká dlhý výpadok, úplný refund mimo TAXIDO sa premietne z overenej observácie, index pomalých STATUS čítaní |
+| V76 | Kategória `XX7` sa volá `XXL` v stĺpcoch, CHECK constraints aj uložených JSON snapshotoch. Ceny, časy a identity sa nemenia; guardy nemenných riadkov sú vypnuté iba počas tejto migrácie |
 
 Kandidát V52 nahrádza telá `taxido.cleanup_payment_intents` a `taxido.reserve_staging_sandbox_quote` pri zachovaní vlastníkov, ACL, podpisov funkcií a auditu. Fyzické väzby k intentu zahŕňajú jeho eventy, booking, payment record, GoPay payment a reconcile request. GoPay operácie, observations, audity, notification buckets a sandbox rezervácie sú odvodené cez provider parent alebo jeho identitu. Booking sa kontroluje aj cez spoločný quote. Sandbox approval môže rezervovať quote bez priameho FK na quote alebo intent. Cleanup pri `READ COMMITTED` kontroluje oba identifikátory pod zdieľaným zámkom. Admission získa write lock pred riadkom approval a budgetom a po zápise overí všetky tri termíny. Všetky existujúce constraints a triggery ostávajú v platnosti. [Finálne overenie](../STATUS.md).
 

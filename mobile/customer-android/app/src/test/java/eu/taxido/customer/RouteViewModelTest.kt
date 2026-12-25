@@ -286,7 +286,7 @@ class RouteViewModelTest {
         val api = CustomerApi(); val deferred = CompletableDeferred<String>()
         api.respond = { _, _ -> withContext(NonCancellable) { deferred.await() } }
         val (auth, model) = model(api); runCurrent(); ready(model); model.price(); runCurrent()
-        model.category(VehicleCategory.XX7)
+        model.category(VehicleCategory.XXL)
         auth.logout(); api.identity = customer.copy(accountId = java.util.UUID.randomUUID()); auth.login("other@example.test", "synthetic-password"); runCurrent()
         deferred.complete(quoteBody(now = Instant.now())); runCurrent()
         assertNull(model.state.value.quote); assertNull(model.state.value.draft.pickup); assertFalse(model.state.value.busy)

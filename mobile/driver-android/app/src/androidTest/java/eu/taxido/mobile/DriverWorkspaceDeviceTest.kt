@@ -101,6 +101,8 @@ class DriverWorkspaceDeviceTest {
         compose.openDriverSection("Účet")
         compose.onNodeWithText("Pomoc a podpora").reveal().performClick()
         compose.onNodeWithText("Kontakt pri jazde").assertIsDisplayed()
+        compose.onNodeWithText("Kontaktovať podporu").reveal().assertHasClickAction()
+        compose.onNodeWithText(BuildConfig.SUPPORT_EMAIL).assertExists()
         compose.assertNoDriverNavigation()
         back()
         waitText("Testovací vodič")

@@ -3,7 +3,7 @@ import { ApiError } from "./client.ts";
 import type { Point, QuoteRequest } from "./contracts.ts";
 import { routeGeometry } from "../../features/route/polyline.ts";
 
-export const categories = ["ECONOMY", "BUSINESS", "FIRST_CLASS", "XX7"] as const;
+export const categories = ["ECONOMY", "BUSINESS", "FIRST_CLASS", "XXL"] as const;
 export const MAX_ESTIMATE_TTL_MS = 120_000;
 export type RideCategory = QuoteRequest["vehicleCategory"];
 export type Availability = "UNPRICED" | "SERVICE_NOT_READY" | "NO_NEARBY_DRIVER" | "AVAILABILITY_UNKNOWN" | "CANDIDATE_DETECTED";

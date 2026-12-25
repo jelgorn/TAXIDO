@@ -9,5 +9,3 @@ taxido.debug.google.enabled=false
 taxido.debug.google.key=
 taxido.release.google.enabled=false
 taxido.release.google.key=
-# Real support mailbox shown in the app. Empty hides "Kontaktovať podporu".
-taxido.support.email=

@@ -23,7 +23,7 @@ test("empty ACTIVE/HISTORY are server results; 20 limit, no automatic polling, s
   s.flow.select("HISTORY");await tick();assert.equal(scope,"HISTORY");assert.deepEqual(s.flow.snapshot().items,[]);s.flow.more();await tick();assert.equal(s.calls(),2);
 });
 test("opaque pages, same createdAt ordering, all categories and cross-page ID deduplication",async t=>{
-  const s=await setup(t,async(_o,_s,c)=>c?{items:[item(2),{...item(3),vehicleCategory:"FIRST_CLASS"},{...item(4),vehicleCategory:"XX7"}],nextCursor:null}:{items:[item(1),{...item(2),vehicleCategory:"BUSINESS"}],nextCursor:cursor});
+  const s=await setup(t,async(_o,_s,c)=>c?{items:[item(2),{...item(3),vehicleCategory:"FIRST_CLASS"},{...item(4),vehicleCategory:"XXL"}],nextCursor:null}:{items:[item(1),{...item(2),vehicleCategory:"BUSINESS"}],nextCursor:cursor});
   s.flow.more();s.flow.more();await tick();assert.equal(s.calls(),2);assert.deepEqual(s.flow.snapshot().items.map(i=>i.bookingId),[1,2,3,4].map(id));assert.equal(s.flow.snapshot().nextCursor,null);s.flow.more();assert.equal(s.calls(),2);
 });
 test("single flight across tab switch and stale response cannot restore old scope",async t=>{

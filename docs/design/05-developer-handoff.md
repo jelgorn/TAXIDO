@@ -61,7 +61,7 @@ zachováva `FLAG_SECURE`.
 - **Verejný náhľad ceny:** `POST /api/v1/public/ride-options` (štyri odhady kategórií). Záväzná cena je owner-scoped `POST /api/v1/quotes` iba pre vybranú kategóriu; zmena ceny vyžaduje nové potvrdenie.
 - **Platba:** nové objednávky sú iba `CARD` cez GoPay (preautorizácia → capture); hotovosť neexistuje. Transport, worker a checkout sú predvolene **OFF**.
 - **Realtime a tracking:** existuje SSE `/api/v1/realtime/customer/stream`, `GET /bookings/{id}/assignment` a `/driver-location`. Zákaznícke ETA príchodu vodiča ani produkčný daňový doklad neexistujú. Zrušenie zákazníkom je možné iba v `SEARCHING`.
-- **Kategórie:** `ECONOMY`, `BUSINESS`, `FIRST_CLASS`, `XX7`.
+- **Kategórie:** `ECONOMY`, `BUSINESS`, `FIRST_CLASS`, `XXL`.
 
 ## 5. Existuje vs. otvorené release gates
 

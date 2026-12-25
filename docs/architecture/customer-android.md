@@ -216,7 +216,7 @@ označí ako výsledok čítania a nepotvrdí pôvodnú mutáciu. Samotné ulož
 - Nedostupná relácia (`UNAVAILABLE`) sa v popredí overuje sama s backoffom 2–30 s. Ak refresh požiadavka preukázateľne
   neodišla zo zariadenia, token ostáva `READY`; po odoslanej požiadavke bez odpovede platí `ROTATION_UNCERTAIN`.
 - Overenie pôvodnej objednávky sa po prechodnej chybe zopakuje najviac šesťkrát; ďalšie kolo spustí návrat do popredia.
-- Podpora je iba e-mail z build property `taxido.support.email`. Bez adresy sa kontakt neponúka. Priložiť sa dá len ID jazdy.
+- Podpora je iba e-mail z `taxido.support.email` v `gradle.properties` (rovnako v Driver appke). Bez adresy sa kontakt neponúka. Priložiť sa dá len ID jazdy.
 
 ## 6. Trasa, kategória a serverový quote
 
@@ -233,8 +233,8 @@ akciu. Cestný routing, tarifu, výslednú cenu a platnosť určuje Spring Prici
 Platný quote neposkytuje rezerváciu vodiča.
 
 INT-04: v kroku výberu kategórie `RouteViewModel` pošle pre potvrdenú trasu jednu verejnú požiadavku `POST /api/v1/public/ride-options`
-(cez `MobileHttpApi`, bez Authorization a bez cookies) a dostane orientačné ceny štyroch kategórií (ECONOMY = Economy, BUSINESS, FIRST_CLASS,
-XX7 = XXL). `RideOptionsCoordinator` drží najviac jednu požiadavku, zahadzuje neskoré odpovede podľa revízie trasy a nič neopakuje sám.
+(cez `MobileHttpApi`, bez Authorization a bez cookies) a dostane orientačné ceny štyroch kategórií (ECONOMY, BUSINESS, FIRST_CLASS,
+XXL). `RideOptionsCoordinator` drží najviac jednu požiadavku, zahadzuje neskoré odpovede podľa revízie trasy a nič neopakuje sám.
 Záväzný quote sa naďalej vyžiada len pre vybranú kategóriu existujúcim `POST /api/v1/quotes`; ak sa jeho cena líši od odhadu, zákazník ju musí
 explicitne potvrdiť skôr, než ho kontextové CTA pustí do checkoutu. Zmena trasy zneplatní odhady aj quote, zmena kategórie len quote. Ak sú odhady
 nedostupné (vypnuté, offline, odmietnuté), ostáva pôvodný výber kategórie a quote bez porovnania ceny. Odhad nie je ponuka ani rezervácia vodiča.

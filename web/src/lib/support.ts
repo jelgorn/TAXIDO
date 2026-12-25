@@ -1,5 +1,5 @@
-// TODO(operator): replace the placeholder with the real support mailbox before launch.
-export const SUPPORT_EMAIL = "podpora@example.invalid";
+// The public support mailbox, confirmed by the operator.
+export const SUPPORT_EMAIL = "satan.sebast@gmail.com";
 
 export function supportMail(subject: string, body?: string) {
   return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}` + (body ? `&body=${encodeURIComponent(body)}` : "");
