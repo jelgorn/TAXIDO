@@ -12,6 +12,9 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -20,7 +23,12 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import javax.imageio.ImageIO;
 
+import eu.taxido.backend.drivers.application.DriverException;
+import eu.taxido.backend.drivers.application.DriverRegistration;
+import eu.taxido.backend.drivers.application.DriverRegistration.Kind;
 import eu.taxido.backend.drivers.application.DriverService;
+import eu.taxido.backend.drivers.infrastructure.DriverFileStore;
+import eu.taxido.backend.drivers.repository.DriverRegistrationRepository;
 import eu.taxido.backend.identity.infrastructure.IdentityEmailDispatcher;
 import eu.taxido.backend.identity.infrastructure.VerificationCodes;
 import org.flywaydb.core.Flyway;
@@ -40,6 +48,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -49,7 +59,11 @@ import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 
 /** Self-service driver profile with synthetic data and synthetic images only. */
 @Testcontainers
@@ -87,6 +101,8 @@ class DriverRegistrationIntegrationTest {
     @Autowired private ObjectMapper mapper;
     @Autowired private IdentityEmailDispatcher dispatcher;
     @Autowired private DriverService drivers;
+    @Autowired private DriverRegistration registration;
+    @MockitoSpyBean private DriverRegistrationRepository registrations;
     @MockitoSpyBean private VerificationCodes codes;
     @MockitoBean private JavaMailSender mail;
     @LocalServerPort private int port;
@@ -225,6 +241,97 @@ class DriverRegistrationIntegrationTest {
         Files.delete(saved.getFirst());
     }
 
+    @Test void aRolledBackReplacementKeepsTheOldDocumentAndLeavesNoFile() throws Exception {
+        String token=verified("rollback@example.test");
+        assertThat(upload(token,"LICENCE_FRONT",image("jpeg",600,400),"image/jpeg").statusCode()).isEqualTo(200);
+        var before=stored();
+        doThrow(new org.springframework.dao.DataAccessResourceFailureException("synthetic")).when(registrations)
+                .file(any(),eq(Kind.LICENCE_FRONT),any(),any());
+        var failed=upload(token,"LICENCE_FRONT",image("jpeg",800,600),"image/jpeg");
+        assertThat(failed.statusCode()).isEqualTo(503);
+        assertThat(failed.body()).doesNotContain("synthetic");
+        assertThat(stored()).isEqualTo(before);
+        assertThat(width(token,"LICENCE_FRONT")).isEqualTo(600);
+        org.mockito.Mockito.doCallRealMethod().when(registrations).file(any(),any(),any(),any());
+        assertThat(upload(token,"LICENCE_FRONT",image("jpeg",800,600),"image/jpeg").statusCode()).isEqualTo(200);
+        assertThat(stored()).hasSize(1).doesNotContainAnyElementsOf(before);
+        assertThat(width(token,"LICENCE_FRONT")).isEqualTo(800);
+    }
+
+    @Test void aCommitThatReachedTheDatabaseButFailedForTheBackendNeverLosesTheReferencedFile() throws Exception {
+        String token=verified("unknown.commit@example.test");
+        doAnswer(call -> {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCommit() { throw new IllegalStateException("synthetic lost acknowledgement"); }
+            });
+            return call.callRealMethod();
+        }).when(registrations).file(any(),any(),any(),any());
+        assertThat(upload(token,"LICENCE_BACK",image("jpeg",640,480),"image/jpeg").statusCode()).isEqualTo(500);
+        assertThat(width(token,"LICENCE_BACK")).isEqualTo(640);
+        org.mockito.Mockito.doCallRealMethod().when(registrations).file(any(),any(),any(),any());
+        assertThat(upload(token,"LICENCE_BACK",image("jpeg",700,480),"image/jpeg").statusCode()).isEqualTo(200);
+        assertThat(stored()).hasSize(1);
+        assertThat(width(token,"LICENCE_BACK")).isEqualTo(700);
+    }
+
+    @Test void aConnectionLostDuringTheUploadStoresNothingAndTheRetryWorks() throws Exception {
+        String token=verified("lost@example.test");
+        byte[] photo=image("jpeg",900,700);
+        try(var socket=new java.net.Socket("127.0.0.1",port)) {
+            socket.getOutputStream().write(("PUT "+BASE+"/files/VEHICLE HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: image/jpeg\r\n"
+                    +"Authorization: Bearer "+token+"\r\nContent-Length: "+photo.length+"\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            socket.getOutputStream().write(photo,0,photo.length/2);
+        }
+        assertThat(body(send("GET",BASE,null,null,token)).get("files").size()).isZero();
+        assertThat(upload(token,"VEHICLE",photo,"image/jpeg").statusCode()).isEqualTo(200);
+        assertThat(stored()).hasSize(1);
+        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.driver_registration_file",Integer.class)).isOne();
+    }
+
+    @Test void cleanupRemovesOnlyOldUnreferencedFilesLeftByARestart() throws Exception {
+        String token=verified("orphans@example.test");
+        assertThat(upload(token,"VEHICLE",image("jpeg",600,600),"image/jpeg").statusCode()).isEqualTo(200);
+        Path referenced=stored().getFirst();
+        // What a backend killed before the rename, before the commit and before the removal of a replaced file leaves.
+        Path interrupted=aged(UUID.randomUUID()+".part",25), orphan=aged(UUID.randomUUID().toString(),25);
+        Path uploading=aged(UUID.randomUUID()+".part",23), uncommitted=aged(UUID.randomUUID().toString(),23);
+        Path foreign=aged("lost+found.txt",999);
+        Files.setLastModifiedTime(referenced,FileTime.from(Instant.now().minus(Duration.ofDays(400))));
+        assertThat(registration.removeOrphanedFiles()).isEqualTo(2);
+        assertThat(stored()).containsExactlyInAnyOrder(referenced,uploading,uncommitted,foreign).doesNotContain(interrupted,orphan);
+        assertThat(width(token,"VEHICLE")).isEqualTo(600);
+
+        // Without an answer from the database nothing is removed.
+        Files.setLastModifiedTime(uncommitted,FileTime.from(Instant.now().minus(Duration.ofDays(2))));
+        doThrow(new org.springframework.dao.DataAccessResourceFailureException("synthetic")).when(registrations).referenced(any());
+        assertThatThrownBy(registration::removeOrphanedFiles).isInstanceOf(DataAccessException.class);
+        assertThat(stored()).contains(uncommitted,referenced);
+    }
+
+    @Test void aLostFileIsAskedForAgainAndUnavailableStorageIsReported() throws Exception {
+        String token=verified("missing@example.test");
+        for(Kind kind:Kind.values()) assertThat(upload(token,kind.name(),image("jpeg",500,500),"image/jpeg").statusCode()).isEqualTo(200);
+        assertThat(json("PUT",BASE+"/personal",Map.of("firstName","A","lastName","B","phone","+421900000000",
+                "acceptedTerms",true),token).statusCode()).isEqualTo(200);
+        assertThat(json("PUT",BASE+"/vehicle",Map.of("brand","A","model","B","year",2020,"color","C",
+                "plate","BA000AA","seats",4),token).statusCode()).isEqualTo(200);
+        UUID lost=runtime.queryForObject("SELECT file_id FROM taxido.driver_registration_file WHERE kind='LICENCE_BACK'",UUID.class);
+        Files.delete(files.resolve(lost.toString()));
+        var view=body(send("GET",BASE,null,null,token)).get("files");
+        assertThat(view.has("LICENCE_BACK")).isFalse();
+        assertThat(view.size()).isEqualTo(3);
+        assertThat(send("POST",BASE+"/complete",null,null,token).body()).contains("REGISTRATION_INCOMPLETE");
+        assertThat(upload(token,"LICENCE_BACK",image("jpeg",500,500),"image/jpeg").statusCode()).isEqualTo(200);
+        assertThat(send("POST",BASE+"/complete",null,null,token).statusCode()).isEqualTo(200);
+
+        Path occupied=Files.writeString(files.resolve("not-a-directory"),"synthetic");
+        assertThatThrownBy(() -> new DriverFileStore(occupied.toString()).write(UUID.randomUUID(),new byte[]{1}))
+                .isInstanceOfSatisfying(DriverException.class,failure -> {
+                    assertThat(failure.code()).isEqualTo("STORAGE_UNAVAILABLE");
+                    assertThat(failure.getMessage()).doesNotContain(occupied.toString());
+                });
+    }
+
     @Test void inputIsValidated() throws Exception {
         String token=verified("input@example.test");
         assertThat(json("PUT",BASE+"/personal",Map.of("firstName","A","lastName","B","phone","0900 000 000",
@@ -250,6 +357,19 @@ class DriverRegistrationIntegrationTest {
     }
     private List<String> roles() {
         return runtime.queryForList("SELECT role FROM taxido.identity_account_role ORDER BY role",String.class);
+    }
+    private int width(String token,String kind) throws Exception {
+        try(var client=HttpClient.newHttpClient()) {
+            var response=client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+BASE+"/files/"+kind))
+                    .header("Authorization","Bearer "+token).build(),HttpResponse.BodyHandlers.ofByteArray());
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(response.headers().firstValue("Cache-Control")).hasValue("no-store");
+            return ImageIO.read(new ByteArrayInputStream(response.body())).getWidth();
+        }
+    }
+    private static Path aged(String name,int hours) throws IOException {
+        Path file=Files.writeString(files.resolve(name),"synthetic");
+        return Files.setLastModifiedTime(file,FileTime.from(Instant.now().minus(Duration.ofHours(hours))));
     }
     private static List<Path> stored() throws IOException {
         try(var list=Files.list(files)) { return list.toList(); }
