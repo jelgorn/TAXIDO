@@ -106,9 +106,9 @@ vykreslený pri pauze, čo systém nezaručuje. `FLAG_SECURE` sa nepoužíva.
 
 | Vlastník | Stav a životnosť |
 |---|---|
-| Shell a Activity ViewModels | Navigácia, formuláre, profil, draft, quote, zoznam a detail sú v pamäti. Activity ViewModels môžu prežiť rekonfiguráciu, ale opätovná validácia relácie napríklad resetuje profilový formulár a načíta profil znova. Po smrti procesu vznikne nový shell na HOME a najprv rozhodne bootstrap relácie. |
+| Shell a Activity ViewModels | Navigácia, formuláre, profil, draft, quote, zoznam a detail sú v pamäti. Activity ViewModels môžu prežiť rekonfiguráciu, ale opätovná validácia relácie napríklad resetuje profilový formulár a načíta profil znova. Po smrti procesu vznikne nový shell na HOME a najprv rozhodne bootstrap relácie. Neúplná trasa sa obnoví z úložiska draftu, cena nikdy. |
 | Compose | Dialógy a rozpracovaná požiadavka o permission používajú lokálne `remember`. Presná kamera route mapy sa zámerne nedáva do Bundle cez saveable camera helper. |
-| Privátne úložiská | Refresh záznam a booking zámer sú oddelené trvalé záznamy. Zámer neobnovuje draft, quote UI ani poslednú destináciu. |
+| Privátne úložiská | Refresh záznam a booking zámer sú oddelené trvalé záznamy. Zámer neobnovuje draft, quote UI ani poslednú destináciu. Samostatný šifrovaný draft trasy na účet drží najviac 24 h súradnice, ich pôvod, Place ID a kategóriu (bez názvov, adries a cien); po vzniku objednávky a po odhlásení sa maže. |
 | Spring | Identita a roly, profil, quote, objednávka, jej stav, priradenie a dostupný tracking bod. |
 
 Compose volá akcie modelov a renderuje loading, empty, error, stale alebo potvrdený stav podľa toku.
@@ -208,6 +208,15 @@ načítajú vlastný profil po prihlásení. [ProfileRepository](../../mobile/cu
 volá GET/POST/PATCH `/api/v1/customers/me`, overuje vlastníka a rozlišuje chýbajúci profil
 od výpadku. Pri vybraných neistých výsledkoch uloženia vykoná GET, zobrazené serverové dáta
 označí ako výsledok čítania a nepotvrdí pôvodnú mutáciu. Samotné uloženie automaticky neopakuje.
+
+### Automatická obnova po výpadku
+
+- Domov rozlišuje prebiehajúce overenie, potvrdenú neprítomnosť aktívnej jazdy a neúspešné načítanie. Zlyhané čítanie
+  zoznamu sa opakuje s backoffom (rešpektuje `Retry-After`); bez zdravej SSE sa zobrazená aktívna jazda číta priebežne.
+- Nedostupná relácia (`UNAVAILABLE`) sa v popredí overuje sama s backoffom 2–30 s. Ak refresh požiadavka preukázateľne
+  neodišla zo zariadenia, token ostáva `READY`; po odoslanej požiadavke bez odpovede platí `ROTATION_UNCERTAIN`.
+- Overenie pôvodnej objednávky sa po prechodnej chybe zopakuje najviac šesťkrát; ďalšie kolo spustí návrat do popredia.
+- Podpora je iba e-mail z build property `taxido.support.email`. Bez adresy sa kontakt neponúka. Priložiť sa dá len ID jazdy.
 
 ## 6. Trasa, kategória a serverový quote
 

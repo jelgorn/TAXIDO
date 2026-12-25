@@ -11,7 +11,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import eu.taxido.customer.BuildConfig
 import eu.taxido.customer.app.CustomerDestination
+import eu.taxido.customer.core.ui.SupportContact
 import eu.taxido.customer.core.ui.design.*
 import eu.taxido.customer.core.ui.message
 
@@ -46,7 +48,7 @@ fun AccountOverview(state: ProfileState, open: (CustomerDestination) -> Unit, lo
 
 @Composable
 fun CustomerAccountPage(destination: CustomerDestination, back: () -> Unit,
-    notificationControls: (@Composable () -> Unit)? = null) {
+    notificationControls: (@Composable () -> Unit)? = null, rideId: java.util.UUID? = null) {
     val context = LocalContext.current
     val title = when (destination) {
         CustomerDestination.NOTIFICATIONS -> "Upozornenia"
@@ -75,6 +77,8 @@ fun CustomerAccountPage(destination: CustomerDestination, back: () -> Unit,
                     Faq("Ako objednám jazdu?", "Vyberte cieľ a miesto nástupu, skontrolujte kategóriu a cenu. Objednávku potvrdí služba až po autorizácii karty cez GoPay.")
                     Faq("Čo ak sa preruší pripojenie?", "Otvorte Moje jazdy alebo Overiť objednávku na Domove. Najprv načítajte stav pôvodnej objednávky, aby nevznikla druhá.")
                     Faq("Ako zruším hľadanie vodiča?", "V detaile hľadanej jazdy zvoľte Zrušiť jazdu. Po prijatí vodičom už zrušenie nemusí byť dostupné.")
+                    if (BuildConfig.SUPPORT_EMAIL.isEmpty()) Text("E-mail podpory zatiaľ nie je nastavený.", color = LocalTaxidoColors.current.mutedForeground)
+                    else SupportContact(rideId)
                 }
             }
         }

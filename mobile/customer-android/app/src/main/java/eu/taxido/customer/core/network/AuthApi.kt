@@ -5,7 +5,9 @@ import eu.taxido.customer.core.model.Tokens
 
 enum class Failure { BAD_REQUEST, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, UNPROCESSABLE, RATE_LIMITED, UNAVAILABLE, NETWORK, PROTOCOL, STORAGE, STALE }
 
-class AuthException(val failure: Failure, val code: String? = null, val retryAfterMillis: Long = 0) : Exception(failure.name)
+class AuthException(val failure: Failure, val code: String? = null, val retryAfterMillis: Long = 0,
+    /** True only when no byte of the request can have reached the server. */
+    val unsent: Boolean = false) : Exception(failure.name)
 
 interface AuthApi {
     suspend fun login(email: String, password: String, epoch: Long): Tokens

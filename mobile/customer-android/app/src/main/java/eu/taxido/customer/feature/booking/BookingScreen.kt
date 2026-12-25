@@ -99,6 +99,7 @@ fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState,
             TaxidoFormFeedback(if (it == Failure.STORAGE) "Uložená objednávka sa nedá overiť, preto teraz nemôžete objednať ďalšiu. Skontrolujte Moje jazdy alebo kontaktujte podporu. Odinštalovanie aplikácie objednávku nezruší."
                 else if (state.code == "QUOTE_EXPIRED") "Cenová ponuka už neplatí. Vráťte sa na trasu a vyžiadajte novú cenu."
                 else it.message(), TaxidoFeedbackTone.ERROR)
+            if (it == Failure.STORAGE) eu.taxido.customer.core.ui.SupportContact()
         }
         // The outcome mark sits above its explanation. An order without a known payment result is still being verified.
         (state.payment?.illustration() ?: R.drawable.illustration_payment_pending.takeIf { state.payment == null && state.pending != null })

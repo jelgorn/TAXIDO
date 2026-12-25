@@ -20,7 +20,9 @@ data class RouteState(val draft: RouteDraft = RouteDraft(), val target: String =
     val quote: QuoteView? = null, val knownQuoteId: UUID? = null, val expired: Boolean = false, val message: String? = null, val epoch: Long = -1,
     val quoteFailure: Failure? = null, val quoteFailureCode: String? = null,
     val homeLocation: HomeLocation = HomeLocation(), val pendingMapPoint: RoutePoint? = null,
-    val picking: Boolean = false, val cameraRequest: Long = 0, val checkoutRequested: Boolean = false) {
+    val picking: Boolean = false, val cameraRequest: Long = 0, val checkoutRequested: Boolean = false,
+    /** The draft came back from storage and was not edited since. */
+    val restored: Boolean = false) {
     val editingDraft get() = draft
 }
 
@@ -34,7 +36,11 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
     places: PlaceSearchProvider, private val location: CustomerLocationProvider,
     rideOptions: eu.taxido.customer.feature.rideoptions.RideOptionsClient? = null,
     private val addresses: AddressResolver? = null,
+    private val drafts: RouteDraftStore? = null,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
     private val now: () -> Instant = Instant::now) : ViewModel() {
+    /** Draft reads and writes run one at a time, in the order they were asked for. */
+    private val storage = io.limitedParallelism(1)
     private val mutable = MutableStateFlow(RouteState())
     val state = mutable.asStateFlow()
     val session = auth.state
@@ -62,16 +68,49 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
         viewModelScope.launch {
             auth.state.collect { session ->
                 // Same-identity refresh may temporarily hide UI but does not restore another owner's draft.
+                // Signing out removes the stored route of the account that was signed in here.
+                if (session.status == SessionStatus.LOGGING_OUT || session.logoutResult != null) signedIn?.let { signedIn = null; forget(it) }
                 if (session.epoch != mutable.value.epoch || session.identity?.accountId?.let { it != owner } == true) {
                     cancelAll(); owner = session.identity?.accountId
                     mutable.value = RouteState(epoch = session.epoch)
                 }
-                if (session.status == SessionStatus.AUTHENTICATED) owner = session.identity?.accountId
-                else if (!session.status.keepsOwner) {
+                if (session.status == SessionStatus.AUTHENTICATED) {
+                    owner = session.identity?.accountId
+                    signedIn = owner
+                    restoreDraft()
+                } else if (!session.status.keepsOwner) {
                     cancelAll(); owner = null; mutable.value = RouteState(epoch = session.epoch)
                 }
             }
         }
+    }
+    private var restoredFor: Long? = null
+    private var signedIn: UUID? = null
+    private fun restoreDraft() {
+        val store = drafts ?: return
+        val account = owner ?: return
+        val epoch = mutable.value.epoch
+        if (restoredFor == epoch) return
+        restoredFor = epoch
+        viewModelScope.launch {
+            val saved = withContext(storage) { store.load(account) } ?: return@launch
+            val current = mutable.value
+            if (current.epoch != epoch || owner != account || current.draft != RouteDraft()) return@launch
+            // Names are not stored; they are read again from the coordinates.
+            fun named(point: RoutePoint?) = point?.copy(label = FOUND_PLACE)
+            mutable.value = current.copy(restored = true, draft = current.draft.copy(pickup = named(saved.pickup),
+                dropoff = named(saved.dropoff), vehicleCategory = saved.vehicleCategory, revision = current.draft.revision + 1))
+            listOfNotNull(saved.pickup, saved.dropoff).forEach { nameFoundPlace(it.coordinates) }
+        }
+    }
+    private fun remember(draft: RouteDraft) {
+        val store = drafts ?: return
+        val account = owner ?: return
+        viewModelScope.launch(storage) { store.save(account, draft) }
+    }
+    private fun forget(account: UUID) {
+        val store = drafts ?: return
+        viewModelScope.launch(storage) { store.clear(account) }
     }
     private fun cancelAll() { generation++; quoteJob?.cancel(); expiryJob?.cancel(); homeExpiry?.cancel(); cancelInput(); coordinator?.routeChanged(null) }
     fun cancelInput() {
@@ -90,7 +129,8 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
         if (!keepSearch) cancelInput()
         val target = mutable.value.target.takeIf { candidate -> draft.entries().any { it.id == candidate } } ?: "pickup"
         mutable.value = mutable.value.copy(draft = draft, target = target, quote = null, knownQuoteId = null, expired = false,
-            busy = false, message = null, quoteFailure = null, quoteFailureCode = null)
+            busy = false, message = null, quoteFailure = null, quoteFailureCode = null, restored = false)
+        remember(draft)
     }
     fun target(id: String) {
         val current = mutable.value
@@ -187,6 +227,8 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
     }
     fun category(value: VehicleCategory) { change(mutable.value.draft.category(value)) }
     fun bookingCreated(quoteId: UUID) {
+        // The order exists now, also when it was confirmed after a restart that no longer holds its quote.
+        owner?.let(::forget)
         if (mutable.value.quote?.quoteId != quoteId) return
         expiryJob?.cancel()
         coordinator?.dropOffer() // the used quote must not stay bookable on the vehicle panel
