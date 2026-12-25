@@ -239,6 +239,18 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
             api.stream(cursor, access, current, opened, heartbeat, frame)
         }
 
+    /** Registration and recovery before a session exists; nothing is stored and the session state is untouched. */
+    suspend fun anonymous(path: String, body: String) {
+        val expected = synchronized(guard) { epoch }
+        http { api.anonymous(path, body, expected) }
+    }
+
+    suspend fun upload(path: String, jpeg: ByteArray, expectedEpoch: Long, progress: (Float) -> Unit): String =
+        authorized("PUT", expectedEpoch) { access, epoch -> api.upload(path, jpeg, access, epoch, progress) }
+
+    suspend fun registrationImage(path: String, expectedEpoch: Long): ByteArray =
+        authorized("GET", expectedEpoch) { access, epoch -> api.registrationImage(path, access, epoch) }
+
     suspend fun profileImage(expectedEpoch: Long): ByteArray = authorized("GET", expectedEpoch, send = api::profileImage)
 
     internal suspend fun requestOptionalGet(path: String, expectedEpoch: Long): String =

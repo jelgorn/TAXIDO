@@ -227,7 +227,7 @@ class DriverScreenDeviceTest {
                 DriverPage.HISTORY -> "História"
                 else -> "Účet"
             })
-            if (page == DriverPage.HELP) compose.onNodeWithText("Pomoc").performScrollTo().performClick()
+            if (page == DriverPage.HELP) compose.onNodeWithText("Pomoc a podpora").performScrollTo().performClick()
             compose.onNode(hasText(when (page) {
                 DriverPage.EARNINGS -> "Zárobky"
                 DriverPage.HISTORY -> "História jázd"
@@ -253,7 +253,7 @@ class DriverScreenDeviceTest {
             compose.runOnIdle { width=w;font=f;ui=fixture(DriverPage.OFFER) }
             compose.onNodeWithText("Prijať jazdu").assertIsDisplayed().assertIsEnabled()
             compose.runOnIdle { ui=fixture(DriverPage.PROFILE) }
-            compose.onNodeWithText("Osobné údaje a doklady spravuje správca.").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Vodičský preukaz").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("Vybrať doklad").assertDoesNotExist()
             compose.onNodeWithText("Uložiť údaje").assertDoesNotExist()
             compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)

@@ -161,6 +161,8 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
     var profileFailed by remember(epoch, shownProfileId) { mutableStateOf(false) }
     var profileReading by remember(epoch, shownProfileId) { mutableStateOf(false) }
     var accountRefreshing by remember(epoch) { mutableStateOf(false) }
+    val accountScope = androidx.compose.runtime.rememberCoroutineScope()
+    val openWeb = eu.taxido.mobile.feature.registration.rememberWebPage()
     suspend fun readProfile(id: java.util.UUID) {
         if (profileReading) return
         profileReading = true
@@ -186,6 +188,19 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         } finally { profileReading = false }
     }
     LaunchedEffect(auth, epoch, ownProfileId) { ownProfileId?.let { readProfile(it) } }
+    val accountData = remember(auth, epoch) { eu.taxido.mobile.feature.registration.RegistrationFlowState(auth, epoch) }
+    var editingStep by rememberSaveable { mutableStateOf<eu.taxido.mobile.feature.registration.RegistrationStep?>(null) }
+    var vehiclePhoto by remember(epoch) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var passwordNotice by remember(epoch, ownProfileId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(accountData, ownProfileId, editingStep) {
+        if (ownProfileId != null || editingStep != null && accountData.registration == null) accountData.load()
+    }
+    val vehicleFile = accountData.registration?.files?.get(eu.taxido.mobile.feature.registration.PhotoKind.VEHICLE)
+    LaunchedEffect(accountData, vehicleFile) {
+        vehiclePhoto = if (vehicleFile == null) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            accountData.image(eu.taxido.mobile.feature.registration.PhotoKind.VEHICLE)
+        }
+    }
     LaunchedEffect(accountRefreshing) {
         if (!accountRefreshing) return@LaunchedEffect
         try {
@@ -752,8 +767,32 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 state.profile == null -> !state.fresh
                 else -> shownProfileId != null && driverProfile == null && !profileFailed
             }, accountRefreshing = accountRefreshing,
-            refreshAccount = if (state.canPullAccount()) ({ accountRefreshing = true }) else null)
+            refreshAccount = if (state.canPullAccount()) ({ accountRefreshing = true }) else null,
+            account = eu.taxido.mobile.feature.account.AccountUi(accountData.registration, vehiclePhoto,
+                edit = if (accountData.registration != null) ({ editingStep = it }) else null,
+                changePassword = {
+                    accountScope.launch {
+                        passwordNotice = try {
+                            auth.anonymous("/api/v1/auth/password-reset/request",
+                                eu.taxido.mobile.feature.registration.emailBody(identity.email))
+                            "Poslali sme e-mail s odkazom na nastavenie nového hesla."
+                        } catch (error: eu.taxido.mobile.core.network.AuthException) {
+                            eu.taxido.mobile.feature.registration.registrationError(error.failure)
+                        }
+                    }
+                }, passwordNotice = passwordNotice, openWeb = openWeb))
     }
+    }
+    editingStep?.let { step ->
+        // Saved photos change the profile picture and the list shown underneath.
+        fun close() {
+            editingStep = null
+            accountScope.launch { ownProfileId?.let { readProfile(it) } }
+        }
+        if (accountData.registration != null) androidx.compose.ui.window.Dialog(::close,
+            androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            eu.taxido.mobile.feature.registration.StepContent(accountData, step, number = null, back = ::close) { close() }
+        }
     }
     LaunchedEffect(consentAllowed) { if (!consentAllowed) consentOpen = false }
     if (consentOpen && consentAllowed) LocationConsentDialog({ customer ->

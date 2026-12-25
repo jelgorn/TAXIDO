@@ -55,7 +55,7 @@ class FullAppE2eFixtureProvenanceTest {
     void confirmedV70PreservesTheExactRunnerIdentityContract() {
         var identity = FullAppE2eFixture.verifiedIdentity(sql, POSTGRES.getContainerId(), DRIVER);
         assertThat(identity).isEqualTo(Map.of("springPid", ProcessHandle.current().pid(), "database", POSTGRES.getDatabaseName(),
-            "postgresContainer", POSTGRES.getContainerId(), "driverId", DRIVER.toString(), "migration", 72));
+            "postgresContainer", POSTGRES.getContainerId(), "driverId", DRIVER.toString(), "migration", 75));
         assertThat(identity.get("migration")).isInstanceOf(Integer.class);
         assertThat(FullAppE2eFixture.verifiedIdentity(sql, POSTGRES.getContainerId(), DRIVER)).isEqualTo(identity);
     }
@@ -77,7 +77,7 @@ class FullAppE2eFixtureProvenanceTest {
         switch (cause) {
             case "MISSING" -> sql.update("DELETE FROM taxido.flyway_schema_history WHERE version='17'");
             case "FAILED" -> sql.update("UPDATE taxido.flyway_schema_history SET success=false WHERE version='41'");
-            case "FUTURE" -> sql.update("UPDATE taxido.flyway_schema_history SET version='73' WHERE version='72'");
+            case "FUTURE" -> sql.update("UPDATE taxido.flyway_schema_history SET version='76' WHERE version='75'");
             case "FORGED" -> sql.update("UPDATE taxido.flyway_schema_history SET version='41.1' WHERE version='17'");
             case "CHECKSUM" -> sql.update("UPDATE taxido.flyway_schema_history SET checksum=checksum+1 WHERE version='41'");
             case "ORDER" -> sql.update("UPDATE taxido.flyway_schema_history SET installed_rank=100 WHERE version='40'");

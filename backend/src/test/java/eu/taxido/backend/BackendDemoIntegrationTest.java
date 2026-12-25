@@ -82,7 +82,7 @@ class BackendDemoIntegrationTest {
         assertThat(flyway.migrate().migrationsExecuted).isEqualTo(72);
         flyway.validate();
         new JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)).update("UPDATE taxido.google_billing_policy SET approved_scope='taxido-test' WHERE approved_scope IS NULL");
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("72");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("75");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"demo-").resolve("coverage.json");
         Files.writeString(coverage,"""

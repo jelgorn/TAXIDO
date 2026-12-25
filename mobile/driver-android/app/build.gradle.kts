@@ -67,6 +67,7 @@ android {
             buildConfigField("String", "NAVIGATION_API_KEY", if (driverMapResources != null) "\"\"" else endpoint("taxido.debug.navigation.apiKey"))
             manifestPlaceholders["navigationApiKey"] = if (synthetic || driverMapResources != null) "" else local.getProperty("taxido.debug.navigation.apiKey", "")
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.debug.baseUrl"))
+            buildConfigField("String", "WEB_BASE_URL", endpoint("taxido.debug.webUrl"))
             for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))
                 buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.debug.firebase.$key", if (key == "environment") "test" else ""))
         }
@@ -78,6 +79,7 @@ android {
             buildConfigField("String", "NAVIGATION_API_KEY", endpoint("taxido.release.navigation.apiKey"))
             manifestPlaceholders["navigationApiKey"] = local.getProperty("taxido.release.navigation.apiKey", "")
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.release.baseUrl"))
+            buildConfigField("String", "WEB_BASE_URL", endpoint("taxido.release.webUrl"))
             for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))
                 buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.release.firebase.$key"))
             // Unsigned output; signing material is supplied outside this repository.
@@ -93,6 +95,7 @@ android {
         signingConfig = signingConfigs.getByName("debug")
         matchingFallbacks += "release"
         buildConfigField("String", "API_BASE_URL", endpoint("taxido.debug.baseUrl"))
+        buildConfigField("String", "WEB_BASE_URL", endpoint("taxido.debug.webUrl"))
         // Profiles are collected with readable names; R8 rewrites them when the minified builds are made.
         if (synthetic && providers.gradleProperty("taxido.profileGeneration").orNull == "true") {
             isMinifyEnabled = false
