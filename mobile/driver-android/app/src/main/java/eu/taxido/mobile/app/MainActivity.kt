@@ -134,7 +134,11 @@ class MainActivity : ComponentActivity() {
                                         val refreshing = !authenticated
                                         Box(Modifier.fillMaxSize()) {
                                             Box(if (refreshing) Modifier.fillMaxSize().clearAndSetSemantics { } else Modifier.fillMaxSize()) {
-                                                DriverAccessGate(workspaceIdentity, model::logout, model::revalidate) {
+                                                DriverAccessGate(workspaceIdentity, model::logout, model::revalidate,
+                                                    registration = {
+                                                        eu.taxido.mobile.feature.registration.RegistrationFlow(requireNotNull(auth), state.epoch,
+                                                            onContinue = model::revalidate, onLogout = model::logout)
+                                                    }) {
                                                     DriverWorkspace(requireNotNull(auth), workspaceIdentity, state.epoch,
                                                         (application as TaxidoApplication).driverCommands,
                                                         onLogout = model::logout, onRevalidate = model::revalidate)
@@ -160,9 +164,9 @@ class MainActivity : ComponentActivity() {
                                             SessionStatusScreen("Odhlásenie nie je potvrdené", "Odhlásenie sa zatiaľ nepodarilo potvrdiť. Vaše údaje zostávajú skryté.",
                                                 "Zopakovať odhlásenie", model::logout, "Odhlásiť iba toto zariadenie", model::forgetLocal)
                                         }
-                                        DriverSessionPresentation.SESSION_EXPIRED -> if (expiredLogin) LoginScreen(state, model::login, Modifier.fillMaxSize().safeDrawingPadding())
+                                        DriverSessionPresentation.SESSION_EXPIRED -> if (expiredLogin) SignIn(state, model)
                                             else DriverScreen(DriverUiState(DriverPage.SESSION), DriverActions(back = { expiredLogin = true }), Modifier.fillMaxSize().safeDrawingPadding())
-                                        else -> LoginScreen(state, model::login, Modifier.fillMaxSize().safeDrawingPadding())
+                                        else -> SignIn(state, model)
                                     }
                                 }
                             }
@@ -173,3 +177,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+@androidx.compose.runtime.Composable
+private fun SignIn(state: eu.taxido.mobile.core.auth.SessionState, model: AuthViewModel) =
+    LoginScreen(state, model::login, Modifier.fillMaxSize().safeDrawingPadding(), post = model.post,
+        pendingEmail = model.pendingEmail, pendingPassword = model.pendingPassword,
+        onRegistered = model::remember, onVerificationClosed = model::forgetPending)

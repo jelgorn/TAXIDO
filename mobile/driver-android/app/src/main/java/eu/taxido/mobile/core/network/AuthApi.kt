@@ -42,6 +42,12 @@ interface AuthApi {
         return request(method, path, body, access, epoch, query)
     }
     suspend fun profileImage(access: String, epoch: Long): ByteArray = throw AuthException(Failure.PROTOCOL)
+    /** Registration and recovery calls that need no session; the path is allow-listed by the transport. */
+    suspend fun anonymous(path: String, body: String, epoch: Long): Unit = throw AuthException(Failure.PROTOCOL)
+    /** A prepared JPEG of the signed-in account's own driver registration; [progress] is 0..1. */
+    suspend fun upload(path: String, jpeg: ByteArray, access: String, epoch: Long, progress: (Float) -> Unit): String =
+        throw AuthException(Failure.PROTOCOL)
+    suspend fun registrationImage(path: String, access: String, epoch: Long): ByteArray = throw AuthException(Failure.PROTOCOL)
     suspend fun realtime(request: DriverRealtimeRequest, access: String, epoch: Long): String =
         throw AuthException(Failure.PROTOCOL)
     suspend fun stream(cursor: String, access: String, epoch: Long, opened: () -> Unit, heartbeat: () -> Unit, frame: (DriverFrame) -> Unit): Unit =

@@ -46,17 +46,21 @@ public class IdentityService {
         this.codes = codes;
     }
 
-    public void register(String email, String password, String address) {
+    /** Returns the new account, or empty when the address is already taken. Never expose the difference. */
+    public java.util.Optional<UUID> register(String email, String password, String address) {
         codes.requireAvailable();
         email = Account.normalizeEmail(email);
         limiter.check("REGISTER", email, address);
         // Also perform password work for duplicates, without replacing their credentials.
         String passwordHash = passwords.encode(password);
         String normalizedEmail = email;
-        transactions.executeWithoutResult(status -> {
-            repository.insertAccount(UUID.randomUUID(), normalizedEmail, passwordHash, clock.instant());
+        UUID id = UUID.randomUUID();
+        boolean created = Boolean.TRUE.equals(transactions.execute(status -> {
+            boolean inserted = repository.insertAccount(id, normalizedEmail, passwordHash, clock.instant());
             queueVerification(normalizedEmail);
-        });
+            return inserted;
+        }));
+        return created ? java.util.Optional.of(id) : java.util.Optional.empty();
     }
 
     public void resendVerification(String email, String address) {

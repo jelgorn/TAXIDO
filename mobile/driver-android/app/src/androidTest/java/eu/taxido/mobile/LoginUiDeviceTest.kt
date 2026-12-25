@@ -18,14 +18,14 @@ import org.junit.Rule
 import org.junit.Test
 
 class LoginUiDeviceTest {
-    @Test fun registrationHelpDoesNotCollectCredentialsWithoutASavePath() {
-        var requests=0
-        compose.setContent { TaxidoTheme { LoginScreen(SessionState(SessionStatus.ANONYMOUS), { _,_->requests++ }) } }
+    @Test fun incompleteRegistrationSendsNothing() {
+        var requests=0;var posts=0
+        compose.setContent { TaxidoTheme { LoginScreen(SessionState(SessionStatus.ANONYMOUS), { _,_->requests++ }, post={ _,_->posts++ }) } }
         compose.onNodeWithText("Zaregistrovať sa").performScrollTo().performClick()
-        compose.onNodeWithText("Registráciu vodiča zabezpečuje správca.", substring=true).assertIsDisplayed()
-        compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
-        assertEquals(0,requests)
-        compose.onNodeWithContentDescription("Späť na prihlásenie").performClick()
+        compose.onNodeWithText("Vytvoriť účet").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Zadajte meno.").assertExists()
+        assertEquals(0,posts);assertEquals(0,requests)
+        compose.onNodeWithContentDescription("Späť").performScrollTo().performClick()
         compose.onNodeWithContentDescription("E-mail").assertExists()
     }
     @get:Rule val compose = createComposeRule()

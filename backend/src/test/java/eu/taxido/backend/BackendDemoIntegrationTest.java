@@ -79,10 +79,10 @@ class BackendDemoIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         var flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)
                 .defaultSchema("taxido").schemas("taxido").createSchemas(false).cleanDisabled(true).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(71);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(72);
         flyway.validate();
         new JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)).update("UPDATE taxido.google_billing_policy SET approved_scope='taxido-test' WHERE approved_scope IS NULL");
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("71");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("75");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"demo-").resolve("coverage.json");
         Files.writeString(coverage,"""

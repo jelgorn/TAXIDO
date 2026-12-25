@@ -52,6 +52,8 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
 
     private val streaming = singleAttempt.newBuilder().callTimeout(0, TimeUnit.MILLISECONDS).connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS).build()
+    private val uploading = singleAttempt.newBuilder().callTimeout(120, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
 
     override suspend fun stream(cursor: String, access: String, epoch: Long, opened: () -> Unit, heartbeat: () -> Unit, frame: (DriverFrame) -> Unit) {
         exchange("GET", "/api/v1/realtime/driver/stream", null, access, epoch,
@@ -78,7 +80,48 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
     }
 
     override suspend fun login(email: String, password: String, epoch: Long) = AuthJson.tokens(
-        send("POST", "/api/v1/auth/login", AuthJson.body("email" to email, "password" to password), null, epoch, 200))
+        send("POST", "/api/v1/auth/login", AuthJson.body("email" to email, "password" to password).dropLast(1) +
+            ",\"resumeVerification\":true}", null, epoch, 200))
+    override suspend fun anonymous(path: String, body: String, epoch: Long) {
+        val expected = requireNotNull(mapOf("/api/v1/driver-registration/account" to 202, "/api/v1/auth/verify-email" to 204,
+            "/api/v1/auth/verification/resend" to 202, "/api/v1/auth/password-reset/request" to 202)[path])
+        exchange("POST", path, body, null, epoch) {
+            // An accepted request carries no data the app needs.
+            if (!it.isSuccessful) read(it, expected) else if (it.code != expected) throw AuthException(Failure.PROTOCOL)
+        }
+    }
+    override suspend fun upload(path: String, jpeg: ByteArray, access: String, epoch: Long, progress: (Float) -> Unit): String {
+        require(Regex("/api/v1/driver-registration/files/(PROFILE|LICENCE_FRONT|LICENCE_BACK|VEHICLE)").matches(path))
+        val body = object : RequestBody() {
+            override fun contentType() = "image/jpeg".toMediaType()
+            override fun contentLength() = jpeg.size.toLong()
+            override fun isOneShot() = true
+            override fun writeTo(sink: BufferedSink) {
+                var sent = 0
+                while (sent < jpeg.size) {
+                    val count = minOf(16 * 1024, jpeg.size - sent)
+                    sink.write(jpeg, sent, count)
+                    sink.flush()
+                    sent += count
+                    progress(sent.toFloat() / jpeg.size)
+                }
+            }
+        }
+        // A photo on a slow connection needs longer than an API call.
+        return exchange("PUT", path, null, access, epoch, payload = body, timeoutMillis = 120_000, transport = uploading) { read(it, 200) }
+    }
+    override suspend fun registrationImage(path: String, access: String, epoch: Long): ByteArray {
+        require(Regex("/api/v1/driver-registration/files/(PROFILE|LICENCE_FRONT|LICENCE_BACK|VEHICLE)").matches(path))
+        return exchange("GET", path, null, access, epoch, accept = "image/*") {
+            if (!it.isSuccessful) read(it, 200)
+            val type = it.body.contentType()
+            val source = it.body.source()
+            val limit = 8L * 1024 * 1024
+            if (it.code != 200 || type?.type != "image" || type.subtype !in setOf("png", "jpeg") ||
+                it.body.contentLength() > limit || source.request(limit + 1)) throw AuthException(Failure.PROTOCOL)
+            source.readByteArray().also { bytes -> if (bytes.isEmpty()) throw AuthException(Failure.PROTOCOL) }
+        }
+    }
     override suspend fun refresh(token: String, epoch: Long) = AuthJson.tokens(
         send("POST", "/api/v1/auth/refresh", AuthJson.body("refreshToken" to token), null, epoch, 200))
     override suspend fun me(access: String, epoch: Long) = AuthJson.identity(send("GET", "/api/v1/auth/me", null, access, epoch, 200))
@@ -129,7 +172,8 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
 
     private suspend fun <T> exchange(method: String, path: String, body: String?, access: String?, epoch: Long,
         query: OfferQuery? = null, accept: String = "application/json", admit: () -> Unit = {}, cursor: String? = null,
-        stream: Boolean = false, transport: OkHttpClient = if (stream) streaming else client, decode: (Response) -> T): T {
+        stream: Boolean = false, transport: OkHttpClient = if (stream) streaming else client, payload: RequestBody? = null,
+        timeoutMillis: Long = requestTimeoutMillis, decode: (Response) -> T): T {
         val url = base.newBuilder().encodedPath(path).apply {
             query?.let {
                 if (it.from != null) addQueryParameter("from", it.from.toString())
@@ -142,7 +186,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
             .header("Cache-Control", "no-store")
         if (access != null) request.header("Authorization", "Bearer $access")
         if (cursor != null) request.header(if (stream) "Last-Event-ID" else "X-Realtime-Cursor", cursor)
-        val requestBody = if (method == "GET") null else {
+        val requestBody = if (method == "GET") null else payload ?: run {
             val delegate = (body ?: "").toRequestBody("application/json".toMediaType())
             object : RequestBody() {
                 override fun contentType() = delegate.contentType()
@@ -199,7 +243,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
                 }
                 if (refusal != null) continuation.resumeWithException(refusal)
             }
-        return if (stream) execute() else withTimeoutOrNull(requestTimeoutMillis) { execute() } ?: throw AuthException(Failure.NETWORK)
+        return if (stream) execute() else withTimeoutOrNull(timeoutMillis) { execute() } ?: throw AuthException(Failure.NETWORK)
     }
 
     private fun read(response: Response, expected: Int?): String {

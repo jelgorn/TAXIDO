@@ -711,6 +711,17 @@ aktiváciu a výsledky testov vlastní [STATUS](../STATUS.md).
   snapshot aj ownera a DB trigger na COMPLETE audit bránia cudziemu/duplicitnému hodnoteniu.
   `RATING_NOT_ALLOWED` a `RATING_EXISTS` sú 409, neplatné číslo 400, cudzia jazda 404.
   Agregát je priemer a počet číselných hodnotení, nie textových recenzií.
+- Registrácia vodiča (V75): verejný `POST /api/v1/driver-registration/account` (rovnaká 202 aj pre obsadenú adresu),
+  inak len vlastné dáta prihláseného účtu: `GET /api/v1/driver-registration`, `PUT .../personal`, `.../vehicle`,
+  `.../files/{PROFILE|LICENCE_FRONT|LICENCE_BACK|VEHICLE}`, `GET .../files/{kind}`, `POST .../complete`.
+  Dokončenie pridelí rolu DRIVER (`SELF_REGISTRATION` audit) a profil `PENDING`; ONLINE a dispatch podmienky sa nemenia.
+  Vozidlo z registrácie je iba údaj profilu: záznam `vehicle`, jeho kategóriu a priradenie vytvára ADMIN.
+- Upload je surové JPEG/PNG telo do 8 MiB; kontrola veľkosti, signatúry a rozmerov (200–6000 px, max 12,6 Mpx)
+  predchádza dekódovaniu, uloží sa iba nanovo zakódovaný obraz pod serverovým UUID v
+  `taxido.driver-registration.storage-dir` (`TAXIDO_DRIVER_FILES_DIR`) mimo DB; 30 uploadov za deň na účet.
+  Profilová fotografia sa navyše zapíše do existujúcej zákazníckej cesty (`driver_profile_image`).
+  **Produkčné obmedzenie:** staging služba má `ProtectSystem=strict` a adresár nenastavený, upload tam vráti 503;
+  reálne doklady sa nesmú spracúvať pred vyriešením úložiska, právneho základu, retencie, záloh a mazania.
 - Admin onboarding vodiča má voliteľné `displayName`; admin vytvorenie vozidla voliteľné `color`.
   Existujúce requesty ostávajú platné. `GET/PUT /api/v1/admin/drivers/{id}/customer-profile`
   číta/mení display name. `PUT .../customer-profile/image` prijíma PNG/JPEG do 512 KiB a

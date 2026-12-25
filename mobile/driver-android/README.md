@@ -47,7 +47,7 @@ Cesty pod `app/src/main/java/eu/taxido/mobile/`:
 |---|---|
 | `core/ui/TaxidoTheme.kt`, `DriverComponents.kt`, `DriverDialogs.kt` | Téma, farby, typografia, komponenty, dialógy |
 | `feature/driver/` | Workspace, ViewModel, mapa, ponuka a priebeh jazdy, navigačný panel, mapovanie stavu |
-| `feature/login/`, `account/`, `profile/`, `vehicle/`, `earnings/` | Prihlásenie, účet, profil, vozidlo, zárobky |
+| `feature/login/`, `registration/`, `account/`, `vehicle/`, `earnings/` | Prihlásenie, registrácia, účet, vozidlo, zárobky |
 | `feature/settings/`, `notifications/`, `session/`, `recovery/` | Poloha a súhlas, upozornenia, prístup, obnova príkazu |
 | `feature/navigation/`, `core/navigation/` | Ovládanie navigácie a jediný SDK adaptér |
 
@@ -57,6 +57,7 @@ Launcher ikony a splash generuje `python mobile/branding/generate_assets.py` z `
 
 Base URL je `taxido.debug.baseUrl` v `local.properties`. Backend podľa [backend README](../../backend/README.md).
 Pre `http://127.0.0.1:<port>` nastav `adb -s <serial> reverse tcp:<port> tcp:<port>`, prípadne `10.0.2.2`.
+Podmienky a ochrana údajov sa otvárajú z webu `taxido.debug.webUrl` / `taxido.release.webUrl` (bez hodnoty z API originu).
 Release vyžaduje HTTPS. Testy používaj na AVD `TAXIDO_API_37`; serial guard sa pre osobný telefón neuvoľňuje.
 
 ## Overenie

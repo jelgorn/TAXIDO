@@ -137,6 +137,17 @@ public class IdentityAccountAccess {
         identities.grantDriverRole(accountId, actor, clock.instant());
     }
 
+    /** The database requires a completed self-registration. The role alone grants no right to drive. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void grantRegisteredDriverRole(UUID accountId) {
+        identities.grantRegisteredDriverRole(accountId, clock.instant());
+    }
+
+    /** The caller's own sign-in e-mail. */
+    public String ownEmail() {
+        return identities.email(requireAuthenticatedAccount()).orElseThrow(this::forbidden);
+    }
+
     public void requireActiveDriver(UUID accountId) {
         if (!isActiveDriver(accountId)) {
             throw new IdentityException(HttpStatus.FORBIDDEN, "FORBIDDEN", "An active driver account is required.");

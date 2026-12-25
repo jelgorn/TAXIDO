@@ -201,6 +201,9 @@ taxido:
       max-concurrent: ${TAXIDO_GOOGLE_ROUTES_MAX_CONCURRENT:4}
       requests-per-minute: ${TAXIDO_GOOGLE_ROUTES_REQUESTS_PER_MINUTE:60}
       max-snap-meters: ${TAXIDO_GOOGLE_ROUTES_MAX_SNAP_METERS:100}
+  driver-registration:
+    # Private directory for re-encoded driver photos and licence images; never inside the web root or the repository.
+    storage-dir: ${TAXIDO_DRIVER_FILES_DIR:${user.home}/.taxido/driver-files}
   identity:
     google:
       enabled: ${TAXIDO_GOOGLE_ENABLED:false}

@@ -74,7 +74,8 @@ class SecurityConfiguration {
                 .csrf(csrf -> csrf
                         .ignoringRequestMatchers("/api/v1/auth/register", "/api/v1/auth/verify-email", "/api/v1/auth/verification/resend", "/api/v1/auth/verification/change-email",
                                 "/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/auth/refresh",
-                                "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm")
+                                "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm",
+                                "/api/v1/driver-registration/account")
                         .ignoringRequestMatchers(request -> Boolean.TRUE.equals(
                                 request.getAttribute(OpaqueTokenAuthenticationFilter.VERIFIED_BEARER))))
                 .build();
@@ -92,6 +93,7 @@ class SecurityConfiguration {
                                 "/api/v1/web/auth/login", "/api/v1/web/auth/google/login", "/api/v1/auth/refresh", "/api/v1/web/auth/refresh",
                                 "/api/v1/web/auth/logout", "/api/v1/auth/logout",
                                 "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm",
+                                "/api/v1/driver-registration/account",
                                 "/api/v1/web/auth/password-reset/request", "/api/v1/web/auth/password-reset/confirm").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/me", "/api/v1/web/auth/me", "/api/v1/web/auth/methods").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/web/auth/google/link", "/api/v1/web/auth/google/unlink").authenticated()
@@ -139,6 +141,8 @@ class SecurityConfiguration {
                         .requestMatchers(HttpMethod.PUT, "/api/v1/drivers/me/location").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/drivers/me/devices/*").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/drivers/me/devices/*").hasRole("DRIVER")
+                        // Own data only; a signed-in account becomes a driver by completing these.
+                        .requestMatchers("/api/v1/driver-registration", "/api/v1/driver-registration/**").authenticated()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/fleets", "/api/v1/fleets/**").authenticated()
                         .requestMatchers("/api/v1/driver/**").hasRole("DRIVER")

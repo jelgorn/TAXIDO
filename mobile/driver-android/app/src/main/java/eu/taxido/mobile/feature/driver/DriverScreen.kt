@@ -51,7 +51,8 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
     nestedPage: @Composable (DriverDestination) -> Unit = {},
     accountLoading: Boolean = false,
     accountRefreshing: Boolean = false,
-    refreshAccount: (() -> Unit)? = null) {
+    refreshAccount: (() -> Unit)? = null,
+    account: eu.taxido.mobile.feature.account.AccountUi = eu.taxido.mobile.feature.account.AccountUi()) {
     var expanded by remember(ui.page) { mutableStateOf(false) }
     var callAction by remember(ui.page, ui.rideBookingId, ui.customer != null) { mutableStateOf<(() -> Unit)?>(null) }
     var backNotice by remember(ui.page) { mutableStateOf("") }
@@ -190,7 +191,7 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
                         DriverDestination.HISTORY -> history(actions.back)
                         DriverDestination.HELP -> DriverHelpScreen(actions.back, bottomInset)
                         DriverDestination.PROFILE, DriverDestination.VEHICLE -> DriverAccountScreen(last[0], actions, bottomInset,
-                            accountLoading, accountRefreshing, refreshAccount)
+                            accountLoading, accountRefreshing, refreshAccount, account)
                         else -> nestedPage(page)
                     }
                 }

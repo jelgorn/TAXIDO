@@ -55,6 +55,16 @@ public class DriverService {
         accounts.provisionDriverRole(accountId);
         return create(accountId); // Same transaction: role, profile and both audits commit or roll back together.
     }
+    /** Self-registration creates the usual PENDING profile; an existing profile keeps its state. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public UUID registerSelf(UUID accountId) {
+        accounts.grantRegisteredDriverRole(accountId);
+        var existing=drivers.findByAccountId(accountId);
+        if (existing.isPresent()) return existing.get().id();
+        var driver=drivers.saveAndFlush(new Driver(accountId, clock.instant()));
+        record(driver,"CREATE",null,false,accountId,null,null,null);
+        return driver.id();
+    }
     @Transactional
     public DriverView approve(UUID id) {
         UUID actor=accounts.requireAdministrator(); var driver=lock(id);

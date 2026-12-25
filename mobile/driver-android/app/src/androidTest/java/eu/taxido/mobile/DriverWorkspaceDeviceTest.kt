@@ -99,7 +99,7 @@ class DriverWorkspaceDeviceTest {
         for (label in listOf("História jázd", "Moje vozidlo", "Odhlásiť sa")) compose.onNodeWithText(label).assertDoesNotExist()
         capture("navigation")
         compose.openDriverSection("Účet")
-        compose.onNodeWithText("Pomoc").reveal().performClick()
+        compose.onNodeWithText("Pomoc a podpora").reveal().performClick()
         compose.onNodeWithText("Kontakt pri jazde").assertIsDisplayed()
         compose.assertNoDriverNavigation()
         back()
