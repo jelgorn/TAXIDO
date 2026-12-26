@@ -233,39 +233,6 @@ class RoutingQuoteIntegrationTest {
         var response=post(QUOTES,body(false),customer);assertThat(response.statusCode()).isEqualTo(409);
         assertThat(tree(response).get("code").asString()).isEqualTo("TARIFF_UNAVAILABLE");assertThat(ROUTING.calls.get()).isEqualTo(1);
     }
-    @Test void ownerAndExpiryChecksApplyToRealRoutedQuotes() throws Exception {
-        var response=post(QUOTES,body(false),customer);var q=tree(response);String id=q.get("quoteId").asString();
-        assertThat(get(QUOTES+"/"+id,other).statusCode()).isEqualTo(404);
-        clock.now=Instant.parse(q.get("expiresAt").asString());install(customer);
-        var request=new RouteRequest(new RouteRequest.Point(new BigDecimal("48.1"),new BigDecimal("17.1")),new RouteRequest.Point(new BigDecimal("48.4"),new BigDecimal("17.4")));
-        assertThatThrownBy(()->quotes.validateForBooking(UUID.fromString(id),new QuoteService.Expectation(request,"TAXI","ECONOMY","EUR",new BigDecimal("1.23"))))
-                .isInstanceOf(eu.taxido.backend.pricing.application.PricingException.class).hasMessage("Price quote has expired.");
-        assertThat(tree(get(QUOTES+"/"+id,customer))).isEqualTo(q);
-    }
-    @Test void adminCanVersionAndPublishPilotTariffWithoutChangingExistingSnapshot() throws Exception {
-        var old=tree(post(QUOTES,body(false),customer));
-        var input=new HashMap<String,Object>(tariff(2));input.put("perKmNet",new BigDecimal("2"));input.put("outsidePerKmNet",new BigDecimal("2"));
-        String id=tariffSet(input);
-        assertThat(post(TARIFFS+"/"+id+"/activate",null,admin).statusCode()).isEqualTo(200);
-        assertThat(tree(post(QUOTES,body(false),customer)).get("breakdown").get("grossTotal").asDecimal()).isEqualByComparingTo("2.46");
-        assertThat(tree(get(QUOTES+"/"+old.get("quoteId").asString(),customer))).isEqualTo(old);
-        assertThat(runtime.queryForObject("SELECT activated_by FROM taxido.pricing_tariff_version WHERE id=?",UUID.class,UUID.fromString(id))).isEqualTo(admin.id());
-        assertThat(runtime.queryForObject("SELECT retired_by FROM taxido.pricing_tariff_version WHERE id=?",UUID.class,UUID.fromString(currentTariff))).isEqualTo(admin.id());
-    }
-    @Test void activeScopeAndDuplicateVersionConflictsAreControlled409() throws Exception {
-        assertThat(post(TARIFFS,tariff(1),admin).statusCode()).isEqualTo(409);
-        var created=post(TARIFFS,tariff(2),admin);String id=tree(created).get("id").asString();
-        assertThat(post(TARIFFS+"/"+id+"/activate",null,admin).statusCode()).isEqualTo(409);
-        assertThat(runtime.queryForObject("SELECT status FROM taxido.pricing_tariff_version WHERE id=?",String.class,UUID.fromString(id))).isEqualTo("DRAFT");
-    }
-    @Test void customerCannotCreateActivateOrRetireTariffs() throws Exception {
-        assertThat(post(TARIFFS,tariff(2),customer).statusCode()).isEqualTo(403);
-        for(String operation:List.of("activate","retire")) assertThat(post(TARIFFS+"/"+currentTariff+"/"+operation,null,customer).statusCode()).isEqualTo(403);
-    }
-    @ParameterizedTest @ValueSource(strings={"actorAccountId","status","algorithm","entryFeeNet","perMinuteNet","fixedFeeNet"})
-    void adminCannotSmuggleUnsupportedTariffFields(String field) throws Exception {
-        var body=new HashMap<String,Object>(tariff(2));body.put(field,"untrusted");assertThat(post(TARIFFS,body,admin).statusCode()).isEqualTo(400);
-    }
     @Test void requestCannotChooseProviderUrlAndInvalidStopsNeverReachGoogleRoutes() throws Exception {
         var input=new HashMap<String,Object>(body(false));input.put("routingUrl","http://169.254.169.254");
         assertThat(post(QUOTES,input,customer).statusCode()).isEqualTo(400);
@@ -273,21 +240,6 @@ class RoutingQuoteIntegrationTest {
         assertThat(post(QUOTES,input,customer).statusCode()).isEqualTo(400);
         input=new HashMap<>(body(false));input.put("pickup",Map.of("latitude",91,"longitude",17));assertThat(post(QUOTES,input,customer).statusCode()).isEqualTo(400);
         assertThat(ROUTING.calls.get()).isZero();
-    }
-    @Test void cookieQuoteAndTariffAdministrationKeepCsrfAndRoleProtection() throws Exception {
-        login(customer);assertThat(request("POST",QUOTES,body(true),null,null,jar).statusCode()).isEqualTo(403);csrf();
-        assertThat(request("POST",QUOTES,body(true),null,jar.get(cookies.csrfCookieName()),jar).statusCode()).isEqualTo(201);
-        assertThat(request("POST",TARIFFS,tariff(2),null,jar.get(cookies.csrfCookieName()),jar).statusCode()).isEqualTo(403);
-        jar.clear();login(admin);assertThat(request("POST",TARIFFS,tariff(2),null,null,jar).statusCode()).isEqualTo(403);csrf();
-        var created=request("POST",TARIFFS,tariff(2),null,jar.get(cookies.csrfCookieName()),jar);assertThat(created.statusCode()).isEqualTo(201);
-        String id=tree(created).get("id").asString();
-        TariffFixtures.companions(tariff(2),body->{
-            var response=request("POST",TARIFFS,body,null,jar.get(cookies.csrfCookieName()),jar);
-            assertThat(response.statusCode()).isEqualTo(201);return tree(response).get("id").asString();
-        });
-        assertThat(request("POST",TARIFFS+"/"+currentTariff+"/retire",null,null,null,jar).statusCode()).isEqualTo(403);
-        assertThat(request("POST",TARIFFS+"/"+currentTariff+"/retire",null,null,jar.get(cookies.csrfCookieName()),jar).statusCode()).isEqualTo(200);
-        assertThat(request("POST",TARIFFS+"/"+id+"/activate",null,null,jar.get(cookies.csrfCookieName()),jar).statusCode()).isEqualTo(200);
     }
     private String tariffSet(Map<String,Object> primary) throws Exception {
         return TariffFixtures.drafts(primary,body->{

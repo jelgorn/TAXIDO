@@ -189,6 +189,12 @@ jobs:
             -Dloader.main=eu.taxido.backend.payments.infrastructure.GoPayPackagedTransportProbe \
             -cp target/ci-jar/backend.jar org.springframework.boot.loader.launch.PropertiesLauncher
 
+      # Boots the JAR built above against a disposable database. Surefire does not pick up *IT classes by itself.
+      - name: Verify the packaged runtime starts closed
+        run: |
+          bash ./mvnw --batch-mode --no-transfer-progress test -Dtest=GoPayBProductionRuntimeIT \
+            -Dtaxido.test.production-jar="$PWD/target/ci-jar/backend.jar"
+
       - name: Upload verified backend JAR
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

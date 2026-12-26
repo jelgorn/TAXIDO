@@ -18,9 +18,14 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import static org.assertj.core.api.Assertions.*;
 
-/** Explicit PostgreSQL workload. All locations, identities and zones are synthetic. */
+/**
+ * Spatial discovery benchmark: PostGIS reads and GPS upserts only. All locations, identities and zones are synthetic.
+ * Surefire never picks it up by name; run it with -Dtest=GeographicDatabaseBenchmark and TAXIDO_GEO_BENCHMARK=yes.
+ * Populations are rows of current driver locations, not bookings. The defaults are the SMALL to HEADROOM online-driver
+ * scenarios; larger ones (20000 and more, to see the plan switch to the spatial index) need -Dtaxido.geo.benchmark.populations.
+ */
 @EnabledIfEnvironmentVariable(named="TAXIDO_GEO_BENCHMARK",matches="yes")
-class GeographicDatabaseBenchmarkTest {
+class GeographicDatabaseBenchmark {
     static final int SAMPLES=60;
     static final Instant NOW=SpatialGeographyIntegrationTest.NOW;
     static final double[][] PICKUPS={{48.1486,17.1077},{48.7164,21.2611},{49.2232,18.7394},{48.4,19.5},{48.149,17.108}};
@@ -40,7 +45,9 @@ class GeographicDatabaseBenchmarkTest {
         bootstrap=new JdbcTemplate(new DriverManagerDataSource(database.getJdbcUrl(),"bootstrap",database.getPassword()));
         bootstrap.execute("CREATE EXTENSION pgstattuple WITH SCHEMA public");
         var results=new ArrayList<Map<String,Object>>();
-        for(int population:List.of(200,2000,20000,100000)) {
+        var populations=Arrays.stream(System.getProperty("taxido.geo.benchmark.populations","250,500,1000,2000").split(","))
+                .map(String::trim).map(Integer::parseInt).toList();
+        for(int population:populations) {
             owner.execute("TRUNCATE taxido.identity_account CASCADE");owner.execute("TRUNCATE taxido.vehicle CASCADE");
             SpatialGeographyIntegrationTest.seed(population);
             owner.update("""
@@ -71,7 +78,7 @@ class GeographicDatabaseBenchmarkTest {
             entry.put("discoveryContainerCpuMs",(after.getCpuStats().getCpuUsage().getTotalUsage()-before.getCpuStats().getCpuUsage().getTotalUsage())/1e6);
             entry.put("containerMemoryBytes",after.getMemoryStats().getUsage());
             if(population>=20000) assertThat(plan().toString()).contains("driver_current_location_geo_idx");
-            if(population==2000 || population==100000) {
+            if(population==Collections.max(populations)) {
                 entry.put("writes",measureWrites(population));
                 entry.put("sameDriverContention",measureContention());
             }

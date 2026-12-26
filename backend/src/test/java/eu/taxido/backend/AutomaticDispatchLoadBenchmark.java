@@ -5,7 +5,11 @@ import java.util.*;
 import java.util.concurrent.*;
 import eu.taxido.backend.dispatch.application.*;
 
-/** Explicit, isolated benchmark; not a production entry point or an SLA assertion. */
+/**
+ * Dispatch backlog benchmark: two scheduler JVMs drain a queue of waiting bookings; reports claim latency, lock waits,
+ * deadlocks and duplicate offers. The 100 and 1000 sizes have no online driver on purpose (queue work only).
+ * Not a production entry point or an SLA assertion.
+ */
 public final class AutomaticDispatchLoadBenchmark {
     public static void main(String[] args) throws Exception {
         if(!"yes".equals(System.getenv("TAXIDO_AD03_BENCHMARK"))) throw new IllegalStateException("Isolated benchmark opt-in required");
@@ -70,7 +74,7 @@ public final class AutomaticDispatchLoadBenchmark {
                 }
             } finally {sampler.shutdownNow();}
         }
-        Files.writeString(Path.of("/host-results/ad03-benchmark.json"),new tools.jackson.databind.ObjectMapper().writerWithDefaultPrettyPrinter().writeValueAsString(results));
+        Files.writeString(Path.of(System.getenv().getOrDefault("TAXIDO_BENCHMARK_OUTPUT","target"),"ad03-benchmark.json"),new tools.jackson.databind.ObjectMapper().writerWithDefaultPrettyPrinter().writeValueAsString(results));
         System.out.println("AD03_BENCHMARK_COMPLETE");
     }
 }
