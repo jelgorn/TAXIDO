@@ -46,8 +46,8 @@ for (const [width, height, dark] of [[320, 640, false], [768, 900, false], [1920
     await page.goto("/jazda");
     await selectFixtureLocation(page, "cieľa", "48.2", "17.2");
     await selectFixtureLocation(page, "vyzdvihnutia", "48.1", "17.1");
-    const comfort = page.getByRole("button", { name: "Vybrať Economy", exact: true });
-    await comfort.click();
+    const economy = page.getByRole("button", { name: "Vybrať Economy", exact: true });
+    await economy.click();
     await expect(page.locator(".route-form-panel")).toBeVisible();
     const clipped = await page.locator(".vehicle-option").evaluateAll(cards => cards.flatMap(card => {
       const bounds = card.getBoundingClientRect();
@@ -71,12 +71,12 @@ test("@visual-audit short mobile menu and expanded cookie notice", async ({ page
   await expect(page.locator(".cookie-expanded")).toBeVisible();
   await capture(page, info, { id: "cookie-notice", screen: "Cookie consent", state: "Expanded", fixture: "production-pages · fresh consent" });
   await page.getByRole("button", { name: "Rozumiem, pokračovať" }).click();
-  const toggle = page.getByRole("button", { name: "Otvoriť navigáciu" });
+  const toggle = page.getByRole("button", { name: "Menu", exact: true });
   const bounds = await toggle.boundingBox();
   expect(bounds!.width).toBeGreaterThanOrEqual(44);
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(320);
   await toggle.click();
-  await expect(page.locator("#tx-navigation").getByRole("link", { name: "Pre vodičov" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "Pre vodičov", exact: true })).toBeVisible();
   await capture(page, info, { id: "mobile-menu", screen: "Mobile navigation", state: "Expanded", fixture: "production-pages · anonymous" });
 });
 
@@ -216,11 +216,11 @@ test("@visual-audit checkout payment return and unavailable CARD", async ({ page
 });
 
 for (const [status, message] of [
-  ["AUTHORIZED", "Suma je rezervovaná na karte."],
-  ["CAPTURED", "Platba bola zaúčtovaná."],
+  ["AUTHORIZED", "Suma rezervovaná."],
+  ["CAPTURED", "Platba úspešná."],
   ["VOIDED", "Rezervácia sumy bola zrušená."],
   ["REFUNDED", "Platba bola vrátená."],
-  ["RECONCILIATION_REQUIRED", "Stav platby sa ešte overuje."],
+  ["RECONCILIATION_REQUIRED", "Výsledok platby sa zatiaľ overuje."],
 ] as const) {
   test(`@visual-audit payment ${status}`, async ({ page }, info) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -240,9 +240,9 @@ for (const [status, message] of [
 }
 
 for (const [status, message] of [
-  ["PENDING_AUTHORIZATION", "Overujeme platbu"],
-  ["REJECTED", "Platba sa nepodarila."],
-  ["UNKNOWN", "Overujeme platbu"],
+  ["PENDING_AUTHORIZATION", "Overujeme rezerváciu platby"],
+  ["REJECTED", "Platba zamietnutá."],
+  ["UNKNOWN", "Overujeme rezerváciu platby"],
   ["EXPIRED", "Platnosť platby vypršala."],
 ] as const) {
   test(`@visual-audit payment intent ${status}`, async ({ page }, info) => {
@@ -322,11 +322,10 @@ for (const status of ["SEARCHING", "ASSIGNED", "ARRIVED", "IN_PROGRESS", "CANCEL
       const payment = page.getByRole("group", { name: "Stav platby" });
       await expect(payment).toContainText("Platba kartou");
       await expect(payment).toContainText("Čakáme na potvrdenie platby.");
-      await expect(payment).not.toContainText("Hotovosť");
       await expect(page.getByRole("link", { name: "Objednať ďalšiu jazdu" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Obnoviť stav", exact: true })).toHaveClass("btn");
     }
-    await expect(page.getByRole("button", { name: "Obnoviť stav", exact: true })).toBeEnabled();
+    if (status !== "SEARCHING") await expect(page.getByRole("button", { name: "Obnoviť stav", exact: true })).toBeEnabled();
     if (["ASSIGNED", "ARRIVED", "IN_PROGRESS"].includes(status)) await expect(page.getByText("TEST04D", { exact: true })).toBeVisible();
     await capture(page, info, { id: `ride-${status.toLowerCase().replaceAll("_", "-")}`, screen: "Ride detail", state: status, fixture: "booking-detail" });
     if (status === "SEARCHING") {

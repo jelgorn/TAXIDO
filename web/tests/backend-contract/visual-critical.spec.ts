@@ -15,8 +15,9 @@ test("@visual-critical sign-in and keyboard focus", async ({ page }, info) => {
   await page.keyboard.press("Tab");
   await page.keyboard.press("Shift+Tab");
   await expect(email).toBeFocused();
-  await expect(email).toHaveCSS("font-family", /Lato/);
-  await expect(email.locator("xpath=ancestor::label")).toHaveCSS("border-top-color", "rgb(117, 97, 0)");
+  await expect(email).toHaveCSS("font-family", /Manrope/);
+  await expect(email).toHaveCSS("outline-color", "rgb(18, 18, 18)");
+  await expect(email).toHaveCSS("outline-style", "solid");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await capture(page, info, { id: "sign-in-focus", screen: "Sign-in", state: "Keyboard focus", fixture: "auth", critical: true });
 });
@@ -31,16 +32,16 @@ for (const dark of [false, true]) {
     await selectFixtureLocation(page, "vyzdvihnutia", "48.1", "17.1");
     const business = page.getByRole("button", { name: "Vybrať Business", exact: true });
     await business.click();
-    const comfort = page.getByRole("button", { name: "Vybrať Economy", exact: true });
+    const economy = page.getByRole("button", { name: "Vybrať Economy", exact: true });
     await page.keyboard.press("Shift+Tab");
-    await expect(comfort).toBeFocused();
+    await expect(economy).toBeFocused();
     await page.keyboard.press("Space");
-    await expect(comfort).toHaveAttribute("aria-pressed", "true");
+    await expect(economy).toHaveAttribute("aria-pressed", "true");
     await expect(business).toHaveAttribute("aria-pressed", "false");
-    await expect(comfort).toHaveCSS("background-color", dark ? "rgb(28, 28, 28)" : "rgb(255, 255, 255)");
-    await expect(comfort.locator(".vehicle-name")).toHaveCSS("color", dark ? "rgb(250, 250, 250)" : "rgb(17, 17, 17)");
-    await expect(comfort.locator(".selection-dot")).toHaveCSS("background-color", "rgb(255, 210, 0)");
-    for (const [category, file] of [["Economy", "comfort"], ["Business", "business"], ["First Class", "first-class"], ["XXL", "xxl"]]) {
+    await expect(economy).toHaveCSS("background-color", dark ? "rgb(28, 28, 28)" : "rgb(255, 255, 255)");
+    await expect(economy.locator(".vehicle-name")).toHaveCSS("color", dark ? "rgb(250, 250, 250)" : "rgb(17, 17, 17)");
+    await expect(economy.locator(".selection-dot")).toHaveCSS("background-color", "rgb(255, 210, 0)");
+    for (const [category, file] of [["Economy", "economy"], ["Business", "business"], ["First Class", "first-class"], ["XXL", "xxl"]]) {
       const card = page.getByRole("button", { name: `Vybrať ${category}`, exact: true });
       const image = card.locator("img");
       await expect(image).toHaveAttribute("src", new RegExp(`vehicle-${file}-v2\\.webp`));
@@ -53,7 +54,7 @@ for (const dark of [false, true]) {
           left: art.left - card.left, centerOffset: (art.top + art.bottom - card.top - card.bottom) / 2,
           within: art.top >= card.top && art.bottom <= card.bottom && art.right <= card.right };
       });
-      expect(geometry).toMatchObject({ width: 88, height: 60, left: 11, within: true });
+      expect(geometry).toMatchObject({ ...(dark ? { width: 88, height: 60 } : { width: 116, height: 72 }), left: 11, within: true });
       expect(geometry.ratio).toBeCloseTo(1.5, 1);
       expect(Math.abs(geometry.centerOffset)).toBeLessThanOrEqual(1);
     }

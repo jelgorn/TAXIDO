@@ -31,7 +31,6 @@ Routes, Matrix a GoPay iba z testovacích zdrojov. Výsledok nepreukazuje kvalit
 Rozhodnutie vlastníka ARCHITECTURE-SIMPLIFICATION-02 rozširuje vývojový trh na celé Slovensko.
 Google Routes kontroluje metriky, počet a poradie úsekov, snap vzdialenosť a geometriu.
 Pricing vyberie aktívnu globálnu sadu a použije štandardnú sadzbu za kilometer aj pri trase nad 20 km.
-Hostovaný profil pokračuje v už schválenom prechodnom scope s pôvodnou politikou pokrytia.
 Komerčné pravidlá vrátane cezhraničných jázd majú samostatný rozsah.
 [Tarify a ADMIN postup](pilot-pricing.md).
 
@@ -89,20 +88,16 @@ Počet interných GetPlace/GetPhotoMedia sa zisťuje sieťovým meraním a vyú�
 [Pole a SKU](https://developers.google.com/maps/documentation/places/web-service/place-details) ·
 [Cenník](https://developers.google.com/maps/billing-and-pricing/pricing).
 
-EEA podmienky obmedzujú export a odvodzovanie údajov a výslovne uvádzajú point-in-polygon z Places API.
 Samostatné články 15.4, 16.2 a 20.2 upravujú dočasnú cache súradníc Places API, Places UI Kit a Routes.
-Google z caching obmedzení vynecháva Place ID. TAXIDO ponecháva V65–V67. Pri terminálnom stave sa súradnice
+Place ID sa neukladá. TAXIDO ponecháva V65–V67. Pri terminálnom stave sa súradnice
 PLACES vymažú triggerom. Quote ukladá prípadný `operationalRequest` do rovnakého dočasného JSON
 ako pôvodné vstupy, s rovnakou expiráciou. Zmiešaná história môže mať po vymazaní iba časť súradníc.
 Body v jazdách starších ako 24 h odstraňuje existujúci dávkový cleanup aj pri aktívnej jazde.
 Driver v takom stave načíta identitu a stav jazdy. Navigáciu sprístupní pri úplnej trase.
-Správanie jázd otvorených cez limit a zdieľanie koncov Routes s PostGIS, Matrix a Navigation SDK
-zostáva otvorenou prevádzkovou a licenčnou bránou. Polygonová konfigurácia
-vylučuje PLACES nástup už pri prijatí a aj pri dispatch revalidácii pre dáta existujúcej jazdy.
-Pred živou aktiváciou potrebuje vlastník potvrdiť aplikovateľné podmienky svojho účtu pre prenos súradníc
-z Places UI Kit alebo Android Places do Springu, výpočet `ST_DWithin` a rankingu, odovzdanie nástupu do
-Routes Matrix a Driver Navigation SDK, validáciu ARRIVE a obnovu aktívneho toku z databázy.
-[EEA §3.3.2](https://cloud.google.com/terms/maps-platform/eea) ·
-[EEA špecifické podmienky §13, §15, §16 a §20](https://cloud.google.com/terms/maps-platform/eea/maps-service-terms) ·
-[Places API policies](https://developers.google.com/maps/documentation/places/web-service/policies) ·
-[Routes API policies](https://developers.google.com/maps/documentation/routes/policies).
+
+## Správa spotreby (INTEGRATION-FIXES-01)
+
+Rozhodnutie vlastníka: finančné rozpočty a spotrebné kvóty Google sa spravujú iba v Google Cloud
+Console. TAXIDO nemá vlastné denné, mesačné ani globálne kvóty, schvaľovacie okná ani súbor oblasti
+prevádzky; služba funguje všade, kde Google nájde trasu a existuje aktívna tarifa. Skoršie zmienky
+o rozpočtoch a pokrytí v tomto ADR sú historické.

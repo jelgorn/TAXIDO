@@ -20,14 +20,10 @@ class ClosedScenarioAPreflightTest(unittest.TestCase):
         (self.run_dir / "cert.pem").touch()
         (self.run_dir / "application-staging.properties").write_bytes(
             (scenario.HERE / "application-staging.properties").read_bytes())
-        self.coverage = self.run_dir / "coverage.json"
-        self.coverage.write_text(json.dumps({"approvalReference": scenario.APPROVAL, "cells": [scenario.CELL]}))
         self.env = scenario.closed_config()
         self.env.update(SPRING_CONFIG_ADDITIONAL_LOCATION="file:" + (self.run_dir / "application-staging.properties").as_posix(),
                         TAXIDO_DB_URL=f"jdbc:postgresql://localhost:18543/{scenario.DB}?sslmode=verify-full&sslrootcert={self.run_dir.as_posix()}/cert.pem",
-                        TAXIDO_DB_APP_PASSWORD="a" * 32, TAXIDO_VERIFICATION_HMAC_SECRET="A" * 43,
-                        TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE=str(self.coverage))
-        private_fixture(self.coverage)
+                        TAXIDO_DB_APP_PASSWORD="a" * 32, TAXIDO_VERIFICATION_HMAC_SECRET="A" * 43)
         private_fixture(self.run_dir / "cert.pem")
 
     def test_exact_closed_contract(self):
@@ -47,8 +43,3 @@ class ClosedScenarioAPreflightTest(unittest.TestCase):
                          ("localhost:18543", "127.0.0.2:18543"), ("localhost:18543", "localhost:5432")):
             with self.subTest(new=new):
                 self.assertFalse(scenario.valid_db_url(self.env["TAXIDO_DB_URL"].replace(old, new)))
-
-    def test_rejects_out_of_scope_cell_or_approval(self):
-        for reference, cell in (("", scenario.CELL), (scenario.APPROVAL, {**scenario.CELL, "minLatitude": 48.1})):
-            self.coverage.write_text(json.dumps({"approvalReference": reference, "cells": [cell]}))
-            self.assertFalse(scenario.valid_coverage(self.coverage))

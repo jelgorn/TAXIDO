@@ -1,5 +1,7 @@
 package eu.taxido.mobile.feature.driver
 
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Lifecycle
 import androidx.compose.runtime.saveable.rememberSaveable
 import eu.taxido.mobile.feature.navigation.canExplicitlyStart
 import android.Manifest
@@ -54,8 +56,6 @@ import java.time.Duration
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -63,12 +63,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Composable
 fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, commands: DriverCommands,
     navigationEngine: DriverNavigationEngine? = null, onLogout: () -> Unit = {}, onRevalidate: () -> Unit = {},
-    push: eu.taxido.mobile.core.push.AndroidPush? =
-        (LocalContext.current.applicationContext as? eu.taxido.mobile.app.TaxidoApplication)?.push,
     navigationViewport: (@Composable (Modifier) -> Unit)? = null) {
     val activityContext = LocalContext.current
     val activity = generateSequence(activityContext) { (it as? android.content.ContextWrapper)?.baseContext }
-        .filterIsInstance<eu.taxido.mobile.app.MainActivity>().firstOrNull()
+        .filterIsInstance<androidx.activity.ComponentActivity>().firstOrNull()
     val context = activityContext.applicationContext
     val demoMap = BuildConfig.DEBUG && context.resources.getBoolean(eu.taxido.mobile.R.bool.driver_demo_map) && navigationViewport == null
     val navigationScope = rememberCoroutineScope()
@@ -110,7 +108,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         return (fine || coarse) to (coarse && !fine)
     }
     var permissionState by remember { mutableStateOf(permissions()) }
-    val rideAvailable = BuildConfig.LOCAL_MEASUREMENT && BuildConfig.RIDE_TRACKING_ENABLED
+    val rideAvailable = BuildConfig.RIDE_TRACKING_ENABLED
     val automaticRideTracking = rideAvailable && BuildConfig.TRACKING_GRANT_ENABLED
     val disclosure = remember(identity.accountId, rideAvailable, automaticRideTracking) { LocationDisclosure(
         eu.taxido.mobile.core.security.AndroidAtomicBlob(java.io.File(context.noBackupFilesDir, "location-disclosure-${identity.accountId}.json")),
@@ -130,8 +128,14 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         pendingStart = locationReady && startAfterSetup
         setupError = if (locationReady) "" else "Pre službu potrebujete presnú polohu a zapnuté GPS. Výber v Androide rešpektujeme; môžete ho zmeniť v nastaveniach."
     }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissionReturned() }
+    // Set only by the permission answer, so a refused device-location dialog is never asked again by itself.
+    var askDeviceLocation by remember(epoch) { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        permissionReturned()
+        askDeviceLocation = permissionState.first && !permissionState.second && DriverLocationService.problem(context) != null
+    }
     val settingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { permissionReturned() }
+    val deviceLocationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { permissionReturned() }
     DisposableEffect(model, lifecycle) {
         fun update(visible: Boolean) { permissionState = permissions(); val (granted, approximate) = permissionState; model.foreground(visible, granted, approximate) }
         val observer = LifecycleEventObserver { _, event ->
@@ -161,6 +165,8 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
     var profileFailed by remember(epoch, shownProfileId) { mutableStateOf(false) }
     var profileReading by remember(epoch, shownProfileId) { mutableStateOf(false) }
     var accountRefreshing by remember(epoch) { mutableStateOf(false) }
+    val accountScope = androidx.compose.runtime.rememberCoroutineScope()
+    val openWeb = eu.taxido.mobile.feature.registration.rememberWebPage()
     suspend fun readProfile(id: java.util.UUID) {
         if (profileReading) return
         profileReading = true
@@ -186,6 +192,19 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         } finally { profileReading = false }
     }
     LaunchedEffect(auth, epoch, ownProfileId) { ownProfileId?.let { readProfile(it) } }
+    val accountData = remember(auth, epoch) { eu.taxido.mobile.feature.registration.RegistrationFlowState(auth, epoch) }
+    var editingStep by rememberSaveable { mutableStateOf<eu.taxido.mobile.feature.registration.RegistrationStep?>(null) }
+    var vehiclePhoto by remember(epoch) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var passwordNotice by remember(epoch, ownProfileId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(accountData, ownProfileId, editingStep) {
+        if (ownProfileId != null || editingStep != null && accountData.registration == null) accountData.load()
+    }
+    val vehicleFile = accountData.registration?.files?.get(eu.taxido.mobile.feature.registration.PhotoKind.VEHICLE)
+    LaunchedEffect(accountData, vehicleFile) {
+        vehiclePhoto = if (vehicleFile == null) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            accountData.image(eu.taxido.mobile.feature.registration.PhotoKind.VEHICLE)
+        }
+    }
     LaunchedEffect(accountRefreshing) {
         if (!accountRefreshing) return@LaunchedEffect
         try {
@@ -195,44 +214,6 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 if (model.state.value.fresh) ownProfileId?.let { readProfile(it) }
             }
         } finally { accountRefreshing = false }
-    }
-    if (push != null) {
-        val tap by push.tap.collectAsStateWithLifecycle()
-        LaunchedEffect(tap, lifecycleState, epoch) {
-            val target = tap ?: return@LaunchedEffect
-            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@LaunchedEffect
-            if (target.epoch != epoch || !target.belongsTo(auth.state.value)) {
-                push.consumed(target)
-                return@LaunchedEffect
-            }
-            // Poll changes release the wait without replacing this request's verification job.
-            suspend fun awaitRead() = model.state.first {
-                it.active != null || it.pending != null || !it.busy && !it.refreshing && (it.fresh || it.failure != null)
-            }
-            if (awaitRead().canOpenOfferFromPush(auth.state.value, identity, epoch) && push.tap.value == target &&
-                lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                val verified = auth.revalidate()
-                currentCoroutineContext().ensureActive()
-                if (verified && target.belongsTo(auth.state.value) && push.tap.value == target) {
-                    val current = awaitRead()
-                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && push.isCurrent(target) &&
-                        current.canOpenOfferFromPush(auth.state.value, identity, epoch)) {
-                        val offer = model.verifyPushOffer(target.signal.offerId)
-                        if (offer != null && push.isCurrent(target) && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
-                            awaitRead().canOpenOfferFromPush(auth.state.value, identity, epoch) && push.isCurrent(target)) {
-                            destination = DriverDestination.OFFERS
-                            model.showPushOffer(offer)
-                        }
-                    }
-                }
-            }
-            push.consumed(target)
-        }
-        LaunchedEffect(push, epoch) {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                push.foregroundCorrections.collect(model::applyPushCorrection)
-            }
-        }
     }
     val location by model.location.state.collectAsStateWithLifecycle()
     val mapRide = state.ride?.takeIf { it.scope == state.active?.scope }
@@ -332,14 +313,17 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             }
         } else if (DriverLocationService.problem(context) != null) {
             pendingStart = false
-            setupError = "Zapnite polohu zariadenia a potom službu vedome spustite znovu."
             awaitingSetupResult = true
-            settingsLauncher.launch(android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+            requestDeviceLocation(context,
+                resolve = { deviceLocationLauncher.launch(androidx.activity.result.IntentSenderRequest.Builder(it).build()) },
+                unavailable = { settingsLauncher.launch(android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
+                ready = { permissionReturned() })
         } else pendingStart = startAfterSetup
       } catch (_: Exception) {
         pendingStart = false; awaitingSetupResult = false; setupError = "Nastavenie polohy sa nepodarilo dokončiť. Skúste znova."
       }
     }
+    LaunchedEffect(askDeviceLocation) { if (askDeviceLocation) { askDeviceLocation = false; continueSetup() } }
     fun beginSetup(start: Boolean = true) {
         if (pendingStart || awaitingSetupResult || consentOpen || model.state.value.busy) return
         startAfterSetup = start
@@ -378,6 +362,31 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             else if (state.profile?.approvalStatus != Approval.APPROVED || !state.vehicleReady()) {
                 pendingStart = false; setupError = "Služba potrebuje schválený profil a aktívne priradené vozidlo."
             }
+        }
+    }
+    // Android allows a location service to start only from a visible app, so this runs while resumed.
+    val visibleNow = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    LaunchedEffect(model, activity, visibleNow) {
+        val shift = model.shift ?: return@LaunchedEffect
+        if (!visibleNow || activity == null) return@LaunchedEffect
+        while (true) {
+            val permission = permissions()
+            val acknowledged = try {
+                // The Android permission is the only consent step: a driver already online needs no further tap.
+                if (disclosure.choice() == null && permission.first && !permission.second &&
+                    model.state.value.profile?.online == true) disclosure.acknowledge(false)
+                disclosure.choice() != null
+            } catch (_: Exception) { false }
+            val start = !pendingStart && !awaitingSetupResult &&
+                model.state.value.canAutoResumeLocation(acknowledged, shift.stoppedByDriver, shift.state.value) &&
+                permission.first && !permission.second && DriverLocationService.problem(context) == null
+            if (start) {
+                permissionState = permission
+                model.permission(true, false)
+                DriverLocationService.start(activity, shift, disclosure.choice() == true)
+            }
+            // A refused start is retried, but not in a tight loop.
+            delay(if (start) 10_000 else 1_000)
         }
     }
     var tickNanos by remember { mutableLongStateOf(offerClock.elapsedNanos()) }
@@ -542,6 +551,11 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             feedback = if (profileFailed && state.failure == null) "server" else mapped.feedback,
             feedbackMessage = if (profileFailed && state.failure == null) "Profil sa nepodarilo načítať." else mapped.feedbackMessage)
         val home = presentation.page == DriverPage.OFFLINE || presentation.page == DriverPage.ONLINE
+        val link = homeLink(state.profile?.online == true, setupBusy, service.status, location.status,
+            location.receipt != null, state.failure == eu.taxido.mobile.core.network.Failure.NETWORK)
+        val linkNotices = remember(epoch) { LinkNotices(offerClock::elapsedNanos) }
+        var linkNotice by remember(epoch) { mutableStateOf<String?>(null) }
+        LaunchedEffect(linkNotices, link) { linkNotices.observe(link)?.let { linkNotice = it } }
         val locationStopped = state.needsLocationResume(model.shift != null && activity != null, service)
         val visiblePresentation = if (presentation.page in setOf(DriverPage.PICKUP, DriverPage.ARRIVED, DriverPage.ACTIVE)) {
             val locationProblem = DriverLocationService.problem(context)
@@ -575,12 +589,13 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             }
             presentation.copy(homeReadinessIssue = presentation.homeReadinessIssue ?: locationIssue,
                 confirmedEarningsToday = confirmedEarningsToday, availabilityNotice = availabilityNotice,
-                busy = if (setupBusy) "Pripájame vás…" else presentation.busy)
+                busy = if (setupBusy) "Pripájame vás…" else presentation.busy,
+                homeLink = link)
         } else if (presentation.page == DriverPage.OFFER) {
             val permissionAction = if (preciseLocationGranted) "Obnoviť polohu" else "Povoliť presnú polohu"
             presentation.copy(offerLocationReady = offerLocationReady && selectedOffer?.actionable == true,
                 offerLocationMessage = when {
-                    recoveringOfferLocation -> "Obnovujeme vašu polohu"
+                    recoveringOfferLocation -> "Overujeme polohu…"
                     offerLocationReady && selectedOffer?.actionable == false && liveOffer ->
                         "Dostupnosť ponuky sa teraz nepodarilo potvrdiť."
                     offerLocationReady -> null
@@ -598,22 +613,30 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         val currentPlan = navState?.plan?.takeIf { it.bookingId == state.ride?.bookingId && it.serverStatus == state.ride?.status }
         val showGuidance = integratedNavigation && currentPlan != null && lifecycleState.isAtLeast(Lifecycle.State.RESUMED) &&
             (navState.status == NavigationStatus.GUIDING || navState.status == NavigationStatus.ARRIVED_AT_WAYPOINT)
-        // Guidance starts by itself once for each leg: to the pickup after accepting, to the destination after starting.
+        // Guidance starts by itself for each leg, and again after an interruption: background, outage or lost location.
         // A driver who stops it is not overridden; the button stays for starting it again.
         var guidedLeg by rememberSaveable { mutableStateOf("") }
+        var stoppedLeg by rememberSaveable { mutableStateOf("") }
         val leg = state.ride?.let { "${it.bookingId}:${it.status}" }.orEmpty()
-        val autoStart = integratedNavigation && leg != guidedLeg && state.canPrepareRide() &&
+        val interrupted = state.failure != null || visiblePresentation.locationRecovery
+        LaunchedEffect(interrupted) { if (interrupted) guidedLeg = "" }
+        DisposableEffect(lifecycle) {
+            // Reset before the state is saved, so a recreated process restores guidance too.
+            val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) guidedLeg = "" }
+            lifecycle.addObserver(observer)
+            onDispose { lifecycle.removeObserver(observer) }
+        }
+        val stopGuidance = { stoppedLeg = leg; navigation?.stop(); Unit }
+        val startGuidance = { stoppedLeg = ""; model.navigate(); Unit }
+        val autoStart = integratedNavigation && !interrupted && leg != guidedLeg && leg != stoppedLeg && state.canPrepareRide() &&
             navState?.canExplicitlyStart(state.ride?.status) == true && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
         LaunchedEffect(autoStart, leg) {
-            if (autoStart) {
-                model.navigate()
-                if (navigation?.state?.value?.plan != null) guidedLeg = leg
-            }
+            if (autoStart && model.navigate()) guidedLeg = leg
         }
         val navigationControls: (@Composable () -> Unit)? = if (integratedNavigation) {
             {
-                DriverNavigationControls(navState, state.ride?.status, state.canPrepareRide(), model::navigate,
-                    navigation::stop, navigation::mute, onLocationSettings = if (visiblePresentation.locationRecovery) null else ({
+                DriverNavigationControls(navState, state.ride?.status, state.canPrepareRide(), startGuidance,
+                    stopGuidance, navigation::mute, onLocationSettings = if (visiblePresentation.locationRecovery) null else ({
                         beginSetup(start = false)
                     }))
             }
@@ -622,8 +645,8 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             arrivalLocationChecking = checkingArrivalLocation, arrivalLocationResult = arrivalLocationResult
                 ?.takeIf { (outcome, _) -> outcome == null || outcome == visiblePresentation.arrivalOutcome }?.second)
         val guidanceUsesOwnLocation = showGuidance && !automaticRideTracking && preciseLocationGranted && !locationStopped
-        DriverScreen(if (guidanceUsesOwnLocation) screenPresentation.copy(locationWarning = "", locationRecovery = false)
-            else screenPresentation, DriverActions(
+        DriverScreen((if (guidanceUsesOwnLocation) screenPresentation.copy(locationWarning = "", locationRecovery = false)
+            else screenPresentation).copy(linkNotice = linkNotice), DriverActions(linkNoticeShown = { linkNotice = null },
             navigate = { page -> navigate(when(page) {
                 DriverPage.PROFILE -> DriverDestination.PROFILE; DriverPage.VEHICLE -> DriverDestination.VEHICLE
                 DriverPage.EARNINGS -> DriverDestination.EARNINGS
@@ -667,7 +690,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 if (presentation.page == DriverPage.OFFER && liveOffer && canRecoverOfferLocation && !recoveringOfferLocation) locationAttempt++
                 else beginSetup(start = locationStopped || presentation.page in setOf(DriverPage.ONLINE, DriverPage.OFFER))
             },
-            navigation = model::navigate,
+            navigation = startGuidance,
             recenter = if (hasMap) ({ recenterToken++ }) else null,
             retry = { if(model.state.value.pending != null) navigate(DriverDestination.RECOVERY) else model.refresh() },
             settings = { navigate(DriverDestination.SETTINGS) },
@@ -702,7 +725,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         }, completionEarning = {
             state.completion?.bookingId?.let { CompletionFinancialPanel(repository, it, model.readState) }
         }, navigationControls = navigationControls, navigationMapAvailable = hasMap,
-            stopNavigationOnBack = if (integratedNavigation && currentPlan != null) ({ navigation.stop() }) else null,
+            stopNavigationOnBack = if (integratedNavigation && currentPlan != null) stopGuidance else null,
             bottomInset = bottomInset, nested = nested, nestedPage = { page ->
                 if (page == DriverDestination.OFFER_LIST) DriverOfferList(state, now, elapsedNanos, { navigate(DriverDestination.HOME) },
                     { if (model.state.value.pending != null) navigate(DriverDestination.RECOVERY) else model.refresh() },
@@ -714,8 +737,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                         destination = DriverDestination.OFFERS
                     }
                 } else Box(Modifier.padding(bottom = bottomInset)) {
-                    DriverSettingsScreen(state,if (rideTracking.active) location.copy(status = rideTracking.status, consent = true) else location,service,permissionState.first,permissionState.second,
-                        model.shift != null && activity != null,{ beginSetup() },{ pendingStart = false; model.shift?.stop() },
+                    DriverSettingsScreen(state,if (rideTracking.active) location.copy(status = rideTracking.status, consent = true) else location,service,permissionState.second,
                         { navigate(DriverDestination.PROFILE) },onRevalidate,
                         onDisclosure = if (automaticRideTracking) null else ({ pendingStart = false; model.shift?.stop(); consentOpen = true }),
                         onOffline = { pendingStart = false; model.presence(false) }, tracking = rideTracking,
@@ -723,7 +745,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                             settingsLauncher.launch(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                                 android.net.Uri.parse("package:" + context.packageName)))
                         }) else null) {
-                        if(push!=null) eu.taxido.mobile.feature.notifications.NotificationSettings(push)
+                        eu.taxido.mobile.feature.notifications.NotificationSettings()
                     }
                 }
             },
@@ -732,8 +754,32 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
                 state.profile == null -> !state.fresh
                 else -> shownProfileId != null && driverProfile == null && !profileFailed
             }, accountRefreshing = accountRefreshing,
-            refreshAccount = if (state.canPullAccount()) ({ accountRefreshing = true }) else null)
+            refreshAccount = if (state.canPullAccount()) ({ accountRefreshing = true }) else null,
+            account = eu.taxido.mobile.feature.account.AccountUi(accountData.registration, vehiclePhoto,
+                edit = if (accountData.registration != null) ({ editingStep = it }) else null,
+                changePassword = {
+                    accountScope.launch {
+                        passwordNotice = try {
+                            auth.anonymous("/api/v1/auth/password-reset/request",
+                                eu.taxido.mobile.feature.registration.emailBody(identity.email))
+                            "Poslali sme e-mail s odkazom na nastavenie nového hesla."
+                        } catch (error: eu.taxido.mobile.core.network.AuthException) {
+                            eu.taxido.mobile.feature.registration.registrationError(error.failure)
+                        }
+                    }
+                }, passwordNotice = passwordNotice, openWeb = openWeb))
     }
+    }
+    editingStep?.let { step ->
+        // Saved photos change the profile picture and the list shown underneath.
+        fun close() {
+            editingStep = null
+            accountScope.launch { ownProfileId?.let { readProfile(it) } }
+        }
+        if (accountData.registration != null) androidx.compose.ui.window.Dialog(::close,
+            androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            eu.taxido.mobile.feature.registration.StepContent(accountData, step, number = null, back = ::close) { close() }
+        }
     }
     LaunchedEffect(consentAllowed) { if (!consentAllowed) consentOpen = false }
     if (consentOpen && consentAllowed) LocationConsentDialog({ customer ->
@@ -741,4 +787,18 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
         try { disclosure.acknowledge(customer); continueSetup() }
         catch (_: Exception) { pendingStart = false; setupError = "Nastavenie sa nepodarilo bezpečne uložiť. Skúste znova." }
     }, { consentOpen = false; pendingStart = false }, rideAvailable, automaticRideTracking)
+}
+
+/** Android's own "turn on device location" dialog; the settings screen is only the fallback without Google Play. */
+private fun requestDeviceLocation(context: android.content.Context, resolve: (android.app.PendingIntent) -> Unit,
+    unavailable: () -> Unit, ready: () -> Unit) {
+    val request = com.google.android.gms.location.LocationSettingsRequest.Builder().addLocationRequest(
+        com.google.android.gms.location.LocationRequest.Builder(
+            com.google.android.gms.location.Priority.PRIORITY_HIGH_ACCURACY, 5_000).build()).build()
+    com.google.android.gms.location.LocationServices.getSettingsClient(context).checkLocationSettings(request)
+        .addOnSuccessListener { ready() }
+        .addOnFailureListener { error ->
+            val resolvable = error as? com.google.android.gms.common.api.ResolvableApiException
+            if (resolvable != null) resolve(resolvable.resolution) else unavailable()
+        }
 }

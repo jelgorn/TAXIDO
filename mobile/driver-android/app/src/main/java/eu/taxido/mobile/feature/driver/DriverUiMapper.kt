@@ -88,7 +88,7 @@ fun DriverState.toDriverUiState(destination: DriverDestination, identity: Identi
         },
         tripEstimate = tripEstimate,
         offerPrice = offer?.payment?.takeIf { offer.actionable && !expired }?.let {
-            eu.taxido.mobile.feature.earnings.formatEarnings(it.amount) + if (it.method == "CARD") " · platba kartou" else " · platba v hotovosti"
+            eu.taxido.mobile.feature.earnings.formatEarnings(it.amount)
         },
         pickupPoint = unnamed("PICKUP"), destinationPoint = unnamed("DROPOFF"),
         offerPickupArea = area("PICKUP"), offerDestinationArea = area("DROPOFF"),
@@ -119,7 +119,7 @@ fun DriverState.toDriverUiState(destination: DriverDestination, identity: Identi
             val seconds = Duration.between(it.startedAt, it.completedAt).seconds
             if (seconds < 60) "Menej ako 1 min jazdy" else "${seconds / 60} min jazdy"
         },
-        canAbort = phase in setOf(DriverPage.PICKUP, DriverPage.ARRIVED) && canPrepareRide(),
+        canAbort = phase in setOf(DriverPage.PICKUP, DriverPage.ARRIVED, DriverPage.ACTIVE) && canPrepareRide(),
         abortBookingId = rideDecision?.ride?.bookingId.takeIf { rideDecision?.operation == DriverOperation.ABORT },
         vehicleLocked = profile?.online == true || active != null,
         rideStale = (displayedRide != null || active != null) && !hasVerifiedRide(),
@@ -128,6 +128,7 @@ fun DriverState.toDriverUiState(destination: DriverDestination, identity: Identi
             displayedRide == null -> null
             contactFailure != null -> "Kontakt je nedostupný."
             contactLoading -> "Načítava sa kontakt…"
+            visibleRideContact() != null && !hasVerifiedRide() -> "Posledný potvrdený kontakt"
             else -> null
         })
 }

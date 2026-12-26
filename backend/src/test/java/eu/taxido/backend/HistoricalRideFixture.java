@@ -23,7 +23,9 @@ final class HistoricalRideFixture {
                     """;
             default -> "SELECT json_agg(t)::text FROM taxido."+table+" t";
         };
-        return source.queryForObject(sql,String.class);
+        String rows=source.queryForObject(sql,String.class);
+        // Schemas before V77 know the largest category as XX7.
+        return rows==null?null:rows.replace("\"XXL\"","\"XX7\"");
     }
 
     static UUID offer(JdbcTemplate migration,UUID booking,eu.taxido.backend.drivers.application.DriverService.DispatchCandidate candidate,java.time.Instant created) {

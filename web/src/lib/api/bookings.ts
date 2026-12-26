@@ -7,14 +7,14 @@ import { categories, rideOptionsRequest, routePoint } from "./ride-options.ts";
 export const bookingStatuses = ["WAITING_PAYMENT", "SEARCHING", "ASSIGNED", "ARRIVED", "IN_PROGRESS", "COMPLETED", "CANCELLED", "EXPIRED", "ABORTED"] as const;
 export type BookingStatus = typeof bookingStatuses[number];
 export type Booking = {
-  bookingId: string; customerId: string; quoteId: string; status: BookingStatus; paymentMethod: "CASH" | "CARD"; createdAt: string;
+  bookingId: string; customerId: string; quoteId: string; status: BookingStatus; createdAt: string;
   driver?: RideDriver; vehicle?: RideVehicle; rating?: number;
   routeGeometry?: { provider: string; encodedPolyline: string };
   arrivedAt?: string; startedAt?: string; completedAt?: string; abortedAt?: string;
   price: { tariffVersionId: string; vehicleCategory: PriceQuote["tariff"]["vehicleCategory"]; currency: "EUR"; netTotal: number; vatTotal: number; grossTotal: number };
   stops: { position: number; kind: "PICKUP" | "VIA" | "DROPOFF"; latitude: number | null; longitude: number | null; name?: string | null; formattedAddress?: string | null; placeId?: string | null; source?: string; verification?: PlaceLabel["verification"] }[];
 };
-export type BookingItem = { bookingId: string; quoteId: string; status: BookingStatus; createdAt: string; paymentMethod: "CASH" | "CARD"; vehicleCategory: Booking["price"]["vehicleCategory"]; currency: "EUR"; grossTotal: number; stops?: {position: number; kind: "PICKUP" | "VIA" | "DROPOFF"; name: string | null; formattedAddress: string | null}[] };
+export type BookingItem = { bookingId: string; quoteId: string; status: BookingStatus; createdAt: string; vehicleCategory: Booking["price"]["vehicleCategory"]; currency: "EUR"; grossTotal: number; stops?: {position: number; kind: "PICKUP" | "VIA" | "DROPOFF"; name: string | null; formattedAddress: string | null}[] };
 export const uuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 export const instant = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0,19) === v.slice(0,19);
 const invalid = () => new ApiError(502, "INVALID_BOOKING");
@@ -24,7 +24,7 @@ export function bookingFrom(value: unknown): Booking {
   try {
     const d = object(value), p = object(d.price), contact = object(d.contact);
     if (!uuid(d.bookingId) || !uuid(d.customerId) || !uuid(d.quoteId) || !bookingStatuses.includes(d.status as BookingStatus)
-      || !["CASH","CARD"].includes(d.paymentMethod as string) || !instant(d.createdAt) || !uuid(p.tariffVersionId) || !categories.includes(p.vehicleCategory as Booking["price"]["vehicleCategory"])
+      || !instant(d.createdAt) || !uuid(p.tariffVersionId) || !categories.includes(p.vehicleCategory as Booking["price"]["vehicleCategory"])
       || p.currency !== "EUR" || !money(p.grossTotal) || p.grossTotal <= 0 || !money(p.netTotal) || !money(p.vatTotal)
       || Math.round(p.netTotal * 100) + Math.round(p.vatTotal * 100) !== Math.round(p.grossTotal * 100)
       || typeof contact.name !== "string" || !contact.name.trim() || contact.name.length > 201 || /\p{Cc}/u.test(contact.name)
@@ -67,7 +67,7 @@ export function bookingFrom(value: unknown): Booking {
       decodePolyline(geometry.encodedPolyline);
       routeGeometry = { provider: geometry.provider, encodedPolyline: geometry.encodedPolyline };
     }
-    return { bookingId: d.bookingId, customerId: d.customerId, quoteId: d.quoteId, status: d.status as BookingStatus, paymentMethod: d.paymentMethod as "CASH" | "CARD", createdAt: d.createdAt, ...times, ...(routeGeometry ? {routeGeometry} : {}), ...rideDetailsFrom(d,d.bookingId,p.vehicleCategory as string,d.status as string),
+    return { bookingId: d.bookingId, customerId: d.customerId, quoteId: d.quoteId, status: d.status as BookingStatus, createdAt: d.createdAt, ...times, ...(routeGeometry ? {routeGeometry} : {}), ...rideDetailsFrom(d,d.bookingId,p.vehicleCategory as string,d.status as string),
       price: { tariffVersionId: p.tariffVersionId, vehicleCategory: p.vehicleCategory as Booking["price"]["vehicleCategory"], currency: "EUR", netTotal: p.netTotal, vatTotal: p.vatTotal, grossTotal: p.grossTotal }, stops: stops as Booking["stops"] };
   } catch { throw invalid(); }
 }
@@ -77,8 +77,8 @@ export function bookingPageFrom(value: unknown): { items: BookingItem[]; nextCur
   const items = d.items.map(raw => {
     const i = object(raw);
     if (!uuid(i.bookingId) || !uuid(i.quoteId) || !bookingStatuses.includes(i.status as BookingStatus) || !instant(i.createdAt)
-      || !["CASH","CARD"].includes(i.paymentMethod as string) || i.currency !== "EUR" || !categories.includes(i.vehicleCategory as BookingItem["vehicleCategory"]) || !money(i.grossTotal) || i.grossTotal <= 0) throw invalid();
-    return { bookingId: i.bookingId, quoteId: i.quoteId, status: i.status as BookingStatus, createdAt: i.createdAt, paymentMethod: i.paymentMethod as "CASH" | "CARD", currency: "EUR" as const, vehicleCategory: i.vehicleCategory as BookingItem["vehicleCategory"], grossTotal: i.grossTotal, ...(i.stops === undefined ? {} : {stops: listStops(i.stops)}) };
+      || i.currency !== "EUR" || !categories.includes(i.vehicleCategory as BookingItem["vehicleCategory"]) || !money(i.grossTotal) || i.grossTotal <= 0) throw invalid();
+    return { bookingId: i.bookingId, quoteId: i.quoteId, status: i.status as BookingStatus, createdAt: i.createdAt, currency: "EUR" as const, vehicleCategory: i.vehicleCategory as BookingItem["vehicleCategory"], grossTotal: i.grossTotal, ...(i.stops === undefined ? {} : {stops: listStops(i.stops)}) };
   });
   if (new Set(items.map(i => i.bookingId)).size !== items.length || d.nextCursor && !items.length) throw invalid();
   return { items, nextCursor: d.nextCursor as string | null };
@@ -109,11 +109,6 @@ export const bookingApi = {
     const result = bookingFrom(await response.json());
     if (!current()) throw new ApiError(0,"SESSION_CHANGED");
     if (result.bookingId !== id) throw invalid(); return result;
-  },
-  create: async (quoteId: string, key: string, accountId: string, current: () => boolean, signal: AbortSignal, paymentMethod: "CASH" | "CARD" = "CARD") => {
-    if (!uuid(quoteId) || !uuid(key)) throw new ApiError(400,"INVALID_REQUEST");
-    const response = await spring.ownedMutation("/api/v1/bookings", { quoteId, paymentMethod }, 201, "POST", accountId, current, signal, key);
-    const result = bookingFrom(await response.json()); if (!current()) throw new ApiError(0,"SESSION_CHANGED"); return result;
   },
   detail: async (owner: WebSession, id: string, accountId: string, current: () => boolean, signal: AbortSignal, guard?: ResourceReadGuard) => {
     if (!uuid(id)) throw invalid();

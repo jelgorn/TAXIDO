@@ -23,7 +23,7 @@ class DriverUiMapperTest {
         assertEquals(DriverPage.PICKUP,ui.page);assertNotEquals("—",ui.pickup);assertNotNull(ui.customer);assertTrue(ui.enabled)
         for(blocked in listOf(s.copy(fresh=false),s.copy(rideFresh=false),s.copy(busy=true),s.copy(pending=f.intent()))) {
             val next=blocked.toDriverUiState(DriverDestination.ACTIVE_RIDE,f.identity,f.time)
-            assertNull(next.customer);assertFalse(next.enabled)
+            assertEquals(ui.customer,next.customer);assertFalse(next.enabled)
         }
         val stale = s.copy(fresh = false, rideFresh = false).toDriverUiState(DriverDestination.ACTIVE_RIDE, f.identity, f.time)
         assertTrue(stale.rideStale)

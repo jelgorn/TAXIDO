@@ -4,7 +4,7 @@ import { bookingFixture } from "../fixtures/booking.ts";
 import { quoteOwner } from "../fixtures/quote.ts";
 const id=(i:number)=>"55555555-5555-4555-8555-"+i.toString().padStart(12,"0");
 const cursor="A".repeat(39);
-function item(i=1,status="SEARCHING") {return {bookingId:id(i),quoteId:id(i+100),status,createdAt:"2026-01-01T00:00:00Z",paymentMethod:"CASH",vehicleCategory:["ECONOMY","BUSINESS","FIRST_CLASS","XX7"][(i-1)%4],currency:"EUR",grossTotal:10+i};}
+function item(i=1,status="SEARCHING") {return {bookingId:id(i),quoteId:id(i+100),status,createdAt:"2026-01-01T00:00:00Z",vehicleCategory:["ECONOMY","BUSINESS","FIRST_CLASS","XXL"][(i-1)%4],currency:"EUR",grossTotal:10+i};}
 async function fixture(page:Page) {
   const s={account:quoteOwner,roles:["CUSTOMER"],auth:200,fail:0,reads:[] as string[],posts:0,pending:null as Promise<void>|null,active:[item()],history:[] as ReturnType<typeof item>[],next:null as string|null,second:[] as ReturnType<typeof item>[]};
   await page.addInitScript(()=>localStorage.setItem("taxido.privacy-notice.v1",JSON.stringify({version:1,savedAt:Date.now()})));
@@ -73,10 +73,10 @@ test("anonymous and DRIVER-only list are gated; numeric demo details remain bloc
   for(const path of ["/moje-jazdy/1","/moje-jazdy/2","/moje-jazdy/3"]){await page.goto(path);await expect(page.locator("main")).not.toContainText(/Martin|BA 123|účtenka|Nadchádzajúce/);}
 });
 test("list and detail discovery never resolve or replace an uncertain 04A journal",async({page})=>{
-  const s=await fixture(page),key="taxido.booking-recovery.v1";
-  const raw=JSON.stringify({version:1,records:[{accountId:quoteOwner,customerId:bookingFixture().customerId,quoteId:item().quoteId,idempotencyKey:crypto.randomUUID(),paymentMethod:"CASH",createdAt:new Date().toISOString(),state:"pending",digest:"0".repeat(64)}]});
+  const s=await fixture(page),key="taxido.booking-recovery.v2";
+  const raw=JSON.stringify({version:1,records:[{accountId:quoteOwner,customerId:bookingFixture().customerId,quoteId:item().quoteId,idempotencyKey:crypto.randomUUID(),intentId:crypto.randomUUID(),createdAt:new Date().toISOString(),state:"pending",digest:"0".repeat(64)}]});
   await page.addInitScript(({key,raw})=>sessionStorage.setItem(key,raw),{key,raw});await page.goto("/moje-jazdy");await expect(cards(page)).toHaveCount(1);
-  expect(await page.evaluate(k=>sessionStorage.getItem(k),key)).toBe(raw);await page.getByRole("link",{name:"Detail objednávky "+id(1),exact:true}).click();await page.getByText("Údaje objednávky",{exact:true}).click();await expect(page.getByText(id(1),{exact:true})).toBeVisible();
+  expect(await page.evaluate(k=>sessionStorage.getItem(k),key)).toBe(raw);await page.getByRole("link",{name:"Detail objednávky "+id(1),exact:true}).click();await expect(page.getByRole("heading",{name:"Objednávka prijatá; vodič zatiaľ nepriradený",exact:true})).toBeVisible();await expect(page).toHaveURL(new RegExp("/moje-jazdy/"+id(1)+"$"));
   expect(await page.evaluate(k=>sessionStorage.getItem(k),key)).toBe(raw);expect(s.posts).toBe(0);
 });
 test("inconsistent list 401 with renewable identity stops after bounded auth recovery",async({page})=>{

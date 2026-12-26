@@ -4,7 +4,7 @@ import { BookingCreation } from "../src/features/booking/create-booking.ts";
 import { BookingRecovery, RECOVERY_KEY, RETENTION_MS } from "../src/features/booking/recovery.ts";
 import { WebSession } from "../src/lib/api/session.ts";
 import { ApiError, SpringClient } from "../src/lib/api/client.ts";
-import { bookingFrom, type BookingItem, bookingApi } from "../src/lib/api/bookings.ts";
+import { bookingFrom, bookingApi } from "../src/lib/api/bookings.ts";
 import { quoteFrom } from "../src/lib/api/quotes.ts";
 import { intentApi, intentFrom } from "../src/lib/api/payment-intents.ts";
 import { customerApi } from "../src/lib/api/customer-profile.ts";
@@ -16,6 +16,10 @@ const profile = { customerId: bookingCustomer, accountId: quoteOwner, firstName:
 function retained(journal: BookingRecovery) { const r=journal.load(quoteOwner);assert.ok(r && r.state!=="expired");return r; }
 const quote = () => quoteFrom(quoteFixture(),quoteOwner,quoteRequest);
 function deferred<T>() { let resolve!: (v: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { promise,resolve }; }
+const reached = (flow: BookingCreation, status: string) => new Promise<void>(resolve => {
+  const check = () => { if (flow.snapshot().status === status) { off(); resolve(); } };
+  const off = flow.subscribe(check); queueMicrotask(check);
+});
 const settle = () => new Promise<void>(resolve => setImmediate(resolve));
 function recoveryView(t: { after: (f: () => void) => void }) {
   const browser = new EventTarget();
@@ -37,7 +41,6 @@ function recoveryView(t: { after: (f: () => void) => void }) {
   };
 }
 class Memory { value: string | null = null; getItem() { return this.value; } setItem(_key: string,value: string) { this.value = value; } }
-function item(): BookingItem { const b = bookingFrom(bookingFixture()); return { bookingId: b.bookingId, quoteId: b.quoteId, status: b.status, createdAt: b.createdAt, paymentMethod: "CASH", vehicleCategory: b.price.vehicleCategory, currency: "EUR", grossTotal: b.price.grossTotal }; }
 function intent(id: string, status = "BOOKING_CREATED") {
   const q = quote(); return intentFrom({ intentId:id, quoteId:q.quoteId, method:"CARD", mode:"GOPAY", environment:"SANDBOX", gwUrl:null,
     amount:q.breakdown.grossTotal, currency:"EUR", status, createdAt:q.createdAt, expiresAt:q.expiresAt, authorizedAt:q.createdAt,
@@ -47,10 +50,10 @@ function intent(id: string, status = "BOOKING_CREATED") {
 async function setup(t: { after: (f: () => void) => void }, overrides: Partial<typeof intentApi> = {}, profiles: typeof customerApi = { ...customerApi, get: async () => profile }, memory = new Memory(), bookingOverrides: Partial<typeof bookingApi> = {}, preflight?: () => Promise<void>) {
   const owner = new WebSession(transport), journal = new BookingRecovery(()=>memory); let posts = 0;
   const detail:typeof bookingApi.detail = (owner,id,account,current,signal,guard)=>{
-    const read=()=>bookingOverrides.detail?.(owner,id,account,current,signal) ?? Promise.resolve(bookingFrom({...bookingFixture(),paymentMethod:"CARD"}));
+    const read=()=>bookingOverrides.detail?.(owner,id,account,current,signal) ?? Promise.resolve(bookingFrom(bookingFixture()));
     return guard ? guard(read) : read();
   };
-  const api = { ...bookingApi, create: async () => { throw Error("new CARD must use PaymentIntent"); }, list: async () => ({ items: [item()], nextCursor: null }), ...bookingOverrides, detail };
+  const api = { ...bookingApi, ...bookingOverrides, detail };
   const create: typeof intentApi.create = async (id,q,key,account,current,signal,beforeSend) => {
     if (preflight) await preflight();
     if (!current()) throw new ApiError(0,"SESSION_CHANGED");
@@ -89,25 +92,18 @@ test("reload of uncertain create keeps the original key and does not mutate auto
 test("explicit replay keeps key/payload, ignores historical receipt status and GETs current status", async t => {
   let fail = true; const keys: string[] = [];
   const s = await setup(t,{ create: async (id,_q,key) => { keys.push(key); if(fail) throw new ApiError(0,"NETWORK"); return intent(id); },
-    read: async () => {throw new ApiError(0,"NETWORK");} },undefined,undefined,{ detail: async () => bookingFrom({ ...bookingFixture(), paymentMethod:"CARD",status: "CANCELLED" }) });
+    read: async () => {throw new ApiError(0,"NETWORK");} },undefined,undefined,{ detail: async () => bookingFrom({ ...bookingFixture(), status: "CANCELLED" }) });
   await s.flow.create(quote(),()=>true); fail = false; await s.flow.replay();
   assert.equal(keys.length,2); assert.equal(keys[0],keys[1]); assert.equal(s.flow.snapshot().booking!.status,"CANCELLED");
 });
-test("historical CASH discovery keeps bounded ACTIVE/HISTORY pages and never treats no match as absence", async t => {
-  let pages = 0; const scopes: string[] = []; const memory=new Memory(), journal=new BookingRecovery(()=>memory);
-  journal.save({accountId:quoteOwner,customerId:bookingCustomer,quoteId:quote().quoteId,idempotencyKey:crypto.randomUUID(),paymentMethod:"CASH",createdAt:new Date().toISOString(),state:"pending",digest:"a".repeat(64)});
-  const s = await setup(t,{},undefined,memory,{list:async(_o,scope)=>{scopes.push(scope);pages++;return {items:[item()].map(i=>({...i,quoteId:crypto.randomUUID()})),nextCursor:"a".repeat(38)+pages};}});
-  await s.flow.recover(); assert.equal(pages,6); assert.deepEqual(scopes,["ACTIVE","ACTIVE","ACTIVE","HISTORY","HISTORY","HISTORY"]); assert.equal(s.flow.snapshot().status,"uncertain"); assert.equal(s.posts(),0);
-});
-
 test("known intent with failed first Booking GET stays uncertain and later uses only GET", async t => {
-  let fail=true; const s=await setup(t,{},undefined,undefined,{detail:async()=>{if(fail)throw new ApiError(503,"DB");return bookingFrom({...bookingFixture(),paymentMethod:"CARD"});}});
+  let fail=true; const s=await setup(t,{},undefined,undefined,{detail:async()=>{if(fail)throw new ApiError(503,"DB");return bookingFrom(bookingFixture());}});
   await s.flow.create(quote(),()=>true);assert.equal(s.flow.snapshot().status,"uncertain");assert.ok(retained(s.journal).bookingId);
   fail=false;await s.flow.recover();assert.equal(s.flow.snapshot().status,"confirmed");assert.equal(s.posts(),1);
 });
 
 test("foreign/mismatched booking data never becomes confirmed", async t => {
-  const s=await setup(t,{},undefined,undefined,{detail:async()=>bookingFrom({...bookingFixture(),paymentMethod:"CARD",customerId:crypto.randomUUID()})});
+  const s=await setup(t,{},undefined,undefined,{detail:async()=>bookingFrom({...bookingFixture(),customerId:crypto.randomUUID()})});
   await s.flow.create(quote(),()=>true);assert.equal(s.flow.snapshot().status,"uncertain");assert.equal(s.flow.snapshot().booking,null);
 });
 
@@ -130,7 +126,7 @@ test("logout discards private RAM and delayed response; metadata is inert and re
 });
 test("bounded recovery schema isolates accounts, purges expired identifiers and blocks corrupt records", () => {
   const memory = new Memory(); let now = Date.now(); const journal = new BookingRecovery(()=>memory,()=>now);
-  const r = { accountId: quoteOwner, customerId: bookingCustomer, quoteId: quoteFixture().quoteId, idempotencyKey: crypto.randomUUID(), paymentMethod: "CASH" as const, createdAt: new Date(now).toISOString(), state: "pending" as const, digest: "a".repeat(64) };
+  const r = { accountId: quoteOwner, customerId: bookingCustomer, quoteId: quoteFixture().quoteId, idempotencyKey: crypto.randomUUID(), intentId: crypto.randomUUID(), createdAt: new Date(now).toISOString(), state: "pending" as const, digest: "a".repeat(64) };
   journal.save(r); assert.equal(journal.load(crypto.randomUUID()),null); assert.equal(journal.load(quoteOwner)!.state,"pending");
   assert.throws(()=>journal.save({ ...r,idempotencyKey:crypto.randomUUID() })); now += RETENTION_MS+1;
   assert.equal(journal.load(quoteOwner)!.state,"expired"); assert.doesNotMatch(memory.value!,new RegExp(r.quoteId));
@@ -172,8 +168,8 @@ for (const failure of [new DOMException("deadline","TimeoutError"),new DOMExcept
 }
 test("four account slots remain bounded without evicting unresolved keys",()=>{
   const memory=new Memory(), journal=new BookingRecovery(()=>memory);
-  for(let i=0;i<4;i++)journal.save({accountId:crypto.randomUUID(),customerId:bookingCustomer,quoteId:quoteFixture().quoteId,idempotencyKey:crypto.randomUUID(),paymentMethod:"CASH",createdAt:new Date().toISOString(),state:"pending",digest:"a".repeat(64)});
-  assert.throws(()=>journal.save({accountId:crypto.randomUUID(),customerId:bookingCustomer,quoteId:quoteFixture().quoteId,idempotencyKey:crypto.randomUUID(),paymentMethod:"CASH",createdAt:new Date().toISOString(),state:"pending",digest:"a".repeat(64)}));assert.equal(JSON.parse(memory.value!).records.length,4);
+  for(let i=0;i<4;i++)journal.save({accountId:crypto.randomUUID(),customerId:bookingCustomer,quoteId:quoteFixture().quoteId,idempotencyKey:crypto.randomUUID(),intentId:crypto.randomUUID(),createdAt:new Date().toISOString(),state:"pending",digest:"a".repeat(64)});
+  assert.throws(()=>journal.save({accountId:crypto.randomUUID(),customerId:bookingCustomer,quoteId:quoteFixture().quoteId,idempotencyKey:crypto.randomUUID(),intentId:crypto.randomUUID(),createdAt:new Date().toISOString(),state:"pending",digest:"a".repeat(64)}));assert.equal(JSON.parse(memory.value!).records.length,4);
 });
 
 test("quote expiry while profile GET refreshes the session prevents a journal entry and financial POST", async t => {
@@ -248,7 +244,7 @@ test("payment reads back off to a cap on rate_limit, 5xx and network errors, the
   t.mock.timers.tick(60_000); view.signal(); await settle(); assert.equal(reads,statuses.length);
 });
 
-test("hidden and unmounted payment views abort automatic reads and cannot extend the durable recovery window", async t => {
+test("hidden and unmounted payment views abort automatic reads and a later visit continues them without a click", async t => {
   t.mock.timers.enable({apis:["Date","setTimeout"],now:Date.now()});
   const pending = deferred<ReturnType<typeof intent>>();
   let reads = 0, signal: AbortSignal | undefined;
@@ -270,9 +266,7 @@ test("hidden and unmounted payment views abort automatic reads and cannot extend
   t.mock.timers.tick(15 * 60_000); await settle(); assert.equal(reads,1);
   const reopened = new BookingCreation(s.owner,s.journal,s.api,undefined,Date.now,s.intents);
   t.after(reopened.connect()); view.watch(reopened);
-  view.signal(); t.mock.timers.tick(3_000); await settle(); assert.equal(reads,1);
-  assert.equal(reopened.snapshot().status,"recovery");
-  await reopened.recover(); assert.equal(reads,2); assert.equal(reopened.snapshot().status,"confirmed");
+  view.signal(); t.mock.timers.tick(1); await reached(reopened,"confirmed"); assert.equal(reads,2);
 });
 
 test("Retry-After accepts seconds and HTTP-date and leaves invalid values to fallback", async t => {
@@ -334,7 +328,7 @@ test("journal keeps the longer server deadline and isolates attempts and account
   assert.equal(s.journal.load(foreign.accountId)?.state,"pending");
 });
 
-test("durable cooldown beyond the recovery window stops automatic checks, including after reload",async t=>{
+test("durable cooldown is honoured past the fast window, then checks continue once a minute",async t=>{
   t.mock.timers.enable({apis:["Date","setTimeout"],now:Date.now()});
   let reads=0;
   const s=await setup(t,{create:async id=>intent(id,"AUTHORIZED"),read:async(_owner,id)=>{reads++;return intent(id,"AUTHORIZED");}});
@@ -344,12 +338,15 @@ test("durable cooldown beyond the recovery window stops automatic checks, includ
   const reopened=new BookingCreation(s.owner,s.journal,s.api,undefined,Date.now,s.intents);
   t.after(reopened.connect());
   const view=recoveryView(t);view.watch(reopened);
-  await reopened.recover();view.signal();t.mock.timers.tick(1_000_000);await settle();
+  await reopened.recover();view.signal();t.mock.timers.tick(999_999);await settle();
   assert.equal(reads,0);
-  await reopened.recover();assert.equal(reads,1);
+  t.mock.timers.tick(1);await settle();assert.equal(reads,1);
+  t.mock.timers.tick(59_999);view.signal();await settle();assert.equal(reads,1);
+  t.mock.timers.tick(1);await settle();assert.equal(reads,2);
+  assert.equal(reopened.snapshot().status,"authorized");
 });
 
-test("unwritable recovery journal stops reads on cooldown failure and subsequent reload",async t=>{
+test("unwritable recovery journal stops reads on this page and a reload resumes them carefully",async t=>{
   t.mock.timers.enable({apis:["Date","setTimeout"],now:Date.now()});
   const memory=new Memory();let reads=0;
   const s=await setup(t,{
@@ -367,8 +364,12 @@ test("unwritable recovery journal stops reads on cooldown failure and subsequent
   const reopened=new BookingCreation(s.owner,s.journal,s.api,undefined,Date.now,s.intents);
   t.after(reopened.connect());
   const view=recoveryView(t);view.watch(reopened);
-  view.signal();t.mock.timers.tick(120_000);await reopened.recover();await settle();
-  assert.equal(reopened.snapshot().status,"blocked");assert.equal(reads,1);
+  assert.equal(reopened.snapshot().status,"recovery");
+  view.signal();t.mock.timers.tick(5_999);await settle();assert.equal(reads,1);
+  memory.setItem=write;
+  t.mock.timers.tick(1);await settle();assert.equal(reads,2);
+  assert.ok(retained(s.journal).retryAfterUntil);
+  t.mock.timers.tick(119_999);view.signal();await settle();assert.equal(reads,2);
 });
 
 test("DBR-01 rejects the GET when a write-ahead marker cannot be saved",async t=>{
@@ -389,16 +390,17 @@ test("DBR-01 rejects the GET when a write-ahead marker cannot be saved",async t=
 });
 
 for(const boundary of ["in flight","HTTP response not written","network response lost"] as const) {
-  test("DBR-01 keeps an unresolved recovery marker after "+boundary,async t=>{
+  test("PAY-002 a read with a lost answer is repeated after reload: "+boundary,async t=>{
     t.mock.timers.enable({apis:["Date","setTimeout"],now:Date.now()});
     const started=deferred<void>(), respond=deferred<void>();
     let reads=0, posts=0;
     const s=await setup(t,{
       create:async id=>{posts++;return intent(id,"AUTHORIZED");},
-      read:async()=>{
-        reads++; started.resolve(); await respond.promise;
+      read:async(_owner,id)=>{
+        if(++reads>1)return intent(id);
+        started.resolve(); await respond.promise;
         if(boundary!=="HTTP response not written")throw new ApiError(0,"NETWORK_UNAVAILABLE");
-        const error=new ApiError(503,"TEMPORARY");error.retryAfterMs=120_000;throw error;
+        throw new ApiError(503,"TEMPORARY");
       },
     });
     await s.flow.create(quote(),()=>true);
@@ -409,20 +411,75 @@ for(const boundary of ["in flight","HTTP response not written","network response
     if(boundary==="HTTP response not written")s.memory.setItem=()=>{throw new Error("storage unavailable");};
     if(boundary!=="in flight"){respond.resolve();await first;}
     s.memory.setItem=write;
+    assert.equal(!!retained(s.journal).readAttempt,boundary!=="network response lost");
     const view=recoveryView(t);
-    for(let reload=0;reload<2;reload++){
-      const reopened=new BookingCreation(s.owner,s.journal,s.api,undefined,Date.now,s.intents);
-      const disconnect=reopened.connect(),unmount=view.watch(reopened);
-      assert.equal(reopened.snapshot().status,"blocked");
-      view.signal(); t.mock.timers.tick(500_000); await reopened.recover(); await reopened.replay(); await settle();
-      assert.equal(reads,1);assert.equal(reopened.finish(),false);
-      assert.deepEqual(retained(s.journal),record);
-      unmount();disconnect();
-    }
+    const reopened=new BookingCreation(s.owner,s.journal,s.api,undefined,Date.now,s.intents);
+    t.after(reopened.connect());view.watch(reopened);
+    assert.equal(reopened.snapshot().status,"recovery");
+    if(boundary!=="network response lost"){t.mock.timers.tick(5_999);view.signal();await settle();assert.equal(reads,1);}
+    t.mock.timers.tick(1);await reached(reopened,"confirmed");
+    assert.equal(reads,2);
+    // The late answer of the replaced read cannot touch the newer record.
+    const settled=retained(s.journal);
     if(boundary==="in flight"){respond.resolve();await first;}
+    assert.deepEqual(retained(s.journal),settled);
+    assert.equal(settled.readAttempt,undefined);
+    assert.equal(settled.idempotencyKey,record.idempotencyKey);
     assert.equal(posts,1);
   });
 }
+
+test("PAY-002 hiding the page during a read does not stop later checks",async t=>{
+  t.mock.timers.enable({apis:["Date","setTimeout"],now:Date.now()});
+  let reads=0;
+  const s=await setup(t,{
+    create:async id=>intent(id,"AUTHORIZED"),
+    read:(_owner,id,_quote,_account,_current,signal)=>++reads>1 ? Promise.resolve(intent(id))
+      : new Promise((_resolve,reject)=>signal.addEventListener("abort",()=>reject(new ApiError(0,"NETWORK_UNAVAILABLE")))),
+  });
+  const view=recoveryView(t);view.watch(s.flow);
+  await s.flow.create(quote(),()=>true);
+  t.mock.timers.tick(1);await settle();assert.equal(reads,1);
+  view.show(false);await settle();
+  assert.equal(s.flow.snapshot().status,"authorized");
+  assert.equal(retained(s.journal).readAttempt,undefined);
+  view.show(true);t.mock.timers.tick(3_000);await reached(s.flow,"confirmed");
+  assert.equal(reads,2);
+});
+
+for(const code of ["PAYMENT_RECOVERY_REQUIRED","GOPAY_ADMISSION_DENIED"]) {
+  test("a refused checkout "+code+" keeps no phantom payment and allows a later attempt",async t=>{
+    let posts=0,reads=0;
+    const s=await setup(t,{
+      create:async id=>{if(++posts===1)throw new ApiError(409,code);return intent(id);},
+      read:async()=>{reads++;throw new ApiError(404,"INTENT_NOT_FOUND");},
+    });
+    await s.flow.create(quote(),()=>true);
+    assert.equal(s.flow.snapshot().status,"idle");assert.notEqual(s.flow.snapshot().message,"");
+    assert.equal(s.journal.load(quoteOwner),null);assert.equal(reads,0);
+    await s.flow.create(quote(),()=>true);
+    assert.equal(s.flow.snapshot().status,"confirmed");assert.equal(posts,2);
+  });
+}
+test("an order the server never received is released once no request can be on its way",async t=>{
+  t.mock.timers.enable({apis:["Date"],now:Date.now()});
+  let posts=0,online=false;
+  const s=await setup(t,{
+    create:async()=>{posts++;throw new ApiError(0,"NETWORK_UNAVAILABLE");},
+    read:async()=>{throw online?new ApiError(404,"INTENT_NOT_FOUND"):new ApiError(0,"NETWORK_UNAVAILABLE");},
+  });
+  await s.flow.create(quote(),()=>true);
+  t.mock.timers.tick(600_000);await s.flow.recover();
+  assert.equal(s.flow.snapshot().status,"uncertain");
+  online=true;await s.flow.recover();
+  assert.equal(s.flow.snapshot().status,"idle");assert.match(s.flow.snapshot().message,/nebola rezervovaná/);
+  assert.equal(s.journal.load(quoteOwner),null);assert.equal(posts,1);
+});
+test("any other conflict still keeps the original key",async t=>{
+  const s=await setup(t,{create:async()=>{throw new ApiError(409,"IDEMPOTENCY_CONFLICT");},read:async()=>{throw new ApiError(404,"INTENT_NOT_FOUND");}});
+  await s.flow.create(quote(),()=>true);
+  assert.equal(s.flow.snapshot().status,"uncertain");assert.ok(retained(s.journal).idempotencyKey);
+});
 
 test("DBR-01 resolves only the matching account and read marker",async t=>{
   const s=await setup(t,{create:async id=>intent(id,"AUTHORIZED")});
@@ -446,14 +503,13 @@ test("DBR-01 resolves only the matching account and read marker",async t=>{
   assert.deepEqual(s.journal.load(other.accountId),foreign);
 });
 
-test("DBR-01 a transient read failure while saving the outcome leaves the marker and key intact",async t=>{
+test("DBR-01 a transient read failure while saving the outcome keeps the key and a reload repeats the read",async t=>{
   const memory=new Memory();let reads=0;
   const get=memory.getItem.bind(memory);
   const s=await setup(t,{
     create:async id=>intent(id,"AUTHORIZED"),
     read:async()=>{
-      reads++;
-      memory.getItem=()=>{memory.getItem=get;throw new Error("storage read failed");};
+      if(++reads===1)memory.getItem=()=>{memory.getItem=get;throw new Error("storage read failed");};
       const error=new ApiError(429,"RATE_LIMITED");error.retryAfterMs=120_000;throw error;
     },
   },undefined,memory);
@@ -466,7 +522,8 @@ test("DBR-01 a transient read failure while saving the outcome leaves the marker
   const reopened=new BookingCreation(s.owner,s.journal,s.api,undefined,Date.now,s.intents);
   t.after(reopened.connect());
   await reopened.recover();
-  assert.equal(reopened.snapshot().status,"blocked");assert.equal(reads,1);
+  assert.equal(reopened.snapshot().status,"uncertain");assert.equal(reads,2);
+  assert.equal(retained(s.journal).idempotencyKey,record.idempotencyKey);
 });
 
 for(const [result,failure] of [["REJECTED",503],["REJECTED",0],["REJECTED",429],["EXPIRED",0],["BOOKING_CREATED",503]] as const) {

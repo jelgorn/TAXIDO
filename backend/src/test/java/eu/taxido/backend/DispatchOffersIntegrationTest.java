@@ -69,7 +69,6 @@ class DispatchOffersIntegrationTest {
     private static final String PASSWORD="Booking-integration-password",APP_PASSWORD=UUID.randomUUID().toString(),MIGRATION_PASSWORD=UUID.randomUUID().toString();
     private static final String API="/api/v1/bookings",TARIFFS="/api/v1/admin/pricing/tariffs";
     private static final GoogleRoutesMock ROUTING=new GoogleRoutesMock();
-    private static Path coverage;
     private static Flyway flyway;
     @Container static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("taxido_dispatch_test").withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
@@ -79,16 +78,11 @@ class DispatchOffersIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("11").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(59);
-        coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
-        Files.writeString(coverage,"""
-                {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
-                "minLatitude":48,"maxLatitude":49,"minLongitude":17,"maxLongitude":18}]}
-                """);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(66);
         registry.add("taxido.dispatch.offers.enabled",()->true);registry.add("taxido.dispatch.automatic.enabled",()->true);registry.add("taxido.dispatch.automatic.provider",()->"DISABLED");registry.add("taxido.dispatch.offers.batch-size",()->2);
         registry.add("taxido.bookings.search.enabled",()->true);registry.add("taxido.bookings.search.timeout",()->"PT10M");
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
-        ROUTING.configure(registry,coverage);
+        ROUTING.configure(registry);
     }
     @Autowired private eu.taxido.backend.payments.application.GoPayLifecycle goPayWorker;
     @Autowired private JdbcTemplate runtime;
@@ -117,7 +111,6 @@ class DispatchOffersIntegrationTest {
         org.mockito.Mockito.doAnswer(invocation->clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS)).when(offerClock).now();
         migration=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD));
         migration.execute("TRUNCATE taxido.pricing_tariff_version CASCADE");migration.execute("TRUNCATE taxido.identity_account CASCADE");migration.execute("TRUNCATE taxido.identity_rate_limit");
-        migration.update("UPDATE taxido.google_billing_policy SET approved_scope='taxido-test' WHERE approved_scope IS NULL");
         ROUTING.reset();jar.clear();clock.now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);String hash=passwords.encode(PASSWORD);
         admin=seed("admin@example.test","ADMIN",hash);customer=seed("customer@example.test","CUSTOMER",hash);other=seed("other@example.test","CUSTOMER",hash);driver=seed("driver@example.test","DRIVER",hash);
         for(Actor actor:List.of(customer,other)) assertThat(post("/api/v1/customers/me",Map.of("firstName","Test","lastName","Customer","phoneNumber","+421900123456"),actor,null).statusCode()).isEqualTo(201);
@@ -131,7 +124,7 @@ class DispatchOffersIntegrationTest {
         assertThat(post(TARIFFS+"/"+tariffId+"/activate",null,admin,null).statusCode()).isEqualTo(200);quote=createQuote(customer,false);
         bookingId=tree(create(quote,key(),customer)).get("bookingId").asString();driverId=readyDriver(driver,"BA123AB");vehicleId=drivers.dispatchCandidate(driverId).vehicleId();
     }
-    @AfterAll static void stop() throws Exception {ROUTING.close();if(coverage!=null) {Files.deleteIfExists(coverage);Files.deleteIfExists(coverage.getParent());}}
+    @AfterAll static void stop() throws Exception {ROUTING.close();}
 
     @Test void trustedCreationStoresOfferContextAndSystemAuditWithoutBookingOrCapacityMutation() throws Exception {
         var o=offer();assertThat(o.status()).isEqualTo("OFFERED");assertThat(o.actionable()).isTrue();assertThat(o.vehicleId()).isEqualTo(vehicleId);
@@ -141,7 +134,7 @@ class DispatchOffersIntegrationTest {
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.booking_transition_audit",Integer.class)).isEqualTo(1);
     }
     @Test void creationIsDisabledWithoutApprovedPolicy() {
-        var disabled=new eu.taxido.backend.dispatch.application.DispatchService(offers,bookings,drivers,null,null,null,new eu.taxido.backend.dispatch.application.DispatchPolicy(false,2),clock,null,null,null,null,null,null,null,null,null,null);
+        var disabled=new eu.taxido.backend.dispatch.application.DispatchService(offers,bookings,drivers,null,null,new eu.taxido.backend.dispatch.application.DispatchPolicy(false,2),clock,null,null,null,null,null,null,null,null,null);
         assertThatThrownBy(()->disabled.createAutomaticOffer(null)).isInstanceOf(eu.taxido.backend.dispatch.application.DispatchException.class).hasMessage("Automatic evaluation is disabled.");assertOffers(0,0);
     }
     @ParameterizedTest @ValueSource(strings={"WAITING_PAYMENT","ASSIGNED","ARRIVED","IN_PROGRESS","COMPLETED","CANCELLED","EXPIRED","ABORTED"})
@@ -162,17 +155,6 @@ class DispatchOffersIntegrationTest {
     }
     @ParameterizedTest @ValueSource(strings={"account","role","pending","suspended","offline","assignment","vehicleActive","vehicleApproval","category"})
     void ineligibleDriverOrVehicleCannotReceiveOffer(String cause) throws Exception {invalidate(cause);assertThatThrownBy(this::offer).isInstanceOf(RuntimeException.class);assertOffers(0,0);}
-    @Test void inconsistentFleetContextCannotReceiveOffer() throws Exception {
-        String fleet=fleet();migration.update("INSERT INTO taxido.fleet_driver_affiliation(id,fleet_id,driver_id,started_by,started_at) VALUES (?,?,?,?,?)",UUID.randomUUID(),UUID.fromString(fleet),driverId,admin.id(),java.sql.Timestamp.from(clock.now));
-        assertThatThrownBy(this::offer).isInstanceOf(RuntimeException.class);assertOffers(0,0);
-    }
-    @Test void sharedActiveFleetIsEligibleButInactiveFleetIsNot() throws Exception {
-        String fleet=attachFleet();assertThat(offer().actionable()).isTrue();assertThat(post("/api/v1/admin/fleets/"+fleet+"/activity",Map.of("active",false,"reason","Isolated test"),admin,null).statusCode()).isEqualTo(200);
-        String next=anotherBooking();
-        assertThatThrownBy(()->eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(app,UUID.fromString(next),driverId))
-                .isInstanceOf(eu.taxido.backend.drivers.application.DriverException.class);
-        assertThat(dispatch.reconcileBatch()).isEqualTo(1);assertThat(offerState()).isEqualTo("REVOKED");
-    }
     @Test void repeatedCreationIncludingAfterDeclineNeverReoffersOrExtendsTtl() throws Exception {
         var first=offer();assertThat(offer().offerId()).isEqualTo(first.offerId());assertThat(decline(first.offerId(),driver).statusCode()).isEqualTo(200);
         var retried=offer();assertThat(retried.offerId()).isEqualTo(first.offerId());assertThat(retried.expiresAt()).isEqualTo(first.expiresAt());assertThat(retried.status()).isEqualTo("DECLINED");assertOffers(1,2);
@@ -203,13 +185,12 @@ class DispatchOffersIntegrationTest {
         assertThat(detail.body()).doesNotContain("PRIVATE_GEOMETRY","PRIVATE_CODE","distanceMeters","durationSeconds","grossTotal");
         assertThat(tree(getPath(OFFERS,driver)).get("items").get(0).get("tripEstimate"))
                 .isEqualTo(tree(detail).get("tripEstimate"));
-        // The offer states the booked price and payment method; both disappear with the live offer.
-        var stored=migration.queryForMap("SELECT gross_total,currency,payment_method FROM taxido.booking WHERE id=?",booking);
-        assertThat(tree(detail).get("payment").size()).isEqualTo(3);
+        // The offer states the booked price; it disappears with the live offer.
+        var stored=migration.queryForMap("SELECT gross_total,currency FROM taxido.booking WHERE id=?",booking);
+        assertThat(tree(detail).get("payment").size()).isEqualTo(2);
         assertThat(tree(detail).get("payment").get("amount").decimalValue())
                 .isEqualByComparingTo((java.math.BigDecimal)stored.get("gross_total"));
         assertThat(tree(detail).get("payment").get("currency").asText()).isEqualTo(stored.get("currency"));
-        assertThat(tree(detail).get("payment").get("method").asText()).isEqualTo(stored.get("payment_method"));
         var declined=tree(decline(offer.offerId(),driver));
         assertThat(declined.has("payment")).isFalse();
         assertThat(declined.has("tripEstimate")).isFalse();
@@ -300,13 +281,11 @@ class DispatchOffersIntegrationTest {
         race(()->{try{return offer().offerId().toString();}catch(eu.taxido.backend.dispatch.application.DispatchException | eu.taxido.backend.drivers.application.DriverException | eu.taxido.backend.identity.application.IdentityException rejected){return "rejected";}},()->{assertThat(post(API+"/"+bookingId+"/cancel",Map.of(),customer,null).statusCode()).isEqualTo(200);return "cancelled";});
         assertThat(bookingState()).isEqualTo("CANCELLED");assertThat(count("dispatch_offer")).isBetween(0,1);if(count("dispatch_offer")==1){UUID id=runtime.queryForObject("SELECT id FROM taxido.dispatch_offer",UUID.class);assertThat(tree(getOffer(id,driver)).get("actionable").asBoolean()).isFalse();dispatch.reconcileBatch();assertThat(offerState()).isEqualTo("REVOKED");}
     }
-    @ParameterizedTest @ValueSource(strings={"suspend","vehicle","assignment","fleet"}) void changingEligibilityRacingCreationIsSerializedOrInvalidated(String change) throws Exception {
-        String fleet=change.equals("fleet")?attachFleet():null;
+    @ParameterizedTest @ValueSource(strings={"suspend","vehicle","assignment"}) void changingEligibilityRacingCreationIsSerializedOrInvalidated(String change) throws Exception {
         race(()->{try{return offer().offerId().toString();}catch(eu.taxido.backend.dispatch.application.DispatchException | eu.taxido.backend.drivers.application.DriverException | eu.taxido.backend.identity.application.IdentityException rejected){return "rejected";}},()->{
             if(change.equals("suspend")) assertThat(post("/api/v1/admin/drivers/"+driverId+"/suspend",Map.of("reason","Isolated test"),admin,null).statusCode()).isEqualTo(200);
             if(change.equals("vehicle")) assertThat(post("/api/v1/admin/vehicles/"+vehicleId+"/suspend",Map.of("reason","Isolated test"),admin,null).statusCode()).isEqualTo(200);
-            if(change.equals("assignment")) assertThat(post("/api/v1/admin/drivers/"+driverId+"/vehicle-assignments/current/end",null,admin,null).statusCode()).isEqualTo(204);
-            if(change.equals("fleet")) assertThat(post("/api/v1/admin/fleets/"+fleet+"/activity",Map.of("active",false,"reason","Isolated test"),admin,null).statusCode()).isEqualTo(200);return "changed";});
+            if(change.equals("assignment")) assertThat(post("/api/v1/admin/drivers/"+driverId+"/vehicle-assignments/current/end",null,admin,null).statusCode()).isEqualTo(204);return "changed";});
         assertThat(count("dispatch_offer")).isBetween(0,1);if(count("dispatch_offer")==1){UUID id=runtime.queryForObject("SELECT id FROM taxido.dispatch_offer",UUID.class);assertThat(tree(getOffer(id,driver)).get("actionable").asBoolean()).isFalse();dispatch.reconcileBatch();assertThat(offerState()).isEqualTo("REVOKED");}
     }
     @Test void workerSkipsLockedOfferAndRetriesLater() throws Exception {
@@ -320,7 +299,7 @@ class DispatchOffersIntegrationTest {
     @Test void declineAuditFailureRollsBackStateAndHttpRetrySucceeds() throws Exception {var o=offer();var failed=new AtomicBoolean();doAnswer(i->{i.callRealMethod();if(failed.compareAndSet(false,true))throw failure();return null;}).when(offers).audit(any(),org.mockito.ArgumentMatchers.eq("DECLINED"),any(),any());assertThat(decline(o.offerId(),driver).statusCode()).isEqualTo(503);assertThat(offerState()).isEqualTo("OFFERED");assertOffers(1,1);assertThat(decline(o.offerId(),driver).statusCode()).isEqualTo(200);assertOffers(1,2);}
     @Test void workerAuditFailureRollsBackAlreadyChangedBatchRows() throws Exception {var o=offer();eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(app,UUID.fromString(anotherBooking()),readyDriver(seed("second@example.test","DRIVER",passwords.encode(PASSWORD)),"BA456CD"));clock.now=o.expiresAt();var events=new java.util.concurrent.atomic.AtomicInteger();doAnswer(i->{i.callRealMethod();if(events.incrementAndGet()==2)throw failure();return null;}).when(offers).audit(any(),any(),any(),any());assertThatThrownBy(dispatch::reconcileBatch).isInstanceOf(DataAccessException.class);assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.dispatch_offer WHERE status='OFFERED'",Integer.class)).isEqualTo(2);assertOffers(2,2);assertThat(dispatch.reconcileBatch()).isEqualTo(2);assertOffers(2,4);}
     @Test void v12ConstraintsAndRuntimePrivilegesProtectPermanentContextAndHistory() throws Exception {
-        var o=offer();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("70");
+        var o=offer();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("77");
         for(String sql:List.of("UPDATE taxido.dispatch_offer SET booking_id=booking_id","UPDATE taxido.dispatch_offer SET driver_id=driver_id","UPDATE taxido.dispatch_offer SET vehicle_id=vehicle_id","UPDATE taxido.dispatch_offer SET assignment_id=assignment_id","UPDATE taxido.dispatch_offer SET expires_at=expires_at","UPDATE taxido.dispatch_offer SET route_preview='[]'::jsonb","UPDATE taxido.dispatch_offer_audit SET reason_code=reason_code","DELETE FROM taxido.dispatch_offer","DELETE FROM taxido.dispatch_offer_audit","ALTER TABLE taxido.dispatch_offer ADD bad integer"))assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         for(String sql:List.of("UPDATE taxido.dispatch_offer SET status='ACCEPTED'","UPDATE taxido.dispatch_offer SET status='DECLINED'","UPDATE taxido.dispatch_offer SET status='DECLINED',responded_at=created_at,closed_at=NULL,reason_code='DRIVER_DECLINED'","UPDATE taxido.dispatch_offer SET status='EXPIRED',closed_at='infinity',reason_code='OFFER_TTL_ELAPSED'","UPDATE taxido.dispatch_offer SET status='EXPIRED',closed_at=created_at,reason_code='OFFER_TTL_ELAPSED'"))assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         assertThatThrownBy(()->runtime.update("INSERT INTO taxido.dispatch_offer SELECT ?,booking_id,driver_id,vehicle_id,assignment_id,status,created_at,expires_at,responded_at,closed_at,reason_code,route_preview,vehicle_category,last_checked_at,automatic FROM taxido.dispatch_offer WHERE id=?",UUID.randomUUID(),o.offerId())).isInstanceOf(DataAccessException.class);assertOffers(1,1);
@@ -340,10 +319,6 @@ class DispatchOffersIntegrationTest {
         var principal=identities.authenticate(tokens.hash(admin.token()),clock.now).orElseThrow();org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(principal,null,List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN"))));
         try{drivers.setOnline(id,true);}finally{org.springframework.security.core.context.SecurityContextHolder.clearContext();}return id;
     }
-    private String fleet()throws Exception{var result=post("/api/v1/admin/fleets",Map.of("name","Isolated test fleet"),admin,null);assertThat(result.statusCode()).isEqualTo(201);String id=tree(result).get("fleetId").asString();assertThat(post("/api/v1/admin/fleets/"+id+"/activity",Map.of("active",true),admin,null).statusCode()).isEqualTo(200);return id;}
-    private String attachFleet()throws Exception {
-        assertThat(post("/api/v1/admin/drivers/"+driverId+"/vehicle-assignments/current/end",null,admin,null).statusCode()).isEqualTo(204);String id=fleet();assertThat(post("/api/v1/admin/fleets/"+id+"/drivers",Map.of("driverId",driverId),admin,null).statusCode()).isEqualTo(201);assertThat(post("/api/v1/admin/fleets/"+id+"/vehicles",Map.of("vehicleId",vehicleId),admin,null).statusCode()).isEqualTo(201);assertThat(post("/api/v1/admin/drivers/"+driverId+"/vehicle-assignments",Map.of("vehicleId",vehicleId),admin,null).statusCode()).isEqualTo(201);return id;
-    }
     private void invalidate(String cause)throws Exception {
         if(cause.equals("account"))migration.update("UPDATE taxido.identity_account SET state='DISABLED' WHERE id=?",driver.id());
         if(cause.equals("role"))migration.update("DELETE FROM taxido.identity_account_role WHERE account_id=?",driver.id());
@@ -357,7 +332,6 @@ class DispatchOffersIntegrationTest {
     private DataAccessResourceFailureException failure() {return new DataAccessResourceFailureException("sensitive dispatch SQL");}
     private int count(String table) {return runtime.queryForObject("SELECT count(*) FROM taxido."+table,Integer.class);}
     private String key() {return UUID.randomUUID().toString();}
-    private Map<String,Object> body(String q) {return Map.of("quoteId",q,"paymentMethod","CASH");}
     private String createQuote(Actor actor,boolean stops) throws Exception {
         var input=new HashMap<String,Object>();input.put("pickup",Map.of("latitude",48.1,"longitude",17.1));input.put("dropoff",Map.of("latitude",48.4,"longitude",17.4));input.put("serviceType","TAXI");input.put("vehicleCategory","ECONOMY");
         var response=post("/api/v1/quotes",input,actor,null);assertThat(response.statusCode()).isEqualTo(201);return tree(response).get("quoteId").asString();

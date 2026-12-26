@@ -28,7 +28,7 @@ class ActiveRidePresentationTest {
             BookingPrice(UUID.randomUUID(), VehicleCategory.BUSINESS, "10.00".toBigDecimal(), "2.30".toBigDecimal(), "12.30".toBigDecimal()),
             stops, arrivedAt = if (status in setOf(BookingStatus.ARRIVED, BookingStatus.IN_PROGRESS)) now.plusSeconds(60) else null,
             startedAt = if (status == BookingStatus.IN_PROGRESS) now.plusSeconds(120) else null,
-            paymentMethod = "CARD", driver = driver.takeIf { assigned }, vehicle = vehicle.takeIf { assigned })
+            driver = driver.takeIf { assigned }, vehicle = vehicle.takeIf { assigned })
     }
     private fun ride(status: BookingStatus, fresh: Boolean = true) = RideState(epoch = 1, id = id, detail = detail(status), fresh = fresh)
     private val location = DriverLocationSnapshot(48.12, 17.12, 8.0, now.plusSeconds(170), now.plusSeconds(200))

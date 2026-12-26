@@ -40,22 +40,16 @@ public final class DriverActiveRideBrowserFixture {
                 .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/bootstrap.sql").toAbsolutePath()),"/opt/taxido/bootstrap.sql");
         try(postgres;var google=new GoogleRoutesMock();var hop=new BrowserHop()) {
             postgres.start();Flyway.configure().dataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword).defaultSchema("taxido").createSchemas(false).load().migrate();
-            Path coverage=Path.of("target/i18-browser-coverage.json"),ready=Path.of("/host-results/i18-browser-fixture.json");
-            Files.writeString(coverage,"""
-                    {"approvalReference":"ISOLATED_BROWSER_STUB_ONLY","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
-                    "minLatitude":48,"maxLatitude":49,"minLongitude":17,"maxLongitude":18}]}
-                    """);
+            Path ready=Path.of("/host-results/i18-browser-fixture.json");
             try(var app=new SpringApplicationBuilder(TaxidoApplication.class).profiles("local","test").run(
                     "--spring.datasource.url="+postgres.getJdbcUrl(),"--spring.datasource.password="+appPassword,
                     "--server.address=127.0.0.1","--server.port=18117","--taxido.identity.web.development-http=true","--taxido.identity.delivery-enabled=false",
                     "--taxido.dispatch.offers.enabled=true",
                     "--taxido.bookings.search.enabled=true","--taxido.bookings.search.timeout=PT30M",
                     "--taxido.pricing.routing.provider=GOOGLE","--taxido.pricing.google-routes.api-key=isolated-test-server-key-no-access",
-                    "--taxido.pricing.google-routes.endpoint="+google.endpoint(),"--taxido.pricing.google-routes.isolated-test=true",
-                    "--taxido.pricing.google-routes.coverage-file="+coverage.toAbsolutePath())) {
+                    "--taxido.pricing.google-routes.endpoint="+google.endpoint(),"--taxido.pricing.google-routes.isolated-test=true")) {
                 var mapper=app.getBean(ObjectMapper.class);var passwords=app.getBean(PasswordEncoder.class);var tokens=app.getBean(TokenSecrets.class);
                 var migration=new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(),"taxido_migration",migrationPassword));
-                migration.update("UPDATE taxido.google_billing_policy SET approved_scope='taxido-test' WHERE approved_scope IS NULL");
                 String password=UUID.randomUUID()+"-I18",email="i18-customer@example.test";UUID customer=UUID.randomUUID(),admin=UUID.randomUUID(),driver=UUID.randomUUID(),secondDriver=UUID.randomUUID();
                 for(var entry:Map.of(customer,email,admin,"i18-admin@example.test",driver,"i18-driver@example.test",secondDriver,"i18-second-driver@example.test").entrySet()) {
                     migration.update("INSERT INTO taxido.identity_account VALUES (?,?,'ACTIVE',now(),now())",entry.getKey(),entry.getValue());
@@ -81,7 +75,7 @@ public final class DriverActiveRideBrowserFixture {
                         Map.entry("postgresContainerId",postgres.getContainerId()),Map.entry("database",postgres.getDatabaseName()),Map.entry("adminEmail","i18-admin@example.test"),Map.entry("driverEmail","i18-driver@example.test"),Map.entry("adminAccountId",admin),Map.entry("driverAccountId",driver),Map.entry("secondDriverEmail","i18-second-driver@example.test"),Map.entry("secondDriverAccountId",secondDriver))));
                 var stop=new CountDownLatch(1);Runtime.getRuntime().addShutdownHook(new Thread(stop::countDown));
                 System.out.println("ISOLATED_I18_BROWSER_FIXTURE_READY");stop.await(Duration.ofMinutes(30).toMillis(),TimeUnit.MILLISECONDS);
-                Files.deleteIfExists(ready);Files.deleteIfExists(coverage);
+                Files.deleteIfExists(ready);
             }
         }
     }

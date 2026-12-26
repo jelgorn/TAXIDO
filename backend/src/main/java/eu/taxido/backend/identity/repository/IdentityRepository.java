@@ -78,6 +78,14 @@ public class IdentityRepository {
         jdbc.query("SELECT taxido.grant_driver_role(?,?,?)", (rs, row) -> 0, accountId, actor, ts(now));
     }
 
+    public void grantRegisteredDriverRole(UUID accountId, Instant now) {
+        jdbc.query("SELECT taxido.grant_registered_driver_role(?,?)", (rs, row) -> 0, accountId, ts(now));
+    }
+
+    public java.util.Optional<String> email(UUID accountId) {
+        return jdbc.queryForList("SELECT email_normalized FROM taxido.identity_account WHERE id=?", String.class, accountId).stream().findFirst();
+    }
+
     public boolean hasActiveSession(UUID accountId, UUID sessionId, Instant now) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM taxido.identity_session s JOIN taxido.identity_account a ON a.id=s.account_id

@@ -18,13 +18,13 @@ Booking/Offer/Reservation zostávajú autoritami business stavu. `automatic_disp
 
 ## Transakcie a recovery
 
-1. Bounded discovery nájde SEARCHING booking s budúcim nenulovým deadline a trvalo overenou GoPay CARD autorizáciou; historické CASH sa iba čítajú a nevstupujú do nového dispatchu. Obnovuje aj splatný AUTO workflow.
+1. Bounded discovery nájde SEARCHING booking s budúcim nenulovým deadline a trvalo overenou GoPay CARD autorizáciou. Obnovuje aj splatný AUTO workflow.
 2. Krátka REQUIRES_NEW transakcia zamkne Booking SKIP LOCKED a následne workflow SKIP LOCKED. Nový náhodný owner + zvýšená generácia + DB lease určujú jediný aktuálny claim. Pri objednávke s historickou ponukou a bez workflow vznikne TERMINAL stav s dôvodom MANUAL_HISTORY. Existujúci MANUAL_TAKEOVER ostáva mimo automatickej koordinácie.
 3. `prepareAutomatic` pod business lockmi overí skutočný Booking a všetky jeho ponuky. Neakčná fyzická OFFERED sa najprv bezpečne uzavrie cez existujúcu reconciliation logiku. Ak ešte existuje akčná ponuka, nastaví WAITING_OFFER a nič ďalšie neposiela.
 4. Bez akčnej ponuky skontroluje deadline, response window, maximálny počet evaluation a vek workflow. Zapíše začiatok evaluation. Booking bez deadline je fail-closed; historická semantika Bookings sa nemení.
 5. AD02 provider a ranking bežia mimo business transakcie a zámkov. PostgreSQL filtruje aktuálne GPS cez rozsah zemepisnej šírky a Haversine s existujúcou toleranciou presnosti. Hľadanie rozširuje polomer na 5/10/20 km a odošle najviac 20 kandidátov na kolo do ETA. Poradie určuje cestný čas, cestná vzdialenosť a UUID. Pri výpadku ostáva stav ETA_PROVIDER_UNAVAILABLE. CI používa izolovaný Matrix stub.
 6. Každý skutočný provider attempt si pred HTTP rezervuje DB budget v samostatnej krátkej transakcii. Aj provider retry sa účtuje znova.
-7. Hardened `createAutomaticOffer` pod Fleet → sorted Accounts → Booking → Coordination → Driver → Vehicle → Location → Offer lockmi opäť overí owner/generáciu/lease aj nemenný GPS/ETA context, readiness a kapacitu. Nový offer, SYSTEM audit a active_offer_id sa potvrdia atomicky. Deferred DB trigger odmietne aj lease, ktorá vyprší až medzi finálnou aplikačnou kontrolou a commitom.
+7. Hardened `createAutomaticOffer` pod zámkom priradenia → sorted Accounts → Booking → Coordination → Driver → Vehicle → Location → Offer lockmi opäť overí owner/generáciu/lease aj nemenný GPS/ETA context, readiness a kapacitu. Nový offer, SYSTEM audit a active_offer_id sa potvrdia atomicky. Deferred DB trigger odmietne aj lease, ktorá vyprší až medzi finálnou aplikačnou kontrolou a commitom.
 8. Výsledok bez committed offer naplánuje bounded retry iba pod stále platným claimom. Stale owner nedokáže prepísať plán nového ownera. Po chybe pri dokončení ostáva konzervatívna lease recovery.
 
 Pád pred commitom rollbackne oba zápisy. Pád po commite ponechá pôvodný active_offer_id; nový proces obnovuje workflow zo skutočných tabuliek a čaká na pôvodnú ponuku. Neexistuje samostatný post-commit zápis koordinátora, ktorý by mohol stratiť offer. Lokálny semaphore obmedzuje počet threadov; primárnu distribuovanú bezpečnosť poskytuje PostgreSQL.
@@ -38,7 +38,8 @@ Worker plánuje ďalšiu kontrolu najneskôr na `expires_at` a v predvolenom sek
 ## Odstránené manuálne kontrakty
 
 Podľa [ADR-003](adr-003-postgis-automatic-dispatch.md) sa nevytvárajú manuálne ponuky
-ani takeover. Admin queue/candidates a deferred admin ride-abort/read API sú odstránené.
+ani takeover. Admin queue/candidates a deferred admin ride-abort/read API sú odstránené; jedinou
+neskoršou výnimkou je incidentové ukončenie jazdy podľa ADR-003 (bez prideľovania a takeoveru).
 Historické MANUAL_TAKEOVER záznamy zostávajú čitateľné a bez automatického prevzatia.
 Neprijaté historické manuálne ponuky sú neakčné; reconciliation ich môže uzavrieť.
 
@@ -57,17 +58,13 @@ H3, Haversine discovery a výber runtime režimu sú odstránené. Migračné a 
 predpoklady vlastní [backend](backend.md#19-postgis-a-automatický-dispatch).
 Pôvodný experimentálny benchmark ostáva historickým dôkazom v STATUS.
 
-## Persistentný ETA budget
+## ETA pokusy a ochrana
 
-V25 má singleton quota lock a presne 120 recyklovaných slotov. V kĺzavých 60 sekundách sa spoločne medzi všetkými JVM počíta počet HTTP attempts a súčet matrix elements. Každý attempt vrátane retry rezervuje 1 request a N elements pred sieťou; prvý attempt geografického roundu navyše 1 round. Na Bookingu ostávajú monotónne eta_rounds/eta_requests/eta_elements. Odmietnuté rezervácie nič nespotrebujú; rezervácia po ktorej proces spadne sa nerefunduje. Reštart neobnovuje platné jednotky.
-
-Limity používajú existujúce AD02 `calls-per-minute` (default 60, max 120), `elements-per-minute` (default/max 120), `max-rounds` (default/max 3), `booking-elements` (default/max 60). Rounds sú trvalé cez celý workflow, nie nový bezplatný balík pri každom retry. Lokálne AD02 concurrency, circuit breaker a GoogleCallBudget zostávajú ďalšími konzervatívnymi hranicami.
-
-FINOPS-01B pridáva V48 k spravovaným Google Matrix pokusom. Mesačný a denný súčet elementov
-sa rezervujú v rovnakej transakcii ako V25. Pri finančnom zamietnutí sa V25 zápisy rollbacknú.
-Google Matrix vyžaduje claim aj pri internej invokácii. Pricing využíva vlastné V48 riadky pre
-Routes pokusy. Limity pokrývajú serverové adaptéry v jednej DB a scope. Prevádzkové Google
-projektové kvóty a klientské SDK patria do CLOUD-01. [Overenie](../STATUS.md)
+Pred každým Matrix pokusom (aj retry) Dispatch v transakcii overí claim, zapíše `eta_rounds`,
+`eta_requests` a `eta_elements` na workflow bookingu a po commite claim overí znova. Spotrebné
+kvóty a rozpočty sa spravujú iba v Google Cloud (V73). Aplikácia ohraničuje súbeh, čas, retry a
+pri opakovaných chybách otvorí circuit breaker, ktorý sa po pauze sám zatvorí.
+[Overenie](../STATUS.md)
 
 ## Foreground web GPS
 

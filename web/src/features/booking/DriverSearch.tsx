@@ -4,7 +4,7 @@ import { useExperience } from "@/features/experience/ExperienceProvider";
 import { useOnline } from "./useOnline";
 import Image from "next/image";
 import Link from "next/link";
-import { publicVehicles } from "@/components/design/RidePicker";
+import { vehicles } from "@/components/design/RidePicker";
 import type { Booking } from "@/lib/api/bookings";
 import { stopLabel } from "@/lib/api/ride-detail-fields";
 import { type BookingDetail, statusLabels } from "./booking-detail";
@@ -17,19 +17,19 @@ export function DriverSearch({ booking, state, flow, children }: {
   flow: BookingDetail;
   children: React.ReactNode;
 }) {
-  const { bookingId, paymentMethod, price, stops } = booking;
+  const { bookingId, price, stops } = booking;
   const { setSearchId } = useExperience();
   useLayoutEffect(() => {
     setSearchId(bookingId);
     return () => setSearchId(null);
   }, [bookingId, setSearchId]);
-  const { summary, authorized, loading } = usePaymentSummary({ bookingId, paymentMethod, ...price }, true);
+  const { summary, authorized, loading } = usePaymentSummary({ bookingId, bookingStatus: booking.status, ...price }, true);
   const online = useOnline();
   const searching = online && !state.stale && !state.cancelUncertain && authorized;
   const heading = !online ? "Ste offline" : state.cancelUncertain ? "Overujeme zrušenie" :
     state.stale ? "Overujeme stav jazdy" : searching ? "Hľadáme vodiča" :
     loading ? "Načítavame jazdu" : statusLabels.SEARCHING;
-  const vehicle = publicVehicles.find(v => v.category === price.vehicleCategory);
+  const vehicle = vehicles.find(v => v.category === price.vehicleCategory);
   const pickup = stops.find(stop => stop.kind === "PICKUP");
   return <section className="driver-search">
     <div className="pickup-view">

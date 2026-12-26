@@ -22,6 +22,10 @@ fun endpoint(name: String, defaultValue: String = ""): String {
     require(value.none { it == '"' || it == '\\' || it.isISOControl() }) { "Invalid base URL" }
     return "\"$value\""
 }
+// Support is e-mail only. The address is in gradle.properties; a build without one hides the contact action.
+val supportEmail = providers.gradleProperty("taxido.support.email").getOrElse("").trim().also {
+    require(it.isEmpty() || it.matches(Regex("[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"))) { "Invalid support e-mail" }
+}
 // Automated test tasks must never carry a live Navigation key; they run through test.ps1 with -Ptaxido.synthetic=true.
 val automatedTestRequested = gradle.startParameter.taskNames.any { Regex("(?i)unittest|androidtest|^connected").containsMatchIn(it) }
 val driverMapResources = providers.gradleProperty("taxido.uat.driverMapResources").orNull?.takeUnless { synthetic }?.let { path ->
@@ -41,6 +45,7 @@ android {
         // Synthetic test builds never call a geocoder.
         buildConfigField("boolean", "PLACE_NAMES", (!synthetic).toString())
         buildConfigField("boolean", "ADAPTIVE_GPS_ENABLED", "false")
+        buildConfigField("String", "SUPPORT_EMAIL", "\"$supportEmail\"")
         applicationId = "eu.taxido.mobile"
         minSdk = 26
         targetSdk = 37
@@ -59,27 +64,25 @@ android {
                 driverMapResources != null -> "@xml/driver_demo_network_security_config"
                 else -> "@xml/network_security_config"
             }
-            buildConfigField("boolean", "TRACKING_GRANT_ENABLED", (providers.gradleProperty("taxido.uat.trackingGrant").orNull == "true").toString())
-            buildConfigField("boolean", "RIDE_TRACKING_ENABLED", (providers.gradleProperty("taxido.uat.rideTracking").orNull == "true").toString())
+            buildConfigField("boolean", "TRACKING_GRANT_ENABLED", (providers.gradleProperty("taxido.uat.trackingGrant").orNull != "false").toString())
+            buildConfigField("boolean", "RIDE_TRACKING_ENABLED", (providers.gradleProperty("taxido.uat.rideTracking").orNull != "false").toString())
             require(synthetic || driverMapResources != null || !automatedTestRequested || local.getProperty("taxido.debug.navigation.apiKey", "").isBlank()) {
                 "Automated tests must not use a live Navigation key. Run ./test.ps1 -Suite Android (-Ptaxido.synthetic=true)."
             }
             buildConfigField("String", "NAVIGATION_API_KEY", if (driverMapResources != null) "\"\"" else endpoint("taxido.debug.navigation.apiKey"))
             manifestPlaceholders["navigationApiKey"] = if (synthetic || driverMapResources != null) "" else local.getProperty("taxido.debug.navigation.apiKey", "")
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.debug.baseUrl"))
-            for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))
-                buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.debug.firebase.$key", if (key == "environment") "test" else ""))
+            buildConfigField("String", "WEB_BASE_URL", endpoint("taxido.debug.webUrl"))
         }
         release {
             buildConfigField("boolean", "LOCAL_MEASUREMENT", "false")
             manifestPlaceholders["driverNetworkConfig"] = "@xml/network_security_config"
-            buildConfigField("boolean", "TRACKING_GRANT_ENABLED", "false")
-            buildConfigField("boolean", "RIDE_TRACKING_ENABLED", "false")
+            buildConfigField("boolean", "TRACKING_GRANT_ENABLED", "true")
+            buildConfigField("boolean", "RIDE_TRACKING_ENABLED", "true")
             buildConfigField("String", "NAVIGATION_API_KEY", endpoint("taxido.release.navigation.apiKey"))
             manifestPlaceholders["navigationApiKey"] = local.getProperty("taxido.release.navigation.apiKey", "")
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.release.baseUrl"))
-            for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))
-                buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.release.firebase.$key"))
+            buildConfigField("String", "WEB_BASE_URL", endpoint("taxido.release.webUrl"))
             // Unsigned output; signing material is supplied outside this repository.
             isMinifyEnabled = true
             isShrinkResources = true
@@ -93,6 +96,7 @@ android {
         signingConfig = signingConfigs.getByName("debug")
         matchingFallbacks += "release"
         buildConfigField("String", "API_BASE_URL", endpoint("taxido.debug.baseUrl"))
+        buildConfigField("String", "WEB_BASE_URL", endpoint("taxido.debug.webUrl"))
         // Profiles are collected with readable names; R8 rewrites them when the minified builds are made.
         if (synthetic && providers.gradleProperty("taxido.profileGeneration").orNull == "true") {
             isMinifyEnabled = false
@@ -103,7 +107,9 @@ android {
             buildConfigField("boolean", "LOCAL_MEASUREMENT", "true")
             for ((field, property) in listOf("DRIVER_SSE_ENABLED" to "driverSse", "TRACKING_GRANT_ENABLED" to "trackingGrant",
                     "RIDE_TRACKING_ENABLED" to "rideTracking", "ADAPTIVE_GPS_ENABLED" to "adaptiveGps"))
-                buildConfigField("boolean", field, (providers.gradleProperty("taxido.uat.$property").orNull == "true").toString())
+                // Location sharing is on unless a measurement switches it off; the other flags stay opt-in.
+                buildConfigField("boolean", field, providers.gradleProperty("taxido.uat.$property").orNull
+                    ?: (property == "trackingGrant" || property == "rideTracking").toString())
             manifestPlaceholders["driverNetworkConfig"] = "@xml/synthetic_network_security_config"
         }
     }
@@ -137,7 +143,7 @@ dependencies {
     implementation(libs.core.splashscreen)
     coreLibraryDesugaring(libs.desugar)
     implementation(libs.google.navigation)
-    implementation(libs.firebase.messaging)
+    implementation(libs.play.services.location)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
     implementation(libs.activity.compose)

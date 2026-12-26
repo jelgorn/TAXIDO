@@ -45,8 +45,9 @@ for (const [width, height, dark, baseline] of [
       const actions = page.locator(".booking-selection-actions");
       const panel = await actions.boundingBox();
       const ride = await page.locator(".route-form-panel").boundingBox();
-      expect(panel!.x).toBeCloseTo(ride!.x, 0);
-      expect(panel!.width).toBeCloseTo(ride!.width, 0);
+      // The sticky phone panel is a bottom sheet across the whole viewport.
+      expect(panel!.x).toBeCloseTo(width < 768 ? 0 : ride!.x, 0);
+      expect(panel!.width).toBeCloseTo(width < 768 ? width : ride!.width, 0);
       const contentWidth = await actions.evaluate(node => {
         const style = getComputedStyle(node);
         return node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
@@ -74,7 +75,7 @@ for (const [width, height, dark, baseline] of [
       const layout = (await page.locator(".ride-layout").boundingBox())!;
       const settled = (await page.locator(".booking-selection-actions").boundingBox())!;
       expect(layout.y + layout.height - settled.y - settled.height).toBeLessThanOrEqual(1);
-      await page.getByRole("button", { name: "Cookie banner", exact: true }).click();
+      await page.getByRole("button", { name: "Nastavenia cookies", exact: true }).click();
       await expect(page.locator(".booking-selection-actions")).toHaveCSS("position", "static");
       await page.getByRole("button", { name: "Rozumiem, pokračovať", exact: true }).click();
     }
@@ -179,6 +180,5 @@ test("returning to route with the same points reuses the estimate; a real edit i
   expect(requests[2]).toEqual({
     pickup: { latitude: 48.2, longitude: 17.2 },
     dropoff: { latitude: 48.3, longitude: 17.3 },
-    stops: [],
   });
 });

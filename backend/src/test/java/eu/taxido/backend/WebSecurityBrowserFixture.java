@@ -38,11 +38,6 @@ public final class WebSecurityBrowserFixture {
         if (!"yes".equals(System.getenv("TAXIDO_NEXT_WEB_SECURITY"))) throw new IllegalStateException("Explicit isolated browser gate required");
         Path ready = Path.of(System.getenv("TAXIDO_NEXT_AUTH_READY"));
         if (!ready.isAbsolute() || Files.exists(ready)) throw new IllegalArgumentException("Fresh protected manifest required");
-        Path coverage = Files.createTempFile(Path.of("target"), "web-sec-routes-", ".json");
-        Files.writeString(coverage, """
-            {"approvalReference":"ISOLATED_BROWSER_TEST_ONLY","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
-            "minLatitude":48.145,"maxLatitude":48.153,"minLongitude":17.108,"maxLongitude":17.120}]}
-            """);
         var history = new HistoricalEarningsFixture();
         var stop = new CountDownLatch(1);
         var control = HttpServer.create(new InetSocketAddress("127.0.0.1", 18161), 0);
@@ -54,9 +49,7 @@ public final class WebSecurityBrowserFixture {
                 "--taxido.test.gopay.fixture=false", "--taxido.payments.gopay.enabled=false",
                 "--taxido.payments.gopay.checkout-enabled=false", "--taxido.payments.gopay.worker-enabled=false",
                 "--taxido.dispatch.automatic.enabled=false", "--taxido.dispatch.offers.enabled=false",
-                "--taxido.bookings.search.enabled=false", "--taxido.pricing.public.enabled=true",
-                "--taxido.pricing.public.verified-instance-count=1", "--taxido.pricing.public.client-requests-per-minute=10",
-                "--taxido.pricing.google-routes.coverage-file=" + coverage.toAbsolutePath())) {
+                "--taxido.bookings.search.enabled=false", "--taxido.pricing.public.enabled=true", "--taxido.pricing.public.client-requests-per-minute=10")) {
             var admin = env.client(); admin.login(env.adminEmail);
             var now=Instant.now();
             String tariff=null;
@@ -104,6 +97,6 @@ public final class WebSecurityBrowserFixture {
             if (!stop.await(30, TimeUnit.MINUTES)) throw new IllegalStateException("Browser gate timed out");
             if (!history.beforeUpgrade.equals(history.fingerprint(env.sql)) || env.sql.queryForObject(
                     "SELECT count(*) FROM taxido.gopay_operation", Integer.class) != 0) throw new IllegalStateException("Read-only financial boundary changed");
-        } finally { control.stop(0); workers.close(); Files.deleteIfExists(ready); Files.deleteIfExists(coverage); }
+        } finally { control.stop(0); workers.close(); Files.deleteIfExists(ready); }
     }
 }

@@ -22,7 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class PublicRideOptionsService {
-    public enum Category { ECONOMY, BUSINESS, FIRST_CLASS, XX7 }
+    public enum Category { ECONOMY, BUSINESS, FIRST_CLASS, XXL }
     public record Option(Category category,BigDecimal grossTotal,String currency,PublicAvailability.State availability) { }
     public record Metrics(BigDecimal distanceMeters,BigDecimal durationSeconds,String provider,String encodedPolyline,
                           @JsonInclude(JsonInclude.Include.NON_NULL) RouteRequest operationalRequest) { }

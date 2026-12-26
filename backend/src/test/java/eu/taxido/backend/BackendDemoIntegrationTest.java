@@ -60,7 +60,6 @@ class BackendDemoIntegrationTest {
     private static final String MIGRATION_PASSWORD=UUID.randomUUID().toString();
     private static final String PROVISION_PASSWORD=UUID.randomUUID().toString();
     private static final GoogleRoutesMock ROUTING=new GoogleRoutesMock();
-    private static Path coverage;
     @Container static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("taxido_demo_local").withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD",APP_PASSWORD).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",MIGRATION_PASSWORD)
@@ -79,17 +78,10 @@ class BackendDemoIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         var flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)
                 .defaultSchema("taxido").schemas("taxido").createSchemas(false).cleanDisabled(true).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(70);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(77);
         flyway.validate();
-        new JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)).update("UPDATE taxido.google_billing_policy SET approved_scope='taxido-test' WHERE approved_scope IS NULL");
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("70");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("77");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
-        coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"demo-").resolve("coverage.json");
-        Files.writeString(coverage,"""
-                {"approvalReference":"SYNTHETIC_DEMO_ONLY_NOT_REAL_COVERAGE","cells":[
-                {"regionCode":"DEMO","municipalityCode":"DEMO_CITY","minLatitude":48,"maxLatitude":49,
-                "minLongitude":17,"maxLongitude":18}]}
-                """);
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username",()->"taxido_app");
         registry.add("spring.datasource.password",()->APP_PASSWORD);
@@ -102,7 +94,7 @@ class BackendDemoIntegrationTest {
 
         registry.add("taxido.bookings.search.enabled",()->true);
         registry.add("taxido.bookings.search.timeout",()->"PT10M");
-        ROUTING.configure(registry,coverage);
+        ROUTING.configure(registry);
     }
 
     @Autowired private ObjectMapper mapper;
@@ -119,7 +111,7 @@ class BackendDemoIntegrationTest {
 
     @AfterAll static void cleanup() throws Exception {
         ROUTING.close();
-        if(coverage!=null) {Files.deleteIfExists(coverage);Files.deleteIfExists(coverage.getParent());}
+
     }
 
     @Test void cleanDatabaseRegistrationToCompleteCapacityReuseAndSuspendedDriverAbort() throws Exception {
@@ -140,13 +132,15 @@ class BackendDemoIntegrationTest {
         customer=register("demo-customer");other=register("demo-other");driver=register("demo-driver");stranger=register("demo-stranger");
         post("/api/v1/customers/me",Map.of("firstName","Synthetic","lastName","Demo","phoneNumber","+999123456789"),customer,null,201);
         post("/api/v1/customers/me",Map.of("firstName","Synthetic","lastName","Other","phoneNumber","+999123456780"),other,null,201);
-        prepareDriverAndFleet();
+        prepareDriver();
         createTariff();
 
         stage("B-C: synthetic Google Routes quote, immutable booking, ownership and idempotency");
         UUID first=createBooking();String snapshot=bookingSnapshot(first);String quote=quoteSnapshot(first);
         assertThat(get("/api/v1/bookings/"+first,other,404).get("status").asInt()).isEqualTo(404);
-        post("/api/v1/bookings",Map.of("quoteId",quoteId(first),"paymentMethod","CASH","grossTotal",0),customer,key(),400);
+        String tampered=key();
+        post("/api/v1/payment-intents",Map.of("intentId",tampered,"quoteId",quoteId(first),"grossTotal",0),customer,tampered,400);
+        post("/api/v1/bookings",Map.of("quoteId",quoteId(first)),customer,key(),403);
         request("PATCH","/api/v1/bookings/"+first,Map.of("grossTotal",0),customer,null,null,403);
 
         stage("D-E: trusted DispatchService.offer, HTTP acceptance and active reservation");
@@ -164,7 +158,7 @@ class BackendDemoIntegrationTest {
         post(lifecycle(first,"complete"),Map.of(),stranger,null,404);
         request("POST","/api/v1/drivers/me/reservations/"+first+"/release",Map.of(),driver,null,null,403);
 
-        stage("F-H: HTTP arrival, start, complete; release receipt and unchanged CASH price");
+        stage("F-H: HTTP arrival, start, complete; release receipt and unchanged price");
         advance(first);
         var completed=post(lifecycle(first,"complete"),Map.of(),driver,null,200);
         assertThat(post(lifecycle(first,"complete"),Map.of(),driver,null,200)).isEqualTo(completed);
@@ -204,7 +198,7 @@ class BackendDemoIntegrationTest {
         assertThatThrownBy(()->runtime.update("INSERT INTO taxido.identity_account_role(account_id,role) VALUES (?,'ADMIN')",customer.id())).isInstanceOf(org.springframework.dao.DataAccessException.class);
         assertThat(runtime.queryForObject("SELECT has_function_privilege(current_user,'taxido.bootstrap_initial_admin(text)','EXECUTE')",Boolean.class)).isFalse();
         request("POST","/api/v1/web/auth/login",Map.of("email","demo-admin@example.test","password",UUID.randomUUID().toString()),null,null,null,403);
-        request("POST","/api/v1/bookings",Map.of(),null,null,null,403);
+        request("POST","/api/v1/payment-intents",Map.of(),null,null,null,403);
         request("POST",lifecycle(first,"complete"),Map.of(),driver,null,"TAXIDO_DEV_SESSION="+driver.token(),400);
         for(String path:List.of("/api/v1/admin/debugOffer","/api/v1/admin/forceAssign","/api/v1/admin/bypassEligibility")) {
             post(path,Map.of(),admin,null,404);
@@ -215,9 +209,6 @@ class BackendDemoIntegrationTest {
             post("/api/v1/auth/logout",null,actor,null,204);get("/api/v1/auth/me",actor,401);
         }
         assertThat(ROUTING.calls.get()).isGreaterThanOrEqualTo(3);
-        long calls=ROUTING.calls.get();
-        assertThat(runtime.queryForList("SELECT reserved_units FROM taxido.google_usage_counter",Long.class)).containsExactly(calls,calls);
-        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.google_usage_counter WHERE unit_kind='MATRIX_ELEMENT'",Long.class)).isZero();
         stage("PASS: synthetic HTTP complete + capacity reuse + ADMIN abort. Containers/context close after class.");
     }
 
@@ -255,7 +246,7 @@ class BackendDemoIntegrationTest {
         assertThatThrownBy(()->java.sql.DriverManager.getConnection(POSTGRES.getJdbcUrl(),"taxido_demo_provisioner",PROVISION_PASSWORD)).isInstanceOf(java.sql.SQLException.class);
     }
 
-    private void prepareDriverAndFleet() throws Exception {
+    private void prepareDriver() throws Exception {
         String driverPath="/api/v1/admin/drivers";
         driverId=UUID.fromString(post(driverPath,Map.of("accountId",driver.id()),admin,null,201).get("driverId").asString());
         post(driverPath+"/"+driverId+"/approve",null,admin,null,200);
@@ -263,10 +254,6 @@ class BackendDemoIntegrationTest {
         vehicleId=UUID.fromString(post("/api/v1/admin/vehicles",Map.of("registrationNumber","DEMO001","brand","Synthetic","model","Demo","passengerCapacity",4,"category","ECONOMY"),admin,null,201).get("vehicleId").asString());
         post("/api/v1/admin/vehicles/"+vehicleId+"/approve",null,admin,null,200);
         post("/api/v1/admin/vehicles/"+vehicleId+"/activity",Map.of("active",true),admin,null,200);
-        String fleet=post("/api/v1/admin/fleets",Map.of("name","SYNTHETIC DEMO ONLY"),admin,null,201).get("fleetId").asString();
-        post("/api/v1/admin/fleets/"+fleet+"/activity",Map.of("active",true),admin,null,200);
-        post("/api/v1/admin/fleets/"+fleet+"/drivers",Map.of("driverId",driverId),admin,null,201);
-        post("/api/v1/admin/fleets/"+fleet+"/vehicles",Map.of("vehicleId",vehicleId),admin,null,201);
         post(driverPath+"/"+driverId+"/vehicle-assignments",Map.of("vehicleId",vehicleId),admin,null,201);
         var principal=identities.authenticate(tokens.hash(admin.token()),Instant.now()).orElseThrow();
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(principal,null,
@@ -287,11 +274,12 @@ class BackendDemoIntegrationTest {
         var quote=post("/api/v1/quotes",Map.of("pickup",Map.of("latitude",48.1,"longitude",17.1),"dropoff",Map.of("latitude",48.3,"longitude",17.3),
                 "serviceType","TAXI","vehicleCategory","ECONOMY"),customer,null,201);
         assertThat(quote.get("route").get("distanceMeters").asInt()).isEqualTo(1000);
-        var body=Map.of("quoteId",quote.get("quoteId").asString(),"paymentMethod","CARD");String key=key();
-        post("/api/v1/payment-intents",Map.of("intentId",key,"quoteId",quote.get("quoteId").asString()),customer,key,200);
+        String key=key();var body=Map.of("intentId",key,"quoteId",quote.get("quoteId").asString());
+        post("/api/v1/payment-intents",body,customer,key,200);
         var worker=app.getBean(eu.taxido.backend.payments.application.GoPayLifecycle.class);worker.runBatch();worker.runBatch();
-        var booking=post("/api/v1/bookings",body,customer,key,201);
-        assertThat(post("/api/v1/bookings",body,customer,key,201)).isEqualTo(booking);
+        var intent=post("/api/v1/payment-intents",body,customer,key,200);
+        assertThat(post("/api/v1/payment-intents",body,customer,key,200)).isEqualTo(intent);
+        var booking=get("/api/v1/bookings/"+intent.get("bookingId").asString(),customer,200);
         assertThat(booking.get("status").asString()).isEqualTo("SEARCHING");
         assertThat(booking.get("quoteId").asString()).isEqualTo(quote.get("quoteId").asString());
         assertThat(booking.get("price").get("grossTotal").decimalValue()).isEqualByComparingTo("1.23");
@@ -334,7 +322,7 @@ class BackendDemoIntegrationTest {
         assertThat(bookingSnapshot(id)).isEqualTo(snapshot);assertThat(quoteSnapshot(id)).isEqualTo(quote);
         var result=get("/api/v1/bookings/"+id,customer,200);
         assertThat(result.get("price").get("grossTotal").decimalValue()).isEqualByComparingTo("1.23");
-        assertThat(result.get("paymentMethod").asString()).isEqualTo("CARD");
+        assertThat(result.has("paymentMethod")).isFalse();
         assertThat(result.toString()).doesNotContain("PAID","paymentStatus");
         assertThat(result.get("payment").get("status").asString()).isEqualTo("AUTHORIZED");assertThat(result.get("payment").get("settledAt").isNull()).isTrue();
     }

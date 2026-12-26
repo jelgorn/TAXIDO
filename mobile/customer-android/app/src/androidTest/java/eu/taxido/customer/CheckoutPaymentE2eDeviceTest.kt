@@ -96,7 +96,7 @@ class CheckoutPaymentE2eDeviceTest {
         try {
             login(config); reachCheckout()
             waitText("z toho DPH"); compose.onNodeWithContentDescription("Späť").assertExists()
-            compose.onNodeWithText("Platba kartou cez GoPay").assertExists(); compose.onNodeWithText("Hotovosť").assertDoesNotExist()
+            compose.onNodeWithText("Platba kartou cez GoPay").assertExists()
             val intent = payAndWaitForIntent(config)
             control(config, "/batch") // the real worker creates the synthetic GoPay payment; the gateway URL then reaches the app
             waitText("Otvoriť GoPay", 60000) // the gateway URL is known; the payment is neither paid nor confirmed yet
@@ -132,7 +132,7 @@ class CheckoutPaymentE2eDeviceTest {
             compose.onNodeWithText("Pokračovať k platbe").performScrollTo().performClick()
             waitText("Výsledok pôvodnej objednávky nie je potvrdený.", 60000)
             assertEquals(1, control(config, "/counts").getInt("intentPosts"))
-            click("Overiť pôvodnú objednávku opätovným odoslaním"); click("Opätovne odoslať pôvodnú objednávku")
+            click("Overiť pôvodnú objednávku")
             compose.waitUntil(60000) { bookings().state.value.payment != null && !bookings().state.value.busy }
             val counts = control(config, "/counts")
             assertEquals(2, counts.getInt("intentPosts")); assertEquals(1, counts.getInt("intents")); assertEquals(0, counts.getInt("bookingRows"))

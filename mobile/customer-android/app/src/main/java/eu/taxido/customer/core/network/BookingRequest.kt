@@ -6,11 +6,7 @@ enum class BookingScope { ACTIVE, HISTORY }
 
 /** No caller-provided URL, method or headers. Only Create can carry one idempotency key. */
 sealed interface BookingRequest {
-    val method: String get() = if (this is Create || this is Cancel || this is Rate) "POST" else "GET"
-    data class Create(val quoteId: UUID, val key: String) : BookingRequest {
-        init { require(key.matches(Regex("[A-Za-z0-9_-]{16,128}"))) }
-        override fun toString() = "CreateBooking[redacted]"
-    }
+    val method: String get() = if (this is Cancel || this is Rate) "POST" else "GET"
     data class Cancel(val id: UUID) : BookingRequest
     data class Rate(val id: UUID, val stars: Int) : BookingRequest {
         init { require(stars in 1..5) }

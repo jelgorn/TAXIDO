@@ -42,9 +42,6 @@ class GoogleDispatchCaptureIntegrationTest {
             assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.dispatch_capacity_reservation WHERE booking_id=? AND status='ACTIVE'",Integer.class,booking)).isZero();
             verify(gateway,times(1)).capture(anyString());verify(gateway,never()).voidAuthorization(anyString());verify(gateway,never()).refund(anyString(),anyLong());
             assertThat(live.matrix.requests).hasSize(1);
-            assertThat(env.sql.queryForList(
-                    "SELECT reserved_units FROM taxido.google_usage_counter WHERE unit_kind='MATRIX_ELEMENT'",Long.class))
-                    .containsExactly(2L,2L);
         }
     }
     int count(FullRideTestEnvironment env,UUID booking,String kind) {

@@ -5,7 +5,7 @@ import java.math.RoundingMode
 import java.util.UUID
 import kotlinx.serialization.json.*
 
-enum class VehicleCategory { ECONOMY, BUSINESS, FIRST_CLASS, XX7 }
+enum class VehicleCategory { ECONOMY, BUSINESS, FIRST_CLASS, XXL }
 
 @ConsistentCopyVisibility
 data class Coordinates private constructor(val latitude: BigDecimal, val longitude: BigDecimal) {

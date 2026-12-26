@@ -32,6 +32,9 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
     private val client = OkHttpClient.Builder()
         .cookieJar(CookieJar.NO_COOKIES)
         .retryOnConnectionFailure(false)
+        .eventListener(object : okhttp3.EventListener() {
+            override fun requestHeadersStart(call: Call) { call.request().tag(Sent::class.java)?.started = true }
+        })
         .addNetworkInterceptor { chain ->
             val response = chain.proceed(chain.request())
             // OkHttp may otherwise replay GET on 503 Retry-After: 0 inside a single call.
@@ -61,9 +64,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
     override suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long): String {
         val quote = path == "/api/v1/quotes" && method == "POST" ||
             path.matches(Regex("/api/v1/quotes/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")) && method == "GET"
-        val device = path.matches(Regex("/api/v1/customers/me/devices/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")) &&
-            (method == "PUT" && body != null || method == "DELETE" && body == null)
-        require(quote || device || path == "/api/v1/customers/me" && method in setOf("GET", "POST", "PATCH"))
+        require(quote || path == "/api/v1/customers/me" && method in setOf("GET", "POST", "PATCH"))
         return send(method, path, body, access, epoch, if (quote && method == "POST") setOf(201) else if (method == "POST") setOf(200, 201) else setOf(200))
     }
     /** Public, credential-free estimate call: no Authorization header and no cookies (CookieJar.NO_COOKIES). One call = four estimates. */
@@ -107,15 +108,13 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
             is BookingRequest.DriverLocation -> "/api/v1/bookings/${request.id}/driver-location"
             else -> "/api/v1/bookings"
         }
-        val create = request as? BookingRequest.Create
         val list = request as? BookingRequest.List
         val body = when (request) {
-            is BookingRequest.Create -> AuthJson.body("quoteId" to request.quoteId.toString(), "paymentMethod" to "CASH")
             is BookingRequest.Rate -> """{"stars":${request.stars}}"""
             else -> null
         }
         return send(request.method, path, body,
-            access, epoch, if (create != null) setOf(201) else if (request is BookingRequest.DriverLocation) setOf(200, 204) else setOf(200), create?.key, list)
+            access, epoch, if (request is BookingRequest.DriverLocation) setOf(200, 204) else setOf(200), list = list)
     }
 
     override suspend fun bookingDriverImage(id: java.util.UUID, access: String, epoch: Long): ByteArray =
@@ -212,13 +211,16 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
         }
         request.method(method, requestBody)
         fun isStale() = synchronized(epochGuard) { epoch < minimumEpoch }
+        val sent = Sent()
+        request.tag(Sent::class.java, sent)
         // The coroutine deadline also covers a cancelled call whose callback is still waiting on DNS.
         suspend fun execute(): T = suspendCancellableCoroutine { continuation ->
             val call = (if (streaming) streamClient else client).newCall(request.build())
             continuation.invokeOnCancellation { call.cancel() }
             val callback = object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
-                    continuation.resumeWithException(AuthException(if (isStale()) Failure.STALE else Failure.NETWORK))
+                    continuation.resumeWithException(if (isStale()) AuthException(Failure.STALE)
+                        else AuthException(Failure.NETWORK, unsent = !sent.started))
                 }
 
                 override fun onResponse(call: Call, response: Response) {
@@ -250,6 +252,8 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
         }
     }
 
+    private class Sent { @Volatile var started = false }
+
     private fun read(response: Response, expected: Set<Int>, limit: Long = 64L * 1024): String {
         if (!response.isSuccessful) {
             // Only allowlisted machine codes cross this boundary; never server text.
@@ -259,7 +263,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
                 else kotlinx.serialization.json.Json.parseToJsonElement(source.readUtf8()).jsonObject["code"]
                     ?.let { it as? kotlinx.serialization.json.JsonPrimitive }?.takeIf { it.isString && it.content in setOf(
                         "EMAIL_VERIFICATION_REQUIRED", "INVALID_VERIFICATION", "INVALID_RESET", "INVALID_EMAIL_CORRECTION",
-                        "CUSTOMER_NOT_FOUND", "INVALID_REQUEST", "ROUTE_NOT_FOUND", "ROUTE_POINT_SOURCE_UNSUPPORTED", "ROUTING_OUTSIDE_COVERAGE",
+                        "CUSTOMER_NOT_FOUND", "INVALID_REQUEST", "ROUTE_NOT_FOUND", "ROUTE_POINT_SOURCE_UNSUPPORTED",
                         "ROUTING_TIMEOUT", "ROUTING_UPSTREAM_LIMITED", "ROUTING_RATE_LIMITED", "ROUTING_BUSY",
                         "ROUTING_UNAVAILABLE", "ROUTING_INVALID", "ROUTING_UPSTREAM_ERROR", "TARIFF_UNAVAILABLE",
                         "PRICE_UNAVAILABLE", "QUOTE_EXPIRED", "QUOTE_NOT_FOUND", "BOOKING_NOT_FOUND", "INVALID_IDEMPOTENCY_KEY",

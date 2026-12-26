@@ -22,7 +22,7 @@ object PaymentIntentJson {
     fun view(body: String, expectedId: UUID, expectedQuote: UUID): PaymentIntent = try {
         val root = parseContractObject(body)
         require(root.uuid("intentId") == expectedId && root.uuid("quoteId") == expectedQuote)
-        require(root.text("method") == "CARD" && root.text("mode") == "GOPAY" && root.text("currency") == "EUR")
+        require(root.text("mode") == "GOPAY" && root.text("currency") == "EUR")
         val value = root.getValue("amount").jsonPrimitive
         require(!value.isString && value.content.length <= 40)
         val amount = value.content.toBigDecimal().stripTrailingZeros()

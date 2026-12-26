@@ -1,22 +1,30 @@
 "use client";
 import { usePathname } from "next/navigation";
 import { useExperience } from "@/features/experience/ExperienceProvider";
+import { useNight } from "@/lib/theme";
+import { SiteFooter } from "./SiteFooter";
 import { SiteHeader } from "./SiteHeader";
 import { pageForPath } from "@/lib/routes";
-export function TaxidoFrame({
-  children,
-  footer,
-}: {
-  children: React.ReactNode;
-  footer: React.ReactNode;
-}) {
-  const { backendEnabled, paymentLocked, searchActive, go } = useExperience();
+import { DriverAccountNotice } from "./DriverAccountNotice";
+import "@/features/landing/preview.css";
+import "@/features/landing/marketing.css";
+import "@/features/landing/motion.css";
+import "./site.css";
+export function TaxidoFrame({ children }: { children: React.ReactNode }) {
+  const night = useNight();
+  const { backendEnabled, paymentLocked, searchActive, go, authSession } = useExperience();
   const pathname = usePathname() ?? "/";
   const page = pageForPath(pathname);
   const recoveryNotice = paymentLocked && page !== "confirm"
     ? <section className="note" role="status">Rozpracovaná platba <button className="textbtn" onClick={() => go("confirm")}>Zobraziť priebeh platby</button></section> : null;
-  if (page === "home") return <>{recoveryNotice}{children}</>;
+  // The web orders rides for customers only; driver accounts work in the Driver app.
+  const driverOrdering = backendEnabled && !paymentLocked && (page === "ride" || page === "confirm")
+    && !!authSession.identity?.roles.includes("DRIVER");
+  // The landing and sign-in screens bring their own shell.
+  if (page === "home" || page === "auth") return <>{recoveryNotice}{children}</>;
   return (
+    <div className="site">
+    <div className="tx-home" data-night={night}><SiteHeader /></div>
     <div
       className={
         "tax" + (backendEnabled && ["ride", "confirm", "active", "rides"].includes(page) ? " customer-experience" : "") +
@@ -26,13 +34,13 @@ export function TaxidoFrame({
       }
     >
       <div className="shell">
-        <SiteHeader />
         <main id="main-content">
           {recoveryNotice}
-          {!(paymentLocked && page === "ride") && children}
+          {driverOrdering ? <DriverAccountNotice /> : !(paymentLocked && page === "ride") && children}
         </main>
-        {!searchActive && footer}
       </div>
+    </div>
+    {!searchActive && <div className="tx-home" data-night={night}><SiteFooter /></div>}
     </div>
   );
 }

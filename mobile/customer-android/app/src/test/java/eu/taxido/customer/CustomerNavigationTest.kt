@@ -20,7 +20,7 @@ class CustomerNavigationTest {
         for (destination in CustomerDestination.entries.filter { it != CustomerDestination.HOME }) {
             model.open(destination); assertEquals(destination, model.navigation.value.destination)
             assertTrue(model.back())
-            val parent = if (destination in setOf(CustomerDestination.PROFILE, CustomerDestination.SETTINGS, CustomerDestination.NOTIFICATIONS, CustomerDestination.SUPPORT)) CustomerDestination.ACCOUNT else CustomerDestination.HOME
+            val parent = if (destination in setOf(CustomerDestination.PROFILE, CustomerDestination.SETTINGS, CustomerDestination.SUPPORT)) CustomerDestination.ACCOUNT else CustomerDestination.HOME
             assertEquals(parent, model.navigation.value.destination)
             if (parent == CustomerDestination.ACCOUNT) { assertTrue(model.back()); assertEquals(CustomerDestination.HOME, model.navigation.value.destination) }
         }
@@ -75,7 +75,7 @@ class CustomerNavigationTest {
         assertTrue(CustomerDestination.ACTIVE_BOOKINGS.isMainSection())
         assertTrue(CustomerDestination.BOOKING_HISTORY.isMainSection())
         for (page in listOf(CustomerDestination.ROUTE, CustomerDestination.PROFILE, CustomerDestination.BOOKING_DETAIL,
-            CustomerDestination.BOOKING_CONFIRMATION, CustomerDestination.SETTINGS, CustomerDestination.NOTIFICATIONS, CustomerDestination.SUPPORT)) assertFalse(page.isMainSection())
+            CustomerDestination.BOOKING_CONFIRMATION, CustomerDestination.SETTINGS, CustomerDestination.SUPPORT)) assertFalse(page.isMainSection())
     }
     @Test fun onlyTheThreeMainSectionsShowThePill() {
         val shown = CustomerDestination.entries.filter { CustomerNavigation(it).section() != null }

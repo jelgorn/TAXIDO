@@ -32,14 +32,17 @@ fun SessionStatusScreen(title: String, message: String, primary: String? = null,
             else { DriverHeading(title,heavy=true); Spacer(Modifier.height(12.dp)); DriverText(message,15,color=DriverStyle.muted) }
             if(primary!=null) { Spacer(Modifier.height(24.dp)); DriverButton(primary,onPrimary,loading=primaryLoading) }
             if(secondary!=null) { Spacer(Modifier.height(12.dp)); DriverButton(secondary,onSecondary,secondary=true) }
+            if(!loading) { Spacer(Modifier.height(24.dp)); SupportContact() }
         }
     }
     }
 }
 
 @Composable
-fun DriverAccessGate(identity: Identity, onLogout: () -> Unit, onRevalidate: () -> Unit, driverContent: @Composable () -> Unit = {}) {
+fun DriverAccessGate(identity: Identity, onLogout: () -> Unit, onRevalidate: () -> Unit,
+    registration: (@Composable () -> Unit)? = null, driverContent: @Composable () -> Unit = {}) {
     if (Role.DRIVER in identity.roles) driverContent()
+    else if (registration != null) registration()
     else eu.taxido.mobile.feature.session.SessionStatusScreen("Účet nemá vodičské oprávnenie", "Prístup pre tento účet overte znova.",
         "Overiť prístup", onRevalidate, "Odhlásiť sa", onLogout)
 }

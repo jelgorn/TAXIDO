@@ -58,7 +58,7 @@ class CandidateTest(unittest.TestCase):
             with zipfile.ZipFile(payload, "w") as archive:
                 archive.writestr("META-INF/MANIFEST.MF", "Start-Class: eu.taxido.backend.TaxidoApplication\r\n"
                                  f"Implementation-Version: {self.backend_version}\r\n")
-                for library in ("postgresql", "google-auth-library-oauth2-http", "spring-boot-mail"):
+                for library in ("postgresql", "spring-boot-mail"):
                     archive.writestr(f"BOOT-INF/lib/{library}-1.jar", b"fixture")
                 for name in ("TaxidoApplication", "payments/infrastructure/GoPayPaymentGateway",
                              "dispatch/infrastructure/GoogleRouteMatrixEtaProvider"):
@@ -71,7 +71,7 @@ class CandidateTest(unittest.TestCase):
                         "version_code": 1, "environment": "CLOSED_STAGING", "providers": "OFF"}
             if self.origins:
                 identity.update(environment=c.HOSTED_ENVIRONMENT, api_origin=self.origins["android"],
-                                signing_certificate_sha256="b" * 64, fcm="OFF", google_sdk="OFF",
+                                signing_certificate_sha256="b" * 64, google_sdk="OFF",
                                 gps="EXISTING_FGS" if component == "driver" else "DEVICE_LOCATION",
                                 flags=dict.fromkeys(c.ANDROID_OFF_FLAGS[component], "OFF"))
                 if component == "customer":
@@ -152,7 +152,7 @@ class CandidateTest(unittest.TestCase):
         self.assertEqual((2, c.HOSTED_RUNNER), (manifest["schema_version"], manifest["runner_contract"]))
         self.assertEqual(self.source, manifest["build_provenance"]["checkout_sha"])
         self.assertEqual("OFF", manifest["runtime_requirements"]["delivery"])
-        self.assertEqual(70, manifest["runtime_requirements"]["schema_version"])
+        self.assertEqual(77, manifest["runtime_requirements"]["schema_version"])
         self.assertIn("backend/pom.xml", manifest["runtime_requirements"]["configuration_files"])
         self.assertEqual(self.origins["android"], manifest["artifacts"]["driver"]["identity"]["api_origin"])
         self.assertEqual("b" * 64, manifest["artifacts"]["customer"]["identity"]["signing_certificate_sha256"])
@@ -202,8 +202,7 @@ class CandidateTest(unittest.TestCase):
         for key, value, code in (
             ("TAXIDO_GOPAY_PRODUCTION_CLIENT_SECRET", "fixture-production-input", "GOPAY_SANDBOX_ONLY"),
             ("TAXIDO_GOPAY_ENABLED", "true", "DEFAULT_OFF_OR_EXPLICIT_CONFIG_REVIEW"),
-            ("TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED", "true", "GOOGLE_SERVER_USAGE_OFF"),
-            ("TAXIDO_HOSTED_GOOGLE_APPROVED_SCOPE", "routes-matrix-transient", "ENV_CONTRACT"),
+            ("TAXIDO_UNKNOWN_SETTING", "true", "ENV_CONTRACT"),
         ):
             with self.subTest(key=key), patch.dict(self.env, {key: value}):
                 self.write_env()
@@ -326,7 +325,6 @@ class CandidateTest(unittest.TestCase):
             ("TAXIDO_GOPAY_ENABLED", "true", "DEFAULT_OFF_OR_EXPLICIT_CONFIG_REVIEW"),
             ("TAXIDO_GOPAY_ENVIRONMENT", "PRODUCTION", "GOPAY_SANDBOX_ONLY"),
             ("TAXIDO_GOOGLE_ROUTES_ENDPOINT", "https://routes.private.test", "REVIEWED_SMOKE_LIMITS"),
-            ("TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED", "true", "GOOGLE_SERVER_USAGE_OFF"),
             ("TAXIDO_REALTIME_DELIVERY_ENABLED", "true", "ENV_CONTRACT"),
             ("SPRING_PROFILES_ACTIVE", "production", "STAGING_PROFILE"),
             ("TAXIDO_ROUTING_PROVIDER", "OSRM", "ROUTING_PROVIDER"),
@@ -362,7 +360,7 @@ class CandidateTest(unittest.TestCase):
             self.assertEqual(result["candidate_id"], manifest["candidate_id"])
             self.assertNotIn(self.env["TAXIDO_DB_APP_PASSWORD"], json.dumps(result))
             self.assertEqual((self.bundle / "manifest.json").read_bytes(), original)
-        with patch.dict(self.env, {"TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED": "true"}):
+        with patch.dict(self.env, {"TAXIDO_GOPAY_ENABLED": "true"}):
             self.write_env()
             result = c.run("verify", self.bundle, 123, self.source, self.env_file)
             self.assertEqual(result["status"], "BLOCKED")

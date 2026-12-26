@@ -18,7 +18,7 @@ internal fun rideOptionsBody(
       {"category":"ECONOMY","grossTotal":8.90,"currency":"EUR","availability":"SERVICE_NOT_READY"},
       {"category":"BUSINESS","grossTotal":12.40,"currency":"EUR","availability":"NO_NEARBY_DRIVER"},
       {"category":"FIRST_CLASS","grossTotal":null,"currency":null,"availability":"UNPRICED"},
-      {"category":"XX7","grossTotal":14.2,"currency":"EUR","availability":"AVAILABILITY_UNKNOWN"}""",
+      {"category":"XXL","grossTotal":14.2,"currency":"EUR","availability":"AVAILABILITY_UNKNOWN"}""",
     route: String = """{"distanceMeters":12000.5,"durationSeconds":900,"provider":"google_routes","encodedPolyline":null}""",
     guaranteed: String = "false",
 ) = """{"calculatedAt":"$calculatedAt","expiresAt":"$expiresAt","route":$route,"categories":[$categories],"acceptanceGuaranteed":$guaranteed}"""
@@ -36,4 +36,4 @@ internal fun estimateOf(vararg gross: Pair<VehicleCategory, String?>, availabili
 }
 
 internal fun snapshotOf(estimate: RideOptionsEstimate = estimateOf(VehicleCategory.ECONOMY to "8.90", VehicleCategory.BUSINESS to "12.40",
-    VehicleCategory.XX7 to "14.20"), receivedAt: Instant = rideNow) = RideEstimateSnapshot(estimate, receivedAt)
+    VehicleCategory.XXL to "14.20"), receivedAt: Instant = rideNow) = RideEstimateSnapshot(estimate, receivedAt)

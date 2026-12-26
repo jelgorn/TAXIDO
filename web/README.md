@@ -38,9 +38,17 @@ Pre `/.well-known/assetlinks.json` nastavte mimo Git `TAXIDO_CUSTOMER_RELEASE_SH
 publikuje prázdny zoznam. Backend `TAXIDO_PASSWORD_RESET_PUBLIC_ORIGIN` a Customer `taxido.auth.linkHost`
 musia patriť tej istej schválenej doméne. [Kontrakt](../docs/architecture/customer-auth.md).
 
+## Úvodná stránka, podpora a vodiči
+
+Úvod je v `src/features/landing/`; jeho trasy a ceny sú ilustračné, objednáva sa až na `/jazda`. Kontakt
+podpory a nahlasovanie chýb idú cez `mailto` z `src/lib/support.ts` (`SUPPORT_EMAIL`; obe Android
+appky majú rovnakú adresu v `gradle.properties`). Vodič si vytvorí bežný účet a z `/pre-vodicov` pošle e-mailom ID účtu; ADMIN ho založí cez
+`POST /api/v1/admin/drivers`. Účty s rolou `DRIVER` web do objednávky nepustí (obmedzenie rozhrania, nie
+backendu).
+
 ## Assety
 
-Verejné zdrojové URL a SHA-256 pôvodných assetov (vrátane písma Lato) zaznamenáva `docs/assets.json`.
+Verejné zdrojové URL a SHA-256 pôvodných assetov zaznamenáva `docs/assets.json`.
 
 ## Testy
 

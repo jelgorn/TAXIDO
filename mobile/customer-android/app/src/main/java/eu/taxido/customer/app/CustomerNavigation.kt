@@ -7,7 +7,7 @@ import eu.taxido.customer.core.model.Role
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-enum class CustomerDestination { HOME, ROUTE, PROFILE, BOOKING_CONFIRMATION, ACTIVE_BOOKINGS, BOOKING_DETAIL, BOOKING_HISTORY, ACCOUNT, NOTIFICATIONS, SETTINGS, SUPPORT }
+enum class CustomerDestination { HOME, ROUTE, PROFILE, BOOKING_CONFIRMATION, ACTIVE_BOOKINGS, BOOKING_DETAIL, BOOKING_HISTORY, ACCOUNT, SETTINGS, SUPPORT }
 enum class HomeSheet { COLLAPSED, EXPANDED }
 data class CustomerNavigation(val destination: CustomerDestination = CustomerDestination.HOME, val sheet: HomeSheet = HomeSheet.COLLAPSED, val bookingId: java.util.UUID? = null,
     val bookingScope: eu.taxido.customer.core.network.BookingScope = eu.taxido.customer.core.network.BookingScope.ACTIVE,
@@ -60,7 +60,7 @@ class CustomerShellViewModel : ViewModel() {
             current.destination == CustomerDestination.PROFILE && current.profileFromCheckout -> {
                 mutable.value = current.copy(destination = CustomerDestination.BOOKING_CONFIRMATION, profileFromCheckout = false); true
             }
-            current.destination in setOf(CustomerDestination.PROFILE, CustomerDestination.SETTINGS, CustomerDestination.NOTIFICATIONS, CustomerDestination.SUPPORT) -> { mutable.value = current.copy(destination = CustomerDestination.ACCOUNT); true }
+            current.destination in setOf(CustomerDestination.PROFILE, CustomerDestination.SETTINGS, CustomerDestination.SUPPORT) -> { mutable.value = current.copy(destination = CustomerDestination.ACCOUNT); true }
             current.destination != CustomerDestination.HOME -> { mutable.value = current.copy(destination = CustomerDestination.HOME); true }
             current.sheet == HomeSheet.EXPANDED -> { mutable.value = current.copy(sheet = HomeSheet.COLLAPSED); true }
             else -> false
@@ -74,7 +74,7 @@ fun CustomerNavigation.section(): CustomerDestination? = when (destination) {
     CustomerDestination.ACTIVE_BOOKINGS, CustomerDestination.BOOKING_HISTORY -> CustomerDestination.ACTIVE_BOOKINGS
     CustomerDestination.ACCOUNT -> CustomerDestination.ACCOUNT
     CustomerDestination.ROUTE, CustomerDestination.BOOKING_CONFIRMATION, CustomerDestination.BOOKING_DETAIL, CustomerDestination.PROFILE,
-    CustomerDestination.SETTINGS, CustomerDestination.NOTIFICATIONS, CustomerDestination.SUPPORT -> null
+    CustomerDestination.SETTINGS, CustomerDestination.SUPPORT -> null
 }
 
 fun CustomerDestination.isMainSection() = this in setOf(CustomerDestination.HOME, CustomerDestination.ACTIVE_BOOKINGS,

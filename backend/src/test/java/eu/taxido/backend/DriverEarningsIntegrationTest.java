@@ -42,14 +42,13 @@ class DriverEarningsIntegrationTest {
         for(var d:List.of(driver,foreign)) admin.call("POST","/admin/drivers/"+d.id()+"/approve",null,200);
     }
 
-    @Test void historicalCashAndDemoRemainAccurateWhileNewCardCaptureNeverAccruesSyntheticEarnings() throws Exception {
-        assertThat(historical.entries.stream().map(HistoricalEarningsFixture.Entry::method)).contains("CASH","CARD");
+    @Test void historicalDemoRemainsAccurateWhileNewCardCaptureNeverAccruesSyntheticEarnings() throws Exception {
         for(var entry:historical.entries) {
             var owner=entry.driver().equals(driver.id())?driver:foreign;
             var rows=owner.client().call("GET","/drivers/me/earnings?size=100",null,200).get("items");
             assertThat(rows.toString()).contains(entry.booking().toString());
             var payment=historicalCustomer.call("GET","/bookings/"+entry.booking()+"/payment",null,200);
-            assertThat(payment.get("mode").asString()).isEqualTo("DEMO");assertThat(payment.get("method").asString()).isEqualTo(entry.method());assertThat(payment.get("status").asString()).isEqualTo(entry.paymentStatus());
+            assertThat(payment.get("mode").asString()).isEqualTo("DEMO");assertThat(payment.has("method")).isFalse();assertThat(payment.get("status").asString()).isEqualTo(entry.paymentStatus());
         }
         UUID booking=booking("CARD");start(booking,driver);var completed=complete(booking,driver,200);assertThat(complete(booking,driver,200)).isEqualTo(completed);
         assertThat(count(booking,"driver_earning")).isZero();worker().runBatch();
@@ -94,7 +93,7 @@ class DriverEarningsIntegrationTest {
         assertThat(first.propertyNames()).containsExactlyInAnyOrder("items","page","size","hasMore");
         assertThat(first.get("items").size()).isEqualTo(1);assertThat(first.get("hasMore").asBoolean()).isTrue();
         assertThat(first.get("items").get(0).propertyNames()).containsExactlyInAnyOrder("earningId","bookingId","completedAt",
-                "paymentMethod","currency","grossAmount","platformCommission","driverEarning","status");
+                "currency","grossAmount","platformCommission","driverEarning","status");
         var next=driver.client().call("GET","/drivers/me/earnings?size=1&page=1",null,200);assertThat(next.get("items").get(0).get("earningId")).isNotEqualTo(first.get("items").get(0).get("earningId"));
         assertThat(driver.client().call("GET","/drivers/me/earnings?size=1&page=10000",null,200).get("items").size()).isZero();
         for(String invalid:List.of("size=0","size=101","page=-1","page=10001","size=abc","page=2147483648"))driver.client().call("GET","/drivers/me/earnings?"+invalid,null,400);
@@ -121,9 +120,9 @@ class DriverEarningsIntegrationTest {
             for(String sql:List.of("DELETE FROM taxido."+table,"TRUNCATE taxido."+table,"UPDATE taxido."+table+" SET "+(table.equals("earning_commission_policy")?"rate=rate":"id=id")))try(var connection=datasource.getConnection()){assertSqlRejected(connection,sql,"42501");}
             assertThatThrownBy(()->env.sql.execute("DELETE FROM taxido."+table)).hasMessageContaining("immutable");
         }
-        var pending=historical.entries.stream().filter(e->e.paymentStatus().equals("UNSETTLED")).findFirst().orElseThrow();UUID id=UUID.fromString(earning(pending.booking()).get("earningId").asString());
+        var pending=historical.entries.stream().filter(e->e.paymentStatus().equals("DEMO_AUTHORIZED")).findFirst().orElseThrow();UUID id=UUID.fromString(earning(pending.booking()).get("earningId").asString());
         try(var connection=datasource.getConnection()) {
-            assertSqlRejected(connection,"INSERT INTO taxido.earning_event(id,earning_id,sequence,type,occurred_at,payment_id,payment_event_id) SELECT '"+UUID.randomUUID()+"','"+id+"',2,'PAYMENT_CONFIRMED_DEMO',p.created_at,p.id,v.id FROM taxido.payment_record p JOIN taxido.payment_event v ON v.payment_id=p.id WHERE p.booking_id='"+pending.booking()+"'","23514");
+            assertSqlRejected(connection,"INSERT INTO taxido.earning_event(id,earning_id,sequence,type,occurred_at,payment_id,payment_event_id) SELECT '"+UUID.randomUUID()+"','"+id+"',2,'PAYMENT_CONFIRMED_DEMO',p.created_at,p.id,v.id FROM taxido.payment_record p JOIN taxido.payment_event v ON v.payment_id=p.id AND v.revision=p.revision WHERE p.booking_id='"+pending.booking()+"'","23514");
             assertSqlRejected(connection,"INSERT INTO taxido.earning_event SELECT '"+UUID.randomUUID()+"',earning_id,sequence,type,occurred_at,payment_id,payment_event_id FROM taxido.earning_event WHERE sequence=2 LIMIT 1","23505");
         }
         assertThat(env.sql.queryForObject("SELECT count(*) FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.pronamespace='taxido'::regnamespace AND p.proname IN ('guard_earning_history','check_earning_receipts') AND a.grantee=0 AND a.privilege_type='EXECUTE'",Integer.class)).isZero();assertThat(historical.fingerprint(env.sql)).isEqualTo(historical.beforeUpgrade);
@@ -137,7 +136,7 @@ class DriverEarningsIntegrationTest {
             }
         }finally{restart(Map.of("taxido.earnings.demo.policy-version","SYNTHETIC_TEST_V1","taxido.earnings.demo.commission-rate","0.12345678","taxido.earnings.demo.enabled","true"));}
         assertThat(historical.fingerprint(env.sql)).isEqualTo(historical.beforeUpgrade);
-        var flyway=Flyway.configure().dataSource(env.sql.getDataSource()).defaultSchema("taxido").createSchemas(false).load();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("70");
+        var flyway=Flyway.configure().dataSource(env.sql.getDataSource()).defaultSchema("taxido").createSchemas(false).load();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("77");
     }
     private eu.taxido.backend.payments.application.GoPayLifecycle worker(){return env.app.getBean(eu.taxido.backend.payments.application.GoPayLifecycle.class);}
     private Driver historicalDriver(HistoricalEarningsFixture.Driver d) throws Exception {

@@ -34,7 +34,7 @@ public final class FullAppE2eFixture {
         var history = flyway.info();
         var current = history.current();
         assertThat(current).isNotNull();
-        assertThat(current.getVersion().toString()).isEqualTo("70");
+        assertThat(current.getVersion().toString()).isEqualTo("77");
         assertThat(history.pending()).isEmpty();
         assertThat(history.applied()).allSatisfy(migration -> assertThat(migration.getState()).isEqualTo(MigrationState.SUCCESS));
         assertThat(history.applied()).extracting(MigrationInfo::getVersion).isSorted();
@@ -125,7 +125,6 @@ public final class FullAppE2eFixture {
         if (!ready.isAbsolute() || Files.exists(ready)) throw new IllegalArgumentException("Fresh protected manifest required");
         var mapper = tools.jackson.databind.json.JsonMapper.builder().build();
         tools.jackson.databind.JsonNode plan = null;
-        Path coverage = null;
         String planFile = System.getenv("TAXIDO_FULL_APP_PLAN");
         if (planFile != null) {
             Path file = Path.of(planFile);
@@ -134,11 +133,8 @@ public final class FullAppE2eFixture {
             if (!"APPROVED_SIMULATED_ONLY".equals(plan.path("status").asString()) ||
                     !plan.path("approvalReference").asString("").matches("[A-Za-z0-9_./-]{1,160}") || plan.path("route").size() != 2)
                 throw new IllegalArgumentException("Approved isolated simulation plan required");
-            coverage = Path.of(plan.path("coverageFile").asString());
-            var approved = new eu.taxido.backend.pricing.infrastructure.PilotCoverage(coverage, mapper);
-            for (var point : plan.path("route")) approved.resolve(point.get("latitude").decimalValue(), point.get("longitude").decimalValue());
         }
-        try (var driver = new AndroidDriverDeviceFixture(18160, 18161, AndroidDriverDeviceFixture.Scenario.FULL_APP, coverage)) {
+        try (var driver = new AndroidDriverDeviceFixture(18160, 18161, AndroidDriverDeviceFixture.Scenario.FULL_APP)) {
                 var fixture = new FullAppE2eFixture(driver);
                 if (plan != null) {
                     fixture.simulatedRoute = true;

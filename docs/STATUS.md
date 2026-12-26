@@ -19,9 +19,10 @@ Pri zmene stavu uprav príslušný riadok; neprilepuj denník behov.
 | Gate | Stav | Podmienka uzavretia |
 |---|---|---|
 | Vizuálne schválenie oboch aplikácií a webu | PENDING | Výslovný súhlas vlastníka pre konkrétny stav |
-| Živé Google Routes/Matrix/Maps/Places/Navigation | NEOVERENÉ pre aktuálny kód | Vlastné kľúče, billing, schválený účel; [EEA analýza](architecture/google-places-eea-compliance.md) |
+| Živé Google Routes/Matrix/Maps/Places/Navigation | NEOVERENÉ pre aktuálny kód | Vlastné kľúče, billing, schválený účel |
 | GoPay Sandbox (autorizácia, capture) a produkčné platby | NEOVERENÉ / OFF | Schválený merchant, limity a individuálny súhlas; [runbook](operations/gopay-sandbox.md) |
-| Fyzické zariadenia (GPS, FGS, navigácia, FCM, Doze/OEM), TalkBack | OTVORENÉ | Skúška na reálnych telefónoch |
+| Účtovanie incidentov (ukončená rozbehnutá jazda) | Sandbox: rezervácia sa uvoľní bez capture; na produkčnej platbe blokované | Schválená politika účtovania nedokončenej jazdy |
+| Fyzické zariadenia (GPS, FGS, navigácia, zvuk ponuky, Doze/OEM), TalkBack | OTVORENÉ | Skúška na reálnych telefónoch |
 | Staging / hosted demo | NEOVERENÉ | [Staging deployment](operations/staging-deployment.md), [provider-off kandidát](operations/sandbox-candidate.md) |
 | Release readiness, signing, distribúcia, právne a platobné schválenia | NO-GO | Všetky gates vyššie a [pilotné brány](product/pilot-gates.md) |
 | KMP / iOS | ON HOLD | Nové produktové rozhodnutie po Android gates |
@@ -33,8 +34,7 @@ Pri zmene stavu uprav príslušný riadok; neprilepuj denník behov.
 (`source=MANUAL`, `booking_stop.approximate_place`, V70). Platí: pred prijatím ponuky iba oblasti; počas
 jazdy presné adresy; po skončení najviac ulica bez čísla, mestská časť alebo obec z povoleného zdroja,
 inak sa riadok skryje; žiadne ďalšie platené volania Google len kvôli histórii. Treba určiť povolený zdroj
-názvov, či smie byť vstupom bod vybraný na mape Google, a GDPR základ a lehoty vrátane už uložených dát.
-Neoverená je aj licencia textu zo systémového geokodéra pri mape Google počas aktívnej jazdy.
+názvov a GDPR základ a lehoty vrátane už uložených dát.
 
 **Android (P1):** plynulosť prepínania sekcií nad 17 ms na snímku; živé overenie navigácie, straty GPS a
 internetu vodiča a tém; proces prebudený na pozadí rotuje refresh token a pri zabití počas rotácie sa
@@ -57,5 +57,5 @@ producenta ani CI kontrolu dokumentácie.
 **Data governance:** okrem sedemdňovej retencie neúspešných legacy DEMO intentov (schválené, predvolene OFF)
 čakajú na rozhodnutie vlastníka: rozsah reálnych dát pre demo, lehoty technických dát, história jázd
 (kontakt/trasa), ukladanie Google výsledkov, zrušenie účtu, dĺžka idempotentného replayu, staré fotografie
-vodiča, účtovné jadro, opakované GoPay overenia, obsah auditov, čistenie na zariadení a u FCM a lehota
+vodiča, účtovné jadro, opakované GoPay overenia, obsah auditov, čistenie na zariadení a lehota
 záloh. Do rozhodnutia sa nič nemaže nad rámec implementovaných čistení.

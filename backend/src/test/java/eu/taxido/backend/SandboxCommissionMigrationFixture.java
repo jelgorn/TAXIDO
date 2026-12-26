@@ -38,6 +38,8 @@ final class SandboxCommissionMigrationFixture {
                 ALTER TABLE taxido.booking_creation_idempotency DROP CONSTRAINT booking_response_snapshot_schema_check,
                     ADD CONSTRAINT booking_response_snapshot_schema_check CHECK (response_snapshot_schema_version=2);
                 ALTER TABLE taxido.booking_stop ALTER COLUMN latitude DROP NOT NULL, ALTER COLUMN longitude DROP NOT NULL;
+                ALTER TABLE taxido.pricing_tariff_version DROP CONSTRAINT pricing_tariff_version_vehicle_category_check,
+                    ADD CONSTRAINT pricing_tariff_version_vehicle_category_check CHECK (vehicle_category IN ('ECONOMY','BUSINESS','FIRST_CLASS','XXL'));
                 ALTER TABLE taxido.dispatch_offer DROP CONSTRAINT dispatch_offer_route_preview_check,
                     ADD CONSTRAINT dispatch_offer_route_preview_check CHECK (route_preview='[]'::jsonb);
                 """);
@@ -48,6 +50,7 @@ final class SandboxCommissionMigrationFixture {
                 "--exclude-table=taxido.pricing_quote_route","--exclude-table=taxido.gopay_operation",
                 "--exclude-table=taxido.gopay_review_request","--exclude-table=taxido.sandbox_financial_budget",
                 "--exclude-table=taxido.booking_transition_audit","--exclude-table=taxido.booking_stop",
+                "--exclude-table=taxido.driver_registration","--exclude-table=taxido.driver_registration_file",
                 "--disable-triggers","--file=/tmp/pricing-v59-data.sql");
         command(postgres,"psql","-X","-q","-U",postgres.getUsername(),"-d",DATABASE,"-v","ON_ERROR_STOP=1",
                 "--single-transaction","-f","/tmp/pricing-v59-data.sql");
@@ -65,7 +68,7 @@ final class SandboxCommissionMigrationFixture {
         String oldArrival=arrivalReceipt(env.sql,booking);
         assertThat(oldArrival).isNotNull().isEqualTo(arrivalReceipt(target,booking));
         var latest=flyway.target("latest").load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(11);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(18);
         latest.validate();
         assertThat(fingerprint(target,booking)).isEqualTo(before);
         assertThat(arrivalReceipt(target,booking)).isEqualTo(oldArrival);

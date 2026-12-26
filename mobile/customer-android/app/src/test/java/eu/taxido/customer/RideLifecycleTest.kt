@@ -17,7 +17,9 @@ internal fun lifecycleBody(status: String): String {
     val times = when (status) {
         "ARRIVED" -> "\"arrivedAt\":\"2026-10-29T12:01:00Z\","
         "IN_PROGRESS" -> "\"arrivedAt\":\"2026-10-29T12:01:00Z\",\"startedAt\":\"2026-10-29T12:02:00Z\","
-        "COMPLETED" -> "\"arrivedAt\":\"2026-10-29T12:01:00Z\",\"startedAt\":\"2026-10-29T12:02:00Z\",\"completedAt\":\"2026-10-29T12:03:00Z\","
+        "COMPLETED" -> "\"arrivedAt\":\"2026-10-29T12:01:00Z\",\"startedAt\":\"2026-10-29T12:02:00Z\",\"completedAt\":\"2026-10-29T12:03:00Z\"," +
+            """"payment":{"bookingId":"$bookingId","amount":2.46,"currency":"EUR","mode":"GOPAY","environment":"SANDBOX","status":"CAPTURED",
+ "authorizedAt":"2026-10-29T12:00:00Z","settledAt":"2026-10-29T12:04:00Z"},"""
         "ABORTED" -> "\"abortedAt\":\"2026-10-29T12:03:00Z\","
         else -> ""
     }
@@ -566,10 +568,11 @@ class RideLifecycleTest {
         assertEquals(cancelReconciled + activePage, api.calls)
         assertEquals(Failure.RATE_LIMITED, model.state.value.failure)
         assertFalse(model.state.value.fresh || model.state.value.loading || model.state.value.cancelUnknown)
-        advanceTimeBy(60_000); runCurrent()
+        // The failed list repeats by itself after the backoff, as a GET only.
+        advanceTimeBy(9_999); runCurrent()
         assertEquals(cancelReconciled + activePage, api.calls)
         api.reply = reply
-        model.refresh(); runCurrent()
+        advanceTimeBy(1); runCurrent()
         assertEquals(cancelReconciled + listOf(activePage, activePage), api.calls)
         assertTrue(model.state.value.loaded && model.state.value.fresh)
         assertNull(model.state.value.failure)

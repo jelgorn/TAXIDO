@@ -20,6 +20,10 @@ PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
 UMask=0077
+# The only writable path: /var/lib/taxido-staging/driver-files, created and owned by User= with mode 0700.
+# It holds driver documents, is not served by nginx and matches TAXIDO_DRIVER_FILES_DIR in backend.env.
+StateDirectory=taxido-staging/driver-files
+StateDirectoryMode=0700
 
 [Install]
 WantedBy=multi-user.target

@@ -112,7 +112,7 @@ try {
     }
     function Hosted-Booking([switch]$CancelCheckout) {
         $methods = Invoke-GateApi GET '/payments/methods' $null $customer
-        if ($methods.cash -ne $false -or $methods.card -ne (!$journalAdmission) -or $methods.provider -cne 'GOPAY') { throw 'Unexpected card checkout state' }
+        if ($methods.card -ne (!$journalAdmission) -or $methods.provider -cne 'GOPAY') { throw 'Unexpected card checkout state' }
         $quote = if ($single) { Invoke-GateApi GET "/quotes/$ApprovedQuoteId" $null $customer } else { Invoke-GateApi POST '/quotes' $route $customer }
         if ($single -and ($quote.quoteId -ne $ApprovedQuoteId -or $quote.currency -cne 'EUR' -or [DateTimeOffset]$quote.expiresAt -le [DateTimeOffset]::UtcNow)) { throw 'Approved owned quote invalid or expired' }
         if ($privateIntentSubmission -and ([decimal]$quote.breakdown.grossTotal * 100 -ne $session.quote.amountCents -or

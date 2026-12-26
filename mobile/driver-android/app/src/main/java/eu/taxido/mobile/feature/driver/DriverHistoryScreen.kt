@@ -184,7 +184,6 @@ internal fun DriverHistoryScreen(state: DriverHistoryState, drive: () -> Unit, r
         DriverPanel {
             DriverHeading("Platba", 18, bold = true)
             DriverText("Cena jazdy · ${formatEarnings(ride.grossTotal)}", 16, true, modifier = Modifier.testTag("history-fare"))
-            DriverText(if (ride.paymentMethod == "CARD") "Karta" else "Historická hotovosť", 16)
             DriverText(paymentLabel(detail.payment), 16, modifier = Modifier.testTag("history-payment-status"))
             if (detail.payment.environment == "SANDBOX")
                 DriverText("GoPay · testovacia platba", 14, color = DriverStyle.muted)

@@ -42,11 +42,13 @@ for (const width of widths) {
       await page.goto("/");
       const header = page.getByRole("banner");
       const footer = page.getByRole("contentinfo");
-      await expect(header).toHaveCSS("height", width <= 760 ? "76px" : "84px");
-      await expect(footer).toHaveCSS("background-color", dark ? "rgb(38, 38, 38)" : "rgb(245, 245, 245)");
-      const footerWidth = width <= 360 ? 88 : width <= 850 ? 98 : 110;
-      await expectWordmark(header.getByRole("link", { name: "TAXIDO – úvod" }), tone, width <= 360 ? 90 : footerWidth);
-      await expectWordmark(footer.getByRole("link", { name: "TAXIDO – úvod" }), tone, footerWidth);
+      await expect(header).toHaveCSS("height", width < 1024 ? "73px" : "87px");
+      await expect(header).toHaveCSS("background-color", "rgb(16, 16, 16)");
+      await expect(footer).toHaveCSS("background-color", dark ? "rgb(35, 35, 35)" : "rgb(245, 245, 245)");
+      const wide = width <= 768 ? 105 : width <= 1024 ? 104 : 126;
+      // The landing header is black in both themes, so it always carries the light-on-dark asset.
+      await expectWordmark(header.getByRole("link", { name: "TAXIDO – úvod" }), "dark", width <= 540 ? 85 : wide);
+      await expectWordmark(footer.getByRole("link", { name: "TAXIDO – úvod" }), tone, width <= 540 ? 88 : wide);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       if (dark && width === 1440) {
         await capture(page, info, { id: "landing-dark", screen: "Landing", state: "Initial entry", fixture: "auth · anonymous" });
@@ -54,8 +56,8 @@ for (const width of widths) {
 
       await page.goto("/prihlasenie");
       const brand = header.getByRole("link", { name: "TAXIDO – úvod" });
-      await expect(header).toHaveCSS("height", width <= 1023 ? "76px" : "88px");
-      await expectWordmark(brand, tone, 110);
+      await expect(header).toHaveCSS("height", width < 1024 ? "73px" : "87px");
+      await expectWordmark(brand, tone, width <= 540 ? 85 : wide);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       await brand.press("Enter");
       await expect(page).toHaveURL("/");

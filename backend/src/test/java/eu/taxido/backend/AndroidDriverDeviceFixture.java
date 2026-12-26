@@ -43,16 +43,9 @@ final class AndroidDriverDeviceFixture implements AutoCloseable {
         this(apiPort, controlPort, Scenario.I21);
     }
     AndroidDriverDeviceFixture(int apiPort, int controlPort, Scenario scenario) throws Exception {
-        this(apiPort, controlPort, scenario, null);
-    }
-    AndroidDriverDeviceFixture(int apiPort, int controlPort, Scenario scenario, Path approvedCoverage) throws Exception {
-        if (approvedCoverage != null && (scenario != Scenario.FULL_APP || !approvedCoverage.isAbsolute() || !Files.isRegularFile(approvedCoverage)))
-            throw new IllegalArgumentException("Approved coverage requires the shared full app fixture");
         this.scenario = Objects.requireNonNull(scenario);
         evidence.put("responseLossScenario", scenario.name());
         evidence.put("expectedResponseLossCount", scenario.expectedLosses);
-        var routing = approvedCoverage == null ? List.<String>of() : List.of(
-            "--taxido.pricing.google-routes.coverage-file=" + approvedCoverage);
         env = new FullRideTestEnvironment("ad03", java.util.stream.Stream.concat(java.util.stream.Stream.of(
             "--taxido.dispatch.automatic.enabled=true", "--taxido.dispatch.automatic.api-key=isolated-i21-no-access",
             "--taxido.dispatch.automatic.endpoint=" + matrix.endpoint(), "--taxido.dispatch.automatic.isolated-test=true",
@@ -62,11 +55,11 @@ final class AndroidDriverDeviceFixture implements AutoCloseable {
             "--taxido.dispatch.automatic.lease-duration=PT5S", "--taxido.dispatch.automatic.retry-backoff-min=PT0.5S",
             "--taxido.dispatch.automatic.retry-backoff-max=PT2S", "--taxido.bookings.search.worker-enabled=true",
             "--taxido.bookings.search.poll-delay=PT0.2S", "--taxido.dispatch.offers.worker-enabled=true",
-            "--taxido.dispatch.offers.poll-delay=PT0.2S"), java.util.stream.Stream.concat(routing.stream(), scenario == Scenario.FULL_APP ? java.util.stream.Stream.of(
+            "--taxido.dispatch.offers.poll-delay=PT0.2S"), (scenario == Scenario.FULL_APP ? java.util.stream.Stream.of(
                 "--taxido.identity.web.development-http=false", "--taxido.pricing.public.enabled=true",
-                "--taxido.pricing.public.verified-instance-count=1", "--taxido.pricing.public.client-requests-per-minute=10",
+                "--taxido.pricing.public.client-requests-per-minute=10",
                 "--taxido.payments.gopay.enabled=false", "--taxido.payments.gopay.checkout-enabled=false",
-                "--taxido.payments.gopay.worker-enabled=false") : java.util.stream.Stream.empty())).toArray(String[]::new));
+                "--taxido.payments.gopay.worker-enabled=false") : java.util.stream.Stream.<String>empty())).toArray(String[]::new));
         evidence.put("routing", "CONTROLLED_GOOGLE_STUB");
         evidence.put("paymentPrerequisite", "CONTROLLED_AUTHORIZED_CARD_FIXTURE_NOT_LIVE");
         admin = env.client(); admin.login(env.adminEmail);
@@ -181,7 +174,7 @@ final class AndroidDriverDeviceFixture implements AutoCloseable {
             case "/assert-location" -> {
                 await(() -> androidLocationUploads > 0 && env.hasMatchableLocation(a.id()), 20);
                 require(androidLocationUploads > 0 && count("driver_current_location", "driver_id=?", a.id()) == 1);
-                require(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success", Integer.class) == 70);
+                require(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success", Integer.class) == 77);
                 require(env.app.getEnvironment().getProperty("spring.datasource.username", "taxido_app").equals("taxido_app"));
                 require(env.hasMatchableLocation(a.id()));
                 evidence.put("androidLocationHttpAndSql", "PASS"); yield Map.of("verified", true);

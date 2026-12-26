@@ -208,7 +208,7 @@ def run():
         raise RuntimeError("Activated tariff differs from approved values")
     browser_checks(passwords[CUSTOMER])
     caps = get_json("GET", API + "/payments/methods", 200, headers=customer, edge=True)
-    if caps.get("card") is not False or caps.get("cash") is not False:
+    if caps.get("card") is not False:
         raise RuntimeError("Checkout capability must remain off")
     final = audit()
     no_financial_records(final)

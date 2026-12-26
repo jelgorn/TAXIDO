@@ -35,7 +35,7 @@ class GoPayBProductionRuntimeIT {
                     Map.entry("taxido.dispatch.automatic.enabled",true),Map.entry("taxido.dispatch.automatic.worker-enabled",true),Map.entry("taxido.dispatch.automatic.provider","GOOGLE"),
                     Map.entry("taxido.dispatch.automatic.isolated-test",false),Map.entry("taxido.dispatch.automatic.api-key",""),
                     Map.entry("taxido.bookings.search.worker-enabled",true),Map.entry("taxido.dispatch.offers.worker-enabled",true),
-                    Map.entry("taxido.pricing.routing.provider","DISABLED"),Map.entry("taxido.google.usage.paid-calls-enabled",false),
+                    Map.entry("taxido.pricing.routing.provider","DISABLED"),
                     Map.entry("taxido.pricing.google-routes.api-key",""),Map.entry("taxido.pricing.google-routes.isolated-test",false)));
             Path log=directory.resolve("packaged-backend.log");
             var launch=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin/java.exe").toString(),"-jar",jar.toAbsolutePath().toString());
@@ -58,7 +58,7 @@ class GoPayBProductionRuntimeIT {
                 String token=env.mapper.readTree(login.body()).get("accessToken").asString();
                 response=http.send(HttpRequest.newBuilder(URI.create(base+"/payments/methods")).header("Authorization","Bearer "+token).GET().build(),HttpResponse.BodyHandlers.ofString());
                 assertThat(response.statusCode()).isEqualTo(200);
-                var methods=env.mapper.readTree(response.body());assertThat(methods.get("card").asBoolean()).isFalse();assertThat(methods.get("cash").asBoolean()).isFalse();
+                var methods=env.mapper.readTree(response.body());assertThat(methods.get("card").asBoolean()).isFalse();assertThat(methods.has("cash")).isFalse();
                 Thread.sleep(2200);
                 String text=Files.readString(log);
                 for(String worker:List.of("AutomaticDispatchWorker","BookingExpirationWorker","DispatchReconciliationWorker","GoPayWorker"))assertThat(text).contains(worker+" matched:");

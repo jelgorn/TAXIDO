@@ -21,12 +21,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 class TaxidoApplication : Application() {
-    var push: eu.taxido.mobile.core.push.AndroidPush? = null
-        private set
     var auth: AuthRepository? = null
         private set
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val locationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val offerSound by lazy { eu.taxido.mobile.feature.offers.OfferSound(this) }
     private val locationPipeline = kotlinx.coroutines.sync.Mutex()
     var currentShift: eu.taxido.mobile.core.location.DriverShift? = null
         private set
@@ -36,9 +35,10 @@ class TaxidoApplication : Application() {
         return eu.taxido.mobile.core.location.DriverShift(repository, eu.taxido.mobile.core.location.AndroidLocationSource(this),
             eu.taxido.mobile.core.location.AndroidLocationClock(), driverCommands, locationScope,
             { eu.taxido.mobile.core.location.DriverLocationService.problem(this) },
-            rideTrackingEnabled = BuildConfig.LOCAL_MEASUREMENT && BuildConfig.RIDE_TRACKING_ENABLED,
-            trackingGrantEnabled = BuildConfig.LOCAL_MEASUREMENT && BuildConfig.TRACKING_GRANT_ENABLED, pipeline = locationPipeline,
+            rideTrackingEnabled = BuildConfig.RIDE_TRACKING_ENABLED,
+            trackingGrantEnabled = BuildConfig.TRACKING_GRANT_ENABLED, pipeline = locationPipeline,
             adaptiveGpsEnabled = BuildConfig.LOCAL_MEASUREMENT && BuildConfig.ADAPTIVE_GPS_ENABLED,
+            announceOffer = { offerSound.play() },
             mapPreviewEnabled = BuildConfig.DEBUG && resources.getBoolean(R.bool.driver_demo_map),
             trace = if (BuildConfig.DEBUG) ({ message -> android.util.Log.d("TaxidoLocation", message); Unit }) else null).also { currentShift = it }
     }
@@ -57,7 +57,7 @@ class TaxidoApplication : Application() {
                     if (usable == network) usable = null
                 } else if (usable != network) {
                     usable = network
-                    locationScope.launch { currentShift?.coordinator?.connectivityRestored() }
+                    locationScope.launch { auth?.retryInterrupted(); currentShift?.coordinator?.connectivityRestored() }
                 }
             }
             override fun onLost(network: Network) { if (usable == network) usable = null }
@@ -69,8 +69,8 @@ class TaxidoApplication : Application() {
         if (BuildConfig.API_BASE_URL.isEmpty()) return
         val api = try { MobileHttpApi(BuildConfig.API_BASE_URL, BuildConfig.LOCAL_MEASUREMENT) } catch (_: IllegalArgumentException) { return }
         auth = AuthRepository(api, androidSessionStore(this)).also { repository ->
-            push = eu.taxido.mobile.core.push.AndroidPush(this, repository, api)
             scope.launch { repository.bootstrap() }
+            scope.launch { repository.recoverWhenUnavailable() }
         }
         observeConnectivity()
     }

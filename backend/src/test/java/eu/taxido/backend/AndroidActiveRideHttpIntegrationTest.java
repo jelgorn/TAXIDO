@@ -31,6 +31,9 @@ class AndroidActiveRideHttpIntegrationTest {
             call(f, access, "POST", path(f.lostComplete, "arrive"), ArrivalFixture.MANUAL, 200);
             call(f, access, "POST", path(f.lostComplete, "start"), null, 200);
             f.operation("/lose-complete"); lost(f, access, path(f.lostComplete, "complete")); f.operation("/assert-loss-404");
+            call(f, access, "GET", "/drivers/me/bookings/history/" + f.lostComplete, null, 503);
+            f.operation("/show-history");
+            assertThat(call(f, access, "GET", "/drivers/me/bookings/history/" + f.lostComplete, null, 200).toString()).contains("COMPLETED");
             f.operation("/create-b");
             assertThat(call(f, access, "GET", "/drivers/me/active-booking", null, 200).get("bookingId").asString()).isEqualTo(f.next.toString());
             var replay = call(f, access, "POST", path(f.lostComplete, "complete"), null, 200);

@@ -12,7 +12,7 @@ async function control(action = "state"): Promise<State> {
   return response.json() as Promise<State>;
 }
 const path = "/api/v1/public/ride-options";
-const body = { pickup: { latitude: 48.1, longitude: 17.1 }, dropoff: { latitude: 48.2, longitude: 17.2 }, stops: [] };
+const body = { pickup: { latitude: 48.1, longitude: 17.1 }, dropoff: { latitude: 48.2, longitude: 17.2 } };
 const counts = (state: State) => Object.fromEntries(["pricing_quote", "booking", "dispatch_offer", "dispatch_capacity_reservation", "customer_profile", "identity_account"].map(key => [key, state[key]]));
 async function entry(page: Page, pickup = "48.1", beforePoints?: () => Promise<void>) {
   const state = await control();
@@ -49,7 +49,7 @@ test("LIVE HTTPS/nginx → Next exact rewrite → Spring/PostgreSQL: credential-
   expect(Date.parse(result.expiresAt) - Date.parse(result.calculatedAt)).toBe(90_000);
   expect(result.categories.map(option => [option.category, option.grossTotal, option.currency, option.availability])).toEqual([
     ["ECONOMY", 18.45, "EUR", "SERVICE_NOT_READY"], ["BUSINESS", 24.6, "EUR", "SERVICE_NOT_READY"],
-    ["FIRST_CLASS", 36.9, "EUR", "SERVICE_NOT_READY"], ["XX7", 49.2, "EUR", "SERVICE_NOT_READY"],
+    ["FIRST_CLASS", 36.9, "EUR", "SERVICE_NOT_READY"], ["XXL", 49.2, "EUR", "SERVICE_NOT_READY"],
   ]);
   await expect(page.locator(".vehicle-amount")).toHaveText(["18,45 €", "24,60 €", "36,90 €", "49,20 €"]);
   await expect(page.getByRole("timer")).toContainText("Odhad platí ešte");

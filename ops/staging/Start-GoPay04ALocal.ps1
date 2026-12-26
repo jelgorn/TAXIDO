@@ -36,9 +36,6 @@ try {
     Save-GoPayTunnelState
     New-Item -ItemType Directory -Path "$RunDirectory/logs","$RunDirectory/temp" | Out-Null
     Copy-Item -LiteralPath "$PSScriptRoot/application-staging.properties" -Destination $RunDirectory
-    $coverage=Get-Content -Raw (Join-Path $repo 'backend/config/gopay-04a-coverage.draft.json') | ConvertFrom-Json
-    $coverage.approvalReference='TAXIDO-GOPAY-04A/owner-sandbox-a-2026-11-15'
-    $coverage | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath "$RunDirectory/coverage.json"
     $configLines=& python -c 'import sys;sys.path.insert(0,sys.argv[1]);from preflight_gopay04a import closed_config;print("\n".join(k+"="+v for k,v in sorted(closed_config().items())))' $PSScriptRoot
     if($LASTEXITCODE){throw 'Cannot load closed configuration contract'}
     $config=@{}
@@ -47,9 +44,8 @@ try {
     $config.TAXIDO_DB_URL="jdbc:postgresql://localhost:18543/${dbName}?sslmode=verify-full&sslrootcert=$dbRun/cert.pem"
     $config.TAXIDO_DB_APP_PASSWORD=((Get-Content -LiteralPath "$dbRun/database.env" | Where-Object {$_ -clike 'TAXIDO_DB_APP_PASSWORD=*'}).Split('=',2))[1]
     $config.TAXIDO_VERIFICATION_HMAC_SECRET=[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).TrimEnd('=').Replace('+','-').Replace('/','_')
-    $config.TAXIDO_GOOGLE_ROUTES_COVERAGE_FILE="$RunDirectory/coverage.json"
     $config.GetEnumerator() | Sort-Object Name | ForEach-Object {"$($_.Key)=$($_.Value)"} | Set-Content -LiteralPath "$RunDirectory/backend.env"
-    foreach($file in 'backend.env','coverage.json','application-staging.properties','runtime.json','checkout.closed'){Assert-DemoPrivatePath "$RunDirectory/$file"}
+    foreach($file in 'backend.env','application-staging.properties','runtime.json','checkout.closed'){Assert-DemoPrivatePath "$RunDirectory/$file"}
     & python (Join-Path $PSScriptRoot 'preflight_gopay04a.py') --env-file "$RunDirectory/backend.env"
     if($LASTEXITCODE){throw 'Closed local preflight blocked'}
 

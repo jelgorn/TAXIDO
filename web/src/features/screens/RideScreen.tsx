@@ -3,7 +3,6 @@ import { Feedback } from "@/components/design/Feedback";
 import { feedback } from "@/lib/feedback";
 import { SessionUnavailable } from "@/features/experience/SessionUnavailable";
 import { useExperience } from "@/features/experience/ExperienceProvider";
-import { RouteFields } from "@/components/design/RouteControls";
 import { RidePicker } from "@/components/design/RidePicker";
 import { RouteMap } from "@/components/design/RouteMap";
 import { useGoogleMaps } from "@/features/route/useGoogleMaps";
@@ -17,13 +16,12 @@ export function RideScreen() {
   const { backendEnabled } = useExperience();
   return backendEnabled ? <RealRideScreen /> : <RideContent />;
 }
-export function RealRideScreen({ landing = false }: { landing?: boolean }) {
-  const { routeDraft, dispatchRoute, estimate, pickup, dest, setPickup, setDest, setRideStep, paymentLocked, notice, authSession } = useExperience();
-  const [active, setActive] = useState(!landing || !!routeDraft.pickup.placeId || !!routeDraft.dest.placeId);
-  const { runtime, retry } = useGoogleMaps(true, active);
+function RealRideScreen() {
+  const { routeDraft, dispatchRoute, estimate, pickup, dest, authSession } = useExperience();
+  const { runtime, retry } = useGoogleMaps(true, true);
   const [edit, setEdit] = useState<MapEdit | null>(null);
   const [mapReady, setMapReady] = useState(false);
-  const mapAvailable = runtime.status === "ready" && (landing || mapReady);
+  const mapAvailable = runtime.status === "ready" && mapReady;
   const combinedOutage = runtime.status === "error" && !runtime.places;
   const message = runtime.status === "loading" ? "Načítavame mapu…" : runtime.status === "disabled"
     ? "Mapa je vypnutá. Vyhľadávanie adries nie je dostupné."
@@ -57,35 +55,7 @@ export function RealRideScreen({ landing = false }: { landing?: boolean }) {
       : <div className="route-map-empty"><Feedback tone={runtime.status === "error" ? "error" : "info"}
         urgent={runtime.status === "error"} action={runtime.status === "error"
           ? { label: combinedOutage ? feedback.mapsAndPlaces.action! : feedback.maps.action!, run: retryMap } : undefined}>{message}</Feedback></div>;
-  if (authSession.status === "unavailable") return landing
-    ? <div className="booking" id="objednat"><h2>Kam sa dnes vyberiete?</h2><SessionUnavailable /></div>
-    : <SessionUnavailable />;
-  if (landing) return <>
-    <form className="booking live-booking" id="objednat" onFocus={event => {
-      if (!active && event.target instanceof HTMLInputElement) event.currentTarget.dataset.focusField = event.target.getAttribute("aria-label") ?? "";
-      setActive(true);
-    }} onSubmit={event => {
-      event.preventDefault();
-      if (routeReady(routeDraft)) setRideStep(2);
-    }}>
-      <h2>Kam sa dnes vyberiete?</h2>
-      <fieldset disabled={paymentLocked || !["authenticated", "anonymous", "expired"].includes(authSession.status)}>
-        <RouteFields pickup={pickup} dest={dest} setPickup={setPickup} setDest={setDest} suggestions={false}
-          pickupInput={routeInputs?.pickup} destInput={routeInputs?.dest} pickupActions={actions("pickup")} destActions={actions("dest")}
-          onCancelAddress={cancelAddress}
-          onSwap={() => dispatchRoute({ type: "swap" })} />
-      </fieldset>
-      {active && runtime.status !== "ready" && map}
-      {searchNotice && <Feedback tone="error">{searchNotice}</Feedback>}
-      {notice && <Feedback tone="error" urgent>{notice}</Feedback>}
-      {pickup && dest && hint && <p role="status">{hint}</p>}
-      <p className="route-departure">Odchod teraz</p>
-      <button className="btn" type="submit" disabled={paymentLocked || !routeReady(routeDraft)}>
-        Zobraziť ceny <span aria-hidden="true">→</span>
-      </button>
-    </form>
-    {edit && runtime.status === "ready" && <div className="tax customer-experience">{map}</div>}
-  </>;
+  if (authSession.status === "unavailable") return <SessionUnavailable />;
   return <RideContent routeInputs={routeInputs} pickupActions={actions("pickup")} destActions={actions("dest")}
     routeHint={hint} searchNotice={searchNotice} realMap={map} onCancelAddress={cancelAddress} />;
 }

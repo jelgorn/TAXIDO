@@ -11,7 +11,7 @@ import eu.taxido.backend.dispatch.repository.DispatchRepository;
 final class BookingReceiptTestFixtures {
     private BookingReceiptTestFixtures() { }
     private static Booking status(Booking b,String state) {
-        return new Booking(b.id(),b.customerId(),b.ownerAccountId(),b.quoteId(),BookingStatus.valueOf(state),b.paymentMethod(),b.createdAt(),
+        return new Booking(b.id(),b.customerId(),b.ownerAccountId(),b.quoteId(),BookingStatus.valueOf(state),b.createdAt(),
                 b.contactName(),b.contactPhone(),b.price(),b.stops(),b.searchDeadline());
     }
     @SuppressWarnings("unchecked")

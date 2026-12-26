@@ -78,7 +78,7 @@ test("ROUTE lazy Google Places New, verified address selection, markers and list
   expect(await page.evaluate(() => (window as unknown as { __routeGoogle: { details: string[] } }).__routeGoogle.details)).toEqual(["opaque-id"]);
   await broadcast(page, "logout"); await expect(pickup(page)).toHaveValue("");
   expect(await page.evaluate(() => { const c = (window as unknown as { __routeGoogle: { markers: { map: unknown }[]; centers: unknown[] } }).__routeGoogle; return { active: c.markers.filter(m => m.map).length, center: c.centers.at(-1) }; })).toEqual({ active: 0, center: { lat: 48.1486, lng: 17.1077 } });
-  await page.getByRole("link", { name: "TAXIDO – úvod", exact: true }).click(); await expect(page).toHaveURL("/");
+  await page.getByRole("banner").getByRole("link", { name: "TAXIDO – úvod", exact: true }).click(); await expect(page).toHaveURL("/");
   expect(await page.evaluate(() => { const c = (window as unknown as { __routeGoogle: { listeners: number; markers: { map: unknown }[]; widgetsRemoved: number } }).__routeGoogle; return { listeners: c.listeners, active: c.markers.filter(m => m.map).length, removed: c.widgetsRemoved }; })).toEqual({ listeners: 0, active: 0, removed: 5 });
   expect(state.bootstrap).toBe(1); expect(state.external).toEqual([]); expect(state.mutations.filter(path => /quotes|bookings/.test(path))).toEqual([]);
   expect(await page.evaluate(() => (window as Window & { gm_authFailure?: () => void }).gm_authFailure === undefined)).toBe(true);
@@ -97,7 +97,7 @@ test("ROUTE stale and double Places selections after text edit, swap and navigat
     expect(await count()).toBe(before + 1);
     if (action === "edit") await input.fill("User text");
     else if (action === "swap") await page.getByRole("button", { name: "Vymeniť miesto vyzdvihnutia a cieľ" }).click();
-    else if (action === "navigate") { await page.getByRole("link", { name: "TAXIDO – úvod", exact: true }).click(); await expect(page).toHaveURL("/"); }
+    else if (action === "navigate") { await page.getByRole("banner").getByRole("link", { name: "TAXIDO – úvod", exact: true }).click(); await expect(page).toHaveURL("/"); }
     else { state.logged = false; await broadcast(page, "logout"); await expect(pickup(page)).toHaveValue(""); }
     await page.evaluate(() => window.dispatchEvent(new Event("resolve-route-place")));
     if (action === "navigate") { await page.goBack(); await expect(page).toHaveURL(/jazda$/); }
@@ -106,15 +106,24 @@ test("ROUTE stale and double Places selections after text edit, swap and navigat
   expect(state.external).toEqual([]);
 });
 test("ROUTE landing text remains unverified; direct selection/confirmation cannot bypass route or pricing", async ({ page }) => {
-  const state = await fixture(page); await page.goto("/");
+  const state = await fixture(page); await page.goto("/jazda");
+  // The draft resets when the session resolves, so type only after it has.
+  await expect(page.getByRole("banner").getByRole("link", { name: "Môj účet" })).toBeVisible();
   await page.getByRole("textbox", { name: "Miesto vyzdvihnutia", exact: true }).fill("Hodžovo námestie");
   await page.getByRole("textbox", { name: "Cieľ cesty", exact: true }).fill("Eurovea");
-  await expect(page.getByRole("button", { name: "Zobraziť ceny", exact: true })).toBeDisabled(); await expect(page).toHaveURL("/");
+  // A signed-in customer is priced automatically, so there is no button and no offer for typed text.
+  await expect(page.getByRole("button", { name: "Zobraziť ceny", exact: true })).toHaveCount(0);
+  await expect(page.locator(".ride-offers")).toHaveCount(0); await expect(page).toHaveURL("/jazda");
   await expect(pickup(page)).toHaveValue("Hodžovo námestie"); await expect(page.getByText("Poloha vyzdvihnutia nie je potvrdená", { exact: false })).toBeVisible();
   await page.goto("/jazda/vyber"); await expect(pickup(page)).toHaveValue(""); await expect(page.locator(".vehicle-amount")).toHaveCount(0);
   await page.goto("/jazda/potvrdenie"); await expect(page.locator("main")).toContainText("Výber jazdy nie je platný");
   await expect(page.getByRole("button", { name: "Potvrdiť objednávku", exact: false })).toHaveCount(0);
-  expect(state.external).toEqual([]); expect(state.mutations.filter(path => /quotes|bookings/.test(path))).toEqual([]);
+  state.logged = false; await page.goto("/jazda");
+  await expect(page.getByRole("banner").getByRole("link", { name: "Prihlásiť sa", exact: true })).toBeVisible();
+  await page.getByRole("textbox", { name: "Miesto vyzdvihnutia", exact: true }).fill("Hodžovo námestie");
+  await page.getByRole("textbox", { name: "Cieľ cesty", exact: true }).fill("Eurovea");
+  await expect(page.getByRole("button", { name: "Zobraziť ceny", exact: true })).toBeDisabled(); await expect(page).toHaveURL("/jazda");
+  expect(state.external).toEqual([]); expect(state.mutations.filter(path => /ride-options|quotes|bookings/.test(path))).toEqual([]);
 });
 test("ROUTE provider auth/quota/widget errors preserve unrelated GPS selections", async ({ page }) => {
   const state = await fixture(page, true); await page.goto("/jazda"); await selectFixtureLocation(page, "cieľa", "48.2", "17.2");
@@ -229,7 +238,7 @@ for(const width of [390,768,1440])test("MAP selection, drag, keyboard center, cl
  await page.getByRole("button",{name:"Vybrať Economy",exact:true}).click();
  await expect(page.getByRole("button",{name:"Pokračovať",exact:false})).toBeEnabled();
  expect(state.mutations.filter(p=>p.includes("bookings"))).toEqual([]);
- await page.getByRole("link",{name:"TAXIDO – úvod",exact:true}).click();await expect(page).toHaveURL("/");
+ await page.getByRole("banner").getByRole("link", { name: "TAXIDO – úvod", exact: true }).click();await expect(page).toHaveURL("/");
  expect(await page.evaluate(()=>(window as unknown as {__routeGoogle:{listeners:number}}).__routeGoogle.listeners)).toBe(0);
 });
 

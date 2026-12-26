@@ -10,7 +10,7 @@ def history():
     for i in range(20):
         items.append({"bookingId": str(uuid.UUID(int=1000 + i)), "quoteId": str(uuid.UUID(int=2000 + i)), "status": "COMPLETED" if i % 5 else "CANCELLED",
             "createdAt": "2026-%02d-%02dT10:%02d:00Z" % (12 - i // 7, 20 - i % 7, i), "vehicleCategory": "ECONOMY", "grossTotal": 12.5,
-            "currency": "EUR", "paymentMethod": "CASH", "stops": [
+            "currency": "EUR", "stops": [
                 {"position": 0, "kind": "PICKUP", "name": None, "formattedAddress": "Testovacia %d, Bratislava" % (i + 1)},
                 {"position": 1, "kind": "DROPOFF", "name": "Skušobné miesto %d" % (i + 1), "formattedAddress": None}]})
     return json.dumps({"items": items, "nextCursor": None}).encode()

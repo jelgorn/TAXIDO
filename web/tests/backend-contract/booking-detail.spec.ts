@@ -6,14 +6,42 @@ const id=bookingFixture().bookingId;
 import { fixture, trackingProvider } from "../fixtures/booking-detail.ts";
 test("canonical direct detail, reload without journal, explicit cancel double-click and truthful result",async({page})=>{
   const s=await fixture(page);await page.goto("/moje-jazdy/"+id);await expect(page.getByRole("heading",{name:"Objednávka prijatá; vodič zatiaľ nepriradený",exact:true})).toBeVisible();await page.reload();await expect(page.getByRole("heading",{name:"Objednávka prijatá; vodič zatiaľ nepriradený",exact:true})).toBeVisible();
-  expect(await page.evaluate(()=>sessionStorage.getItem("taxido.booking-recovery.v1"))).toBeNull();
+  expect(await page.evaluate(()=>sessionStorage.getItem("taxido.booking-recovery.v2"))).toBeNull();
   await expect(page.locator("main")).not.toContainText(/Martin|BA 123|Škoda|TripProgress/);
   await page.getByRole("button",{name:"Zrušiť objednávku",exact:true}).click();expect(s.posts).toBe(0);await page.getByRole("button",{name:"Áno, požiadať o zrušenie"}).dblclick();await expect(page.getByRole("heading",{name:"Objednávka zrušená",exact:true})).toBeVisible();expect(s.posts).toBe(1);
 });
 test("polls authoritative driver lifecycle and stops on completion",async({page})=>{
-  const s=await fixture(page);await page.clock.install();await page.goto("/moje-jazdy/"+id);await expect(page.getByRole("heading",{name:"Objednávka prijatá; vodič zatiaľ nepriradený",exact:true})).toBeVisible();
+  const s=await fixture(page);await page.clock.install();
+  let paymentReads=0;
+  await page.route("**/api/v1/bookings/*/payment",r=>{
+    paymentReads++;const b=bookingFixture(),paid=s.status==="COMPLETED";
+    return r.fulfill({json:{paymentId:id,bookingId:id,method:"CARD",mode:"GOPAY",environment:"SANDBOX",status:paid?"CAPTURED":"AUTHORIZED",
+      amount:b.price.grossTotal,currency:"EUR",createdAt:b.createdAt,authorizedAt:b.createdAt,settledAt:paid?b.createdAt:null}});
+  });
+  await page.goto("/moje-jazdy/"+id);await expect(page.getByRole("heading",{name:"Hľadáme vodiča",exact:true})).toBeVisible();
   for(const status of ["ASSIGNED","ARRIVED","IN_PROGRESS","COMPLETED"]){s.status=status;await page.clock.runFor(11000);await expect(rideStatus(page,status)).toBeVisible();await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();}
-  const reads=s.reads;await page.clock.runFor(60000);expect(s.reads).toBe(reads);expect(s.posts).toBe(0);
+  await expect(page.getByText("Platba úspešná.")).toBeVisible();
+  const reads=s.reads,payments=paymentReads;await page.clock.runFor(60000);expect(s.reads).toBe(reads);expect(paymentReads).toBe(payments);expect(s.posts).toBe(0);
+});
+test("a ride completed before capture keeps the payment open and finishes it by REST alone",async({page})=>{
+  const s=await fixture(page);s.status="COMPLETED";await page.clock.install();
+  let payment="AUTHORIZED",review=false,failing=false,reads=0;
+  await page.route("**/api/v1/bookings/*/payment",r=>{
+    reads++;if(failing)return r.fulfill({status:503,json:{}});
+    const b=bookingFixture();
+    return r.fulfill({json:{paymentId:id,bookingId:id,method:"CARD",mode:"GOPAY",environment:"SANDBOX",status:payment,...(review?{reconciliation:"REVIEW"}:{}),
+      amount:b.price.grossTotal,currency:"EUR",createdAt:b.createdAt,authorizedAt:b.createdAt,settledAt:payment==="CAPTURED"?b.createdAt:null}});
+  });
+  await page.goto("/moje-jazdy/"+id);
+  const state=page.getByRole("group",{name:"Stav platby"});
+  await expect(state).toContainText("Spracovávame platbu po jazde.");await expect(state).not.toContainText("Platba úspešná.");
+  failing=true;await page.clock.runFor(5_500);
+  await expect(state).toContainText("Posledný potvrdený stav.");await expect(state).toContainText("Spracovávame platbu po jazde.");
+  failing=false;payment="CAPTURED";review=true;await page.clock.runFor(11_000);
+  await expect(state).toContainText("Výsledok platby sa zatiaľ overuje.");await expect(state).not.toContainText("Platba úspešná.");
+  review=false;await page.clock.runFor(6_000);
+  await expect(state).toContainText("Platba úspešná.");
+  const settled=reads;await page.clock.runFor(120_000);expect(reads).toBe(settled);expect(s.posts).toBe(0);
 });
 test("unchanged polling keeps cancel confirmation until an assigned snapshot",async({page})=>{
   const s = await fixture(page); await page.clock.install(); await page.goto("/moje-jazdy/"+id);
@@ -241,7 +269,6 @@ test("new driver snapshot waits for matching assignment and disappears on failed
 test("detail timer survives owner-preflight 401 and loads the next snapshots without focus",async({page})=>{
   const s=await fixture(page);await page.clock.install();await page.goto("/moje-jazdy/"+id);
   await expect(rideStatus(page,"SEARCHING")).toBeVisible();
-  await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();
   s.status="ASSIGNED";s.anonymous=true;s.canRefresh=true;
   await page.clock.runFor(10001);await expect(rideStatus(page,"ASSIGNED")).toBeVisible();
   await expect(page.getByText("TEST04D",{exact:true})).toBeVisible();

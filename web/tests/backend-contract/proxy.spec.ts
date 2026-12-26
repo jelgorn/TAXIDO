@@ -17,7 +17,7 @@ test("HTTP fixture: Next proxy preserves multiple cookies, reload, refresh and c
       for (const header of ["cookie", "authorization", "x-xsrf-token"]) expect(req.headers[header]).toBeUndefined();
       let body = ""; req.on("data", chunk => { body += chunk; });
       req.on("end", () => {
-        expect(JSON.parse(body)).toEqual({ pickup: { latitude: 48.1, longitude: 17.1 }, dropoff: { latitude: 48.2, longitude: 17.2 }, stops: [] });
+        expect(JSON.parse(body)).toEqual({ pickup: { latitude: 48.1, longitude: 17.1 }, dropoff: { latitude: 48.2, longitude: 17.2 } });
         res.end(JSON.stringify(rideOptionsFixture()));
       }); return;
     }

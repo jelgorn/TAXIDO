@@ -92,16 +92,16 @@ for (const { width, height, capture: captureViewport } of viewports) {
       }
 
       const foreground = dark ? "rgb(250, 250, 250)" : "rgb(17, 17, 17)";
-      await expect(page.locator("body")).toHaveCSS("background-color", dark ? "rgb(17, 17, 17)" : "rgb(250, 250, 250)");
+      await expect(page.locator("body")).toHaveCSS("background-color", dark ? "rgb(17, 17, 17)" : "rgb(255, 255, 255)");
       await expect(title).toHaveCSS("color", foreground);
-      await expect(title).toHaveCSS("font-family", /Lato/);
+      await expect(title).toHaveCSS("font-family", /Manrope/);
       await expect(copy).toHaveCSS("color", dark ? "rgb(163, 163, 163)" : "rgb(82, 82, 82)");
       await expect(illustration.locator("g").first()).toHaveCSS("stroke", dark ? "rgb(38, 38, 38)" : "rgb(229, 229, 229)");
       await expect(illustration.locator("circle")).toHaveCSS("stroke", foreground);
       await expect(illustration.locator("path[stroke-dasharray]")).toHaveCSS("stroke", dark ? "rgb(128, 128, 128)" : "rgb(115, 115, 115)");
       await expect(illustration.locator("rect")).toHaveCSS("fill", "rgb(255, 210, 0)");
-      await expect(action).toHaveCSS("background-color", dark ? "rgb(255, 210, 0)" : foreground);
-      await expect(action).toHaveCSS("color", dark ? "rgb(17, 17, 17)" : "rgb(255, 255, 255)");
+      await expect(action).toHaveCSS("background-color", "rgb(255, 210, 0)");
+      await expect(action).toHaveCSS("color", "rgb(17, 17, 17)");
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
       if (captureViewport) {
@@ -116,11 +116,11 @@ for (const { width, height, capture: captureViewport } of viewports) {
       await expect(action).toBeFocused();
       await expect(action).toHaveCSS("outline-style", "solid");
       await expect(action).toHaveCSS("outline-width", "3px");
-      await expect(action).toHaveCSS("outline-color", dark ? "rgb(255, 210, 0)" : "rgb(117, 97, 0)");
+      await expect(action).toHaveCSS("outline-color", dark ? "rgb(255, 210, 0)" : "rgb(17, 17, 17)");
       await action.hover();
-      await expect(action).toHaveCSS("background-color", dark ? "rgb(255, 230, 77)" : "rgb(38, 38, 38)");
+      await expect(action).toHaveCSS("background-color", "rgb(255, 223, 73)");
       await page.mouse.down();
-      await expect(action).toHaveCSS("background-color", dark ? "rgb(217, 178, 0)" : "rgb(64, 64, 64)");
+      await expect(action).toHaveCSS("background-color", "rgb(232, 191, 0)");
       await page.mouse.move(0, 0);
       await page.mouse.up();
       expect(external).toEqual([]);

@@ -2,6 +2,7 @@ package eu.taxido.customer
 
 import eu.taxido.customer.feature.booking.*
 import eu.taxido.customer.feature.route.VehicleCategory
+import eu.taxido.customer.feature.route.displayName
 import java.time.Instant
 import java.util.UUID
 import kotlinx.serialization.json.*
@@ -12,33 +13,37 @@ class RideHistoryPresentationTest {
     private fun cardRide(status: String = "COMPLETED", paymentStatus: String, mode: String = "GOPAY", reconciliation: String? = null): BookingView {
         val base = Json.parseToJsonElement(customerDetailBody(status)).jsonObject
         val payment = buildJsonObject {
-            put("bookingId", base.getValue("bookingId")); put("method", "CARD"); put("amount", JsonPrimitive("2.46".toBigDecimal())); put("currency", "EUR")
+            put("bookingId", base.getValue("bookingId")); put("amount", JsonPrimitive("2.46".toBigDecimal())); put("currency", "EUR")
             put("status", paymentStatus); put("mode", mode)
             if (mode == "GOPAY") put("environment", "SANDBOX")
             if (paymentStatus in setOf("CAPTURED")) { put("authorizedAt", "2026-10-29T12:02:00Z"); put("settledAt", "2026-10-29T12:04:00Z") }
             if (reconciliation != null) put("reconciliation", reconciliation)
         }
-        return BookingJson.view(JsonObject(base + mapOf("paymentMethod" to JsonPrimitive("CARD"), "payment" to payment)).toString())
+        return BookingJson.view(JsonObject(base + mapOf("payment" to payment)).toString())
     }
-    private fun kind(ride: BookingView, fresh: Boolean = true) = ride.paymentResult(fresh)?.kind
+    private fun kind(ride: BookingView, fresh: Boolean = true) = ride.paymentResult(fresh).kind
 
     @Test fun paidByCardAppearsOnlyForConfirmedCaptureOnACompletedFreshRide() {
         val captured = cardRide(paymentStatus = "CAPTURED")
-        assertEquals("Zaplatené kartou", captured.paymentResult(true)!!.headline)
-        assertEquals(PaymentResultKind.UNCONFIRMED, kind(captured, fresh = false))
-        assertNotEquals("Zaplatené kartou", captured.paymentResult(false)!!.headline)
+        assertEquals("Platba úspešná", captured.paymentResult(true).headline)
+        assertEquals("2,46\u00A0€", captured.priceText())
+        // An outage keeps the last confirmed state and labels it; it never upgrades a reservation to a payment.
+        assertEquals(PaymentResultKind.PAID, kind(captured, fresh = false))
+        assertTrue(captured.paymentResult(false).body.contains("Posledný potvrdený stav"))
+        assertFalse(captured.paymentResult(true).body.contains("Posledný potvrdený stav"))
+        assertEquals(PaymentResultKind.PROCESSING, kind(cardRide(paymentStatus = "AUTHORIZED"), fresh = false))
         assertEquals(PaymentResultKind.UNDER_REVIEW, kind(cardRide(paymentStatus = "CAPTURED", reconciliation = "REVIEW")))
         // Every other receipt state, on the same completed ride, must never claim a paid ride.
         for (s in listOf("UNSETTLED", "AUTHORIZED", "VOIDED", "REFUNDED", "RECONCILIATION_REQUIRED", "UNKNOWN", "SOMETHING_NEW")) {
             val ride = cardRide(paymentStatus = s)
-            assertNotEquals(s, "Zaplatené kartou", ride.paymentResult(true)!!.headline)
+            assertNotEquals(s, "Platba úspešná", ride.paymentResult(true).headline)
             assertNotEquals(s, PaymentResultKind.PAID, kind(ride))
         }
     }
 
     @Test fun completedRideIsNotAPaidRideAndEachReceiptStateHasItsOwnText() {
         assertEquals(PaymentResultKind.PROCESSING, kind(cardRide(paymentStatus = "AUTHORIZED")))
-        assertTrue(cardRide(paymentStatus = "AUTHORIZED").paymentResult(true)!!.body.contains("zatiaľ nie je potvrdená"))
+        assertTrue(cardRide(paymentStatus = "AUTHORIZED").paymentResult(true).body.contains("zatiaľ nie je potvrdená"))
         assertEquals(PaymentResultKind.VOIDED, kind(cardRide(paymentStatus = "VOIDED")))
         assertEquals(PaymentResultKind.REFUNDED, kind(cardRide(paymentStatus = "REFUNDED")))
         assertEquals(PaymentResultKind.UNDER_REVIEW, kind(cardRide(paymentStatus = "RECONCILIATION_REQUIRED")))
@@ -47,18 +52,20 @@ class RideHistoryPresentationTest {
         assertEquals(PaymentResultKind.HISTORICAL, kind(cardRide(paymentStatus = "DEMO_SUCCEEDED", mode = "DEMO")))
         assertEquals(PaymentResultKind.RELEASE_PENDING, kind(cardRide(status = "CANCELLED", paymentStatus = "AUTHORIZED")))
         assertEquals(PaymentResultKind.RESERVED, kind(cardRide(status = "ASSIGNED", paymentStatus = "AUTHORIZED")))
-        assertEquals(PaymentResultKind.UNCONFIRMED, kind(BookingJson.view(customerDetailBody().replace("\"CASH\"", "\"CARD\""))))
+        val withoutReceipt = JsonObject(Json.parseToJsonElement(customerDetailBody()).jsonObject - "payment")
+        assertEquals(PaymentResultKind.UNCONFIRMED, kind(BookingJson.view(withoutReceipt.toString())))
         val all = PaymentResultKind.entries.map { it }.toSet()
         assertTrue(all.contains(PaymentResultKind.PAID))
     }
 
     @Test fun paymentArtworkNeverClaimsMoreThanTheKnownOutcome() {
         val success = R.drawable.illustration_payment_success; val pending = R.drawable.illustration_payment_pending; val failed = R.drawable.illustration_payment_failed
-        assertEquals(success, cardRide(paymentStatus = "CAPTURED").paymentResult(true)!!.illustration)
-        assertEquals(pending, cardRide(paymentStatus = "CAPTURED").paymentResult(false)!!.illustration)
+        assertEquals(success, cardRide(paymentStatus = "CAPTURED").paymentResult(true).illustration)
+        // During an outage the last confirmed result stays; its text says that it is being refreshed.
+        assertEquals(success, cardRide(paymentStatus = "CAPTURED").paymentResult(false).illustration)
         for (s in listOf("UNKNOWN", "RECONCILIATION_REQUIRED", "AUTHORIZED", "UNSETTLED"))
-            assertEquals(s, pending, cardRide(paymentStatus = s).paymentResult(true)!!.illustration)
-        for (s in listOf("VOIDED", "REFUNDED")) assertNull(s, cardRide(paymentStatus = s).paymentResult(true)!!.illustration)
+            assertEquals(s, pending, cardRide(paymentStatus = s).paymentResult(true).illustration)
+        for (s in listOf("VOIDED", "REFUNDED")) assertNull(s, cardRide(paymentStatus = s).paymentResult(true).illustration)
         fun intent(status: PaymentIntentStatus, resolved: Boolean = false) = PaymentIntent(UUID.randomUUID(), UUID.randomUUID(), "2.46".toBigDecimal(), status,
             Instant.now(), Instant.now(), null, null, 1, null, "SANDBOX", checkoutResolved = resolved).illustration()
         for (s in listOf(PaymentIntentStatus.PENDING_AUTHORIZATION, PaymentIntentStatus.UNKNOWN, PaymentIntentStatus.AUTHORIZED)) assertEquals(pending, intent(s))
@@ -67,16 +74,9 @@ class RideHistoryPresentationTest {
         assertNull(intent(PaymentIntentStatus.BOOKING_CREATED))
     }
 
-    @Test fun cashRidesHaveNoCardPaymentClaimAndNeverShowPaidByCard() {
-        val cash = BookingJson.view(customerDetailBody())
-        assertNull(cash.paymentResult(true))
-        assertEquals("Hotovosť", cash.paymentMethodText())
-        assertEquals("2,46\u00A0€", cash.priceText())
-    }
-
     @Test fun noFiscalDocumentWordingExistsInPaymentTexts() {
         val texts = listOf("CAPTURED", "AUTHORIZED", "VOIDED", "REFUNDED", "UNKNOWN", "UNSETTLED").flatMap {
-            val r = cardRide(paymentStatus = it).paymentResult(true)!!; listOf(r.headline, r.body)
+            val r = cardRide(paymentStatus = it).paymentResult(true); listOf(r.headline, r.body)
         }
         texts.forEach { assertFalse(it, Regex("(?i)faktúr|daňov|účtenk|doklad").containsMatchIn(it)) }
     }
@@ -91,8 +91,8 @@ class RideHistoryPresentationTest {
         assertEquals(ab.price, withVia.price)
     }
 
-    private fun item(status: BookingStatus = BookingStatus.COMPLETED, method: String = "CARD", stops: List<BookingRouteLabel> = emptyList()) =
-        BookingListItem(UUID.randomUUID(), UUID.randomUUID(), status, Instant.parse("2026-10-29T12:00:00Z"), VehicleCategory.ECONOMY, "12.50".toBigDecimal(), method, stops)
+    private fun item(status: BookingStatus = BookingStatus.COMPLETED, stops: List<BookingRouteLabel> = emptyList()) =
+        BookingListItem(UUID.randomUUID(), UUID.randomUUID(), status, Instant.parse("2026-10-29T12:00:00Z"), VehicleCategory.ECONOMY, "12.50".toBigDecimal(), stops)
 
     @Test fun historyRowUsesServerLabelsWithLongAddressesAndTruthfulFallbacks() {
         val long = "Veľmi dlhá adresa ".repeat(40)
@@ -101,8 +101,7 @@ class RideHistoryPresentationTest {
         assertEquals("Miesto nástupu", item().pickupText()); assertEquals("Cieľ jazdy", item().destinationText())
         assertEquals("12,50\u00A0€", row.priceText())
         assertNull(item(BookingStatus.CANCELLED).priceText()); assertNull(item(BookingStatus.ABORTED).priceText())
-        assertTrue(row.metaText().endsWith("Karta")); assertTrue(item(method = "CASH").metaText().endsWith("Hotovosť"))
-        assertFalse(row.metaText().contains("Zaplaten"))
+        assertEquals(VehicleCategory.ECONOMY.displayName(), row.metaText())
     }
 
     @Test fun historyListItemsWithoutStopsKeepParsingAndPagination() {

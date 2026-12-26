@@ -28,8 +28,8 @@ class RideHistoryDeviceTest {
     private val font = mutableFloatStateOf(1f)
     private val state = mutableStateOf(RideState(loaded = true))
     private val long = "Dlhá testovacia ulica a adresa v meste ".repeat(8)
-    private fun trip(status: BookingStatus, method: String = "CARD") = BookingListItem(UUID.randomUUID(), UUID.randomUUID(), status,
-        Instant.parse("2026-10-29T12:00:00Z"), VehicleCategory.ECONOMY, "12.50".toBigDecimal(), method,
+    private fun trip(status: BookingStatus) = BookingListItem(UUID.randomUUID(), UUID.randomUUID(), status,
+        Instant.parse("2026-10-29T12:00:00Z"), VehicleCategory.ECONOMY, "12.50".toBigDecimal(),
         listOf(BookingRouteLabel(0, "PICKUP", null, long), BookingRouteLabel(1, "DROPOFF", null, long)))
 
     @Composable private fun Host(content: @Composable () -> Unit) = CompositionLocalProvider(LocalDensity provides Density(1f, font.floatValue)) {
@@ -47,7 +47,7 @@ class RideHistoryDeviceTest {
         compose.onNodeWithText("Zatiaľ žiadne jazdy").assertIsDisplayed()
         compose.onNodeWithText("Objednať jazdu").assertHasClickAction()
         for (isDark in listOf(false, true)) for (scale in listOf(1f, 2f)) {
-            val rides = listOf(trip(BookingStatus.COMPLETED), trip(BookingStatus.CANCELLED, "CASH"))
+            val rides = listOf(trip(BookingStatus.COMPLETED), trip(BookingStatus.CANCELLED))
             compose.runOnIdle {
                 dark.value = isDark; font.floatValue = scale
                 state.value = RideState(loaded = true, cursor = "next", items = rides)
@@ -107,15 +107,15 @@ class RideHistoryDeviceTest {
         val base = BookingView(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), BookingStatus.COMPLETED, Instant.parse("2026-10-29T12:00:00Z"),
             BookingContact("Žofia Testová", "+421900000025"),
             BookingPrice(UUID.randomUUID(), VehicleCategory.ECONOMY, "2.00".toBigDecimal(), "0.46".toBigDecimal(), "2.46".toBigDecimal()),
-            listOf(BookingStop(0, "PICKUP", null, null, long), BookingStop(1, "DROPOFF", null, null, long)), paymentMethod = "CARD")
+            listOf(BookingStop(0, "PICKUP", null, null, long), BookingStop(1, "DROPOFF", null, null, long)))
         val ride = mutableStateOf(base.copy(payment = BookingPayment("GOPAY", "AUTHORIZED", "SANDBOX")))
         compose.setContent { Host { Column(Modifier.fillMaxSize().scrolling(androidx.compose.foundation.rememberScrollState())) {
             CompletedRideRouteSection(ride.value); CompletedRidePaymentSection(ride.value, true)
         } } }
-        compose.onNodeWithText("Platba sa spracúva").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Zaplatené kartou").assertDoesNotExist()
+        compose.onNodeWithText("Spracovávame platbu po jazde").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Platba úspešná").assertDoesNotExist()
         compose.runOnIdle { ride.value = base.copy(payment = BookingPayment("GOPAY", "CAPTURED", "SANDBOX")) }
-        compose.onNodeWithText("Zaplatené kartou").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Platba úspešná").performScrollTo().assertIsDisplayed()
     }
 }
 

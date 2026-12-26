@@ -9,7 +9,6 @@ import java.util.concurrent.atomic.*;
 import eu.taxido.backend.pricing.domain.*;
 import eu.taxido.backend.pricing.application.PricingException;
 import eu.taxido.backend.pricing.repository.PricingRepository;
-import eu.taxido.backend.pricing.infrastructure.PilotCoverage;
 import java.nio.file.Path;
 import tools.jackson.databind.ObjectMapper;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -38,22 +37,25 @@ final class PublicRideOptionsBrowserFixture {
     static class Configuration {
         @Bean @Primary FixtureClock publicFixtureClock() {return new FixtureClock();}
         @Bean @Primary RoutingProvider publicFixtureRouting() {
-            var coverage=new PilotCoverage(Path.of("src/test/resources/pricing/public-ride-coverage-fixture.json"),new ObjectMapper());
             return request->{
             routes.incrementAndGet();
             if(TransactionSynchronizationManager.isActualTransactionActive()) {transactions.incrementAndGet();throw new IllegalStateException("Routing inside transaction");}
             if(unavailable.compareAndSet(true,false)) throw new PricingException(HttpStatus.SERVICE_UNAVAILABLE,"ROUTING_UNAVAILABLE","Isolated routing failure");
-            request.orderedPoints().forEach(coverage::resolve);
-            var pickup=coverage.resolve(request.pickup());var dropoff=coverage.resolve(request.dropoff());
-            return new RoutingProvider.VerifiedRoute(request,new BigDecimal("10000"),new BigDecimal("600"),pickup.regionCode(),pickup.municipalityCode(),dropoff.municipalityCode(),"isolated_fixture");
+            var pickup=region(request.pickup());var dropoff=region(request.dropoff());
+            return new RoutingProvider.VerifiedRoute(request,new BigDecimal("10000"),new BigDecimal("600"),pickup,"CITY",dropoff.equals(pickup)?"CITY":"OTHER_CITY","isolated_fixture");
         };}
+    }
+    /** Synthetic latitude band so the browser suite can exercise a regional tariff expiring. */
+    private static String region(eu.taxido.backend.pricing.domain.RouteRequest.Point point) {
+        double latitude=point.latitude().doubleValue();
+        return latitude>48.29 && latitude<48.31?"NEAR":"FIXTURE";
     }
     static void seed(ConfigurableApplicationContext app,JdbcTemplate sql) {
         admin=UUID.randomUUID();var now=app.getBean(FixtureClock.class).instant();
         sql.update("INSERT INTO taxido.identity_account VALUES (?,?,'ACTIVE',?,?)",admin,"pricing-admin@next-auth.example.test",java.sql.Timestamp.from(now),java.sql.Timestamp.from(now));
         sql.update("INSERT INTO taxido.identity_account_role VALUES (?,'ADMIN')",admin);
         int rate=1;
-        for(var category:List.of("ECONOMY","BUSINESS","FIRST_CLASS","XX7")) tariff(app,sql,null,category,BigDecimal.valueOf(rate++),now.plusSeconds(86400));
+        for(var category:List.of("ECONOMY","BUSINESS","FIRST_CLASS","XXL")) tariff(app,sql,null,category,BigDecimal.valueOf(rate++),now.plusSeconds(86400));
         tariff(app,sql,"FIXTURE","ECONOMY",new BigDecimal("1.5"),now.plusSeconds(86400));
     }
     private static void tariff(ConfigurableApplicationContext app,JdbcTemplate sql,String region,String category,BigDecimal rate,Instant until) {

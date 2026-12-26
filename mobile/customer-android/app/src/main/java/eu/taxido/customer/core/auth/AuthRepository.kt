@@ -16,6 +16,9 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import eu.taxido.customer.core.network.retryDelay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,6 +44,7 @@ data class SessionState(
     val logoutResult: LogoutResult? = null,
     val revision: Long = 0,
     val failureCode: String? = null,
+    val retryAfterMillis: Long = 0,
 )
 
 /** Authority for data captured under a specific session and authorization revision. */
@@ -64,7 +68,6 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
     private var verification: Verification? = null
     private val mutable = MutableStateFlow(SessionState())
     val state = mutable.asStateFlow()
-    internal var revokePushDevice: (suspend (String?, Long) -> Unit)? = null
 
     private fun checkEpoch(expected: Long) { if (epoch != expected) throw AuthException(Failure.STALE) }
     private fun begin(status: SessionStatus, busy: Boolean = false): Long = synchronized(guard) {
@@ -123,6 +126,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
         is CancellationException -> Failure.NETWORK
         else -> Failure.STORAGE
     }
+    private fun Exception.unsent() = this is AuthException && unsent
     private fun Failure.transientMe() = this == Failure.NETWORK || this == Failure.UNAVAILABLE || this == Failure.RATE_LIMITED
 
     suspend fun bootstrap() {
@@ -149,7 +153,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
             } catch (cancelled: CancellationException) {
                 expire(expected, Failure.NETWORK)
                 throw cancelled
-            } catch (error: Exception) { expire(expected, error.failure()) }
+            } catch (error: Exception) { if (!error.unsent()) expire(expected, error.failure()) }
         }
     }
 
@@ -199,6 +203,14 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
         storage(expected) { store.save(saved.withRecovery(Recovery.ROTATING)) }
         val tokens = try { api.refresh(saved.token, expected) }
         catch (error: AuthException) {
+            if (error.unsent) {
+                // The one-use token never left the device, so it stays usable once the network is back.
+                storage(expected) { store.save(saved.withRecovery(Recovery.READY)) }
+                update(expected) {
+                    mutable.value = SessionState(SessionStatus.UNAVAILABLE, epoch = epoch, revision = revision, failure = error.failure)
+                }
+                throw error
+            }
             if (error.failure.transientMe() || error.failure == Failure.PROTOCOL) {
                 expire(expected, error.failure, SessionStatus.ROTATION_UNCERTAIN)
             }
@@ -225,7 +237,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
                 rotate(saved, original.epoch, original)
                 snapshot()
             } catch (error: Exception) {
-                if (error.failure() != Failure.STALE) expire(original.epoch, error.failure())
+                if (error.failure() != Failure.STALE && !error.unsent()) expire(original.epoch, error.failure())
                 throw error
             }
         }
@@ -292,6 +304,11 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
 
     /** Used on foreground return and explicitly by Home; roles always come from a fresh /me. */
     suspend fun revalidate() {
+        // A cold start that never reached the server has no tokens in memory; it starts over from the stored one.
+        if (synchronized(guard) { mutable.value.status == SessionStatus.UNAVAILABLE && verification == null && active == null }) {
+            bootstrap()
+            return
+        }
         val check = synchronized(guard) {
             val status = mutable.value.status
             if (status != SessionStatus.AUTHENTICATED && status != SessionStatus.UNAVAILABLE) return
@@ -335,13 +352,25 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
             }
         } catch (error: AuthException) {
             if (!error.failure.transientMe()) throw error
-            unavailable(check, error.failure)
+            unavailable(check, error.failure, error.retryAfterMillis)
         }
     }
 
-    private fun unavailable(check: Verification, failure: Failure) = synchronized(guard) {
+    private fun unavailable(check: Verification, failure: Failure, retryAfterMillis: Long = 0) = synchronized(guard) {
         if (verification === check) {
-            mutable.value = SessionState(SessionStatus.UNAVAILABLE, epoch = check.epoch, revision = revision, failure = failure)
+            mutable.value = SessionState(SessionStatus.UNAVAILABLE, epoch = check.epoch, revision = revision, failure = failure,
+                retryAfterMillis = retryAfterMillis)
+        }
+    }
+
+    /** Re-checks an unavailable session with backoff until it is confirmed. The caller cancels it outside the foreground. */
+    suspend fun recoverWhenUnavailable() {
+        var attempt = 0
+        while (true) {
+            val waiting = state.first { it.status == SessionStatus.UNAVAILABLE }
+            delay(retryDelay(attempt++, waiting.retryAfterMillis))
+            if (state.value.status == SessionStatus.UNAVAILABLE) revalidate()
+            if (state.value.status == SessionStatus.AUTHENTICATED) attempt = 0
         }
     }
 
@@ -377,8 +406,6 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
                     return@withLock
                 }
                 pendingRevocation = token
-                try { withTimeout(30_000) { revokePushDevice?.invoke(original?.access, expected) } }
-                catch (_: Exception) { /* Refresh-family revocation remains authoritative. */ }
                 val result = try {
                     withTimeout(30_000) { api.logout(token, expected) }
                     LogoutResult.CONFIRMED

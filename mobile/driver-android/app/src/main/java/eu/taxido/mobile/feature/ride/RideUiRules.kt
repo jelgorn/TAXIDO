@@ -22,8 +22,7 @@ fun DriverState.arrivalOutcome(ride: ActiveRide): ArrivalOutcome =
 fun DriverState.visibleRideContact(): CustomerContact? {
     val displayed = ride ?: return null
     return contact?.takeIf {
-        section == DriverSection.ACTIVE && fresh && (rideFresh || refreshing) && !busy && pending == null &&
-            rideDecision == null && profile?.approvalStatus == Approval.APPROVED &&
+        section == DriverSection.ACTIVE && rideDecision == null && profile?.approvalStatus == Approval.APPROVED &&
             profile.driverId == displayed.driverId && contactFailure == null && it.bookingId == displayed.bookingId
     }
 }

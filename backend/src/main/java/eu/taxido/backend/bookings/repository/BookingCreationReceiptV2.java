@@ -16,6 +16,8 @@ import static java.util.Objects.requireNonNull;
 /** Original creation response for replay. Later ride state and payment projections are separate. */
 record BookingCreationReceiptV2(UUID bookingId, UUID customerId, UUID quoteId, String status, String paymentMethod,
                                 Instant createdAt, Contact contact, Price price, List<Object> stops) {
+    /** Database constraints require this value in every stored receipt; the API no longer exposes it. */
+    private static final String PAYMENT_METHOD = "CARD";
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
@@ -26,7 +28,7 @@ record BookingCreationReceiptV2(UUID bookingId, UUID customerId, UUID quoteId, S
     static String write(BookingView view) {
         var price = view.price();
         return JSON.writeValueAsString(new BookingCreationReceiptV2(view.bookingId(), view.customerId(), view.quoteId(),
-                view.status(), view.paymentMethod(), view.createdAt(), new Contact(view.contact().name(), view.contact().phoneNumber()),
+                view.status(), PAYMENT_METHOD, view.createdAt(), new Contact(view.contact().name(), view.contact().phoneNumber()),
                 new Price(price.tariffVersionId(), price.vehicleCategory(), price.currency(), price.netTotal(), price.vatTotal(), price.grossTotal()),
                 List.of()));
     }
@@ -42,7 +44,7 @@ record BookingCreationReceiptV2(UUID bookingId, UUID customerId, UUID quoteId, S
     }
 
     private void validate() {
-        if (!"SEARCHING".equals(status) || !"CARD".equals(paymentMethod) || !stops.isEmpty()) {
+        if (!"SEARCHING".equals(status) || !PAYMENT_METHOD.equals(paymentMethod) || !stops.isEmpty()) {
             throw new IllegalArgumentException("Invalid creation receipt.");
         }
         requireNonNull(bookingId);
@@ -56,7 +58,7 @@ record BookingCreationReceiptV2(UUID bookingId, UUID customerId, UUID quoteId, S
 
     BookingView response(List<BookingView.Stop> currentStops) {
         return new BookingView(requireNonNull(bookingId), requireNonNull(customerId), requireNonNull(quoteId),
-                status, paymentMethod, requireNonNull(createdAt), null, null, null, null,
+                status, requireNonNull(createdAt), null, null, null, null,
                 new BookingView.Contact(requireNonNull(contact.name()), requireNonNull(contact.phoneNumber())),
                 price.restore(), currentStops);
     }

@@ -66,7 +66,6 @@ class BookingFulfillmentIntegrationTest {
     private static final String PASSWORD="Booking-integration-password",APP_PASSWORD=UUID.randomUUID().toString(),MIGRATION_PASSWORD=UUID.randomUUID().toString();
     private static final String API="/api/v1/bookings",TARIFFS="/api/v1/admin/pricing/tariffs";
     private static final GoogleRoutesMock ROUTING=new GoogleRoutesMock();
-    private static Path coverage;
     private static Flyway flyway;
     @Container static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("taxido_i15_fulfillment_test").withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
@@ -76,17 +75,12 @@ class BookingFulfillmentIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("11").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(59);
-        coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
-        Files.writeString(coverage,"""
-                {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
-                "minLatitude":48,"maxLatitude":49,"minLongitude":17,"maxLongitude":18}]}
-                """);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(66);
         registry.add("taxido.dispatch.offers.enabled",()->true);registry.add("taxido.dispatch.automatic.enabled",()->true);registry.add("taxido.dispatch.automatic.provider",()->"DISABLED");registry.add("taxido.dispatch.offers.batch-size",()->2);
         registry.add("taxido.bookings.search.enabled",()->true);registry.add("taxido.bookings.search.timeout",()->"PT10M");
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
         registry.add("taxido.realtime.cursor-key",()->java.util.Base64.getUrlEncoder().encodeToString(new byte[32]));
-        ROUTING.configure(registry,coverage);
+        ROUTING.configure(registry);
     }
     @MockitoSpyBean private JdbcTemplate runtime;
     @MockitoSpyBean private eu.taxido.backend.bookings.repository.BookingRepository bookingRepository;
@@ -117,7 +111,6 @@ class BookingFulfillmentIntegrationTest {
         migration.update("UPDATE taxido.realtime_policy SET enabled=false");
         migration.execute("TRUNCATE taxido.realtime_event,taxido.realtime_revision,taxido.realtime_head");
         migration.execute("TRUNCATE taxido.pricing_tariff_version CASCADE");migration.execute("TRUNCATE taxido.identity_account CASCADE");migration.execute("TRUNCATE taxido.identity_rate_limit");
-        migration.update("UPDATE taxido.google_billing_policy SET approved_scope='taxido-test' WHERE approved_scope IS NULL");
         ROUTING.reset();clock.now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);String hash=passwords.encode(PASSWORD);
         admin=seed("admin@example.test","ADMIN",hash);customer=seed("customer@example.test","CUSTOMER",hash);other=seed("other@example.test","CUSTOMER",hash);driver=seed("driver@example.test","DRIVER",hash);
         for(Actor actor:List.of(customer,other)) assertThat(post("/api/v1/customers/me",Map.of("firstName","Test","lastName","Customer","phoneNumber","+421900123456"),actor,null).statusCode()).isEqualTo(201);
@@ -131,7 +124,7 @@ class BookingFulfillmentIntegrationTest {
         assertThat(post(TARIFFS+"/"+tariffId+"/activate",null,admin,null).statusCode()).isEqualTo(200);quote=createQuote(customer,false);
         bookingId=tree(create(quote,key(),customer)).get("bookingId").asString();driverId=readyDriver(driver,"BA123AB");vehicleId=drivers.dispatchCandidate(driverId).vehicleId();
     }
-    @AfterAll static void stop() throws Exception {ROUTING.close();if(coverage!=null) {Files.deleteIfExists(coverage);Files.deleteIfExists(coverage.getParent());}}
+    @AfterAll static void stop() throws Exception {ROUTING.close();}
 
 
     private static final String QUEUE="/api/v1/admin/dispatch/queue",CONTACT="/api/v1/drivers/me/active-booking/customer-contact";
@@ -317,7 +310,7 @@ class BookingFulfillmentIntegrationTest {
         var input=new HashMap<String,Object>();input.put("pickup",Map.of("latitude",48.1,"longitude",17.1));input.put("dropoff",Map.of("latitude",48.4,"longitude",17.4));input.put("serviceType","TAXI");input.put("vehicleCategory","ECONOMY");
         input.put("labels",List.of(Map.of("name","Nástup","formattedAddress","Adresa vybraná zákazníkom","source","MAP"),Map.of("source","MAP")));
         var q=post("/api/v1/quotes",input,customer,null);assertThat(q.statusCode()).isEqualTo(201);
-        var created=create(tree(q).get("quoteId").asString(),key(),customer);assertThat(created.statusCode()).isEqualTo(201);String id=tree(created).get("bookingId").asString();
+        var created=create(tree(q).get("quoteId").asString(),key(),customer);assertThat(created.statusCode()).isEqualTo(200);String id=tree(created).get("bookingId").asString();
         var jar=cookieLogin(customer);
         var detail=request("GET",API+"/"+id,null,null,null,null,jar);assertThat(detail.statusCode()).isEqualTo(200);
         var stop=tree(detail).get("stops").get(0);
@@ -528,7 +521,7 @@ class BookingFulfillmentIntegrationTest {
         assertThat(complete().statusCode()).isEqualTo(200);denied(getPath(assignment(),customer));denied(getPath(CONTACT,driver));
         assertThat(getPath(API+"/"+bookingId,customer).statusCode()).isEqualTo(200);assertThat(ok(API+"?scope=HISTORY",customer).get("items").get(0).get("status").asString()).isEqualTo("COMPLETED");
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.dispatch_capacity_reservation WHERE status='ACTIVE'",Integer.class)).isZero();
-        Files.writeString(Path.of("target/i15-http-e2e.txt"),"PASS: disposable PostgreSQL 17; synthetic identities/session bootstrap; real HTTP customer profile/quote/CASH booking and ADMIN tariff/onboarding/approval/assignment; I12 ONLINE, I13 queue/candidates, I14 create, pre-accept assignment/contact denied, DRIVER accept, owner vehicle and assigned-driver immutable contact, foreign actors denied, HTTP ARRIVE/START/COMPLETE, terminal fulfillment denied, original detail/history retained; no trusted offer bridge or paid provider.\n");
+        Files.writeString(Path.of("target/i15-http-e2e.txt"),"PASS: disposable PostgreSQL 17; synthetic identities/session bootstrap; real HTTP customer profile/quote/CARD booking and ADMIN tariff/onboarding/approval/assignment; I12 ONLINE, I13 queue/candidates, I14 create, pre-accept assignment/contact denied, DRIVER accept, owner vehicle and assigned-driver immutable contact, foreign actors denied, HTTP ARRIVE/START/COMPLETE, terminal fulfillment denied, original detail/history retained; no trusted offer bridge or paid provider.\n");
     }
     private void startAfterArrival()throws Exception {assertThat(post("/api/v1/drivers/me/bookings/"+bookingId+"/start",Map.of(),driver,null).statusCode()).isEqualTo(200);}
     @ParameterizedTest @ValueSource(strings={"ASSIGNED","ARRIVED","IN_PROGRESS"}) void bothReadsUseActiveAcceptedContext(String status)throws Exception {
@@ -611,7 +604,7 @@ class BookingFulfillmentIntegrationTest {
         // The streets are present only when the stored address proves them.
         assertThat(ride.propertyNames().stream().filter(name->!name.equals("pickupStreet") && !name.equals("destinationStreet")).toList())
                 .containsExactlyInAnyOrder("bookingId","status","createdAt","arrivedAt","startedAt",
-                        "endedAt","vehicleCategory","grossTotal","currency","paymentMethod","trip");
+                        "endedAt","vehicleCategory","grossTotal","currency","trip");
         assertThat(ride.get("trip").propertyNames()).containsExactlyInAnyOrder("distanceMeters","durationSeconds");
     }
     @Test void customerAndDriverCookiesUseExistingTransportWithoutCsrfForGet()throws Exception {
@@ -649,11 +642,8 @@ class BookingFulfillmentIntegrationTest {
         accepted();assertThat(post("/api/v1/admin/drivers/"+driverId+"/suspend",Map.of("reason","Isolated I15 suspension"),admin,null).statusCode()).isEqualTo(200);
         String before=snapshot();denied(getPath(CONTACT,driver));assertAssignment(ok(assignment(),customer),"ASSIGNED");assertThat(snapshot()).isEqualTo(before);assertThat(bookingState()).isEqualTo("ASSIGNED");
     }
-    @Test void fleetColleagueAndLosingOfferNeverGrantCustomerContact()throws Exception {
-        var colleague=seed("colleague@example.test","DRIVER",passwords.encode(PASSWORD));UUID secondId=readyDriver(colleague,"BA333AB");UUID secondVehicle=drivers.dispatchCandidate(secondId).vehicleId();String fleet=fleet();
-        for(UUID id:List.of(driverId,secondId)){post("/api/v1/admin/drivers/"+id+"/vehicle-assignments/current/end",null,admin,null);assertThat(post("/api/v1/admin/fleets/"+fleet+"/drivers",Map.of("driverId",id),admin,null).statusCode()).isEqualTo(201);}
-        for(UUID id:List.of(vehicleId,secondVehicle))assertThat(post("/api/v1/admin/fleets/"+fleet+"/vehicles",Map.of("vehicleId",id),admin,null).statusCode()).isEqualTo(201);
-        post("/api/v1/admin/drivers/"+driverId+"/vehicle-assignments",Map.of("vehicleId",vehicleId),admin,null);post("/api/v1/admin/drivers/"+secondId+"/vehicle-assignments",Map.of("vehicleId",secondVehicle),admin,null);
+    @Test void losingOfferNeverGrantsCustomerContact()throws Exception {
+        var colleague=seed("colleague@example.test","DRIVER",passwords.encode(PASSWORD));UUID secondId=readyDriver(colleague,"BA333AB");
         var losing=mapper.valueToTree(eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(app,UUID.fromString(bookingId),secondId));assertThat(post(OFFERS+"/"+losing.get("offerId").asString()+"/decline",null,colleague,null).statusCode()).isEqualTo(200);String first=createOffer();accept(first);
         denied(getPath(CONTACT,colleague));assertThat(ok(OFFERS+"/"+losing.get("offerId").asString(),colleague).has("customer")).isFalse();
         assertThat(getPath("/api/v1/admin/bookings/"+bookingId,admin).statusCode()).isEqualTo(404);
@@ -736,11 +726,9 @@ class BookingFulfillmentIntegrationTest {
         assertThat(post("/api/v1/admin/drivers/"+id+"/vehicle-assignments",Map.of("vehicleId",vid),admin,null).statusCode()).isEqualTo(201);
         assertThat(request("PATCH","/api/v1/drivers/me/presence",Map.of("online",true),actor.token(),null,null,new LinkedHashMap<>()).statusCode()).isEqualTo(200);return id;
     }
-    private String fleet()throws Exception{var result=post("/api/v1/admin/fleets",Map.of("name","Isolated test fleet"),admin,null);assertThat(result.statusCode()).isEqualTo(201);String id=tree(result).get("fleetId").asString();assertThat(post("/api/v1/admin/fleets/"+id+"/activity",Map.of("active",true),admin,null).statusCode()).isEqualTo(200);return id;}
     private DataAccessResourceFailureException failure() {return new DataAccessResourceFailureException("sensitive dispatch SQL");}
     private int count(String table) {return runtime.queryForObject("SELECT count(*) FROM taxido."+table,Integer.class);}
     private String key() {return UUID.randomUUID().toString();}
-    private Map<String,Object> body(String q) {return Map.of("quoteId",q,"paymentMethod","CASH");}
     private String createQuote(Actor actor,boolean stops) throws Exception {
         var input=new HashMap<String,Object>();input.put("pickup",Map.of("latitude",48.1,"longitude",17.1));input.put("dropoff",Map.of("latitude",48.4,"longitude",17.4));input.put("serviceType","TAXI");input.put("vehicleCategory","ECONOMY");
         var response=post("/api/v1/quotes",input,actor,null);assertThat(response.statusCode()).isEqualTo(201);return tree(response).get("quoteId").asString();

@@ -20,7 +20,10 @@ final class BookingLifecycleBrowserFixture {
     static void control(String action,ConfigurableApplicationContext app,JdbcTemplate sql,Map<String,UUID> accounts) {
         if(!"yes".equals(System.getenv("TAXIDO_NEXT_BOOKING_LIFECYCLE"))) throw new IllegalStateException("Lifecycle gate opt-in required");
         if(action.startsWith("/booking-life-payment-"))throw new IllegalStateException("Synthetic payment controls retired; GoPay Sandbox gate is not implemented.");
+        followWallClock(app);
         if(action.equals("/booking-life-release")) {
+            // No offer worker runs here: close the offer a lost ASSIGN/CANCEL race can leave open.
+            app.getBean(DispatchService.class).reconcileBatch();
             for(var id:sql.queryForList("SELECT booking_id FROM taxido.dispatch_capacity_reservation WHERE driver_id=? AND status='ACTIVE'",UUID.class,driverId))
                 actor(app,sql,accounts.get("driver"),()->{
                     var service=app.getBean(DispatchService.class);
@@ -61,6 +64,12 @@ final class BookingLifecycleBrowserFixture {
                 default -> throw new IllegalArgumentException("Unknown lifecycle control");
             }return true;
         });
+    }
+    /** Acceptance and GPS samples are stamped with the database clock, so the frozen fixture clock must not lag behind it. */
+    static void followWallClock(ConfigurableApplicationContext app) {
+        var clock=app.getBean(PublicRideOptionsBrowserFixture.FixtureClock.class);
+        var wall=java.time.Instant.now().plusSeconds(1).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        if(clock.now.isBefore(wall))clock.now=wall;
     }
     static <T> T actor(ConfigurableApplicationContext app,JdbcTemplate sql,UUID account,Supplier<T> operation) {
         var now=app.getBean(PublicRideOptionsBrowserFixture.FixtureClock.class).instant();

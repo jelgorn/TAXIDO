@@ -1,20 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {paymentFrom,paymentLabels} from '../src/lib/api/payments.ts';
+import {paymentFrom,paymentLabel,paymentLabels,paymentOpen,type Payment} from '../src/lib/api/payments.ts';
 import {bookingFixture} from './fixtures/booking.ts';
 import {BookingRecovery} from '../src/features/booking/recovery.ts';
-const b=bookingFixture(),binding={bookingId:b.bookingId,paymentMethod:'CARD' as const,grossTotal:b.price.grossTotal,currency:'EUR'};
+const b=bookingFixture(),binding={bookingId:b.bookingId,grossTotal:b.price.grossTotal,currency:'EUR'};
 const p={paymentId:crypto.randomUUID(),bookingId:b.bookingId,method:'CARD',mode:'DEMO',status:'DEMO_AUTHORIZED',amount:b.price.grossTotal,currency:'EUR',createdAt:b.createdAt,authorizedAt:b.createdAt,settledAt:null};
-test('payment projection binds method, amount, currency, booking and demo timestamps',()=>{
+test('payment projection binds amount, currency, booking and demo timestamps',()=>{
  assert.equal(paymentFrom(p,binding).status,'DEMO_AUTHORIZED');
  assert.deepEqual(paymentFrom({...p,metadata:{status:'CAPTURED'}},binding),paymentFrom(p,binding));
- for(const patch of [{amount:999},{currency:'USD'},{method:'CASH'},{bookingId:crypto.randomUUID()},{status:'PAID'},{status:'DEMO_SUCCEEDED'},{authorizedAt:null},{mode:'NONE'}])assert.throws(()=>paymentFrom({...p,...patch},binding));
+ for(const patch of [{amount:999},{currency:'USD'},{bookingId:crypto.randomUUID()},{status:'PAID'},{status:'DEMO_SUCCEEDED'},{authorizedAt:null},{mode:'NONE'}])assert.throws(()=>paymentFrom({...p,...patch},binding));
  assert.equal(paymentFrom({...p,status:'DEMO_SUCCEEDED',settledAt:b.createdAt},binding).status,'DEMO_SUCCEEDED');
 });
-test('durable recovery cannot silently replace the selected payment method',()=>{
+test('durable recovery cannot silently replace the original payment intent',()=>{
  let saved:string|null=null;const journal=new BookingRecovery(()=>({getItem:()=>saved,setItem:(_key,value)=>{saved=value;}}));
- const r={accountId:crypto.randomUUID(),customerId:b.customerId,quoteId:b.quoteId,idempotencyKey:crypto.randomUUID(),paymentMethod:'CARD' as const,createdAt:new Date().toISOString(),state:'pending' as const,digest:'a'.repeat(64)};
- journal.save(r);assert.equal(journal.load(r.accountId)?.state,'pending');assert.throws(()=>journal.save({...r,paymentMethod:'CASH'}));
+ const r={accountId:crypto.randomUUID(),customerId:b.customerId,quoteId:b.quoteId,idempotencyKey:crypto.randomUUID(),intentId:crypto.randomUUID(),createdAt:new Date().toISOString(),state:'pending' as const,digest:'a'.repeat(64)};
+ journal.save(r);assert.equal(journal.load(r.accountId)?.state,'pending');assert.throws(()=>journal.save({...r,intentId:crypto.randomUUID()}));
 });
 
 
@@ -30,10 +30,10 @@ test('GoPay projection distinguishes authorization, capture, refund and unknown 
 });
 
 test('customer payment labels separate reserved funds, settled payment and simulated money',()=>{
- assert.equal(paymentLabels.AUTHORIZED,'Suma je rezervovaná na karte.');
- assert.equal(paymentLabels.CAPTURED,'Platba bola zaúčtovaná.');
+ assert.equal(paymentLabels.AUTHORIZED,'Suma rezervovaná.');
+ assert.equal(paymentLabels.CAPTURED,'Platba úspešná.');
  assert.equal(paymentLabels.VOIDED,'Rezervácia sumy bola zrušená.');
- assert.equal(paymentLabels.RECONCILIATION_REQUIRED,'Stav platby sa ešte overuje.');
+ assert.equal(paymentLabels.RECONCILIATION_REQUIRED,'Výsledok platby sa zatiaľ overuje.');
  for(const status of ['DEMO_AUTHORIZED','DEMO_SUCCEEDED'] as const)assert.match(paymentLabels[status],/bez úhrady/);
 });
 test('authorization can precede booking binding while settlement must follow both',()=>{
@@ -43,6 +43,27 @@ test('authorization can precede booking binding while settlement must follow bot
   assert.equal(paymentFrom(payment,binding).authorizedAt,earlier);
   const status=mode==='GOPAY'?'CAPTURED':'DEMO_SUCCEEDED';
   assert.equal(paymentFrom({...payment,status,settledAt:b.createdAt},binding).settledAt,b.createdAt);
-  for(const patch of [{authorizedAt:'invalid'},{authorizedAt:new Date(Date.parse(b.createdAt)+1000).toISOString(),status,settledAt:b.createdAt},{status,settledAt:earlier},{method:'CASH'}])assert.throws(()=>paymentFrom({...payment,...patch},binding));
+  for(const patch of [{authorizedAt:'invalid'},{authorizedAt:new Date(Date.parse(b.createdAt)+1000).toISOString(),status,settledAt:b.createdAt},{status,settledAt:earlier}])assert.throws(()=>paymentFrom({...payment,...patch},binding));
+ }
+});
+
+test('payment label combines the ride with the payment and never calls a hold a charge',()=>{
+ const payment=(status:string,extra={})=>({mode:'GOPAY',status,...extra}) as Payment;
+ const cases:[string,string,object,string,boolean][]=[
+  ['AUTHORIZED','SEARCHING',{},'Suma rezervovaná.',false],
+  ['AUTHORIZED','IN_PROGRESS',{},'Suma rezervovaná.',false],
+  ['AUTHORIZED','COMPLETED',{},'Spracovávame platbu po jazde.',true],
+  ['AUTHORIZED','CANCELLED',{},'Uvoľňujeme rezerváciu.',true],
+  ['AUTHORIZED','EXPIRED',{},'Uvoľňujeme rezerváciu.',true],
+  ['AUTHORIZED','ABORTED',{},'Uvoľňujeme rezerváciu.',true],
+  ['AUTHORIZED','COMPLETED',{reconciliation:'UNKNOWN'},'Výsledok platby sa zatiaľ overuje.',true],
+  ['RECONCILIATION_REQUIRED','COMPLETED',{},'Výsledok platby sa zatiaľ overuje.',true],
+  ['CAPTURED','COMPLETED',{},'Platba úspešná.',false],
+  ['CAPTURED','COMPLETED',{reconciliation:'REVIEW'},'Výsledok platby sa zatiaľ overuje.',true],
+  ['REFUNDED','COMPLETED',{},'Platba bola vrátená.',false],
+ ];
+ for(const [status,ride,extra,label,open] of cases) {
+  assert.equal(paymentLabel(payment(status,extra),ride),label);
+  assert.equal(paymentOpen(payment(status,extra),ride),open);
  }
 });

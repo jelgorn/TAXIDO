@@ -77,8 +77,7 @@ HTTP 401 zo `/me` s práve vymeneným tokenom ukončí reláciu.
 Potvrdený pickup, dropoff, poradie VIA, kategória, quote a navigácia prežijú výpadok v rámci epochy.
 Quote ďalej expiruje a nový výpočet vyžaduje explicitnú akciu. Po čerstvom `/me` Booking a Ride owner
 čítajú pôvodný PaymentIntent a vlastnú jazdu cez GET. Android ukryje tracking pri neoverenej relácii.
-Push tap drží len v pamäti do expirácie udalosti alebo zmeny epochy. Po overení účtu znovu overí
-kontext notifikácie a vyžiada vlastný Booking. [Rozsah overenia](../STATUS.md).
+[Rozsah overenia](../STATUS.md).
 
 401 môže viesť k refreshu a jednému replay iba bezpečného GET pri rovnakej serverovej identite.
 POST/PATCH, register, verify, reset, refresh a logout sa nikdy automaticky neopakujú.

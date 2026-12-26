@@ -29,9 +29,9 @@ for(const width of [320,375,390,768,1280,1440])test(`RIDE DETAIL isolated visual
   if(path.includes("/auth/"))return r.fulfill({json:{accountId:quoteOwner,email:"fixture@example.test",roles:["CUSTOMER"]}});
   if(path==="/api/v1/bookings"){
    const d=detail(),status=u.searchParams.get("scope")==="HISTORY"?"COMPLETED":"ASSIGNED";
-   return r.fulfill({json:{items:[{bookingId:id,quoteId:b.quoteId,status,createdAt:b.createdAt,paymentMethod:"CASH",vehicleCategory:b.price.vehicleCategory,currency:"EUR",grossTotal:b.price.grossTotal,stops:d.stops.map(s=>({position:s.position,kind:s.kind,name:"Testovacie miesto "+s.position,formattedAddress:"Testovacia adresa"}))}],nextCursor:null}});
+   return r.fulfill({json:{items:[{bookingId:id,quoteId:b.quoteId,status,createdAt:b.createdAt,vehicleCategory:b.price.vehicleCategory,currency:"EUR",grossTotal:b.price.grossTotal,stops:d.stops.map(s=>({position:s.position,kind:s.kind,name:"Testovacie miesto "+s.position,formattedAddress:"Testovacia adresa"}))}],nextCursor:null}});
   }
-  if(path.endsWith("/payment"))return r.fulfill({json:{paymentId:null,bookingId:id,method:"CASH",mode:"NONE",status:"UNRECORDED",amount:b.price.grossTotal,currency:"EUR",createdAt:b.createdAt,authorizedAt:null,settledAt:null,environment:null}});
+  if(path.endsWith("/payment"))return r.fulfill({json:{paymentId:"77777777-7777-4777-8777-777777777777",bookingId:id,mode:"GOPAY",environment:"SANDBOX",status:"AUTHORIZED",amount:b.price.grossTotal,currency:"EUR",createdAt:b.createdAt,authorizedAt:b.createdAt,settledAt:null}});
   if(path.endsWith("/assignment"))return r.fulfill({json:{bookingId:id,status:"ASSIGNED",driverId:quoteOwner,vehicle:detail().vehicle}});
   if(path===`/api/v1/bookings/${id}`)return r.fulfill({json:detail()});
   return r.fulfill({status:404,json:{code:"FIXTURE_NOT_FOUND"}});
@@ -42,9 +42,13 @@ for(const width of [320,375,390,768,1280,1440])test(`RIDE DETAIL isolated visual
   if(name==="history")await page.getByRole("button",{name:"História jázd",exact:true}).click();
   if(name==="my-rides"||name==="history")await expect(page.locator(".rideitem")).toHaveCount(1);
   else{
-   await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();
-   if(name==="no-driver")await expect(page.locator(".ride-people")).toHaveCount(0);
-   else await expect(page.getByRole("heading",{name:"Testovací vodič",exact:true})).toBeVisible();
+   if(name==="no-driver"){
+    await expect(page.getByRole("heading",{name:"Hľadáme vodiča",exact:true})).toBeVisible();
+    await expect(page.locator(".ride-people")).toHaveCount(0);
+   }else{
+    await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();
+    await expect(page.getByRole("heading",{name:"Testovací vodič",exact:true})).toBeVisible();
+   }
    if(name==="no-address")await expect(page.locator(".ride-stop-list span")).toHaveText(b.stops.map(stop=>`${stop.latitude}, ${stop.longitude}`));
   }
   await page.evaluate(()=>document.fonts.ready);

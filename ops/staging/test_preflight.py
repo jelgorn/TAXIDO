@@ -51,10 +51,6 @@ class PreflightTest(unittest.TestCase):
     def test_baseline_needs_no_provider_credentials(self):
         self.assertTrue(all(c["status"] == "PASS" for c in p.validate(self.env, self.android)))
 
-    def test_finops_phase_b_blocks_the_central_google_opt_in(self):
-        self.env["TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED"] = "true"
-        self.blocked("GOOGLE_SERVER_USAGE_OFF", allow_live=True)
-
     def test_release_preflight_rejects_google_fixture_transport(self):
         self.env.update(TAXIDO_GOOGLE_ROUTES_ENDPOINT="http://127.0.0.1:12345/directions/v2:computeRoutes",
                         TAXIDO_DISPATCH_AUTOMATIC_ENDPOINT="http://127.0.0.1:12345/distanceMatrix/v2:computeRouteMatrix",
@@ -118,13 +114,10 @@ class PreflightTest(unittest.TestCase):
             self.blocked("NO_UNREVIEWED_PROCESS_OVERRIDES")
 
     def test_bad_booleans_and_enabled_workers_require_review(self):
-        self.env["TAXIDO_PUSH_ENABLED"] = "TRUE"
+        self.env["TAXIDO_DISPATCH_WORKER_ENABLED"] = "TRUE"
         self.blocked("STRICT_BOOLEANS")
-        self.env["TAXIDO_PUSH_ENABLED"] = "true"
+        self.env["TAXIDO_DISPATCH_WORKER_ENABLED"] = "true"
         self.blocked("DEFAULT_OFF_OR_EXPLICIT_CONFIG_REVIEW")
-        self.blocked("PUSH_REGISTRATION_BEFORE_SEND", allow_live=True)
-        self.blocked("PUSH_SECRETS", allow_live=True)
-        self.blocked("ADC_READABLE_SHAPE", allow_live=True)
 
     def test_db_url_rejects_unsafe_modes_credentials_names_and_options(self):
         original = self.env["TAXIDO_DB_URL"]
@@ -143,8 +136,7 @@ class PreflightTest(unittest.TestCase):
         self.blocked("EXTERNAL_CONFIG")
 
     def test_retry_and_budget_envelope_cannot_grow(self):
-        for key in ("TAXIDO_GOOGLE_ROUTES_RETRIES", "TAXIDO_DISPATCH_AUTOMATIC_BOOKINGELEMENTS",
-                    "TAXIDO_NOTIFICATIONS_PUSH_MAXATTEMPTS"):
+        for key in ("TAXIDO_GOOGLE_ROUTES_RETRIES", "TAXIDO_DISPATCH_AUTOMATIC_MAXBOOKINGATTEMPTS"):
             old = self.env[key]
             self.env[key] = "999"
             self.blocked("REVIEWED_SMOKE_LIMITS")
@@ -156,24 +148,14 @@ class PreflightTest(unittest.TestCase):
 
     def test_routing_and_payment_fixtures_are_test_only(self):
         libs = ["BOOT-INF/lib/" + name + "-1.jar" for name in
-                ("postgresql", "google-auth-library-oauth2-http", "spring-boot-mail")]
+                ("postgresql", "spring-boot-mail")]
         self.assertTrue(p.runtime_jar_structure(libs))
         for name in ("GoogleRoutesMock", "MatrixHttpStub", "GoPayRecoveryHttpFixture"):
             self.assertFalse(p.runtime_jar_structure(libs + ["BOOT-INF/classes/eu/taxido/backend/" + name + ".class"]))
 
-    def test_routes_need_key_and_real_coverage_file(self):
+    def test_routes_need_a_key(self):
         self.env["TAXIDO_ROUTING_PROVIDER"] = "GOOGLE"
         self.blocked("ROUTES_KEY", allow_live=True)
-        self.blocked("APPROVED_COVERAGE_FORMAT", allow_live=True)
-
-    def test_coverage_rejects_overlap_and_malformed(self):
-        file = self.folder / "coverage.json"
-        cell = {"regionCode": "SK_TEST", "municipalityCode": "TEST", "minLatitude": 48,
-                "maxLatitude": 49, "minLongitude": 17, "maxLongitude": 18}
-        file.write_text(json.dumps({"approvalReference": "TEST_ONLY", "cells": [cell]}), encoding="utf-8")
-        self.assertTrue(p.coverage_valid(file))
-        file.write_text(json.dumps({"approvalReference": "TEST_ONLY", "cells": [cell, cell]}), encoding="utf-8")
-        self.assertFalse(p.coverage_valid(file))
 
     def test_smtp_requires_starttls_and_auth(self):
         self.env["TAXIDO_IDENTITY_DELIVERY_ENABLED"] = "true"
@@ -223,39 +205,39 @@ class PreflightTest(unittest.TestCase):
         self.env["TAXIDO_PASSWORD_RESET_PUBLIC_ORIGIN"] += "/"
         self.blocked("PASSWORD_RESET_HTTPS_ORIGIN")
 
+    def test_driver_documents_use_only_the_private_state_directory_of_the_hardened_unit(self):
+        # The unit repeats keys such as ExecStartPre, so it is read as plain lines.
+        unit = (p.HERE / "taxido-staging.service.example").read_text(encoding="utf-8").splitlines()
+        for line in ("User=taxido-staging", "NoNewPrivileges=true", "PrivateTmp=true", "ProtectSystem=strict",
+                     "ProtectHome=true", "UMask=0077", "StateDirectoryMode=0700"):
+            self.assertIn(line, unit)
+        self.assertFalse([line for line in unit if line.startswith("ReadWritePaths")])
+        state = [line.partition("=")[2] for line in unit if line.startswith("StateDirectory=")]
+        self.assertEqual(["/var/lib/" + name for name in state], [self.env["TAXIDO_DRIVER_FILES_DIR"]])
+        for ingress in p.HERE.glob("nginx*.conf.example"):
+            config = ingress.read_text(encoding="utf-8")
+            self.assertNotIn("driver-files", config)
+            self.assertNotRegex(config, r"(?m)^\s*(root|alias)\s+(?!/srv/)")
+        self.env["TAXIDO_DRIVER_FILES_DIR"] = "/srv/taxido-staging/web-current/public"
+        self.blocked("REVIEWED_SMOKE_LIMITS")
+
+    @unittest.skipIf(os.name == "nt", "POSIX ownership and modes")
+    def test_driver_document_directory_must_be_private_to_the_service_user(self):
+        documents = self.folder / "driver-files"
+        self.assertTrue(p.private_driver_files(documents))
+        documents.mkdir(mode=0o700)
+        self.assertEqual(os.geteuid() != 0, p.private_driver_files(documents))
+        documents.chmod(0o750)
+        self.assertFalse(p.private_driver_files(documents))
+        documents.rmdir()
+        documents.write_text("synthetic")
+        self.assertFalse(p.private_driver_files(documents))
+        documents.unlink()
+        documents.symlink_to(self.folder)
+        self.assertFalse(p.private_driver_files(documents))
+
     def test_secret_mount_must_be_external(self):
         self.assertFalse(p.private_external_file(p.HERE / "backend.env.example"))
-
-    def test_same_key_bytes_with_different_base64_alphabets_are_rejected(self):
-        self.env.update(TAXIDO_PUSH_REGISTRATION_ENABLED="true", TAXIDO_PUSH_PROJECT_ID="synthetic-staging",
-                        TAXIDO_PUSH_ENCRYPTION_KEY=base64.b64encode(b"\xff" * 32).decode(),
-                        TAXIDO_VERIFICATION_HMAC_SECRET=base64.urlsafe_b64encode(b"\xff" * 32).decode().rstrip("="))
-        self.blocked("INDEPENDENT_KEYS", allow_live=True)
-
-    def test_android_firebase_must_match_backend_and_sender(self):
-        self.env["TAXIDO_PUSH_REGISTRATION_ENABLED"] = "true"
-        self.blocked("ANDROID_FIREBASE", android=self.android, allow_live=True)
-        self.env.update(TAXIDO_PUSH_PROJECT_ID="synthetic-staging", TAXIDO_PUSH_ENCRYPTION_KEY=base64.b64encode(b"p" * 32).decode())
-        self.android.update({"taxido.debug.firebase.projectId": "synthetic-staging", "taxido.debug.firebase.appId": "1:123:android:abc",
-                             "taxido.debug.firebase.senderId": "123", "taxido.debug.firebase.apiKey": "synthetic-android-key-00000"})
-        self.assertTrue(all(c["status"] == "PASS" for c in p.validate(self.env, self.android, True)))
-        self.android["taxido.debug.firebase.senderId"] = "456"
-        self.blocked("ANDROID_FIREBASE", android=self.android, allow_live=True)
-
-    def test_customer_push_requires_review_and_separate_project(self):
-        customer = p.read_pairs(p.HERE / "customer-android.properties.example", True)
-        customer.update({"taxido.debug.baseUrl": "https://staging.example.test", "taxido.auth.linkHost": "sandbox.example.test",
-                         "taxido.debug.firebase.projectId": "synthetic-customer", "taxido.debug.firebase.appId": "1:456:android:abc",
-                         "taxido.debug.firebase.senderId": "456", "taxido.debug.firebase.apiKey": "synthetic-customer-key-00000"})
-        self.env.update(TAXIDO_PUSH_CUSTOMER_REGISTRATION_ENABLED="true", TAXIDO_PUSH_PROJECT_ID="synthetic-driver",
-                        TAXIDO_PUSH_CUSTOMER_PROJECT_ID="synthetic-customer",
-                        TAXIDO_PUSH_ENCRYPTION_KEY=base64.b64encode(b"p" * 32).decode())
-        self.blocked("DEFAULT_OFF_OR_EXPLICIT_CONFIG_REVIEW")
-        self.assertIn({"code": "CUSTOMER_FIREBASE", "status": "BLOCKED"},
-                      p.android_pair_checks(self.env, customer, self.android, False))
-        self.assertTrue(all(c["status"] == "PASS" for c in p.android_pair_checks(self.env, customer, self.android, True)))
-        self.env["TAXIDO_PUSH_CUSTOMER_PROJECT_ID"] = self.env["TAXIDO_PUSH_PROJECT_ID"]
-        self.blocked("CUSTOMER_PUSH_SCOPE", allow_live=True)
 
     def test_secret_values_never_appear_in_cli_output_and_no_db_on_failure(self):
         file = self.folder / "env"

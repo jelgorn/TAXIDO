@@ -134,7 +134,7 @@ class GoPayLifecycleIntegrationTest {
         }
     }
     @BeforeEach void resetFixture() throws Exception {
-        env.sql.execute("TRUNCATE taxido.payment_intent CASCADE");CLOCK.time=Instant.now();state=GoPayPaymentGateway.State.AUTHORIZED;deferCapture=false;PAYMENTS.clear();
+        env.sql.execute("TRUNCATE taxido.payment_intent CASCADE");env.sql.execute("TRUNCATE taxido.identity_rate_limit");CLOCK.time=Instant.now();state=GoPayPaymentGateway.State.AUTHORIZED;deferCapture=false;PAYMENTS.clear();
         clearInvocations(env.app.getBean(GoPayPaymentGateway.class));
         reset(env.app.getBean(eu.taxido.backend.bookings.repository.BookingRepository.class));
         when(env.app.getBean(GoPayConfiguration.class).strictStagingSandbox()).thenReturn(false);
@@ -890,9 +890,8 @@ class GoPayLifecycleIntegrationTest {
         return result.statusCode();
     }
 
-    @Test void cashIsRejectedAndPaymentIntentsRemainOwnedAndCsrfProtected() throws Exception {
+    @Test void paymentIntentsRemainOwnedAndCsrfProtected() throws Exception {
         UUID quote=quote();
-        assertThat(customer.send("POST","/bookings",Map.of("quoteId",quote,"paymentMethod","CASH"),UUID.randomUUID().toString(),false).statusCode()).isEqualTo(409);
         UUID id=create(quote,UUID.randomUUID().toString());
         customer.call("GET","/admin/payments/gopay/intents/"+id,null,403);
         var evidence=admin.call("GET","/admin/payments/gopay/intents/"+id,null,200);assertThat(evidence.get("environment").asString()).isEqualTo("SANDBOX");assertThat(evidence.has("gwUrl")).isFalse();
@@ -1454,7 +1453,7 @@ class GoPayLifecycleIntegrationTest {
         assertThat(env.sql.queryForObject(recovery,Boolean.class,booking)).isFalse();
         var earning=driver.call("GET","/drivers/me/earnings/sandbox/"+booking,null,200);
         var earningFields=new String[]{"bookingId","completedAt","grossAmount","platformCommission","driverEarning","adjustment",
-                "netDriverEarning","currency","paymentMethod","environment","policyVersion","commissionRate","commissionBasis",
+                "netDriverEarning","currency","environment","policyVersion","commissionRate","commissionBasis",
                 "rounding","paymentStatus","status"};
         assertThat(earning.propertyNames()).containsExactlyInAnyOrder(earningFields);
         var page=driver.call("GET","/drivers/me/earnings/sandbox",null,200);
@@ -1509,5 +1508,121 @@ class GoPayLifecycleIntegrationTest {
         driver.call("GET","/drivers/me/earnings/sandbox/"+booking,null,404);
         assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.sandbox_earning_terms WHERE booking_id=?",Integer.class,booking)).isEqualTo(1);
         assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.sandbox_driver_earning WHERE booking_id=?",Integer.class,booking)).isZero();
+    }
+    /** Moves one waiting operation past its delay in the isolated database, without changing anything else. */
+    private void elapse(UUID intent,String kind,String age) {
+        var tx=new org.springframework.transaction.support.TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(env.sql.getDataSource()));
+        tx.executeWithoutResult(ignored->{
+            env.sql.execute("ALTER TABLE taxido.gopay_operation DISABLE TRIGGER gopay_operation_guard");
+            assertThat(env.sql.update("UPDATE taxido.gopay_operation SET next_attempt_at=clock_timestamp()-?::interval,revision=revision+1 WHERE intent_id=? AND kind=?",
+                    age,intent,kind)).isOne();
+            env.sql.execute("SET CONSTRAINTS ALL IMMEDIATE");
+            env.sql.execute("ALTER TABLE taxido.gopay_operation ENABLE TRIGGER gopay_operation_guard");
+        });
+    }
+    @Test void exhaustedStatusBudgetContinuesWithSlowAutomaticReadsWithoutCallbackOrOperator() throws Exception {
+        providerHttp=new GoPayRecoveryHttpFixture();providerHttp.state="CREATED";
+        UUID intent=create(quote(),UUID.randomUUID().toString());worker.runBatch();worker.runBatch();
+        for(int n=0;n<8 && !operationState(operationId(intent,"STATUS")).equals("REVIEW");n++) {dueStatus(intent);worker.runBatch();}
+        assertThat(operationState(operationId(intent,"STATUS"))).isEqualTo("REVIEW");
+        int reads=providerHttp.count("STATUS");
+        worker.runBatch();
+        assertThat(providerHttp.count("STATUS")).isEqualTo(reads);
+        // The customer is still typing the card number: the next slow read changes nothing and stays scheduled.
+        elapse(intent,"STATUS","16 seconds");worker.runBatch();
+        assertThat(providerHttp.count("STATUS")).isEqualTo(reads+1);
+        assertThat(operationState(operationId(intent,"STATUS"))).isEqualTo("REVIEW");
+        providerHttp.state="AUTHORIZED";
+        restartApplication();
+        elapse(intent,"STATUS","16 seconds");worker.runBatch();
+        assertThat(status(intent)).isEqualTo("BOOKING_CREATED");
+        assertThat(env.sql.queryForObject("SELECT disposition FROM taxido.gopay_payment WHERE intent_id=?",String.class,intent)).isEqualTo("OPEN");
+        assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.gopay_notification",Integer.class)).isZero();
+        assertThat(providerHttp.mutations()).isOne();
+    }
+    @ParameterizedTest @ValueSource(strings={"CAPTURE","VOID"})
+    void unsentMutationWaitsOutALongOutageAcrossRestartAndIsSentOnce(String kind) throws Exception {
+        providerHttp=new GoPayRecoveryHttpFixture();
+        UUID booking=authorizedBooking(),intent=boundIntent(booking);
+        if(kind.equals("CAPTURE"))completeRide(booking);else customer.call("POST","/bookings/"+booking+"/cancel",Map.of(),200);
+        UUID operation=operationId(intent,kind);
+        providerHttp.outage=true;
+        for(int attempt=1;attempt<=8;attempt++) {
+            worker.runBatch();
+            assertThat(operationState(operation)).isEqualTo("READY");
+            assertThat(env.sql.queryForObject("SELECT attempts FROM taxido.gopay_operation WHERE id=?",Integer.class,operation)).isEqualTo(attempt);
+            assertThat(env.sql.queryForObject("SELECT next_attempt_at>clock_timestamp() FROM taxido.gopay_operation WHERE id=?",Boolean.class,operation)).isTrue();
+            if(attempt==4)restartApplication();
+            elapse(intent,kind,"1 second");
+        }
+        assertThat(providerHttp.count(kind)).isZero();
+        assertThat(customer.call("GET","/bookings/"+booking+"/payment",null,200).get("status").asString()).isEqualTo("AUTHORIZED");
+        assertThat(env.sql.queryForObject("SELECT status FROM taxido.booking WHERE id=?",String.class,booking)).isEqualTo(kind.equals("CAPTURE")?"COMPLETED":"CANCELLED");
+        providerHttp.outage=false;
+        worker.runBatch();worker.runBatch();
+        assertThat(operationState(operation)).isEqualTo("FINISHED");
+        assertThat(providerHttp.count(kind)).isOne();
+        assertThat(customer.call("GET","/bookings/"+booking+"/payment",null,200).get("status").asString()).isEqualTo(kind.equals("CAPTURE")?"CAPTURED":"VOIDED");
+        assertThat(financialEvents(booking)).containsExactly(kind+":"+operation);
+    }
+    @Test void refundMadeOutsideTaxidoCorrectsReceiptAndEarningWithoutARefundRequest() throws Exception {
+        providerHttp=new GoPayRecoveryHttpFixture();
+        UUID booking=authorizedBooking(),intent=boundIntent(booking);var driver=completeAsDriver(booking);worker.runBatch();
+        assertThat(driver.call("GET","/drivers/me/earnings/sandbox/"+booking,null,200).get("status").asString()).isEqualTo("CONFIRMED");
+        // An unverified hint changes nothing while the provider still reports PAID.
+        callback(providerHttp.paymentId());worker.runBatch();
+        assertThat(customer.call("GET","/bookings/"+booking+"/payment",null,200).get("status").asString()).isEqualTo("CAPTURED");
+        // The refund notification was lost: the daily read of captured payments finds it.
+        providerHttp.state="REFUNDED";int reads=providerHttp.count("STATUS");
+        worker.runBatch();assertThat(providerHttp.count("STATUS")).isEqualTo(reads);
+        elapse(intent,"STATUS","25 hours");worker.runBatch();
+        UUID evidence=env.sql.queryForObject("SELECT last_observation_id FROM taxido.gopay_payment WHERE intent_id=? AND refunded_cents=amount_cents",UUID.class,intent);
+        var receipt=customer.call("GET","/bookings/"+booking+"/payment",null,200);
+        assertThat(receipt.get("status").asString()).isEqualTo("REFUNDED");
+        assertThat(receipt.has("reconciliation")).isFalse();
+        assertThat(financialEvents(booking)).containsExactly("CAPTURE:"+operationId(intent,"CAPTURE"),"REFUND:"+evidence);
+        var earning=driver.call("GET","/drivers/me/earnings/sandbox/"+booking,null,200);
+        assertThat(earning.get("status").asString()).isEqualTo("REFUNDED");
+        assertThat(earning.get("netDriverEarning").decimalValue()).isZero();
+        assertThat(driver.call("GET","/drivers/me/earnings/sandbox/summary",null,200).get("allTime").get("confirmedEarnings").decimalValue()).isZero();
+        replayStatus(intent);
+        providerHttp.state="PAID";replayStatus(intent);
+        assertThat(financialEvents(booking)).hasSize(2);
+        assertThat(customer.call("GET","/bookings/"+booking+"/payment",null,200).get("status").asString()).isEqualTo("REFUNDED");
+        admin.call("POST","/admin/bookings/"+booking+"/refund",Map.of("approvalReference","TEST_AFTER_EXTERNAL_REFUND"),409,UUID.randomUUID().toString());
+        assertThat(providerHttp.count("REFUND")).isZero();
+        assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.gopay_operation WHERE intent_id=? AND kind='REFUND'",Integer.class,intent)).isZero();
+    }
+    @Test void queuedRefundAcceptsTheRefundAlreadyMadeOutsideTaxido() throws Exception {
+        providerHttp=new GoPayRecoveryHttpFixture();
+        UUID booking=authorizedBooking(),intent=boundIntent(booking);completeRide(booking);worker.runBatch();
+        admin.call("POST","/admin/bookings/"+booking+"/refund",Map.of("approvalReference","TEST_RACING_REFUND"),202,UUID.randomUUID().toString());
+        providerHttp.state="REFUNDED";
+        worker.runBatch();
+        assertThat(operationState(operationId(intent,"REFUND"))).isEqualTo("FINISHED");
+        assertThat(customer.call("GET","/bookings/"+booking+"/payment",null,200).get("status").asString()).isEqualTo("REFUNDED");
+        assertThat(providerHttp.count("REFUND")).isZero();
+    }
+    @Test void lostCreateStopsBlockingTheCustomerAfterExpiryAndLateEvidenceReleasesTheHold() throws Exception {
+        providerHttp=new GoPayRecoveryHttpFixture();providerHttp.lostResponse="CREATE";
+        UUID id=create(quote(),UUID.randomUUID().toString());worker.runBatch();worker.runBatch();
+        assertThat(status(id)).isEqualTo("UNKNOWN");
+        customer.call("POST","/payment-intents",Map.of("intentId",UUID.randomUUID(),"quoteId",quote()),409,UUID.randomUUID().toString());
+        CLOCK.time=CLOCK.time.plusSeconds(91);worker.runBatch();
+        assertThat(status(id)).isEqualTo("EXPIRED");
+        assertThat(customer.call("GET","/payment-intents/"+id,null,200).get("checkoutResolved").asBoolean()).isTrue();
+        UUID operation=operationId(id,"CREATE");
+        assertThat(operationState(operation)).isEqualTo("REVIEW");
+        assertThat(providerHttp.count("CREATE")).isOne();
+        admin.call("POST","/admin/payments/gopay/operations/"+operation+"/review",Map.of("reason","LOST_CREATE_RESPONSE",
+                "evidenceReference","CASE-LATE-HOLD","providerPaymentId",providerHttp.paymentId()),202,UUID.randomUUID().toString());
+        worker.runBatch();worker.runBatch();
+        assertThat(operationState(operationId(id,"VOID"))).isEqualTo("FINISHED");
+        assertThat(providerHttp.count("VOID")).isOne();
+        assertThat(providerHttp.count("CAPTURE")).isZero();
+        assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.booking WHERE payment_intent_id=?",Integer.class,id)).isZero();
+        assertThat(customer.call("GET","/payment-intents/"+id,null,200).get("checkoutResolved").asBoolean()).isTrue();
+        providerHttp.lostResponse=null;
+        create(quote(),UUID.randomUUID().toString());
     }
 }

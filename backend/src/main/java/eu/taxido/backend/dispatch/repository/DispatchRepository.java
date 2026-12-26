@@ -137,12 +137,12 @@ public class DispatchRepository implements DriverRideCapacity {
                   AND status='ACTIVE' AND released_at IS NULL AND release_reason IS NULL
                 """,Timestamp.from(now),reason,r.id(),r.bookingId(),r.driverId(),r.vehicleId(),r.acceptedOfferId())==1;
     }
-    public void abortReleaseAudit(Reservation r,UUID actor,Instant now,UUID decision) {
+    public void abortReleaseAudit(Reservation r,UUID actor,Instant now,UUID decision,boolean byDriver) {
         jdbc.update("""
                 INSERT INTO taxido.dispatch_capacity_release_audit
                 (id,reservation_id,booking_id,driver_id,actor_account_id,occurred_at,reason_code,decision_id,driver_abort)
-                VALUES (?,?,?,?,?,?,'RIDE_ABORTED',?,true)
-                """,UUID.randomUUID(),r.id(),r.bookingId(),r.driverId(),actor,Timestamp.from(now),decision);
+                VALUES (?,?,?,?,?,?,'RIDE_ABORTED',?,?)
+                """,UUID.randomUUID(),r.id(),r.bookingId(),r.driverId(),actor,Timestamp.from(now),decision,byDriver);
     }
     public boolean abortReleaseConfirmed(Reservation r,UUID actor,Instant now,UUID decision) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""

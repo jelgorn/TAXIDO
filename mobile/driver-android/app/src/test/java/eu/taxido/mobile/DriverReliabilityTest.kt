@@ -190,6 +190,18 @@ class DriverReliabilityTest {
         assertFalse(online.copy(busy = true, failure = Failure.NETWORK).abandonsLocationStart())
     }
 
+    @Test fun locationResumesByItselfUnlessTheDriverStoppedItOrNeverStartedIt() {
+        val ready = DriverState(profile = DriverJson.driver(f.profile, f.account), vehicle = DriverJson.vehicle(f.car), fresh = true)
+        for (status in listOf(ShiftStatus.STOPPED, ShiftStatus.SERVICE_INTERRUPTED))
+            assertTrue(ready.canAutoResumeLocation(true, false, ShiftState(status)))
+        assertFalse(ready.canAutoResumeLocation(false, false, ShiftState()))
+        assertFalse(ready.canAutoResumeLocation(true, true, ShiftState()))
+        assertFalse(ready.canAutoResumeLocation(true, false, ShiftState(ShiftStatus.RUNNING)))
+        assertFalse(ready.copy(fresh = false).canAutoResumeLocation(true, false, ShiftState()))
+        assertFalse(ready.copy(pending = r.intent()).canAutoResumeLocation(true, false, ShiftState()))
+        assertFalse(ready.copy(profile = ready.profile?.copy(online = false)).canAutoResumeLocation(true, false, ShiftState()))
+    }
+
     /** A new process has a stopped shift; an explicit start during any ride phase runs one listener. */
     @Test fun explicitStartAfterRestartResumesTrackingInEveryRidePhase() = runTest {
         for (status in listOf("ASSIGNED", "ARRIVED", "IN_PROGRESS")) {

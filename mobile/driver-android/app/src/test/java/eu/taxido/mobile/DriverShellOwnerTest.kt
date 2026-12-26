@@ -71,7 +71,7 @@ class DriverShellOwnerTest {
             }
             m.section(DriverSection.VEHICLE); runCurrent()
             assertEquals(2, historyReads())
-            m.showPushOffer(DriverJson.offer(DriverFixtures.offer(), DriverFixtures.offer))
+            m.section(DriverSection.OFFERS)
             assertEquals(DriverSection.OFFERS, m.state.value.section)
             release.complete(Unit); runCurrent()
             assertTrue(m.state.value.assignments.isEmpty())

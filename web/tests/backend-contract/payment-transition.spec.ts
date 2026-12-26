@@ -10,7 +10,7 @@ test.use({ reducedMotion: "reduce" });
 
 const finalReview = process.env.TAXIDO_PAYMENT_FINAL_CAPTURE === "1";
 const checkoutAction = "Pokračovať k platbe";
-const waiting = "Overujeme platbu";
+const waiting = "Overujeme rezerváciu platby";
 const order = /\/moje-jazdy\/[0-9a-f-]{36}$/;
 
 for (const width of [320, 390, 768, 1440]) for (const dark of [false, true]) {
@@ -69,7 +69,7 @@ for (const width of [320, 390, 768, 1440]) for (const dark of [false, true]) {
     await expect(page).toHaveURL(/\/jazda\/potvrdenie$/);
     await expect(page.getByRole("heading", { name: waiting })).toBeVisible();
     await page.clock.runFor(9_200);
-    await expect(page.getByText("Overenie trvá dlhšie.", { exact: true })).toBeVisible();
+    await expect(page.getByText("Výsledok platby sa zatiaľ overuje.", { exact: true })).toBeVisible();
     expect(await heading.boundingBox()).toEqual(before);
     await expect(page.getByRole("progressbar")).toHaveCount(0);
     if (!finalReview) await capture(page, info, { ...evidence, id: `payment-delayed-${suffix}`, state: "Autorizácia bez objednávky · dlhšie overovanie" });
@@ -283,7 +283,7 @@ test("expired search does not promise release while payment is still authorized"
   await page.getByRole("button", { name: checkoutAction, exact: true }).click();
   await expect(page.getByRole("heading", { name:"Nenašli sme vodiča" })).toBeVisible();
   const status = page.getByRole("group", {name:"Stav platby"}).getByRole("status");
-  await expect(status).toHaveText("SANDBOX · Suma je rezervovaná na karte.");
+  await expect(status).toHaveText("SANDBOX · Uvoľňujeme rezerváciu.");
   if (process.env.TAXIDO_ARCHITECTURE_CAPTURE === "1")
     await capture(page, info, {id:"driver-unavailable",screen:"Objednávka",state:"Vodič sa nenašiel",fixture:"Platobný lifecycle"});
   await page.getByRole("link", {name:"Objednať ďalšiu jazdu"}).click();
@@ -306,6 +306,6 @@ test("pickup map failure leaves a compact panel with cancellation and help", asy
   await expect(page.getByRole("link",{name:"Aktívna jazda",exact:true})).toHaveAttribute("aria-current","page");
   await page.getByRole("link",{name:"Právne informácie"}).click();
   await expect(page).toHaveURL(/\/pravne$/);
-  await expect(page.locator("footer .privacy-settings-trigger")).toBeVisible();
+  await expect(page.getByRole("contentinfo").getByRole("button", { name: "Nastavenia cookies", exact: true })).toBeVisible();
   expect(state.posts).toBe(1);
 });

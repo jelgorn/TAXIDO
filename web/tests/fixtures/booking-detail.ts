@@ -43,7 +43,7 @@ export async function fixture(page:Page, now = Date.now) {
     if(state.denied)return r.fulfill({status:state.denied,json:{code:"BOOKING_NOT_FOUND"}});
     const date=now()-state.historyAge*86_400_000;
     const b=bookingFixture(date), time=new Date(date).toISOString(),s=state.status;
-    return r.fulfill({json:{...b,status:s,...(s==="WAITING_PAYMENT"?{paymentMethod:"CARD"}:{}),...(state.profile?{driver:{driverId:state.driver,displayName:"Priradený testovací profil",profileImageReference:null,ratingAverage:null,ratingCount:0},vehicle:{vehicleId:quoteOwner,registrationNumber:"TEST04D",brand:"Fixture",model:"Reserved",color:null,category:"ECONOMY"}}:{}),...(["ARRIVED","IN_PROGRESS","COMPLETED"].includes(s)?{arrivedAt:time}:{}),...(["IN_PROGRESS","COMPLETED"].includes(s)?{startedAt:time}:{}),...(s==="COMPLETED"?{completedAt:time,...(state.historyAge?{routeGeometry:{provider:"synthetic",encodedPolyline:"????"}}:{})}:{}),...(s==="ABORTED"?{abortedAt:time}:{})}});
+    return r.fulfill({json:{...b,status:s,...(state.profile?{driver:{driverId:state.driver,displayName:"Priradený testovací profil",profileImageReference:null,ratingAverage:null,ratingCount:0},vehicle:{vehicleId:quoteOwner,registrationNumber:"TEST04D",brand:"Fixture",model:"Reserved",color:null,category:"ECONOMY"}}:{}),...(["ARRIVED","IN_PROGRESS","COMPLETED"].includes(s)?{arrivedAt:time}:{}),...(["IN_PROGRESS","COMPLETED"].includes(s)?{startedAt:time}:{}),...(s==="COMPLETED"?{completedAt:time,...(state.historyAge?{routeGeometry:{provider:"synthetic",encodedPolyline:"????"}}:{})}:{}),...(s==="ABORTED"?{abortedAt:time}:{})}});
   });return state;
 }
 

@@ -44,10 +44,12 @@ export default function NotFound() {
   if (pageForPath(pathname) !== "home") return content;
 
   return (
-    <div className="tax">
-      <div className="shell">
-        <SiteHeader logoOnly />
-        <main id="main-content">{content}</main>
+    <div className="site">
+      <div className="tx-home"><SiteHeader logoOnly /></div>
+      <div className="tax">
+        <div className="shell">
+          <main id="main-content">{content}</main>
+        </div>
       </div>
     </div>
   );

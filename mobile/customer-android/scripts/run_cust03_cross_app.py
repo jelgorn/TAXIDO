@@ -5,7 +5,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 FOLDER = ROOT / '.cache/demo-13-i/c'
 OUT = ROOT / '.cache/demo-13-i/results'
 
-def main(customer, driver, customer_avd, driver_avd, customer_apk_root, driver_apk_root, tracking=False, history=False, earnings=False, detail=False, routes=False, termination=False, push=False, recovery=False, offer_exit=None, gps_outage=False, series=False):
+def main(customer, driver, customer_avd, driver_avd, customer_apk_root, driver_apk_root, tracking=False, history=False, earnings=False, detail=False, routes=False, termination=False, recovery=False, offer_exit=None, gps_outage=False, series=False):
     assert customer != driver
     fixture = json.loads((FOLDER / 'device-fixture.json').read_text(encoding='utf-8-sig'))
     assert all(fixture[key].endswith('@example.test') for key in ('email', 'otherEmail', 'customerEmail'))
@@ -89,7 +89,6 @@ def main(customer, driver, customer_avd, driver_avd, customer_apk_root, driver_a
         if earnings: mode += ['-e', 'demo04Earnings', 'yes']
         if detail: mode += ['-e', 'demo05Detail', 'yes']
         if routes: mode += ['-e', 'demo06Routes', 'yes']
-        if push: mode += ['-e', 'demo08Push', 'yes']
         if recovery: mode += ['-e', 'demo09Recovery', 'yes']
         if offer_exit: mode += ['-e', 'i25COfferExit', offer_exit]
         if gps_outage: mode += ['-e', 'taxidoGpsOutage', 'yes']
@@ -148,40 +147,6 @@ def main(customer, driver, customer_avd, driver_avd, customer_apk_root, driver_a
             assert b'OK (1 test)' in result and b'FAILURES!!!' not in result, 'Customer I25-C instrumentation failed; private stage diagnostics available'
             print('Customer', method, 'PASS', flush=True)
             if method != methods[-1]: adb(customer, 'shell', 'am', 'force-stop', 'eu.taxido.customer.debug')
-            if push and method == methods[0]:
-                app = 'eu.taxido.customer.debug'
-                def private_json(name):
-                    return json.loads(adb(customer, 'exec-out', 'run-as', app, 'cat', 'no_backup/' + name))
-                payload = private_json('demo08-tap.json')
-                before = private_json('i25-c-prepared.json')
-                assert payload['eventType'] == 'CAPTURED' and payload['bookingId'] == before['bookingId']
-                assert all(re.fullmatch(r'[a-f0-9-]{36}', payload[key]) for key in ('eventId', 'bookingId', 'contextId'))
-                assert re.fullmatch(r'[0-9T:.Z-]+', payload['expiresAt'])
-                # The instrumented phase tested a real PendingIntent. This explicit input
-                # exercises the same Activity route while no Customer process is alive.
-                adb(customer, 'shell', 'am', 'start', '-W', '-n', app + '/eu.taxido.customer.app.MainActivity',
-                    '-a', 'eu.taxido.customer.RIDE_NOTIFICATION:' + payload['eventId'],
-                    '--es', 'booking', payload['bookingId'], '--es', 'context', payload['contextId'],
-                    '--es', 'type', payload['eventType'], '--es', 'expires', payload['expiresAt'])
-                deadline = time.monotonic() + 40
-                while time.monotonic() < deadline:
-                    try:
-                        hierarchy = adb(customer, 'exec-out', 'uiautomator', 'dump', '/dev/tty', timeout=10).decode('utf-8', errors='replace')
-                        if 'Detail jazdy' in hierarchy and 'Jazda dokončená' in hierarchy:
-                            break
-                    except subprocess.SubprocessError:
-                        pass
-                    time.sleep(0.5)
-                else:
-                    raise AssertionError('Cold Customer push did not open the verified booking')
-                current = adb(customer, 'shell', 'pidof', app).decode().strip()
-                assert current.isdigit() and int(current) != before['pid']
-                (OUT / 'demo08-cold-start.json').write_text(json.dumps({
-                    'status': 'PASS', 'processReplaced': True, 'input': 'controlled notification intent',
-                    'verifiedCompletedDetail': True, 'screenshots': False
-                }, indent=2) + '\n', encoding='utf-8')
-                adb(customer, 'shell', 'run-as', app, 'rm', '-f', 'no_backup/demo08-tap.json')
-                adb(customer, 'shell', 'am', 'force-stop', app)
             if (history or termination) and method == methods[0]:
                 check_driver(driver_process, driver_log, driver_log_name)
                 print('Driver pending abort before process death PASS' if termination else
@@ -229,9 +194,6 @@ def main(customer, driver, customer_avd, driver_avd, customer_apk_root, driver_a
                 adb(driver, 'shell', 'input', 'keyevent', '224')
         for serial, _, app, name, _ in endpoints:
             adb(serial, 'shell', 'run-as', app, 'rm', '-f', 'no_backup/' + name)
-        if push:
-            # The opt-in test lowers an actual channel's importance on the disposable Customer AVD.
-            adb(customer, 'shell', 'pm', 'clear', 'eu.taxido.customer.debug')
         if history:
             adb(driver, 'shell', 'run-as', 'eu.taxido.mobile.debug', 'rm', '-f', 'no_backup/i25-c-driver-history.json')
         if termination:
@@ -264,7 +226,6 @@ if __name__ == '__main__':
     scenario.add_argument('--detail', action='store_true', help='Exercise Customer identity, payment, rating and history on V43')
     scenario.add_argument('--routes', action='store_true', help='Exercise route draft, quote and Driver projections on V43')
     scenario.add_argument('--termination', action='store_true', help='Exercise DEC-04 cancellation, abort and process recovery on V56')
-    scenario.add_argument('--push', action='store_true', help='Exercise DEMO-08 with the local HTTP v1 adapter and controlled Android delivery')
     scenario.add_argument('--recovery', action='store_true', help='Exercise DEMO-09 outages over the full paired tracking lifecycle')
     scenario.add_argument('--offer-exit', choices=['decline', 'expiry'], help='Verify the next dispatch offer and Customer cancellation in isolation')
     parser.add_argument('--gps-outage', action='store_true', help='Stop the Driver GPS feed before and during the first offer')
@@ -274,4 +235,4 @@ if __name__ == '__main__':
     main(args.customer, args.driver, args.customer_avd, args.driver_avd, args.customer_apk_root, args.driver_apk_root,
          tracking=args.tracking or args.termination or args.recovery, history=args.history or args.earnings or args.detail or args.routes,
          earnings=args.earnings or args.detail or args.routes, detail=args.detail or args.routes, routes=args.routes,
-         termination=args.termination, push=args.push, recovery=args.recovery, offer_exit=args.offer_exit, gps_outage=args.gps_outage, series=args.series)
+         termination=args.termination, recovery=args.recovery, offer_exit=args.offer_exit, gps_outage=args.gps_outage, series=args.series)

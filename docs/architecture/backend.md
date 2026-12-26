@@ -27,9 +27,9 @@ RT-02A pridáva explicitný bootstrap a reconciliation pod `active-v2`. Pôvodn�
   všetkých podporovaných readerov. Unknown hodnoty sa neprenášajú do stavu, logov, UI ani úložiska.
   Nepovinné pole nesmie byť podmienkou existujúceho toku pri rollbacku.
   Kontrolované REST readery odmietajú opakovaný názov člena pred validáciou povinných polí.
-- Uzavreté kontrakty zahŕňajú verziované perzistentné snapshoty, recovery markery, existujúce
-  FCM signály a úzke GPS projekcie/receipts s presným tvarom. Historický H vyžaduje presné
-  kľúče aj pri push registration receipt oboch APK, Driver ride history a DEMO/Sandbox earnings
+- Uzavreté kontrakty zahŕňajú verziované perzistentné snapshoty, recovery markery
+  a úzke GPS projekcie/receipts s presným tvarom. Historický H vyžaduje presné
+  kľúče aj pri Driver ride history a DEMO/Sandbox earnings
   vrátane vnorených polí. Tieto REST odpovede si zachovávajú pôvodný tvar pre historické readery.
   Producer Driver histórie a zárobkov vynecháva kontakt a telefón zákazníka pred serializáciou.
   Bezpečnostné pravidlá backendu pre requesty platia samostatne vrátane zákazu nedefinovaných
@@ -82,19 +82,14 @@ RT-03 [#54](https://github.com/jelgorn/TAXIDO/issues/54) integruje Driver stream
 15 s readiness lease, samostatnou expiráciou ponuky a overením pred príkazom.
 RT-04 [#55](https://github.com/jelgorn/TAXIDO/issues/55) integruje Customer/Web session, booking,
 payment a location recovery. REST vlastní commands, GPS, snapshots a autoritatívne čítania.
-FCM zostáva best-effort signálom na prebudenie. SSE aktivácia vyžaduje samostatný rollout gate.
+SSE aktivácia vyžaduje samostatný rollout gate.
 
 ## 1. Účel a hranice
 
-FINOPS-01B vlastní spoločnú Google usage rezerváciu v aplikačnej vrstve Pricingu. Routes používa
-samostatnú krátku transakciu pred každým pokusom. Dispatch používa rovnaký aplikačný port v
-existujúcej transakcii V25. Poradie pre Matrix je stav bookingu, V25 singleton, V25 slot, mesačný
-a denný Matrix riadok. Routes zamyká mesačný a denný Routes riadok. Po rozpočtovom čakaní
-Dispatch overí lease v transakcii a po commite načíta aktuálny lease podľa ownera a generation.
-Pricing potom porovná čerstvý DB čas s koncom lease a pacifickým billing mesiacom rezervácie.
-Adaptér opäť uplatní existujúce search a round deadlines pred odoslaním.
-Routes používa rovnaké overenie mesiaca po vlastnom commite. Zlyhanie rezervácie rollbackne aj V25.
-V25 aj Google emitujú úspešnú rezerváciu po potvrdenom commite. [Overenie](../STATUS.md)
+Google spotrebné kvóty sa spravujú iba v Google Cloud. Pricing uplatňuje per-account limit záväzných
+quote; Dispatch pred každým Matrix pokusom potvrdí claim (owner, generation, lease) v transakcii a
+po commite ho overí znova. Adaptéry uplatňujú timeouty, ohraničené retry a circuit breaker.
+[Overenie](../STATUS.md)
 
 Tento dokument vlastní vnútornú architektúru. [Overview](overview.md) vlastní systémový kontext,
 [data-model](data-model.md) konceptuálny DB model a [Flyway](../../backend/src/main/resources/db/migration) fyzické DDL.
@@ -105,7 +100,7 @@ Tento dokument vlastní vnútornú architektúru. [Overview](overview.md) vlastn
 PostgreSQL 17/PostGIS je povinný priestorový engine od V34.
 V35 ponecháva automatické SYSTEM offers a ruší manuálny ADMIN dispatch/read/takeover/abort.
 Historické ABORTED a pôvodné audity zostávajú čitateľné. Nové Bookings sú iba CARD po serverom
-overenej GoPay autorizácii; legacy CASH a DEMO zostávajú historické reads/exaktné receipts.
+overenej GoPay autorizácii; DEMO platby zostávajú historické reads.
 Durable GoPay worker, callback/status observations a finančné operácie sú implementované, predvolene OFF.
 AUTHORIZED nie je CAPTURED; COMPLETE iba frontuje CAPTURE, nie vykonaný settlement alebo earnings.
 V41 je `V41__customer_ride_details.sql`; skutočnú Flyway identitu kontroluje Full-App fixture/provenance test.
@@ -170,12 +165,10 @@ application služby sú hranicou aj pre vnútorné volania. Presné tabuľky a m
 | [customers](../../backend/src/main/java/eu/taxido/backend/customers): CustomerController/CustomerService | Vlastný profil a kontaktné údaje, vstupný snapshot pre Booking | CUSTOMER a ownership. [CustomerIntegrationTest](../../backend/src/test/java/eu/taxido/backend/CustomerIntegrationTest.java) |
 | [drivers](../../backend/src/main/java/eu/taxido/backend/drivers): DriverController, DriverAdministrationController, DriverLocationController; DriverService/DriverLocationService | Approval, presence, historické vehicle assignments, audit, aktuálny dispatch GPS bod | DRIVER self-service; ADMIN onboarding; eligibility sa revaliduje pri dispatchi. [DriverOnboardingIntegrationTest](../../backend/src/test/java/eu/taxido/backend/DriverOnboardingIntegrationTest.java), [DriverLocationIntegrationTest](../../backend/src/test/java/eu/taxido/backend/DriverLocationIntegrationTest.java) |
 | [vehicles](../../backend/src/main/java/eu/taxido/backend/vehicles): VehicleAdministrationController/VehicleService | Vozidlá, kategória/kapacita, approval a audit | ADMIN; application zdroj vozidla pre Driver/Dispatch. [DriversVehiclesIntegrationTest](../../backend/src/test/java/eu/taxido/backend/DriversVehiclesIntegrationTest.java) |
-| [fleet](../../backend/src/main/java/eu/taxido/backend/fleet): FleetController/FleetAdministrationController, FleetService | Flotily, členstvá, driver/vehicle affiliations, audit | ADMIN a scoped fleet oprávnenia podľa operácie. [FleetIntegrationTest](../../backend/src/test/java/eu/taxido/backend/FleetIntegrationTest.java) |
 | [pricing](../../backend/src/main/java/eu/taxido/backend/pricing): quote, tariff administration a public ride-options API; QuoteService/TariffService | Tarify, overená trasa, serverový quote/expiry; verejný odhad nie je quote | CUSTOMER quote, ADMIN tarifa; verejný odhad má samostatnú admission. [PricingIntegrationTest](../../backend/src/test/java/eu/taxido/backend/PricingIntegrationTest.java), [RoutingQuoteIntegrationTest](../../backend/src/test/java/eu/taxido/backend/RoutingQuoteIntegrationTest.java) |
 | [bookings](../../backend/src/main/java/eu/taxido/backend/bookings): BookingController/BookingService | Snapshot, stops, creation replay, stavový automat, search deadline a transition audit | CUSTOMER ownership; trusted application metódy pre Dispatch/Payments. [BookingCreationIntegrationTest](../../backend/src/test/java/eu/taxido/backend/BookingCreationIntegrationTest.java), [BookingStateIntegrationTest](../../backend/src/test/java/eu/taxido/backend/BookingStateIntegrationTest.java) |
 | [dispatch](../../backend/src/main/java/eu/taxido/backend/dispatch): DriverOfferController, DriverBookingController; historické ADMIN dispatch/recovery API vyradené V35; DispatchService | Offers, capacity/release, automatická koordinácia/kvóta, fulfillment, ride GPS | Vlastný DRIVER, ADMIN alebo vlastník CUSTOMER podľa API; rezervácia/receipts. [DispatchAcceptanceIntegrationTest](../../backend/src/test/java/eu/taxido/backend/DispatchAcceptanceIntegrationTest.java), [AutomaticDispatchMultiJvmIntegrationTest](../../backend/src/test/java/eu/taxido/backend/AutomaticDispatchMultiJvmIntegrationTest.java) |
 | [payments](../../backend/src/main/java/eu/taxido/backend/payments): PaymentIntentController, PaymentController, PaymentIntentRetentionController; PaymentIntentService/PaymentService | Durable GoPay intent/operácie, payment records/observations/events, legacy receipts, schválená retention | Vlastník intentu; explicitné GoPay ADMIN operácie a schválený cleanup; nové DEMO writes vypnuté. [BookingCreationIntegrationTest](../../backend/src/test/java/eu/taxido/backend/BookingCreationIntegrationTest.java), [RuntimeLeastPrivilegeIntegrationTest](../../backend/src/test/java/eu/taxido/backend/RuntimeLeastPrivilegeIntegrationTest.java) |
-| [notifications](../../backend/src/main/java/eu/taxido/backend/notifications): DeviceController, PushEvents/PushDelivery | Driver device registrácie, routing ciphertext, outbox/delivery, globálny pacing | DRIVER mobile family/device context, generation a send-time kontrola ponuky. [MobilePushIntegrationTest](../../backend/src/test/java/eu/taxido/backend/MobilePushIntegrationTest.java), [FcmHttpProviderTest](../../backend/src/test/java/eu/taxido/backend/FcmHttpProviderTest.java) |
 
 Administration, automatický dispatch, ride lifecycle a tracking nie sú ďalšie samostatné top-level domény:
 administrácia je rozdelená medzi vlastníkov, ride a orchestration patria Dispatch + Bookings,
@@ -200,21 +193,16 @@ Tabuľka sumarizuje pozorované Java odkazy na cudzie application hranice, nie c
 | Identity | žiadny z ostatných doménových modulov |
 | Customers | Identity |
 | Vehicles | Identity |
-| Drivers | Identity, Vehicles, Fleet |
-| Fleet | Identity; resource port implementujú iné moduly |
+| Drivers | Identity, Vehicles |
 | Pricing | Identity |
 | Bookings | Customers, Pricing, Identity, Payments |
 | Payments | Bookings, Customers, Pricing, Identity |
-| Dispatch | Bookings, Drivers, Vehicles, Fleet, Identity, Pricing, Notifications |
-| Notifications | Drivers, Identity; PushOfferAccess port má implementáciu v Dispatch |
+| Dispatch | Bookings, Drivers, Vehicles, Identity, Pricing |
 
 Bookings ↔ Payments je skutočná obojstranná spolupráca; application porty oddeľujú konkrétne adaptéry,
-neznamená to acyklický doménový graf. [DispatchPushAccess](../../backend/src/main/java/eu/taxido/backend/dispatch/application/DispatchPushAccess.java)
-implementuje Notifications port; Notifications neimportuje Dispatch. Podobne Fleet používa resource port,
-nie priamy import Drivers/Vehicles. Application vrstva sama nie je automaticky čisto doménová.
+neznamená to acyklický doménový graf. Application vrstva sama nie je automaticky čisto doménová.
 
 Nasledujúci diagram je zámerne vybraný orchestration pohľad; ostatné závislosti sú v tabuľke.
-Prerušovaná spätná väzba znamená runtime callback cez port.
 
 ```mermaid
 flowchart LR
@@ -224,8 +212,6 @@ flowchart LR
     B --> M[Payments]
     M --> B
     D --> R[Drivers a Vehicles]
-    D --> N[Notifications]
-    N -.->|PushOfferAccess implementovaný v Dispatch| D
 ```
 
 ## 6. HTTP a application hranica
@@ -272,10 +258,10 @@ Stateless SecurityContext znamená absenciu servletovej session autority, nie ab
   Logout/password reset majú príslušné revokačné hranice.
 - [IdentityAccountAccess](../../backend/src/main/java/eu/taxido/backend/identity/application/IdentityAccountAccess.java) a doménové služby revalidujú účet/rolu
   aj po čakaní na zámky. CUSTOMER vlastní profil/quote/booking, DRIVER vlastnú ponuku a prijatú jazdu;
-  fleet správa vyžaduje príslušný scope; pôvodné ADMIN ride recovery je od V35 vyradené.
+  pôvodné ADMIN ride recovery je od V35 vyradené.
 - Google je podmienené web OIDC: [GoogleOidcFlow](../../backend/src/main/java/eu/taxido/backend/identity/infrastructure/GoogleOidcFlow.java) viaže ticket/state
   na browser a krátky DB ledger, používa PKCE a kontrolované link/unlink; nejde o mobilnú Google auth implementáciu.
-- Tokenové hashe, verification HMAC a [RoutingCipher](../../backend/src/main/java/eu/taxido/backend/notifications/infrastructure/RoutingCipher.java) chránia rozdielne dáta.
+- Tokenové hashe a verification HMAC chránia rozdielne dáta.
   Provider secrets/šifrovací kľúč sa dodávajú konfiguráciou mimo dokumentácie; žiadny raw token, GPS payload alebo credential
   nemá byť pridaný do diagnostiky. DB least privilege a provisioning roly vlastní [data-model](data-model.md).
 
@@ -310,7 +296,7 @@ Nie je samostatná DB/transakcia pre každý doménový modul.
 |---|---|---|
 | A. Web alebo mobile login/refresh | Identity overí credentials/stav, uloží session/refresh; účet a rodina sa zamykajú pri rotácii. Email verification/reset majú vlastné rate limits a expiry | RefreshSessionIntegrationTest a HTTP testy v sekcii 7; OIDC/email sú samostatné konfiguračné cesty |
 | B. POST quotes | [QuoteService](../../backend/src/main/java/eu/taxido/backend/pricing/application/QuoteService.java) má NEVER: overený routing mimo DB transakcie; potom lock/revalidácia účtu a tarify, výpočet a uloženie serverového snapshotu/expiry | RoutingQuoteIntegrationTest; vyžaduje použiteľný routing a tarifu; verejný odhad nenahrádza quote |
-| C. POST bookings | [BookingService](../../backend/src/main/java/eu/taxido/backend/bookings/application/BookingService.java) má READ_COMMITTED; zamkne účet, overí request hash/replay, profil/kontakt a quote; uloží Booking/stops/CREATE audit/replay receipt. UNIQUE quote a durable receipt dopĺňajú aplikačné kontroly | BookingCreationIntegrationTest; Nový CARD iba cez aktuálne autorizovaný intent; CASH iba historické reads/replay |
+| C. Vznik Bookingu | [BookingService](../../backend/src/main/java/eu/taxido/backend/bookings/application/BookingService.java) má READ_COMMITTED; zamkne účet, overí request hash/replay, profil/kontakt a quote; uloží Booking/stops/CREATE audit/replay receipt. UNIQUE quote a durable receipt dopĺňajú aplikačné kontroly | BookingCreationIntegrationTest; vzniká iba cez aktuálne autorizovaný intent, verejný create endpoint neexistuje |
 
 MANDATORY metódy Bookings/Payments spájajú súvisiace zápisy v jednej caller transakcii.
 Zlyhanie deferred receipts pri commite musí zrušiť celú mutáciu; nejde o eventual consistency oddelených commitov.
@@ -347,11 +333,9 @@ sequenceDiagram
 ```
 
 Worker nájde due prácu cez DB koordináciu; diagram nepredpokladá synchrónny callback z Booking create ani message broker.
-PushEvents zapisuje event idempotentne podľa offer_id; delivery fan-out vyberá vhodné device registrácie.
-Zápis eventu nie je pod send enabled flagom a diagram neznamená zapnuté doručovanie.
 
 E–F. [DispatchService.accept](../../backend/src/main/java/eu/taxido/backend/dispatch/application/DispatchService.java) je READ_COMMITTED:
-Fleet shared kontext, účtové zámky v stabilnom poradí, Booking, eligibility Driver/Vehicle, potom ponuky a capacity kontrola.
+Shared zámok priradenia vozidiel, účtové zámky v stabilnom poradí, Booking, eligibility Driver/Vehicle, potom ponuky a capacity kontrola.
 Už ACCEPTED offer vracia existujúci receipt po overení živého vlastníctva.
 Nové prijatie atómovo vytvorí rezerváciu, ACCEPTED audit, ASSIGNED Booking a revokuje konkurenčné OFFERED ponuky.
 DB UNIQUE a deferred composite FK/receipts sú ďalšia obrana proti súbehu.
@@ -442,9 +426,7 @@ schedulerov v [SchedulingConfiguration](../../backend/src/main/java/eu/taxido/ba
 má jedno vlákno. Spring pre každý fixed-delay job registruje jednu opakovanú úlohu, ktorá sa
 preplánuje až po skončení ticku. Backlog GoPay a e-mailov zostáva v PostgreSQL. Workery ho
 spracúvajú priamo na svojich scheduleroch bez ďalšej fronty pre položky.
-[PushConfiguration](../../backend/src/main/java/eu/taxido/backend/notifications/infrastructure/PushConfiguration.java)
-spravuje samostatný jednovláknový `pushScheduler` a FCM má vlastný executor s jedným vláknom a
-jedným slotom pri odovzdaní. SSE vlastní poslucháča, 50 ms časovač kontroly spojení a scheduler
+SSE vlastní poslucháča, 50 ms časovač kontroly spojení a scheduler
 obnovy (predvolene 250 ms, s koalescovaným zobudením cez PostgreSQL LISTEN). Pool SSE zápisov má
 predvolene 4 vlákna a frontu 640.
 
@@ -455,14 +437,11 @@ predvolene 4 vlákna a frontu 640.
 | [DispatchReconciliationWorker](../../backend/src/main/java/eu/taxido/backend/dispatch/infrastructure/DispatchReconciliationWorker.java) | `taskScheduler`, 30 s | `offers.worker-enabled`. Bounded DB dávka (predvolene 100), TTL/eligibility revalidácia, EXPIRED/REVOKED. Prijatie ponuky sa riadi 15-sekundovým deadline podľa PostgreSQL. |
 | Identity cleanup a [GoogleOidcFlow](../../backend/src/main/java/eu/taxido/backend/identity/infrastructure/GoogleOidcFlow.java) purge | `taskScheduler`, 60 min a 1 min | Lokálny DB cleanup nezávislý od SMTP. OAuth ledger sa čistí aj priebežne. |
 | Driver a ride location cleanup | `taskScheduler`, 1 min | Samostatné `location.cleanup-enabled` a `cleanup-delay`. Krátke transakcie a bounded SKIP LOCKED dávky. Retencia je v [dátovom modeli](data-model.md). |
-| [GoogleUsageBudget](../../backend/src/main/java/eu/taxido/backend/pricing/application/GoogleUsageBudget.java) refresh | `taskScheduler`, 30 s | Lokálny DB read a metriky. |
 | [GoPayWorker](../../backend/src/main/java/eu/taxido/backend/payments/infrastructure/GoPayWorker.java) | `goPayScheduler`, 1 s | Explicitný opt-in, default OFF. Sekvenčne do 16 operácií v batche, plus do 16 expirovaných lease a 16 kandidátov na binding. |
 | [IdentityEmailDispatcher](../../backend/src/main/java/eu/taxido/backend/identity/infrastructure/IdentityEmailDispatcher.java) | `identityMailScheduler`, 1 s, prvý tick po 1 s | `taxido.identity.delivery-enabled`, OFF v základnej konfigurácii a v stagingovej šablóne. Najviac jedno overenie, jeden reset a jedno oznámenie za tick. DB claim zaznamená bounded retry, potvrdenie nasleduje po SMTP. |
-| [PushWorker](../../backend/src/main/java/eu/taxido/backend/notifications/infrastructure/PushWorker.java) a [PushRetention](../../backend/src/main/java/eu/taxido/backend/notifications/infrastructure/PushRetention.java) | `pushScheduler`, 1 s a 1 min | Sekvenčný processOne podľa push flagu, DB claim/generation, pacing, TTL a samostatný DB cleanup. |
 
 GoPay používa connect timeout 3 s a limit 8 s na jeden HTTP pokus vrátane tela (max. 64 KiB).
 Ohraničený retry zostáva pre bezpečný status GET. SMTP má 5 s na connect, read a write.
-FCM používa connect timeout 2 s a send budget najviac 10 s predvolene, ohraničený TTL.
 Dispatch ETA má predvolene 500 ms na connect, 2,5 s na odpoveď a 4 s na celé kolo.
 Pri zatváraní kontextu provider schedulery odmietnu novú prácu a zrušia čakajúce opakovania.
 Workery prestanú claimovať ďalšie položky na hranici operácií. Aktívna práca môže dobehnúť
@@ -475,9 +454,9 @@ cez stav UNKNOWN a overený status, prípadne cez REVIEW pre CREATE bez provider
 pri nejednoznačnom výsledku doručiť e-mail znovu podľa existujúcej retry politiky.
 
 Šablóna [backendovej systemd jednotky](../../ops/staging/taxido-staging.service.example) nastavuje
-`TimeoutStopSec=120s`. Pri predvolenom Spring nastavení je súčet limitov čakania 105 s
+`TimeoutStopSec=120s`. Pri predvolenom Spring nastavení je súčet limitov čakania 80 s
 (30 s na graceful HTTP shutdown, 30 s na spoločnú scheduler lifecycle fázu, 10 s + 10 s
-na deštrukciu GoPay/SMTP schedulerov a 25 s na existujúci push scheduler).
+na deštrukciu GoPay/SMTP schedulerov).
 Zvyšok je rezerva na uvoľnenie ostatných zdrojov. [Staging nástroj](../../ops/staging/deploy_backend.py)
 čaká na `systemctl stop` 130 s vrátane rezervy na návrat príkazu. Efektívnu hodnotu a čas
 ukončenia overuje hostový smoke.
@@ -487,7 +466,7 @@ meranie izolácie a stav hostového overenia eviduje [STATUS](../STATUS.md).
 
 I. [PaymentIntentService](../../backend/src/main/java/eu/taxido/backend/payments/application/PaymentIntentService.java)
 a [GoPayLifecycle](../../backend/src/main/java/eu/taxido/backend/payments/application/GoPayLifecycle.java)
-používajú durable V36–V39 provider/outbox/observation/audit. Nový CASH je zakázaný; CARD capability
+používajú durable V36–V39 provider/outbox/observation/audit. Checkout capability
 je default false a povoľuje sa iba explicitne overenému Sandbox lifecycle. Callback je verejný GET
 id hint; finančnú autoritu má autentifikovaný v3 status. AUTHORIZED a platný pôvodný quote založia
 jediný Booking; COMPLETED frontuje capture, cancellation/expiry/abort void, ADMIN approval full refund.
@@ -495,59 +474,29 @@ Sieť beží mimo DB transakcií; UNKNOWN finančné POST sa neopakujú naslepo.
 vlastní kontrakty/operatívu; [STATUS](../STATUS.md) výsledky. Demo adaptéry sú iba testové typy;
 nové syntetické earnings/payouts sú vypnuté, historické čítanie zachované.
 
-## 12. Adaptéry a tok J — push/FCM
+## 12. Provider adaptéry
 
-Routing/ETA, Google Identity, SMTP a FCM sú odlišné hranice. Routing implementácie sú v
+Routing/ETA, Google Identity a SMTP sú odlišné hranice. Routing implementácie sú v
 [pricing/infrastructure](../../backend/src/main/java/eu/taxido/backend/pricing/infrastructure); ETA provider v [dispatch/infrastructure](../../backend/src/main/java/eu/taxido/backend/dispatch/infrastructure).
 DISABLED/stub/isolated-test cesty nepreukazujú živú integráciu. GoPay HTTP klient je zatiaľ neaktivovaná v3 hranica; pôvodný DemoPaymentAdapter je iba v testových zdrojoch.
-
-J. Dispatch publikuje cez Notifications application hranicu; [PushEvents](../../backend/src/main/java/eu/taxido/backend/notifications/application/PushEvents.java)
-vlastní outbox fan-out. Device registrácia neznamená povolenie sendingu.
-[PushDelivery](../../backend/src/main/java/eu/taxido/backend/notifications/application/PushDelivery.java) claimne prácu, overí family/device generation,
-živého Driver a actionable offer cez port, rezervuje pacing a znovu revaliduje pred sieťovým volaním.
-Claim/reserve/finish používajú oddelené REQUIRES_NEW transakcie; provider I/O neudržiava business locks.
-UNKNOWN môže viesť k bounded retry v rámci TTL, preto neexistuje všeobecná exactly-once garancia.
-ACCEPTED od FCM znamená prijatie providerom, nie doručenie na fyzické zariadenie.
-
-[FcmHttpProvider](../../backend/src/main/java/eu/taxido/backend/notifications/infrastructure/FcmHttpProvider.java) používa pevný TLS FCM HTTP v1 endpoint,
-ADC OAuth scope, zakázané redirects, deadline a bounded response body.
-Admission synchronizuje active FutureTask; jeden worker a queue kapacity 1 pokrývajú handoff po dokončení.
-Dokončenie Future a pripravenosť workera na ďalšiu úlohu sú odlišné udalosti:
-
-- Nedokončený active pokus odmieta ďalší vstup s UNAVAILABLE.
-- Dokončený nezrušený pokus povoľuje nový vstup aj pred predchádzajúcim finálnym release();
-  bounded handoff queue podrží novú úlohu, kým ju môže vykonať jediný worker.
-- Zrušený active pokus drží admission blokovanú do cleanupu v finally jeho run(), ktorý zavolá release().
-  Aj task zrušený pred štartom musí prejsť cleanupom bez provider HTTP volania.
-
-Provider execution zostáva ohraničená jedným workerom a handoff queue má kapacitu 1.
-Jedno prijaté send vykoná nanajvýš jeden provider HTTP request; admission/handoff ho nesmie zdvojiť a adaptér nerobí interný retry.
-Timeout/interruption dáva UNKNOWN, cancel zachová slot do ukončenia; preťaženie/rejection dáva UNAVAILABLE.
-429 sa klasifikuje QUOTA, 5xx UNAVAILABLE; generický INVALID_ARGUMENT nesmie revokovať registráciu.
-Iba explicitný UNREGISTERED výsledok vedie k príslušnej revokácii; credentials failure má samostatný cooldown.
-[FcmHttpProviderTest](../../backend/src/test/java/eu/taxido/backend/FcmHttpProviderTest.java) overuje provider HTTP kontrakt,
-klasifikáciu chýb a timeout správanie.
-[FcmAdmissionTest](../../backend/src/test/java/eu/taxido/backend/FcmAdmissionTest.java) pokrýva sekvenčný admission,
-handoff dokončenej úlohy, saturáciu kapacity, cancellation/cleanup a deterministické concurrency regresie.
-Obe triedy používajú kontrolované fixtures bez reálneho Firebase; tieto odkazy neznamenajú nové vykonanie testov.
 
 ## 13. Konfigurácia a aktivácia
 
 Základné hodnoty sú v YAML; ďalšie constraints a defaults v
 [AutomaticDispatchSettings](../../backend/src/main/java/eu/taxido/backend/dispatch/application/AutomaticDispatchSettings.java),
-[AutomaticOrchestrationSettings](../../backend/src/main/java/eu/taxido/backend/dispatch/application/AutomaticOrchestrationSettings.java),
-[PushSettings](../../backend/src/main/java/eu/taxido/backend/notifications/application/PushSettings.java) a [GoPayConfiguration](../../backend/src/main/java/eu/taxido/backend/payments/infrastructure/GoPayConfiguration.java); CARD application capability zostáva vypnutá nezávisle od transport configu.
+[AutomaticOrchestrationSettings](../../backend/src/main/java/eu/taxido/backend/dispatch/application/AutomaticOrchestrationSettings.java) a
+[GoPayConfiguration](../../backend/src/main/java/eu/taxido/backend/payments/infrastructure/GoPayConfiguration.java); CARD application capability zostáva vypnutá nezávisle od transport configu.
 Tieto triedy sú dôležité aj pre kľúče, ktoré nemajú explicitný riadok v základnom YAML.
 Opt-in worker môže pri neplatnej kombinácii konfigurácie odmietnuť štart.
 
 Tento text nie je druhá matica ON/OFF ani deployment runbook.
 Pri zmene flagov aktualizovať owning konfiguráciu a FEATURE_MATRIX v povolenom scope;
 prípadný nový vykonaný gate evidovať v STATUS s presnou revíziou.
-Provider credentials, Google Console, ADC a device oprávnenia nemožno overiť z existencie beanov.
+Provider credentials, Google Console a device oprávnenia nemožno overiť z existencie beanov.
 
 ## 14. Observability a chyby
 
-Micrometer počítadlá/timery v dispatch/push rozlišujú outcome a recovery.
+Micrometer počítadlá/timery v dispatchi rozlišujú outcome a recovery.
 Default YAML sprístupňuje iba health bez detailov; existencia MeterRegistry neznamená publikovaný metrics endpoint.
 Fail-closed filter/handlers vracajú sanitizované chyby; nekopírovať raw provider exception/body do logov.
 Durable DB audit/receipts dokazujú konkrétnu mutáciu, nie potvrdenie externého efektu.
@@ -590,7 +539,7 @@ predchádzajúce sekcie uchovávajú svoj pôvodný rozsah kontroly. Aktuálne o
 Dispatch a Payments volajú iba application hranicu EarningsService; Earnings neimportuje Dispatch ani cudzie repositories.
 
 `DispatchService.completeRide()` po overení prijatej rezervácie, dokončení Bookingu a release receipte
-volá `EarningsService.completed()` v rovnakej povinnej transakcii. Cena/metóda/mena pochádzajú z BookingPaymentAccess,
+volá `EarningsService.completed()` v rovnakej povinnej transakcii. Cena a mena pochádzajú z BookingPaymentAccess,
 vodič/vozidlo/ponuka z prijatej rezervácie, nie z dnešného administratívneho priradenia alebo HTTP sumy.
 Chyba ledgeru rollbackne COMPLETE, audit aj release. Rovnaký COMPLETE možno po oprave opakovať;
 úspešný replay existujúcu položku nemení. Jazdy dokončené pri vypnutom flagu ani pred V31 sa spätne neakruujú.
@@ -600,8 +549,8 @@ nezapisuje (demo platby boli nahradené GoPay), takže nové demo zárobky ostá
 GoPay jazdy používajú samostatný sandbox ledger; potvrdenie sa odvodzuje z `payment_record` v stave `CAPTURED`.
 
 Zárobok má stav `EARNING_RECORDED` alebo `PAYMENT_CONFIRMED_DEMO` odvodený z nemenných eventov.
-COMPLETED je stav jazdy, nie finančné potvrdenie. CASH neznamená príjem hotovosti platformou;
-CARD aj CASH DEMO potvrdenie je simulácia, nie prevod do banky, payout ani disponibilný zostatok.
+COMPLETED je stav jazdy, nie finančné potvrdenie.
+DEMO potvrdenie je simulácia, nie prevod do banky, payout ani disponibilný zostatok.
 Driver share = gross booking amount − platform commission; nejde o čistý príjem po dani alebo bankových poplatkoch.
 Ledger nemení pôvodný tarifný net/VAT/gross snapshot a nepridáva daňové ani fleet payout pravidlá.
 
@@ -614,7 +563,7 @@ výlučne explicitný test double. Obchodná sadzba a driver payouts zostávajú
 | GET API | Kontrakt |
 |---|---|
 | `/api/v1/drivers/me/earnings/summary` | `currency`, `totalCompletedRides`, `grossRideValue`, `totalPlatformCommission`, `totalDriverEarnings`, `pendingDemoConfirmation`, `confirmedDemoEarnings` |
-| `/api/v1/drivers/me/earnings?page=0&size=20` | `items`, `page`, `size`, `hasMore`; item: `earningId`, `bookingId`, `completedAt`, `paymentMethod`, `currency`, `grossAmount`, `platformCommission`, `driverEarning`, `status` |
+| `/api/v1/drivers/me/earnings?page=0&size=20` | `items`, `page`, `size`, `hasMore`; item: `earningId`, `bookingId`, `completedAt`, `currency`, `grossAmount`, `platformCommission`, `driverEarning`, `status` |
 
 API vyžaduje živú session, aktívnu DRIVER rolu a dnešný APPROVED profil; online/aktívne vozidlo nie sú podmienkou čítania histórie.
 ADMIN nemá výnimku. Owner sa berie zo session, `driverId` query ho neprepíše, neexistuje foreign detail endpoint.
@@ -635,7 +584,7 @@ Syntetický príklad kontraktu (nie skutočné zúčtovanie ani obchodná sadzba
 ```
 
 ```json
-{"items":[{"earningId":"00000000-0000-4000-8000-000000000001","bookingId":"00000000-0000-4000-8000-000000000002","completedAt":"2026-11-06T12:00:00Z","paymentMethod":"CASH","currency":"EUR","grossAmount":10.00,"platformCommission":1.00,"driverEarning":9.00,"status":"EARNING_RECORDED"}],"page":0,"size":20,"hasMore":false}
+{"items":[{"earningId":"00000000-0000-4000-8000-000000000001","bookingId":"00000000-0000-4000-8000-000000000002","completedAt":"2026-11-06T12:00:00Z","currency":"EUR","grossAmount":10.00,"platformCommission":1.00,"driverEarning":9.00,"status":"EARNING_RECORDED"}],"page":0,"size":20,"hasMore":false}
 ```
 
 Android integrácia EARN-02 zostáva mimo tejto zmeny. Schválenie komerčnej provízie, právne/daňové účtovanie,
@@ -653,7 +602,7 @@ Core V34 preberá aj už aplikovanú optional spatial V1 bez jej opätovného vy
 Pôvodné SQL a optional histories sú nemenná migračná história, nie aktívne stratégie.
 
 ST_DWithin s maximálnou accuracy vytvorí indexovateľný predvýber. Zoradený spatial stream
-pokračuje cez vlastnícku driver/vehicle/fleet eligibility, freshness, kapacitné a historické
+pokračuje cez vlastnícku driver/vehicle eligibility, freshness, kapacitné a historické
 vylúčenia a presný ST_DWithin(radius + accuracy_meters, false). Až potom platí LIMIT.
 OFFSET 0 zachová zoradený priestorový stream pred parametrizovanými eligibility lookupmi;
 žiadny počet kandidátov sa tým neoreže. Poradie používa PostGIS sférickú vzdialenosť a driver UUID.
@@ -661,7 +610,9 @@ Cestné ETA, jeho rozpočet a finálne ranking zostávajú v existujúcom dispat
 
 Ponuky vytvára len interná automatická evaluation capability. Nie sú HTTP matching spúšťače,
 admin ponuky, queue/candidates, manual takeover ani deferred admin ride abort/read endpointy.
-Generic ADMIN, approvals, fleet správa a pricing zostávajú. Pôvodné tvrdenie POSTGIS checkpointu o DEMO settlement je nahradené ADR-004: nové DEMO finančné zápisy sú vypnuté, história sa zachováva.
+Jedinou výnimkou je auditované incidentové ukončenie jazdy `POST /api/v1/admin/bookings/{id}/incident-abort`
+([ADR-003](adr-003-postgis-automatic-dispatch.md)).
+Generic ADMIN, approvals a pricing zostávajú. Flotilový modul bol odstránený; podporovaní sú iba samostatní vodiči. Pôvodné tvrdenie POSTGIS checkpointu o DEMO settlement je nahradené ADR-004: nové DEMO finančné zápisy sú vypnuté, história sa zachováva.
 V35 runtime zákaz dopĺňa odstránené application metódy. Migration owner môže obnovovať históriu.
 Existujúce MANUAL_TAKEOVER a bookingy s manuálnymi ponukami sa automaticky neprideľujú;
 historické neprijaté ponuky nie sú akčné. Historické prijaté jazdy používajú svoje pôvodné receipts.
@@ -711,6 +662,24 @@ aktiváciu a výsledky testov vlastní [STATUS](../STATUS.md).
   snapshot aj ownera a DB trigger na COMPLETE audit bránia cudziemu/duplicitnému hodnoteniu.
   `RATING_NOT_ALLOWED` a `RATING_EXISTS` sú 409, neplatné číslo 400, cudzia jazda 404.
   Agregát je priemer a počet číselných hodnotení, nie textových recenzií.
+- Registrácia vodiča (V74): verejný `POST /api/v1/driver-registration/account` (rovnaká 202 aj pre obsadenú adresu),
+  inak len vlastné dáta prihláseného účtu: `GET /api/v1/driver-registration`, `PUT .../personal`, `.../vehicle`,
+  `.../files/{PROFILE|LICENCE_FRONT|LICENCE_BACK|VEHICLE}`, `GET .../files/{kind}`, `POST .../complete`.
+  Dokončenie pridelí rolu DRIVER (`SELF_REGISTRATION` audit) a profil `PENDING`; ONLINE a dispatch podmienky sa nemenia.
+  Vozidlo z registrácie je iba údaj profilu: záznam `vehicle`, jeho kategóriu a priradenie vytvára ADMIN.
+- Upload je surové JPEG/PNG telo do 8 MiB; kontrola veľkosti, signatúry a rozmerov (200–6000 px, max 12,6 Mpx, pri
+  16-bitovom PNG polovica)
+  predchádza dekódovaniu, uloží sa iba nanovo zakódovaný obraz pod serverovým UUID v
+  `taxido.driver-registration.storage-dir` (`TAXIDO_DRIVER_FILES_DIR`) mimo DB; 30 uploadov za deň na účet.
+  Naraz sa prijíma najviac 8 tiel a dekódujú 2 obrazy, ďalší upload dostane 503 `UPLOAD_BUSY`.
+  Profilová fotografia sa navyše zapíše do existujúcej zákazníckej cesty (`driver_profile_image`).
+- Súbor je na disku skôr než jeho referencia v DB; nahradený sa zmaže až po commite. Pri rollbacku sa nový súbor
+  odstráni, pri neznámom výsledku commitu ostáva. Osirotené a nedopísané súbory (`.part`) staršie než 24 h bez
+  referencie v DB odstraňuje hodinové čistenie; zapína ho `TAXIDO_DRIVER_FILES_CLEANUP_ENABLED`, iba keď adresár
+  patrí jedinej DB. Referencia bez súboru sa v API správa ako chýbajúca fotografia, takže ju vodič nahrá znova.
+  Staging adresár, limit ingressu a záloha: [runbook](../operations/staging-deployment.md#doklady-vodičov).
+  **Produkčné obmedzenie:** reálne doklady sa nesmú spracúvať pred vyriešením právneho základu, retencie,
+  schvaľovania, mazania a overením obnovy zo zálohy.
 - Admin onboarding vodiča má voliteľné `displayName`; admin vytvorenie vozidla voliteľné `color`.
   Existujúce requesty ostávajú platné. `GET/PUT /api/v1/admin/drivers/{id}/customer-profile`
   číta/mení display name. `PUT .../customer-profile/image` prijíma PNG/JPEG do 512 KiB a

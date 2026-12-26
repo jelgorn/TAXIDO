@@ -73,13 +73,11 @@ final class GoogleRoutesMock implements AutoCloseable {
             });server.start();
         } catch(IOException failure) {throw new IllegalStateException(failure);}
     }
-    void configure(org.springframework.test.context.DynamicPropertyRegistry registry,java.nio.file.Path coverage) {
+    void configure(org.springframework.test.context.DynamicPropertyRegistry registry) {
         registry.add("taxido.pricing.routing.provider",()->"GOOGLE");
         registry.add("taxido.pricing.google-routes.endpoint",this::endpoint);
         registry.add("taxido.pricing.google-routes.isolated-test",()->true);
         registry.add("taxido.pricing.google-routes.api-key",()->"isolated-test-server-key-no-access");
-        registry.add("taxido.pricing.google-routes.coverage-file",()->coverage.toString());
-        registry.add("taxido.pricing.google-routes.requests-per-minute",()->600);
     }
     String endpoint() {return "http://127.0.0.1:"+server.getAddress().getPort()+"/directions/v2:computeRoutes";}
     void reset() {calls.set(0);upgrades.set(0);requests.clear();requestLines.clear();masks.clear();keys.clear();mode="OK";delayMillis=0;legMeters=1000;placeLocations=Map.of();beforeResponse=()->{};}

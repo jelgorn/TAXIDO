@@ -28,11 +28,9 @@ internal class CustomerActiveProjection(
                     val rawBooking = row.getValue("booking").jsonObject
                     val booking = BookingJson.view(JsonObject(rawBooking + ("payment" to payment)).toString())
                     require(booking.customerId == customer && booking.status != BookingStatus.UNKNOWN && booking.status.active() == active)
-                    val validStatuses = when (payment.text("mode")) {
-                        "GOPAY" -> setOf("UNSETTLED", "AUTHORIZED", "CAPTURED", "VOIDED", "REFUNDED", "RECONCILIATION_REQUIRED")
-                        "DEMO" -> setOf("UNSETTLED", "DEMO_AUTHORIZED", "DEMO_SUCCEEDED", "DEMO_REJECTED", "UNKNOWN")
-                        else -> setOf("UNRECORDED")
-                    }
+                    val validStatuses = if (payment.text("mode") == "GOPAY")
+                        setOf("UNSETTLED", "AUTHORIZED", "CAPTURED", "VOIDED", "REFUNDED", "RECONCILIATION_REQUIRED")
+                    else setOf("UNSETTLED", "DEMO_AUTHORIZED", "DEMO_SUCCEEDED", "DEMO_REJECTED", "UNKNOWN")
                     require(payment.text("status") in validStatuses)
                     val assignment = row.getValue("assignment")
                     if (booking.status.assigned()) {
@@ -53,7 +51,7 @@ internal class CustomerActiveProjection(
                 val intent = PaymentIntentJson.view(raw.toString(), raw.uuid("intentId"), raw.uuid("quoteId"))
                 intent.bookingId?.let { id ->
                     val booking = requireNotNull(bookings[id] ?: recovery[id])
-                    require(booking.paymentMethod == "CARD" && booking.quoteId == intent.quoteId && booking.price.gross.compareTo(intent.amount) == 0)
+                    require(booking.quoteId == intent.quoteId && booking.price.gross.compareTo(intent.amount) == 0)
                 }
                 intent.id to intent
             }.toMap()

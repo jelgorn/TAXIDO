@@ -27,7 +27,7 @@ class LiveActiveRideDeviceTest : ActiveRideDeviceSupport() {
         action("Začať jazdu", "Potvrdiť")
         privacy.stage = "start_loss_wait_stored_command"; compose.waitUntil(15_000) { pendingStore().load() != null }
         privacy.stage = "start_loss_wait_recovery_offer"; waitText("Overiť poslednú zmenu")
-        assertEquals(DriverOperation.START, pendingStore().load()!!.operation); absent("Synthetic I22A")
+        assertEquals(DriverOperation.START, pendingStore().load()!!.operation); waitText("Synthetic I22A")
         control(c, "/assert-start-loss")
         val startMutations = control(c, "/transport").getInt("mobileMutations")
         privacy.stage = "start_loss_open_recovery"; recovery(); control(c, "/recover")

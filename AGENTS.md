@@ -23,7 +23,7 @@
 - Zachovaj idempotenciu booking/payment, durable recovery, transakčné a auditné invarianty a oddelené
   migračné/runtime credentials.
 - Tajomstvá, súkromné env hodnoty a surové citlivé diagnostiky nepatria do repozitára, logov ani artefaktov.
-- Živé a platené služby (Google, GoPay, FCM, SMTP, deployment) len s výslovným povolením. Výsledky živých
+- Živé a platené služby (Google, GoPay, SMTP, deployment) len s výslovným povolením. Výsledky živých
   providerov a fyzických zariadení nevymýšľaj.
 
 ## Testy

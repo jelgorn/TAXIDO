@@ -13,6 +13,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class GoPayOperationRepository {
     public static final int STATUS_ATTEMPTS=6;
+    /** With the half-hour cap this outlasts the four-day authorization; V75 enforces the same bound. */
+    public static final int UNSENT_ATTEMPTS=200;
     private static final int STATUS_DEADLINE_SECONDS=180;
     private final JdbcTemplate jdbc;
     public GoPayOperationRepository(JdbcTemplate jdbc) {this.jdbc=jdbc;}
@@ -101,6 +103,33 @@ public class GoPayOperationRepository {
     public List<Candidate> candidates(int limit) {
         return jdbc.query("SELECT o.id,o.intent_id,p.owner_account_id FROM taxido.gopay_operation o JOIN taxido.gopay_payment p ON p.intent_id=o.intent_id WHERE o.state='READY' AND o.next_attempt_at<=clock_timestamp() ORDER BY o.next_attempt_at,o.id LIMIT ?",(r,n)->new Candidate(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getObject(3,UUID.class)),limit);
     }
+    /**
+     * Exhausted status work whose result is still open: the read interval grows with the age of the payment, up to an hour.
+     * A captured payment is read once a day, so a refund made outside TAXIDO is found even when its notification is lost.
+     */
+    public List<Candidate> lateStatuses(String environment,long merchant,int limit) {
+        return jdbc.query("""
+                SELECT o.id,o.intent_id,p.owner_account_id FROM taxido.gopay_operation o
+                JOIN taxido.gopay_payment p ON p.intent_id=o.intent_id JOIN taxido.payment_intent i ON i.id=o.intent_id
+                WHERE o.kind='STATUS' AND o.state IN ('REVIEW','FINISHED') AND p.provider_payment_id IS NOT NULL
+                  AND p.environment=? AND p.merchant_goid=? AND i.created_at>clock_timestamp()-interval '14 days'
+                  AND (o.state='REVIEW' AND o.next_attempt_at<=clock_timestamp()-least(interval '1 hour',
+                        greatest(interval '15 seconds',(clock_timestamp()-i.created_at)/10))
+                    OR o.state='FINISHED' AND p.captured_at IS NOT NULL AND p.refunded_cents=0
+                        AND o.next_attempt_at<=clock_timestamp()-interval '1 day')
+                ORDER BY o.next_attempt_at,o.id LIMIT ?
+                """,(r,n)->new Candidate(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getObject(3,UUID.class)),environment,merchant,limit);
+    }
+    /** The lost CREATE response held the only copy of the hosted URL, so nobody can pay these payments any more. */
+    public List<Candidate> undeliveredCheckouts(Instant now,int limit) {
+        return jdbc.query("""
+                SELECT o.id,o.intent_id,p.owner_account_id FROM taxido.gopay_operation o
+                JOIN taxido.gopay_payment p ON p.intent_id=o.intent_id JOIN taxido.payment_intent i ON i.id=o.intent_id
+                WHERE o.kind='CREATE' AND o.state='REVIEW' AND o.review_reason='MISSING_PROVIDER_ID'
+                  AND p.provider_payment_id IS NULL AND i.status='UNKNOWN' AND i.expires_at<=?
+                ORDER BY i.expires_at,o.id LIMIT ?
+                """,(r,n)->new Candidate(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getObject(3,UUID.class)),Timestamp.from(now),limit);
+    }
     public Optional<Operation> operation(UUID id,boolean lock) {
         return jdbc.query("SELECT * FROM taxido.gopay_operation WHERE id=?"+(lock?" FOR UPDATE SKIP LOCKED":""),(r,n)->new Operation(r.getObject("id",UUID.class),r.getObject("intent_id",UUID.class),r.getString("kind"),r.getLong("amount_cents"),r.getString("state"),r.getObject("requested_by",UUID.class),r.getBytes("key_hash"),r.getObject("lease_token",UUID.class),r.getInt("revision"),r.getString("approval_reference"),r.getInt("attempts"),r.getInt("recovery_attempts"),r.getString("send_certainty"),r.getString("review_reason")),id).stream().findFirst();
     }
@@ -138,7 +167,7 @@ public class GoPayOperationRepository {
                 UPDATE taxido.gopay_operation SET state='READY',send_certainty='NOT_SENT',lease_token=NULL,lease_until=NULL,
                   next_attempt_at=clock_timestamp()+?*interval '1 second',revision=revision+1
                 WHERE id=? AND lease_token=? AND state='IN_FLIGHT'
-                """,op.attempts()*3,op.id(),op.lease());
+                """,op.kind().equals("CREATE")?op.attempts()*3L:Math.min(1800,3L<<Math.min(10,op.attempts()-1)),op.id(),op.lease());
     }
     public void retryStatus(Operation op,long delaySeconds) {
         jdbc.update("""

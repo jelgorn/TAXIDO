@@ -1,10 +1,7 @@
 package eu.taxido.mobile
 
 import android.Manifest
-import android.app.NotificationManager
 import androidx.compose.ui.test.*
-import eu.taxido.mobile.core.push.*
-import eu.taxido.mobile.core.security.*
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,20 +41,12 @@ class D1DeviceTest : ActiveRideDeviceSupport() {
         compose.activityRule.scenario.recreate(); waitText("DRIVER ·", true)
         consent()
         waitText("Server potvrdil aktuálny sample", timeout = 30000); control(c, "/assert-location")
-        val application = context.applicationContext as TaxidoApplication
-        val registry = PushRegistration(auth,
-            EncryptedPushStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "push.v1")), AndroidSecretKeyProvider("taxido.push.v1")), BuildConfig.APPLICATION_ID, "test")
-        registry.synchronize("c" + "d".repeat(21), true)
         control(c, "/d1/ready")
         withTimeout(180000) { while (!control(c, "/d1/status").getBoolean("booked")) delay(200) }
         val booking = control(c, "/d1/booking").getString("bookingId")
-        val json = control(c, "/d1/push").getJSONObject("payload")
-        val data = json.keys().asSequence().associateWith { json.getString(it) }
-        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
-        application.push!!.receive(data)
-        val manager = context.getSystemService(NotificationManager::class.java)
-        val notification = manager.activeNotifications.single { it.tag == data.getValue("eventId") }
-        notification.notification.contentIntent.send()
+        val offerId = control(c, "/d1/offer").getString("offerId")
+        if (compose.onAllNodesWithText("Nová ponuka jazdy").fetchSemanticsNodes().isEmpty()) compose.openDriverOffersMenu()
+        openOffer(offerId)
         waitText("Prijať túto ponuku")
         click("Prijať túto ponuku"); click("Áno, prijať ponuku", false)
         waitText("Server potvrdil ASSIGNED")
@@ -127,6 +116,6 @@ class D1DeviceTest : ActiveRideDeviceSupport() {
         assertNull(fake.plan)
         compose.activityRule.scenario.recreate(); waitText("DRIVER ·", true)
         assertNull(fake.plan); assertEquals(2, fake.requests)
-        File(context.noBackupFilesDir, "d1-device-results.json").writeText("""{"status":"PASS","api":37,"realSpring":true,"realMd02Shift":true,"systemOffer":true,"fakeRouteRequests":2,"fakeDestinations":3,"googleInitialized":false,"googleRoutes":0,"googleGuidance":false,"noAutoArriveComplete":true,"accountSwitch":true,"recreateNoAutoRoute":true,"orientation":true}""")
+        File(context.noBackupFilesDir, "d1-device-results.json").writeText("""{"status":"PASS","api":37,"realSpring":true,"realMd02Shift":true,"fakeRouteRequests":2,"fakeDestinations":3,"googleInitialized":false,"googleRoutes":0,"googleGuidance":false,"noAutoArriveComplete":true,"accountSwitch":true,"recreateNoAutoRoute":true,"orientation":true}""")
     }
 }

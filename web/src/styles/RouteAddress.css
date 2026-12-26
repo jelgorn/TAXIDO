@@ -1,93 +1,93 @@
 /* The field owns the border and action slot in both entry points. */
-:is(.tx,.tax.customer-experience) .live-route-fields {
+.tax.customer-experience .live-route-fields {
   display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px;
   padding:0;background:transparent;border:0;
 }
-:is(.tx,.tax.customer-experience) .live-route-fields .route-inputs { gap:10px; }
-:is(.tx,.tax.customer-experience) .live-route-fields .route-inputs::before { display:none; }
-:is(.tx,.tax.customer-experience) .live-route-fields .route-input { padding:0;gap:8px; }
-:is(.tx,.tax.customer-experience) .live-route-fields .editor-marker {
+.tax.customer-experience .live-route-fields .route-inputs { gap:10px; }
+.tax.customer-experience .live-route-fields .route-inputs::before { display:none; }
+.tax.customer-experience .live-route-fields .route-input { padding:0;gap:8px; }
+.tax.customer-experience .live-route-fields .editor-marker {
   display:block;position:static;flex:none;width:12px;height:12px;margin:37px 0 0;
   border:2px solid currentColor;background:var(--primary);color:var(--foreground);border-radius:50%;
 }
-:is(.tx,.tax.customer-experience) .live-route-fields .editor-marker.destination { border-radius:2px;background:var(--card); }
-:is(.tx,.tax.customer-experience) .live-route-fields .editor-marker > * { display:none; }
-:is(.tx,.tax.customer-experience) .live-route-fields .route-swap {
+.tax.customer-experience .live-route-fields .editor-marker.destination { border-radius:2px;background:var(--card); }
+.tax.customer-experience .live-route-fields .editor-marker > * { display:none; }
+.tax.customer-experience .live-route-fields .route-swap {
   position:static;align-self:start;margin-top:27px;transform:none;width:44px;height:44px;min-height:44px;
   border:1px solid var(--input);border-radius:50%;background:var(--card);box-shadow:none;
 }
-:is(.tx,.tax.customer-experience) .live-route-fields .route-swap svg { width:20px;height:20px;padding:0;box-shadow:none;background:none; }
-:is(.tx,.tax.customer-experience) .live-route-fields .route-swap span { display:none; }
-:is(.tx,.tax) .address-field {
+.tax.customer-experience .live-route-fields .route-swap svg { width:20px;height:20px;padding:0;box-shadow:none;background:none; }
+.tax.customer-experience .live-route-fields .route-swap span { display:none; }
+.tax .address-field {
   position:relative;display:grid;grid-template-columns:minmax(0,1fr) 46px;align-items:start;
   min-height:52px;
   color:var(--foreground);font-size:16px;
 }
-:is(.tx,.tax) .address-field::before {
+.tax .address-field::before {
   content:"";grid-area:1/1/2/-1;align-self:stretch;min-height:52px;
-  border:1px solid var(--input);border-radius:10px;background:var(--card);pointer-events:none;
+  border:1px solid var(--line);border-radius:13px;background:var(--surface-raised);pointer-events:none;
 }
-:is(.tx,.tax) .address-field:focus-within:not(:has(.address-slot :focus-visible,.address-menu :focus-visible))::before { border-color:var(--ring);border-width:2px; }
-:is(.tx,.tax) .address-field:has([aria-invalid=true])::before { border-color:var(--destructive); }
-:is(.tx,.tax) .address-field :is(.address-slot,.place-search>div,.address-edit,input) { position:relative; }
-:is(.tx,.tax) .address-field .place-search>div:not(.place-detail), :is(.tx,.tax) .address-field>input { grid-row:1; }
-:is(.tx,.tax) .address-field .place-search>div:has(gmp-basic-place-autocomplete) { grid-column:1/-1; }
-:is(.tx,.tax) .address-field:has(.place-search>div:not([hidden]) > gmp-basic-place-autocomplete)::before {
+.tax .address-field:focus-within:not(:has(.address-slot :focus-visible,.address-menu :focus-visible))::before { border-color:var(--ring);border-width:2px; }
+.tax .address-field:has([aria-invalid=true])::before { border-color:var(--destructive); }
+.tax .address-field :is(.address-slot,.place-search>div,.address-edit,input) { position:relative; }
+.tax .address-field .place-search>div:not(.place-detail), .tax .address-field>input { grid-row:1; }
+.tax .address-field .place-search>div:has(gmp-basic-place-autocomplete) { grid-column:1/-1; }
+.tax .address-field:has(.place-search>div:not([hidden]) > gmp-basic-place-autocomplete)::before {
   align-self:start;height:52px;
 }
-:is(.tx,.tax) .address-field gmp-basic-place-autocomplete,
-:is(.tx,.tax) .address-field gmp-basic-place-autocomplete::part(focus-ring) { border:0;outline:0;box-shadow:none;background:transparent; }
-:is(.tx,.tax) .address-field gmp-basic-place-autocomplete::part(input) {
+.tax .address-field gmp-basic-place-autocomplete,
+.tax .address-field gmp-basic-place-autocomplete::part(focus-ring) { border:0;outline:0;box-shadow:none;background:transparent; }
+.tax .address-field gmp-basic-place-autocomplete::part(input) {
   border:0;outline:0;box-shadow:none;background:transparent;padding-inline:12px 54px;
 }
-:is(.tx,.tax) .address-field gmp-basic-place-autocomplete::part(prediction-list) {
+.tax .address-field gmp-basic-place-autocomplete::part(prediction-list) {
   position:absolute;inset:calc(52px + 4px) 0 auto;margin:0;box-sizing:border-box;
   inline-size:100%;max-inline-size:100%;max-block-size:var(--address-results-height,240px);overflow-y:auto;
 }
-:is(.tx,.tax) .address-field gmp-basic-place-autocomplete::part(prediction-item-secondary-text) { white-space:normal;overflow-wrap:anywhere; }
-:is(.tx,.tax) .address-field:is([data-expanded=true],:focus-within) { z-index:12; }
-:is(.tx,.tax) .address-field :is(.place-search, .route-point-actions) { display:contents; }
-:is(.tx,.tax) .address-field :is(.place-search>div,.address-edit,input) { grid-column:1;min-width:0; }
-:is(.tx,.tax) .address-field :is(input,.address-edit,gmp-basic-place-autocomplete) {
+.tax .address-field gmp-basic-place-autocomplete::part(prediction-item-secondary-text) { white-space:normal;overflow-wrap:anywhere; }
+.tax .address-field:is([data-expanded=true],:focus-within) { z-index:12; }
+.tax .address-field :is(.place-search, .route-point-actions) { display:contents; }
+.tax .address-field :is(.place-search>div,.address-edit,input) { grid-column:1;min-width:0; }
+.tax .address-field :is(input,.address-edit,gmp-basic-place-autocomplete) {
   min-height:50px;border:0;background:transparent;color:inherit;font:inherit;width:100%;margin:0;
 }
-:is(.tx,.tax) .address-field>input { padding:0 12px;text-overflow:ellipsis;outline:0;box-shadow:none; }
-:is(.tx,.tax) .address-field .address-edit { padding:6px 12px;white-space:normal;overflow-wrap:anywhere; }
-:is(.tx,.tax) .address-field :is(.place-detail, .address-edit) { grid-row:1; }
-:is(.tx,.tax) .address-field .place-detail { min-height:52px;align-content:center;padding-block:4px; }
-:is(.tx,.tax) .address-field gmp-place-details-compact {
+.tax .address-field>input { padding:0 12px;text-overflow:ellipsis;outline:0;box-shadow:none; }
+.tax .address-field .address-edit { padding:6px 12px;white-space:normal;overflow-wrap:anywhere; }
+.tax .address-field :is(.place-detail, .address-edit) { grid-row:1; }
+.tax .address-field .place-detail { min-height:52px;align-content:center;padding-block:4px; }
+.tax .address-field gmp-place-details-compact {
   border:0;background:transparent;border-radius:10px;
-  --gmp-mat-color-surface:var(--card);--gmp-mat-color-on-surface:var(--foreground);
+  --gmp-mat-color-surface:var(--surface-raised);--gmp-mat-color-on-surface:var(--foreground);
 }
-:is(.tx,.tax) .address-field :is(gmp-place-name,gmp-place-address) {
+.tax .address-field :is(gmp-place-name,gmp-place-address) {
   display:block;min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3;
 }
-:is(.tx,.tax) .address-field .place-detail { padding-inline:8px 0; }
+.tax .address-field .place-detail { padding-inline:8px 0; }
 
-:is(.tx,.tax) .address-slot { grid-area:1/2;display:grid;place-items:center;align-self:start;margin:4px 1px 0 0;pointer-events:none; }
-:is(.tx,.tax) .address-slot .route-icon { width:44px;height:44px;padding:0;background:transparent;pointer-events:auto; }
+.tax .address-slot { grid-area:1/2;display:grid;place-items:center;align-self:start;margin:4px 1px 0 0;pointer-events:none; }
+.tax .address-slot .route-icon { width:44px;height:44px;padding:0;background:transparent;pointer-events:auto; }
 .address-slot button:focus-visible { outline:2px solid var(--ring);outline-offset:-3px; }
-:is(.tx,.tax) .address-clear,
-:is(.tx,.tax) .address-field:has([data-filled=true]) .address-locate,
-:is(.tx,.tax) .address-field:has([data-place-pending]) .address-locate,
-:is(.tx,.tax) .address-field[data-typing=true] .address-locate { display:none; }
-:is(.tx,.tax) .address-field:has([data-filled=true]) .address-clear,
-:is(.tx,.tax) .address-field:has([data-place-pending]) .address-clear,
-:is(.tx,.tax) .address-field[data-typing=true] .address-clear { display:grid; }
-:is(.tx,.tax) .address-menu {
+.tax .address-clear,
+.tax .address-field:has([data-filled=true]) .address-locate,
+.tax .address-field:has([data-place-pending]) .address-locate,
+.tax .address-field[data-typing=true] .address-locate { display:none; }
+.tax .address-field:has([data-filled=true]) .address-clear,
+.tax .address-field:has([data-place-pending]) .address-clear,
+.tax .address-field[data-typing=true] .address-clear { display:grid; }
+.tax .address-menu {
   display:none;position:absolute;inset:calc(52px + 4px) 0 auto;min-width:0;max-height:140px;overflow:auto;
   background:var(--card);border:1px solid var(--input);border-radius:10px;padding:4px;
   box-shadow:0 6px 16px #0002;
 }
-:is(.tx,.tax) .address-field[data-expanded=true]:not([data-typing=true],:has([data-place-pending])) .address-menu:has(button),
-:is(.tx,.tax) .address-field[data-expanded=true][data-actions-requested=true] .address-menu:has(button) { display:grid; }
-:is(.tx,.tax) .address-menu button {
+.tax .address-field[data-expanded=true]:not([data-typing=true],:has([data-place-pending])) .address-menu:has(button),
+.tax .address-field[data-expanded=true][data-actions-requested=true] .address-menu:has(button) { display:grid; }
+.tax .address-menu button {
   min-height:44px;text-align:left;border:0;border-radius:6px;padding:0 10px;
   background:transparent;color:var(--foreground);font:inherit;cursor:pointer;
 }
-:is(.tx,.tax) .address-menu button:hover { background:var(--muted); }
-:is(.tx,.tax) .address-field :is(.place-feedback,.point-feedback,.point-status) { grid-column:1/-1;margin:4px 0 0;padding:4px 0; }
-:is(.tx,.tax) .address-field :is(.place-feedback,.point-status):empty { display:none; }
+.tax .address-menu button:hover { background:var(--muted); }
+.tax .address-field :is(.place-feedback,.point-feedback,.point-status) { grid-column:1/-1;margin:4px 0 0;padding:4px 0; }
+.tax .address-field :is(.place-feedback,.point-status):empty { display:none; }
 .location-spinner { width:18px;height:18px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:location-spin .8s linear infinite; }
 @keyframes location-spin { to { transform:rotate(1turn); } }
 @media(prefers-reduced-motion:reduce) { .location-spinner { animation:none; } }
@@ -102,16 +102,12 @@
 .booking-map-marker.destination { border-radius:3px;background:var(--map-light-marker-contrast);border-color:var(--map-light-marker); }
 .tax .map-center-marker { position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);pointer-events:none; }
 
-.tx .hero-photo:has(.live-booking) { overflow:visible; }
-.tx .hero-photo:has(.live-booking) .hero-image { border-radius:inherit; }
 @media(max-width:768px) {
-  :is(.tx,.tax) .address-field gmp-basic-place-autocomplete::part(prediction-list),
-  :is(.tx,.tax) .address-menu { position:relative;inset:auto;grid-column:1/-1;margin-block-start:4px; }
-  .tx .hero-photo:has(.live-booking) { display:flex;flex-direction:column;gap:16px;height:auto;padding-top:0;min-height:0; }
-  .tx .hero-photo .live-booking { order:-1;position:relative;inset:auto;margin:0;width:100%;max-width:none;z-index:1; }
-  .tx .hero-photo:has(.live-booking) .hero-image { position:static;width:100%;height:auto; }
+  .tax .address-field gmp-basic-place-autocomplete::part(prediction-list),
+  .tax .address-menu { position:relative;inset:auto;grid-column:1/-1;margin-block-start:4px; }
+
+
+
   .tax.customer-experience .vehicle-option { scroll-margin-block-end:12px; }
 }
-.tax .auth-stable .auth-heading { margin-bottom:16px;min-height:0; }
-.tax .auth-stable .auth-heading .sub { margin:8px 0 0; }
 .tax.customer-experience .vehicle-option:focus-visible { outline:2px solid var(--ring);outline-offset:3px; }

@@ -24,10 +24,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import eu.taxido.backend.pricing.application.PricingException;
-import eu.taxido.backend.pricing.application.GoogleCallBudget;
-import eu.taxido.backend.pricing.application.GoogleUsageBudget;
-import eu.taxido.backend.pricing.application.GoogleUsageBudget.RoutePurpose;
-import eu.taxido.backend.pricing.application.GoogleQuoteAdmission;
+import eu.taxido.backend.pricing.application.QuoteRateLimiter;
 import eu.taxido.backend.pricing.application.GoogleUsageTelemetry;
 import static eu.taxido.backend.pricing.application.GoogleUsageTelemetry.Unit.ROUTES_HTTP_ATTEMPT;
 import eu.taxido.backend.pricing.domain.RouteRequest;
@@ -46,27 +43,13 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
     private final HttpClient client;
     private final URI endpoint;
     private final Semaphore permits;
-    private long windowStart=System.nanoTime();
-    private int attempts;
-    private final GoogleCallBudget sharedBudget;
-    private final GoogleUsageBudget usage;
-    private final GoogleQuoteAdmission admission;
+    private final QuoteRateLimiter rateLimiter;
     private final GoogleUsageTelemetry telemetry;
-    private final boolean localDevelopment;
     private final boolean placesEnabled;
-    private final java.util.function.Function<RouteRequest,RouteValidation> validation;
     public GoogleRoutesRoutingProvider(GoogleRoutesSettings settings,ObjectMapper mapper,
-            GoogleCallBudget sharedBudget,GoogleUsageBudget usage,GoogleQuoteAdmission admission,GoogleUsageTelemetry telemetry) {
-        this(settings,mapper,sharedBudget,usage,admission,telemetry,false,settings.isolatedTest(),request->null);
-    }
-
-    GoogleRoutesRoutingProvider(GoogleRoutesSettings settings,ObjectMapper mapper,
-            GoogleCallBudget sharedBudget,GoogleUsageBudget usage,GoogleQuoteAdmission admission,GoogleUsageTelemetry telemetry,
-            boolean localDevelopment,boolean placesEnabled,java.util.function.Function<RouteRequest,RouteValidation> validation) {
-        this.localDevelopment=localDevelopment;
+            QuoteRateLimiter rateLimiter,GoogleUsageTelemetry telemetry,boolean placesEnabled) {
         this.placesEnabled=placesEnabled;
-        this.validation=validation;
-        this.sharedBudget=sharedBudget;this.usage=usage;this.admission=admission;this.telemetry=telemetry;
+        this.rateLimiter=rateLimiter;this.telemetry=telemetry;
         this.settings=settings;
         var factory=mapper.tokenStreamFactory().rebuild().enable(tools.jackson.core.StreamReadFeature.STRICT_DUPLICATE_DETECTION).build();
         this.mapper=new ObjectMapper(factory).rebuild()
@@ -75,7 +58,7 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
         endpoint=validateEndpoint(settings);
         if(settings.apiKey()==null || !settings.apiKey().matches("[A-Za-z0-9_-]{20,200}")) throw new IllegalArgumentException("A restricted server Google Routes key is required.");
         permits=new Semaphore(settings.maxConcurrent());
-        // HTTP/2 can replay a refused stream outside the per-attempt reservation.
+        // HTTP/2 can replay a refused stream outside the bounded retry count.
         client=HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(settings.connectTimeout()).followRedirects(HttpClient.Redirect.NEVER)
                 .proxy(new ProxySelector() {
@@ -84,44 +67,34 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
                 }).build();
     }
     public VerifiedRoute route(RouteRequest request) {
-        return route(request,RoutePurpose.DEMO,null,Map.of());
+        return route(request,false,null,Map.of());
     }
     @Override public boolean supportsPlaces() {return placesEnabled;}
     @Override public VerifiedRoute publicRoute(RouteRequest request) {return publicRoute(request,Map.of());}
     @Override public VerifiedRoute publicRoute(RouteRequest request,Map<Integer,String> placeIds) {
-        return route(request,RoutePurpose.PUBLIC,null,placeIds);
+        return route(request,false,null,placeIds);
     }
     @Override public VerifiedRoute ownedQuoteRoute(RouteRequest request,UUID owner) {return ownedQuoteRoute(request,owner,Map.of());}
     @Override public VerifiedRoute ownedQuoteRoute(RouteRequest request,UUID owner,Map<Integer,String> placeIds) {
-        return route(request,RoutePurpose.OWNED,owner,placeIds);
+        return route(request,true,owner,placeIds);
     }
-    private VerifiedRoute route(RouteRequest request,RoutePurpose purpose,UUID owner,Map<Integer,String> placeIds) {
-        if(purpose==RoutePurpose.OWNED && !settings.isolatedTest() && !localDevelopment) {
-            telemetry.rejected(ROUTES_HTTP_ATTEMPT,"owned_quotes_disabled");
-            throw unavailable("ROUTING_UNAVAILABLE");
-        }
-        if(!localDevelopment && !usage.routesConfigured()) {
-            telemetry.rejected(ROUTES_HTTP_ATTEMPT,"disabled");
-            throw unavailable("ROUTING_UNAVAILABLE");
-        }
+    private VerifiedRoute route(RouteRequest request,boolean owned,UUID owner,Map<Integer,String> placeIds) {
         if(TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("Routes HTTP must run outside a DB transaction");
         if(request==null) throw invalid();
         if(!placesEnabled && !placeIds.isEmpty()) throw invalid();
         var points=request.orderedPoints();
-        var routeValidation=validation.apply(request);
         if(!permits.tryAcquire()) {
             telemetry.rejected(ROUTES_HTTP_ATTEMPT,"concurrency");
             throw limited("ROUTING_BUSY");
         }
         try {
-            if(!localDevelopment && purpose==RoutePurpose.OWNED) admission.admit(owner);
+            if(owned) rateLimiter.admit(owner);
             var waypoints=java.util.stream.IntStream.range(0,points.size())
                     .mapToObj(i->waypoint(points.get(i),placeIds.get(i))).toList();
             var body=mapper.writeValueAsBytes(Map.of("origin",waypoints.getFirst(),"destination",waypoints.getLast(),
                     "travelMode","DRIVE",
                     "routingPreference","TRAFFIC_UNAWARE","computeAlternativeRoutes",false,"optimizeWaypointOrder",false,"polylineQuality","HIGH_QUALITY"));
             for(int attempt=0;attempt<=settings.retries();attempt++) {
-                enforceUsage(purpose);
                 HttpResponse<byte[]> response;
                 try {response=telemetry.attempt(ROUTES_HTTP_ATTEMPT,attempt,1,()->send(body),
                         failure->failure instanceof Retryable retry && retry.timeout?"timeout":"transport");}
@@ -138,35 +111,10 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
                 String type=response.headers().firstValue("content-type").orElse("");
                 String encoding=response.headers().firstValue("content-encoding").orElse("identity");
                 if(!type.split(";",2)[0].strip().equalsIgnoreCase("application/json") || !encoding.equalsIgnoreCase("identity")) throw invalid();
-                return parse(response.body(),request,routeValidation,placeIds);
+                return parse(response.body(),request,placeIds);
             }
             throw unavailable("ROUTING_UNAVAILABLE");
         } finally {permits.release();}
-    }
-    private void enforceUsage(RoutePurpose purpose) {
-        try {
-            budget(purpose!=RoutePurpose.OWNED);
-        } catch(PricingException limited) {
-            telemetry.rejected(ROUTES_HTTP_ATTEMPT,"local_limit");
-            throw limited;
-        }
-        if(localDevelopment && !usage.routesConfigured()) return;
-        try {
-            var billingMonth = usage.reserveRoute(purpose);
-            if (!usage.currentMonth(billingMonth)) {
-                telemetry.rejected(ROUTES_HTTP_ATTEMPT,"billing_period");
-                throw unavailable("ROUTING_UNAVAILABLE");
-            }
-        } catch(GoogleUsageBudget.Exhausted exhausted) {
-            telemetry.rejected(ROUTES_HTTP_ATTEMPT,"usage_limit");
-            throw limited(purpose==RoutePurpose.PUBLIC?"PUBLIC_BUDGET_EXHAUSTED":"ROUTING_RATE_LIMITED");
-        } catch(GoogleUsageBudget.PolicyMismatch mismatch) {
-            telemetry.rejected(ROUTES_HTTP_ATTEMPT,"policy_mismatch");
-            throw unavailable("ROUTING_UNAVAILABLE");
-        } catch(org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException unavailable) {
-            telemetry.rejected(ROUTES_HTTP_ATTEMPT,"storage");
-            throw unavailable("ROUTING_UNAVAILABLE");
-        }
     }
     private Map<String,Object> waypoint(RouteRequest.Point point,String placeId) {
         if(placeId!=null) return Map.of("placeId",placeId,"via",false);
@@ -191,7 +139,7 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
             if(!pending.isDone()) {pending.cancel(true);var limited=subscriber.get();if(limited!=null) limited.cancel();}
         }
     }
-    private VerifiedRoute parse(byte[] bytes,RouteRequest request,RouteValidation routeValidation,Map<Integer,String> placeIds) {
+    private VerifiedRoute parse(byte[] bytes,RouteRequest request,Map<Integer,String> placeIds) {
         try {
             JsonNode root=mapper.readTree(bytes);
             if(root==null || !root.isObject() || root.has("fallbackInfo")) throw invalid();
@@ -207,8 +155,8 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
             BigDecimal legDistance=BigDecimal.ZERO,legDuration=BigDecimal.ZERO;
             for(int i=0;i<legs.size();i++) {
                 var leg=legs.get(i);legDistance=legDistance.add(distance(leg.get("distanceMeters")));legDuration=legDuration.add(duration(leg.get("duration")));
-                var start=snap(leg.get("startLocation"),points.get(i),routeValidation);
-                var end=snap(leg.get("endLocation"),points.get(i+1),routeValidation);
+                var start=snap(leg.get("startLocation"),points.get(i));
+                var end=snap(leg.get("endLocation"),points.get(i+1));
                 if(i==0 && placeIds.containsKey(0)) operational.set(0,start);
                 if(placeIds.containsKey(i+1)) operational.set(i+1,end);
             }
@@ -219,17 +167,16 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
                 var polyline=result.path("polyline").path("encodedPolyline");
                 if(!polyline.isString()) throw invalid();
                 geometry=polyline.asString();
-                validatePolyline(geometry,operationalRequest,routeValidation);
+                validatePolyline(geometry,operationalRequest);
             }
-            var verified=routeValidation==null?new VerifiedRoute(request,distance,duration,"SK","UNCLASSIFIED","UNCLASSIFIED",
-                    settings.isolatedTest()?"fixture_google_nationwide":"google_nationwide",geometry)
-                    : routeValidation.result(request,distance,duration,geometry);
+            var verified=new VerifiedRoute(request,distance,duration,"SK","UNCLASSIFIED","UNCLASSIFIED",
+                    settings.isolatedTest()?"fixture_google_nationwide":"google_nationwide",geometry);
             if(!verified.validFor(request)) throw invalid();
             return operationalRequest.equals(request)?verified:verified.withOperationalRequest(operationalRequest);
         } catch(PricingException expected) {throw expected;}
         catch(RuntimeException malformed) {throw invalid();}
     }
-    private void validatePolyline(String encoded,RouteRequest request,RouteValidation routeValidation) {
+    private void validatePolyline(String encoded,RouteRequest request) {
         if(encoded.isEmpty() || encoded.length()>100000) throw invalid();
         var decoded=new java.util.ArrayList<RouteRequest.Point>();
         int index=0;long latitude=0,longitude=0;
@@ -250,8 +197,8 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
         }
         if(decoded.size()<2) throw invalid();
         var points=request.orderedPoints();
-        snap(polylineLocation(decoded.getFirst()),points.getFirst(),routeValidation);
-        snap(polylineLocation(decoded.getLast()),points.getLast(),routeValidation);
+        snap(polylineLocation(decoded.getFirst()),points.getFirst());
+        snap(polylineLocation(decoded.getLast()),points.getLast());
         int cursor=0;
         for(int stop=1;stop<points.size()-1;stop++) {
             boolean found=false;
@@ -270,13 +217,12 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
         double h=Math.pow(Math.sin(dlat/2),2)+Math.cos(lat1)*Math.cos(lat2)*Math.pow(Math.sin(dlon/2),2);
         return 6371000*2*Math.asin(Math.sqrt(Math.min(1,h)));
     }
-    private RouteRequest.Point snap(JsonNode location,RouteRequest.Point requested,RouteValidation routeValidation) {
+    private RouteRequest.Point snap(JsonNode location,RouteRequest.Point requested) {
         var coordinates=location==null?null:location.get("latLng");
         if(coordinates==null) throw invalid();
         var lat=coordinate(coordinates.get("latitude"),90);var lng=coordinate(coordinates.get("longitude"),180);
         var point=new RouteRequest.Point(lat.setScale(7,RoundingMode.HALF_UP),lng.setScale(7,RoundingMode.HALF_UP));
         if(separation(requested,point)>settings.maxSnapMeters()+2) throw invalid();
-        if(routeValidation!=null && !routeValidation.acceptSnap(requested,lat,lng)) throw invalid();
         return point;
     }
     private BigDecimal coordinate(JsonNode node,int limit) {
@@ -294,10 +240,6 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
         var value=raw.setScale(3,RoundingMode.HALF_UP).stripTrailingZeros();if(value.signum()<=0) throw invalid();
         return value.scale()<0?value.setScale(0):value;
     }
-    private synchronized void budget(boolean anonymous) {
-        long now=System.nanoTime();if(now-windowStart>=TimeUnit.MINUTES.toNanos(1)) {windowStart=now;attempts=0;}
-        if(attempts>=settings.requestsPerMinute() || !sharedBudget.acquire(!anonymous)) throw limited("ROUTING_RATE_LIMITED");attempts++;
-    }
     private void pause() {
         try {Thread.sleep(50);} catch(InterruptedException interrupted) {Thread.currentThread().interrupt();throw unavailable("ROUTING_UNAVAILABLE");}
     }
@@ -312,10 +254,6 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
         throw new IllegalArgumentException("Google Routes requires the approved HTTPS endpoint or an isolated loopback test endpoint.");
     }
     public void close() {client.close();}
-    interface RouteValidation {
-        boolean acceptSnap(RouteRequest.Point requested,BigDecimal latitude,BigDecimal longitude);
-        VerifiedRoute result(RouteRequest request,BigDecimal distance,BigDecimal duration,String geometry);
-    }
     private PricingException invalid() {return unavailable("ROUTING_INVALID");}
     private PricingException unavailable(String code) {return new PricingException(HttpStatus.SERVICE_UNAVAILABLE,code,"Trusted routing is unavailable or returned invalid data.");}
     private PricingException limited(String code) {return new PricingException(HttpStatus.TOO_MANY_REQUESTS,code,"Routing request limit reached. Try again later.");}

@@ -24,13 +24,13 @@ nie FAIL za chýbajúci opt-in. Aktuálny readiness eviduje ownerov a blockery.
 | L-ROUTES | Staging Cloud projekt, povolené Routes API/billing, serverové IP/API restrictions, secret mimo klientov, schválená slovenská coverage | Skutočná trasa/ETA pre pickup/VIA/dropoff, provider outage, kvóty/alerts a billing export podľa SKU | BLOCKED: bez schválenej konfigurácie a opt-in |
 | L-MATRIX | Staging server identity, Matrix TRAFFIC_AWARE, počet origins×destinations, Pricing rezerva | Reálne dve ETA a sekvenčné decline→B; project quota a AD03 persistent budget sa merajú oddelene | BLOCKED: bez schváleného projektu/credentials |
 | L-NAV | Samostatný Android key; package + signing SHA-1, Navigation SDK povolené, billing a Terms | Terms súhlas/odmietnutie, init, route OK, natívna mapa, turn-by-turn/audio, VIA/cleanup a billing usage | BLOCKED: keys prázdne, bez opt-in |
-| L-FCM | Firebase projekt + Android app, schválený podpis, app konfigurácia; backend ADC/IAM identity, šifrovací key | Device registration, provider acceptance **aj pozorované doručenie**; tap→/me+bearer GET; expired/no-delivery/denial | BLOCKED: bez projektu/app/ADC, handler injection nie je live delivery |
+| L-SOUND | Podpísaná Driver APK, bežiaca služba polohy | Jeden zvuk na novú ponuku v popredí, na pozadí aj pri zamknutom displeji; ticho v tichom režime a DND | NEOVERENÉ na zariadení |
 | L-PHYSICAL | Schválený telefón a testovacia trasa; testujúci spolujazdec alebo bezpečný stojaci test | Nižšie uvedená fyzická/OEM matica so skutočnými časmi a výsledkami | NEOVERENÉ: pripojený je iba API37 emulator |
 | L-DELIVERY | Schválený staging SMTP a doručovanie/recovery | Prijatý verification email, retry/outage, bez PII v logoch | BLOCKED: iba Mailpit |
 
 Presné existujúce property a rollout/rollback:
 [AD03](../operations/dispatch-rollout.md), [Google Navigation](../operations/google-navigation.md),
-[MD01](../operations/mobile-push.md), MD02.
+MD02.
 Live staging musí mať TLS; development cookie pravidlá z lokálneho dema sa neprenášajú.
 
 ## Fyzický Android/OEM test protokol
@@ -42,25 +42,25 @@ Výsledok každej položky PASS/FAIL/BLOCKED/NEOVERENÉ, skutočné trvanie, oč
 1. Čistá inštalácia podpísanej staging app; login/refresh, server revocation a logout.
    Overiť Keystore ciphertext, príslušnosť účtu, neprítomnosť plaintext credentials a vypnutý backup;
    hardware-backed podporu zmerať na konkrétnom zariadení, nepredpokladať ju.
-2. Schválený driver/vehicle/Fleet → ONLINE → vedomý MD02 START. Presná aj približná location permission;
+2. Schválený driver/vehicle → ONLINE → vedomý MD02 START. Presná aj približná location permission;
    Android13+ notification grant/deny/channel-block. ONLINE bez receipt nesmie znamenať GPS READY.
 3. GPS v pohybe: accuracy, observedAt/receivedAt freshness a matchability agregáty.
    Po GPS off, permission revoke, OFFLINE a STOP nesmú pribúdať uploady; prirodzená expiry odstráni eligibility.
 4. Oddelené úseky **15 min foreground + 15 min zamknutý screen + 15 min background + 15 min Doze/battery saver**,
    celkovo 60 min podľa schváleného plánu. Zaznamenať intervaly a zmeny battery/thermal/CPU/RAM,
    percento času stale, upload success ratio; netvrdiť SLA z krátkeho emulátorového testu.
-5. Reálny FCM send počas foreground, background a screen lock; pozorovať notifikáciu,
-   tap→čerstvý GET, výslovný ACCEPT v okne, expired push disabled action, nedoručený push/polling fallback.
+5. Nová ponuka počas foreground, background a screen lock; jeden krátky zvuk na ponuku, žiadna systémová
+   notifikácia, ticho v tichom režime a DND, po návrate čerstvý GET a výslovný ACCEPT v okne.
 6. Navigation Terms/init/route/guidance PICKUP→VIA→DROPOFF. Screen lock/audio, mute/STOP,
    provider failure/reroute; navigačný arrival nesmie poslať ARRIVE/COMPLETE. GPS a audio nesmie obsluhovať vodič počas jazdy.
 7. Wi-Fi↔mobilné dáta, airplane/network loss pri ACCEPT a pending COMPLETE; process death a opätovný štart.
    Žiadny automatický unsafe replay. Pôvodný COMPLETE A musí ponechať novú aktívnu B.
 8. Reboot, Task Manager Stop, force-stop, location/notification revoke a OEM battery restrictions;
    bez automatického obnovenia GPS súhlasu. Nový vedomý START až po fresh reads.
-9. Logout a účty A→B, oneskorený push/callback zo starého účtu, sessions revocation;
+9. Logout a účty A→B, oneskorený callback zo starého účtu, sessions revocation;
    žiadny starý kontakt, route alebo GPS owner. Overiť crash/ANR/thermal a spotrebu po ukončení.
 10. Tester obnoví nastavenia battery/Doze/permissions, ukončí vlastné testy a odstráni syntetické dáta
-    podľa retention. Nepublikovať logcat s tokenmi, FID, telefónmi alebo súradnicami.
+    podľa retention. Nepublikovať logcat s tokenmi, telefónmi alebo súradnicami.
 
 ## Distribúcia a bezpečnosť
 
@@ -80,7 +80,7 @@ podpísaná distribúcia a dostatočná spoľahlivosť fyzického pilotu. Toto n
 ### Google Play – poloha vodiča (otvorené)
 
 Aplikácia používa location foreground service, ktorú vodič spúšťa z viditeľnej obrazovky.
-`ACCESS_BACKGROUND_LOCATION` sa nepridáva a zber neobnovuje prihlásenie, boot, reštart procesu ani FCM.
+`ACCESS_BACKGROUND_LOCATION` sa nepridáva a zber neobnovuje prihlásenie, boot ani reštart procesu.
 Pred distribúciou treba:
 
 - overiť typ foreground service a oprávnenia v podpísanom merged manifeste,
@@ -99,7 +99,6 @@ Pred distribúciou treba:
 | Matrix ETA | Origins×destinations a všetky pokusy/roundy, TRAFFIC_AWARE feature/SKU; AD03 DB quota counters |
 | Google Navigation | Requested destinations/Navigation Request SKU, nové route requests vrátane restartu |
 | Maps/Places web | Map loads a konkrétne Places request/session SKU; web D1-TECH live usage nemá |
-| Firebase | FCM pricing je no-cost; súvisiaci compute/identity/logging/egress posúdiť osobitne |
 | E-mail | Odoslané správy, deliverability/retry, doména; Mailpit nie je externý delivery rozpočet |
 | Monitoring | Ingest, retention, metriky/logy/alerts a obsluha incidentov |
 | Android distribúcia | Signing/key custody, store účet, test zariadenia a release práca |
@@ -108,7 +107,6 @@ Pred distribúciou treba:
 
 Overené oficiálne zdroje 28. 10. 2026: [Google pricing](https://developers.google.com/maps/billing-and-pricing/pricing),
 [Routes billing a jednotky](https://developers.google.com/maps/documentation/routes/usage-and-billing),
-[Firebase pricing](https://firebase.google.com/pricing),
 [Mapbox v3 billing](https://docs.mapbox.com/android/navigation/guides/pricing/).
 Produkčné objemy, zmluva, mena/daň a reálny billing export chýbajú; mesačný súčet sa nevypočítava.
 Google vs. Mapbox TCO/quality zostáva [Issue #14](https://github.com/jelgorn/TAXIDO/issues/14).

@@ -44,11 +44,13 @@ class DriverBookingController {
     record CompletionRequest() { }
     @PostMapping("/bookings/{bookingId}/abort") ResponseEntity<AbortView> abort(@PathVariable UUID bookingId,@Valid @RequestBody AbortRequest request) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(dispatch.abortAssignedRide(bookingId,request.driverId(),request.vehicleId(),AbortReason.valueOf(request.reason())));
+                .body(dispatch.abortAssignedRide(bookingId,request.driverId(),request.vehicleId(),AbortReason.valueOf(request.reason()),
+                        Boolean.TRUE.equals(request.confirmIncident())));
     }
     @GetMapping("/bookings/{bookingId}/abort") ResponseEntity<AbortView> abortReceipt(@PathVariable UUID bookingId) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(dispatch.abortReceipt(bookingId));
     }
     record AbortRequest(@NotNull UUID driverId,@NotNull UUID vehicleId,
-            @NotNull @Pattern(regexp="DRIVER_UNAVAILABLE|VEHICLE_BREAKDOWN|SAFETY_INCIDENT") String reason) { }
+            @NotNull @Pattern(regexp="DRIVER_UNAVAILABLE|VEHICLE_BREAKDOWN|SAFETY_INCIDENT") String reason,
+            Boolean confirmIncident) { }
 }

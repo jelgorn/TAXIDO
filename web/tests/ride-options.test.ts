@@ -79,7 +79,7 @@ test("selection is explicit, priced, fresh and invalidated by expiry or a new ca
   store.select("route", "BUSINESS"); assert.equal(store.selected("route")?.category, "BUSINESS");
   assert.equal(store.selected("other-route"), null);
   await store.load("route", request); assert.equal(store.selected("route"), null);
-  store.select("route", "XX7"); now += 90_000;
+  store.select("route", "XXL"); now += 90_000;
   assert.equal(store.selected("route"), null); assert.equal(store.snapshot().status, "expired"); assert.equal(store.snapshot().result, null);
 });
 test("late responses cannot overwrite edits, session changes, navigation or newer request generations even if fetch ignores abort", async t => {

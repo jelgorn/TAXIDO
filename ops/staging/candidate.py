@@ -37,8 +37,8 @@ FULL_SHA = re.compile(r"[a-f0-9]{40}")
 SHA256 = re.compile(r"[a-f0-9]{64}")
 VERSION = re.compile(r"[0-9]+(?:\.[0-9]+){0,3}(?:-SNAPSHOT)?")
 ANDROID_OFF_FLAGS = {
-    "customer": ("CUSTOMER_SSE_ENABLED", "CUSTOMER_TRACKING_SSE_ENABLED", "RIDE_TRACKING_ENABLED", "CONTROLLED_PUSH"),
-    "driver": ("DRIVER_SSE_ENABLED", "TRACKING_GRANT_ENABLED", "RIDE_TRACKING_ENABLED", "ADAPTIVE_GPS_ENABLED"),
+    "customer": ("CUSTOMER_SSE_ENABLED", "CUSTOMER_TRACKING_SSE_ENABLED"),
+    "driver": ("DRIVER_SSE_ENABLED", "ADAPTIVE_GPS_ENABLED"),
 }
 HOSTED_CONTRACT_FILES = (
     "backend/pom.xml", "backend/config/google-routing-demo.properties", "backend/src/main/resources/application.yaml",
@@ -59,10 +59,8 @@ FLAGS = {
     "checkout": "TAXIDO_GOPAY_CHECKOUT_ENABLED",
     "production_approval": "TAXIDO_GOPAY_PRODUCTION_APPROVED",
     "sandbox_earnings": "TAXIDO_EARNINGS_SANDBOX_ENABLED",
-    "paid_google": "TAXIDO_GOOGLE_USAGE_PAID_CALLS_ENABLED",
     "automatic_dispatch": "TAXIDO_DISPATCH_AUTOMATIC_ENABLED",
     "dispatch_worker": "TAXIDO_DISPATCH_WORKER_ENABLED",
-    "push_delivery": "TAXIDO_PUSH_ENABLED",
     "identity_delivery": "TAXIDO_IDENTITY_DELIVERY_ENABLED",
     "realtime_delivery": "TAXIDO_REALTIME_DELIVERY_ENABLED",
 }
@@ -316,7 +314,7 @@ def artifact_identity(component, archive_path, artifact, payload, expected_sourc
     if component == "backend":
         observed = jar_identity(payload)
         require(observed["migration_inventory"] == source_inventory(expected_source), "PACKAGED_FLYWAY_INVENTORY")
-        require(not origins or (len(observed["migration_inventory"]) == preflight.SCHEMA_VERSION
+        require(not origins or (len(observed["migration_inventory"]) == len(preflight.MIGRATIONS)
                                 and preflight.packaged_jar_valid(payload)),
                 "PACKAGED_FLYWAY_INVENTORY")
         pom = ElementTree.fromstring(source_file(expected_source, "backend/pom.xml"))
@@ -334,7 +332,7 @@ def artifact_identity(component, archive_path, artifact, payload, expected_sourc
             require(identity.get("api_origin") == origin, f"{code}_APK_ORIGIN")
             certificate = identity.get("signing_certificate_sha256", "")
             require(isinstance(certificate, str) and SHA256.fullmatch(certificate), f"{code}_APK_SIGNER")
-            expected.update(api_origin=origin, signing_certificate_sha256=certificate, fcm="OFF",
+            expected.update(api_origin=origin, signing_certificate_sha256=certificate,
                             google_sdk="OFF", gps="EXISTING_FGS" if component == "driver" else "DEVICE_LOCATION",
                             flags=dict.fromkeys(ANDROID_OFF_FLAGS[component], "OFF"))
             if component == "customer":
@@ -402,7 +400,7 @@ def closed_configuration(env_file, origins=None):
         "profile": PROFILE if env.get("SPRING_PROFILES_ACTIVE") == PROFILE else "INVALID",
         "provider_mode": "OFF" if all(flags[label] == "OFF" for label in (
             "payment_transport", "payment_worker", "checkout", "production_approval", "sandbox_earnings",
-            "paid_google", "push_delivery", "identity_delivery")) and statuses["GOPAY_SANDBOX_ONLY"] == "PASS" else "INVALID",
+            "identity_delivery")) and statuses["GOPAY_SANDBOX_ONLY"] == "PASS" else "INVALID",
         "provider_environment": env.get("TAXIDO_GOPAY_ENVIRONMENT") if env.get("TAXIDO_GOPAY_ENVIRONMENT")
         in {"SANDBOX", "PRODUCTION"} else "INVALID",
         "routing_mode": env.get("TAXIDO_ROUTING_PROVIDER") if env.get("TAXIDO_ROUTING_PROVIDER")
@@ -416,7 +414,7 @@ def closed_configuration(env_file, origins=None):
     }
     if origins:
         snapshot.update(preset="STAGING_PROVIDER_OFF", web_origin=origins["web"], web_upstream=WEB_UPSTREAM)
-        flags["tracking_grant"] = "OFF"
+        flags["tracking_grant"] = "OFF" if env.get("TAXIDO_TRACKING_GRANT_ENABLED") == "false" else "ON"
     # Never hash secret material or propagate raw values or local paths.
     snapshot["sha256"] = hashlib.sha256(canonical(snapshot)).hexdigest()
     secret_checks = {"db_password": ("TAXIDO_DB_APP_PASSWORD", "DB_RUNTIME_SECRET"),

@@ -42,7 +42,7 @@ class GoPayFoundationIntegrationTest {
             .withCopyFileToContainer(MountableFile.forHostPath(Path.of("docker/postgres/bootstrap.sql").toAbsolutePath()),"/opt/taxido/bootstrap.sql");
     static JdbcTemplate owner,runtime;static TransactionTemplate transactions;static Flyway flyway;
     static final UUID CUSTOMER=UUID.randomUUID(),ADMIN=UUID.randomUUID(),PROFILE=UUID.randomUUID(),TARIFF=UUID.randomUUID(),HISTORY=UUID.randomUUID();
-    static final Instant CREATED=Instant.now().minusSeconds(14*86400).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);static String historical;
+    static final Instant CREATED=Instant.now().minusSeconds(14*86400).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
     private static final UUID SECOND_ADMIN=UUID.randomUUID();
     private static final String RETENTION="/api/v1/admin/payment-intents/cleanup";
     private static final HistoricalEarningsFixture EARNINGS=new HistoricalEarningsFixture();
@@ -72,7 +72,6 @@ class GoPayFoundationIntegrationTest {
         UUID quote=quote();
         var tx=new TransactionTemplate(new DataSourceTransactionManager(owner.getDataSource()));
         tx.executeWithoutResult(s->{insertCash(owner,HISTORY,quote);owner.update("INSERT INTO taxido.booking_transition_audit(id,booking_id,operation,previous_state,new_state,actor_account_id,occurred_at) VALUES (?,?,'CREATE',NULL,'SEARCHING',?,?)",UUID.randomUUID(),HISTORY,CUSTOMER,time(CREATED));});
-        historical=owner.queryForObject("SELECT to_jsonb(b)::text FROM taxido.booking b WHERE id=?",String.class,HISTORY);
         EARNINGS.seed(owner);
         tx.executeWithoutResult(s->{
             expiredDemo=legacy(quote(CREATED.minusSeconds(3600)),"EXPIRED");
@@ -364,7 +363,7 @@ class GoPayFoundationIntegrationTest {
     @Test void upgradedRuntimeCleansOnlyProvenLegacyFailuresThroughTheAdminEndpoint() throws Exception {
         try(var app=new SpringApplicationBuilder(TaxidoApplication.class).profiles("test").run(
                 "--spring.datasource.url="+POSTGRES.getJdbcUrl(),"--spring.datasource.password="+APP,
-                "--server.address=127.0.0.1","--server.port=0","--taxido.google.usage.paid-calls-enabled=false",
+                "--server.address=127.0.0.1","--server.port=0",
                 "--taxido.payments.gopay.enabled=false","--taxido.payments.gopay.worker-enabled=false",
                 "--taxido.payments.gopay.checkout-enabled=false","--taxido.pricing.routing.provider=DISABLED")) {
             int port=((WebServerApplicationContext)app).getWebServer().getPort();
@@ -487,21 +486,6 @@ class GoPayFoundationIntegrationTest {
         return new tools.jackson.databind.ObjectMapper().readTree(response.body()).get("removed").asInt();
     }
 
-    @Test void upgradePreservesCashVerbatimAndMakesItReadOnly() {
-        assertThat(owner.queryForObject("SELECT (to_jsonb(b)-'quote_snapshot_schema_version')::text FROM taxido.booking b WHERE id=?",String.class,HISTORY)).isEqualTo(historical);
-        assertThat(runtime.queryForObject("""
-                SELECT b.quote_snapshot_schema_version=0 AND q.snapshot_schema_version=0
-                FROM taxido.booking b JOIN taxido.pricing_quote q ON q.id=b.quote_id WHERE b.id=?
-                """,Boolean.class,HISTORY)).isTrue();
-        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.legacy_cash_booking WHERE booking_id=?",Integer.class,HISTORY)).isEqualTo(1);
-        assertThatThrownBy(()->runtime.update("UPDATE taxido.booking SET status='CANCELLED' WHERE id=?",HISTORY)).isInstanceOf(DataAccessException.class);
-        assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();
-    }
-    @Test void bothRuntimeAndMigrationRoleCannotInsertNewCash() {
-        UUID quote=quote();
-        assertThatThrownBy(()->insertCash(runtime,UUID.randomUUID(),quote)).isInstanceOf(DataAccessException.class);
-        assertThatThrownBy(()->insertCash(owner,UUID.randomUUID(),quote)).isInstanceOf(DataAccessException.class);
-    }
     @Test void exactCentsAndProviderBindingCannotBeRewrittenOrForged() {
         UUID id=intent();assertThat(runtime.queryForObject("SELECT amount_cents FROM taxido.gopay_payment WHERE intent_id=?",Long.class,id)).isEqualTo(738);
         assertThatThrownBy(()->runtime.update("UPDATE taxido.gopay_payment SET amount_cents=739 WHERE intent_id=?",id)).isInstanceOf(DataAccessException.class);

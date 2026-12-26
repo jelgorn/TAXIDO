@@ -110,9 +110,9 @@ class QuoteTest {
     @Test fun quoteErrorCodesAreAllowlistedAndBookingPathIsRejected() = runTest {
         MockWebServer().use { server ->
             server.start(); val api = MobileHttpApi(server.url("/").toString(), true)
-            server.enqueue(MockResponse.Builder().code(422).addHeader("Content-Type", "application/json").body("""{"code":"ROUTING_OUTSIDE_COVERAGE","message":"private"}""").build())
+            server.enqueue(MockResponse.Builder().code(422).addHeader("Content-Type", "application/json").body("""{"code":"ROUTE_NOT_FOUND","message":"private"}""").build())
             try { api.request("POST", "/api/v1/quotes", "{}", "a".repeat(43), 1); fail() }
-            catch (error: AuthException) { assertEquals("ROUTING_OUTSIDE_COVERAGE", error.code); assertFalse(error.toString().contains("private")) }
+            catch (error: AuthException) { assertEquals("ROUTE_NOT_FOUND", error.code); assertFalse(error.toString().contains("private")) }
             try { api.request("POST", "/api/v1/bookings", "{}", "a".repeat(43), 1); fail() } catch (_: IllegalArgumentException) { }
             assertEquals(1, server.requestCount)
         }

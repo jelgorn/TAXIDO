@@ -44,7 +44,7 @@ class RidePresentationDeviceTest {
         }
     }
     @Test fun identityPaymentAndRatingStayReachableWithLongTextAndLargeFont() {
-        val ready = detail(BookingStatus.COMPLETED).copy(paymentMethod = "CARD",
+        val ready = detail(BookingStatus.COMPLETED).copy(
             payment = BookingPayment("GOPAY", "CAPTURED", "SANDBOX", "REVIEW"),
             driver = BookingDriver(UUID.randomUUID(), "Testovací vodič s mimoriadne dlhým menom a priezviskom".repeat(2),
                 false, "4.50".toBigDecimal(), 2),
@@ -139,9 +139,20 @@ class RidePresentationDeviceTest {
             compose.onNodeWithContentDescription("Späť").assertIsDisplayed().assertHasClickAction()
         }
     }
+    @Test fun rideEndedByAnIncidentShowsTheEndAndAPaymentUnderReview() {
+        val ended = detail(BookingStatus.ABORTED).copy(arrivedAt = now, startedAt = now, abortedAt = now,
+            payment = BookingPayment("GOPAY", "AUTHORIZED", "SANDBOX", "REVIEW"))
+        compose.setContent {
+            TaxidoDesignTheme(false) { ActiveBookingScreen(state.value, GoogleCustomerMapAdapter(false), {}, {}, {}, {}) }
+        }
+        compose.runOnIdle { state.value = RideState(id = id, detail = ended, fresh = true) }
+        compose.onNodeWithText("Jazda bola predčasne ukončená pre problém počas cesty.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Platbu overujeme. Úhrada zatiaľ nie je potvrdená.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Vodič ukončil jazdu pred jej začatím.").assertDoesNotExist()
+    }
     @Test fun abortedRideAndPaymentReleaseAreSeparateAtTwoHundredPercent() {
         val cancelled = detail(BookingStatus.ABORTED).copy(abortedAt = now, abortedByDriver = true,
-            paymentMethod = "CARD", payment = BookingPayment("GOPAY", "AUTHORIZED", "SANDBOX"))
+            payment = BookingPayment("GOPAY", "AUTHORIZED", "SANDBOX"))
         var home = false
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
@@ -159,7 +170,7 @@ class RidePresentationDeviceTest {
         compose.runOnIdle { state.value = state.value.copy(detail = cancelled.copy(payment = cancelled.payment?.copy(status = "VOIDED"))) }
         // VOIDED is shown as a released reservation that was not settled; never as a confirmed payment or a provider failure.
         compose.onNodeWithText("Rezervácia sumy bola uvoľnená. Úhrada nebola zúčtovaná.").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Zaplatené kartou", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Platba úspešná", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Hotovo").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         compose.runOnIdle { assertTrue(home) }
     }

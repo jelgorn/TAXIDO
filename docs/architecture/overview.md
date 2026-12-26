@@ -24,17 +24,16 @@ Prerušované provider vzťahy znamenajú podmienenú implementovanú cestu, nie
 flowchart LR
     Customer["Cestujúci"] -->|"Web alebo Customer Android"| Taxido["TAXIDO<br/>Objednávka, dispatch a priebeh jazdy"]
     Driver["Vodič"] -->|"Driver Android"| Taxido
-    Operator["ADMIN alebo oprávnený člen flotily"] -->|"Autorizované API"| Taxido
+    Operator["ADMIN"] -->|"Autorizované API"| Taxido
     Taxido -.->|"Routing, ETA, mapy, Places, navigácia"| Google["Google geografické služby"]
     Taxido -.->|"Web OIDC"| Oidc["Google Identity"]
     Taxido -.->|"CARD autorizácia a finančné operácie; default OFF"| GoPay["GoPay v3"]
-    Taxido -.->|"Driver push"| Firebase["Firebase Cloud Messaging"]
     Taxido -.->|"Overenie emailu a password reset"| Smtp["SMTP server"]
 ```
 
 Google routing pre server, mapové SDK klientov a Google OIDC sú odlišné integrácie s vlastnými konfiguráciami.
 GoPay je implementovaný podmienený PSP adaptér s durable lifecycle, predvolene OFF. Historické DEMO sú iba čitateľná história; diagram nepreukazuje live finančný tok.
-Backendové ADMIN/fleet API neznamená existenciu samostatnej administrátorskej webovej aplikácie.
+Backendové ADMIN API neznamená existenciu samostatnej administrátorskej webovej aplikácie.
 
 ## 4. Kontajnerová architektúra — C4 Level 2
 
@@ -46,7 +45,7 @@ flowchart TB
     Browser["Prehliadač zákazníka<br/>React klient a Spring cookies"]
     CA["Customer Android APK<br/>Kotlin / Compose"]
     DA["Driver Android APK<br/>Natívny UI model / P4 commitnutý"]
-    Admin["Oprávnený ADMIN / fleet API klient"]
+    Admin["Oprávnený ADMIN API klient"]
     subgraph Server["Serverová hranica TAXIDO"]
         Next["Next.js / Node 24<br/>App Router, obsah a proxy allowlist"]
         Backend["Java 21 / Spring Boot<br/>Jeden modulárny monolit vrátane workerov"]
@@ -57,7 +56,6 @@ flowchart TB
     Mailpit["Mailpit<br/>Lokálny SMTP sink"]
     Geo["Google služby<br/>Podľa konkrétneho adaptéra"]
     GoPay["GoPay v3<br/>Default OFF"]
-    Fcm["Firebase Cloud Messaging<br/>Podmienené"]
     Mail["SMTP server<br/>Podmienené"]
     Browser -->|"Stránky, assets, same-origin API"| Next
     Browser -.->|"HTTPS v staging príklade"| Edge
@@ -73,8 +71,6 @@ flowchart TB
     CA -.->|"Google Maps / Places"| Geo
     DA -.->|"Google Navigation SDK"| Geo
     Backend -.->|"Durable operácie a S2S overenie; opt-in"| GoPay
-    Backend -.->|"FCM HTTP v1"| Fcm
-    Fcm -.->|"Notifikácia, potom overenie cez API"| DA
     Backend -.->|"Lokálne doručovanie"| Mailpit
     Backend -.->|"Schválené SMTP doručovanie"| Mail
 ```
@@ -98,25 +94,22 @@ Konfigurácie a provider adaptéry sú v `infrastructure`; konkrétne vrstvy sa 
 | [customers](../../backend/src/main/java/eu/taxido/backend/customers) | Customer profil, kontaktné údaje a prístup k vlastnému profilu |
 | [drivers](../../backend/src/main/java/eu/taxido/backend/drivers) | Driver profil/onboarding, presence, väzba na vozidlo a aktuálna dispatch poloha |
 | [vehicles](../../backend/src/main/java/eu/taxido/backend/vehicles) | Vozidlo, schvaľovanie a audit |
-| [fleet](../../backend/src/main/java/eu/taxido/backend/fleet) | Flotily, členstvo, affiliations vodičov/vozidiel a oprávnenia v scope flotily |
 | [pricing](../../backend/src/main/java/eu/taxido/backend/pricing) | Tarify, serverový quote, routing a oddelené verejné odhady |
 | [bookings](../../backend/src/main/java/eu/taxido/backend/bookings) | Booking snapshot, stavové prechody, idempotencia, search deadline, recovery a audit |
 | [dispatch](../../backend/src/main/java/eu/taxido/backend/dispatch) | Ponuky, prijatá kapacita, koordinácia automatického dispatchu, fulfillment a aktuálna poloha jazdy |
 | [payments](../../backend/src/main/java/eu/taxido/backend/payments) | Durable GoPay intent/operácie, S2S authorization/binding, receipts/observations a audit; historické DEMO reads |
-| [notifications](../../backend/src/main/java/eu/taxido/backend/notifications) | Driver device registrácia, push outbox/delivery, pacing a provider hranica |
 
 Moduly spolupracujú cez application služby/porty v tom istom JVM. Napríklad Dispatch volá Booking a Driver
-application hranice; Notifications vlastní svoje SQL a cez port kontroluje použiteľnosť ponuky.
+application hranice.
 Payments a Bookings spolupracujú cez application služby/porty; nepredpokladá sa všeobecná acyklickosť všetkých závislostí.
 [ModuleBoundaryTest](../../backend/src/test/java/eu/taxido/backend/ModuleBoundaryTest.java) stráži konkrétne importové a SQL hranice,
 nie kompletný formálny dependency model všetkých modulov.
 
-Worker nie je ďalšia služba: schedulery pre email, expiration, dispatch, push a retention bežia v aplikácii.
+Worker nie je ďalšia služba: schedulery pre email, expiration, dispatch a retention bežia v aplikácii.
 [AutomaticDispatchOrchestrator](../../backend/src/main/java/eu/taxido/backend/dispatch/application/AutomaticDispatchOrchestrator.java)
 oddeľuje claim, výpočet ETA mimo business transakcie a následnú revalidovanú zmenu.
-[QuoteService](../../backend/src/main/java/eu/taxido/backend/pricing/application/QuoteService.java),
-[PaymentIntentService](../../backend/src/main/java/eu/taxido/backend/payments/application/PaymentIntentService.java)
-a [PushDelivery](../../backend/src/main/java/eu/taxido/backend/notifications/application/PushDelivery.java)
+[QuoteService](../../backend/src/main/java/eu/taxido/backend/pricing/application/QuoteService.java)
+a [PaymentIntentService](../../backend/src/main/java/eu/taxido/backend/payments/application/PaymentIntentService.java)
 tiež oddeľujú provider I/O od DB transakcií. Nejde o všeobecný prísľub distribuovanej exactly-once delivery.
 
 ## 6. Vlastníctvo dát a persistence
@@ -153,7 +146,7 @@ Detail ERD sa tu neudržiava paralelne s DDL. Stav skutočne nasadenej DB sa z m
 | Next.js web | [app](../../web/src/app) vlastní App Router stránky/layout; React komponenty a [features](../../web/src/features) interakcie; [lib/api](../../web/src/lib/api) transport, validáciu odpovedí a session | Node proces obsluhuje web a presné externé rewrites na Spring. Nejde o static-only frontend ani o druhú autoritu účtov/cien. Preview je povolené iba explicitne v `next dev`; produkčný build vyžaduje backend režim. Driver stránka je marketing, nie Driver/Admin workspace. |
 | Customer Android | [CustomerApplication](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/app/CustomerApplication.kt) zostavuje vlastný auth/network/repositories graf; [CustomerNavigation](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/app/CustomerNavigation.kt) a ViewModels vlastnia Compose stav | Samostatný Gradle projekt a APK `eu.taxido.customer` s debug suffixom. [MobileHttpApi](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/network/MobileHttpApi.kt) volá Spring priamo; profil → trasa/quote → GoPay card intent/Custom Tabs → serverový Booking → detail/história/recovery. [RideViewModel](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/booking/RideViewModel.kt) nezapína tracking v bežnom composition roote. |
 | Driver Android — commitnutý core | [TaxidoApplication](../../mobile/driver-android/app/src/main/java/eu/taxido/mobile/app/TaxidoApplication.kt), [AuthRepository](../../mobile/driver-android/app/src/main/java/eu/taxido/mobile/core/auth/AuthRepository.kt) a [DriverRepository](../../mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/driver/DriverRepository.kt) vlastnia bootstrap/session a Driver API | Samostatný Gradle projekt a APK `eu.taxido.mobile`, debug suffix `.debug`. Presence, offers, active booking a lifecycle patria serveru. [DriverShift](../../mobile/driver-android/app/src/main/java/eu/taxido/mobile/core/location/DriverShift.kt) / FGS vlastnia vedomý štart GPS; [DriverNavigationOwner](../../mobile/driver-android/app/src/main/java/eu/taxido/mobile/core/navigation/DriverNavigationOwner.kt) vlastní navigačný lifecycle. SDK callback nevyvoláva ride prechod. |
-| Driver Android — natívne UI / P4 | Commitnutý MainActivity pripája DriverWorkspace s vlastnými UI modelmi. AuthRepository revaliduje reláciu pri návrate; ponuky používajú monotónny čas | Jeden DriverShift/FGS owner pre GPS a samostatný NavigationOwner. Debug map renderer má release izoláciu. Push je iba impulz na autorizované čítanie; fyzická GPS, live guidance, vizuál a release zostávajú samostatné gates. |
+| Driver Android — natívne UI / P4 | Commitnutý MainActivity pripája DriverWorkspace s vlastnými UI modelmi. AuthRepository revaliduje reláciu pri návrate; ponuky používajú monotónny čas | Jeden DriverShift/FGS owner pre GPS a samostatný NavigationOwner. Debug map renderer má release izoláciu. Novú platnú ponuku oznámi [OfferSound](../../mobile/driver-android/app/src/main/java/eu/taxido/mobile/feature/offers/OfferSound.kt) krátkym zvukom; fyzická GPS, live guidance, vizuál a release zostávajú samostatné gates. |
 
 REST/JSON cez `/api/v1` je spoločná serverová hranica. Next má allowlist, nie generický passthrough;
 Android používa vlastný API origin a OkHttp bez cookie jaru. Mobilné adaptéry vyžadujú HTTPS,
@@ -175,11 +168,10 @@ Spring Security používa stateless HTTP security context, **ale sessions/refres
   Access credential je v pamäti, refresh v chránenom úložisku; server viaže refresh rodiny aj na transport.
   Next nevydáva vlastné JWT a nepreberá bearer správu APK.
 - Roly CUSTOMER/DRIVER/ADMIN z API a security matchery nestačia samy: application služby kontrolujú live session,
-  vlastníctvo, schválenie, platnú rezerváciu a scope flotily podľa operácie. Neznáme cesty sú default-deny.
+  vlastníctvo, schválenie, platnú rezerváciu. Neznáme cesty sú default-deny.
   Verejný odhad má osobitnú admission/quotu a nie je autorizovaným quote ani bookingom.
-- Klientská navigácia, Google nav ETA, push signál ani lokálny pending záznam nemenia serverový stav.
-  [AndroidPush](../../mobile/driver-android/app/src/main/java/eu/taxido/mobile/core/push/AndroidPush.kt) prijíma signál ponuky;
-  otvorenie musí viesť k novému overeniu cez autorizované API. Prenos GPS má samostatné ownership/privacy pravidlá.
+- Klientská navigácia, Google nav ETA ani lokálny pending záznam nemenia serverový stav.
+  Prenos GPS má samostatné ownership/privacy pravidlá.
 
 ## 9. Hlavné systémové toky
 
@@ -189,18 +181,16 @@ Aktuálnu hosted evidenciu a limity drží [STATUS](../STATUS.md).
 | Tok / začínajúci klient | API a doménová zodpovednosť | Persistence | Overenie / detail / limit |
 |---|---|---|---|
 | A. Autentifikácia — web, CA, DA | Web `/api/v1/web/auth/*`, APK `/api/v1/auth/*`; Identity overí credentials, vydá session a rotuje refresh; klient načíta `/me` | Identity účet, session, refresh rodina/credential; oddelený klientský refresh store | [Web HTTP test](../../backend/src/test/java/eu/taxido/backend/WebAuthenticationIntegrationTest.java), [Android HTTP test](../../backend/src/test/java/eu/taxido/backend/AndroidAuthenticationHttpIntegrationTest.java). Web auth referencia je checkpoint; live OIDC má vlastný gate. |
-| B. Customer booking — web a CA | Profil a `POST /api/v1/quotes`; Pricing vlastní trasu/cenu/expiry. Explicitné prijatie quote → GoPay intent/overená autorizácia → Booking; Bookings revaliduje vlastníctvo, kontakt, quote a idempotenciu | Pricing quote a Booking snapshot/stops/creation receipt/audit, nie klientom navrhnutá cena | [Booking creation test](../../backend/src/test/java/eu/taxido/backend/BookingCreationIntegrationTest.java), [Customer create test](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/BookingCreateTest.kt), [T3](../FEATURE_MATRIX.md). CARD ide cez tok G vrátane Customer Android durable intent/recovery; staré CASH sú iba história. |
-| C. Automatický dispatch — interný worker po Customer bookingu | Worker objaví SEARCHING booking; Coordination získa claim/lease, Discovery overí Driver/vehicle/fleet/capacity/fresh GPS, ETA adaptér vypočíta kandidátov; Dispatch pod zámkami revaliduje a vytvorí SYSTEM offer. Nemá verejný orchestration trigger | Booking eligibility, automatic dispatch stav/audit/kvóta a dispatch offer/audit; ponuka sama nerezervuje prijatú kapacitu | [Multi-JVM test](../../backend/src/test/java/eu/taxido/backend/AutomaticDispatchMultiJvmIntegrationTest.java), historický web/Driver HTTP tok. Worker, offers, search a provider potrebujú príslušnú konfiguráciu; nové jazdy vyžadujú durable autorizovaný CARD; legacy CASH nie je nový dispatch vstup. |
-| D. Prijatie ponuky — DA | `GET /api/v1/drivers/me/offers`, `POST .../{offerId}/accept`; Dispatch overí live Driver ownership, aktuálnu ponuku, vozidlo a dostupnú kapacitu; volá Booking application hranicu | Jedna transakcia rezervácie kapacity, ACCEPTED/audit a ASSIGNED booking; konkurenčné ponuky sa uzavrú | [Acceptance test](../../backend/src/test/java/eu/taxido/backend/DispatchAcceptanceIntegrationTest.java), [Driver operations](../../mobile/driver-android/README.md). Push nezastupuje čítanie/accept a nepotvrdzuje doručenie na fyzický device. |
+| B. Customer booking — web a CA | Profil a `POST /api/v1/quotes`; Pricing vlastní trasu/cenu/expiry. Explicitné prijatie quote → GoPay intent/overená autorizácia → Booking; Bookings revaliduje vlastníctvo, kontakt, quote a idempotenciu | Pricing quote a Booking snapshot/stops/creation receipt/audit, nie klientom navrhnutá cena | [Booking creation test](../../backend/src/test/java/eu/taxido/backend/BookingCreationIntegrationTest.java), [Customer create test](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/BookingCreateTest.kt), [T3](../FEATURE_MATRIX.md). Platba ide cez tok G vrátane Customer Android durable intent/recovery. |
+| C. Automatický dispatch — interný worker po Customer bookingu | Worker objaví SEARCHING booking; Coordination získa claim/lease, Discovery overí Driver/vehicle/capacity/fresh GPS, ETA adaptér vypočíta kandidátov; Dispatch pod zámkami revaliduje a vytvorí SYSTEM offer. Nemá verejný orchestration trigger | Booking eligibility, automatic dispatch stav/audit/kvóta a dispatch offer/audit; ponuka sama nerezervuje prijatú kapacitu | [Multi-JVM test](../../backend/src/test/java/eu/taxido/backend/AutomaticDispatchMultiJvmIntegrationTest.java), historický web/Driver HTTP tok. Worker, offers, search a provider potrebujú príslušnú konfiguráciu; nové jazdy vyžadujú durable autorizovanú platbu kartou. |
+| D. Prijatie ponuky — DA | `GET /api/v1/drivers/me/offers`, `POST .../{offerId}/accept`; Dispatch overí live Driver ownership, aktuálnu ponuku, vozidlo a dostupnú kapacitu; volá Booking application hranicu | Jedna transakcia rezervácie kapacity, ACCEPTED/audit a ASSIGNED booking; konkurenčné ponuky sa uzavrú | [Acceptance test](../../backend/src/test/java/eu/taxido/backend/DispatchAcceptanceIntegrationTest.java), [Driver operations](../../mobile/driver-android/README.md).  |
 | E. Ride lifecycle — DA, web/CA čítajú | Driver `.../bookings/{id}/arrive`, `/start`, `/complete` → Dispatch + Bookings: ASSIGNED → ARRIVED → IN_PROGRESS → COMPLETED. ADMIN abort/recovery bolo vyradené V35; historické ABORTED zostáva čitateľné | Booking prechody a immutable audit, prijatá rezervácia a jej uvoľnenie; príslušný payment lifecycle ostáva oddelený | [Completion test](../../backend/src/test/java/eu/taxido/backend/RideCompletionIntegrationTest.java), [cross-client HTTP test](../../backend/src/test/java/eu/taxido/backend/CustomerDispatchDriverHttpLifecycleIntegrationTest.java), [T4](../FEATURE_MATRIX.md). COMPLETED neznamená PAID ani vizuálny/device PASS. |
 | F. Tracking — DA upload, web read; CA read core vypnutý | Dispatch GPS `PUT /drivers/me/location` vlastní Drivers. Aktívna ride poloha používa `PUT /drivers/me/bookings/{id}/location` a Customer `GET /bookings/{id}/driver-location`, všetko pod `/api/v1`; RideLocationService kontroluje assignment, session a freshness | Oddelené aktuálne Driver/ride body, čas príjmu/pozorovania a expiry; nie spoločná história GPS ani údaje v Booking DTO | [Ride location test](../../backend/src/test/java/eu/taxido/backend/RideLocationIntegrationTest.java), [privacy kontrakt](ride-tracking.md), Customer core. Driver ride upload je debug/UAT opt-in, release OFF; P4 debug/UAT zapojenie je commitnuté, fyzická GPS a release nie sú schválené. |
-| G. Platby — nové CARD, historické CASH/DEMO read | Capability je predvolene false. Po samostatnom opt-in GoPay worker overí autorizáciu S2S a trusted binding vytvorí Booking; COMPLETE iba frontuje CAPTURE | Durable intent, operation/outbox, observations, callbacks a immutable receipts V36–V40. Callback sám nepotvrdzuje platbu; neistá operácia sa slepo neopakuje | [Aktuálny lifecycle](web-payment-intent-lifecycle.md), [overenie a gates](../STATUS.md). AUTHORIZED nie je CAPTURED; Full-App používa mock, nie live PSP. |
+| G. Platby — iba karta, historické DEMO read | Capability je predvolene false. Po samostatnom opt-in GoPay worker overí autorizáciu S2S a trusted binding vytvorí Booking; COMPLETE iba frontuje CAPTURE | Durable intent, operation/outbox, observations, callbacks a immutable receipts V36–V40. Callback sám nepotvrdzuje platbu; neistá operácia sa slepo neopakuje | [Aktuálny lifecycle](web-payment-intent-lifecycle.md), [overenie a gates](../STATUS.md). AUTHORIZED nie je CAPTURED; Full-App používa mock, nie live PSP. |
 
 ```mermaid
 flowchart TD
-    Quote["Customer explicitne prijme serverový quote"] --> Method{"Platobná metóda"}
-    Method -->|"CASH"| Rejected["409 CASH_NOT_SUPPORTED"]
-    Method -->|"CARD"| Capability{"Checkout capability; default OFF"}
+    Quote["Customer explicitne prijme serverový quote"] --> Capability{"Checkout capability; default OFF"}
     Capability -->|"OFF"| Disabled["Nová objednávka nedostupná"]
     Capability -->|"explicitne aktivované"| Intent["Durable intent a GoPay autorizácia"]
     Intent -->|"S2S overené AUTHORIZED"| Booking["Trusted Booking transakcia<br/>SEARCHING + snapshot + audit"]
@@ -218,11 +208,10 @@ Expiry, decline, cancellation, konflikty, explicitná recovery a platobné recei
 
 | Hranica | Zdroj implementácie a konfiguračná podmienka | Čo sa tým nepotvrdzuje |
 |---|---|---|
-| Server routing | [PricingConfiguration](../../backend/src/main/java/eu/taxido/backend/pricing/infrastructure/PricingConfiguration.java) vyberá DISABLED / GOOGLE; versionovaný default je DISABLED | Nefunguje automaticky iba prítomnosťou Google adaptéra; coverage, credentials a live kvalita sa overujú samostatne |
+| Server routing | [PricingConfiguration](../../backend/src/main/java/eu/taxido/backend/pricing/infrastructure/PricingConfiguration.java) vyberá DISABLED / GOOGLE; versionovaný default je DISABLED | Nefunguje automaticky iba prítomnosťou Google adaptéra; credentials a live kvalita sa overujú samostatne |
 | Dispatch road ETA | [AutomaticDispatchConfiguration](../../backend/src/main/java/eu/taxido/backend/dispatch/infrastructure/AutomaticDispatchConfiguration.java), [settings](../../backend/src/main/java/eu/taxido/backend/dispatch/application/AutomaticDispatchSettings.java) a [worker settings](../../backend/src/main/java/eu/taxido/backend/dispatch/application/AutomaticOrchestrationSettings.java): automatika aj worker predvolene OFF | Google Routes Matrix nie je klientská navigácia; syntetický Matrix test nemeria živú premávku |
 | Klientské mapy/Places/nav | [Web map config](../../web/src/features/route/map-config.ts), Customer [composition root](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/app/CustomerApplication.kt), [Driver Google adaptér](../../mobile/driver-android/app/src/main/java/eu/taxido/mobile/core/navigation/google/GoogleDriverNavigationEngine.kt) | Inicializácia SDK, existencia kľúča alebo viewportu nie je live guidance ani fyzická GPS verifikácia |
 | Google OIDC | [GoogleOidcConfiguration](../../backend/src/main/java/eu/taxido/backend/identity/infrastructure/GoogleOidcConfiguration.java) a Identity web API; versionovane vypnuté | Webová federácia nie je dôkaz Android Google loginu ani správne nasadeného callbacku |
-| FCM | [PushConfiguration](../../backend/src/main/java/eu/taxido/backend/notifications/infrastructure/PushConfiguration.java), [FcmHttpProvider](../../backend/src/main/java/eu/taxido/backend/notifications/infrastructure/FcmHttpProvider.java), Driver AndroidPush; serverové registration/send defaults OFF | Provider acceptance nie je doručenie/otvorenie. Registrácia, prostredie/APK identita a oprávnenia musia súhlasiť; Customer push sa nepredpokladá |
 | SMTP | [IdentityEmailDispatcher](../../backend/src/main/java/eu/taxido/backend/identity/infrastructure/IdentityEmailDispatcher.java): doručovanie predvolene OFF; claim/queue commit pred SMTP | Mailpit je lokálny sink bez relaya, nie živá doručiteľnosť |
 | GoPay v3 HTTP klient | [GoPayConfiguration](../../backend/src/main/java/eu/taxido/backend/payments/infrastructure/GoPayConfiguration.java), [GoPayPaymentGateway](../../backend/src/main/java/eu/taxido/backend/payments/infrastructure/GoPayPaymentGateway.java) | Implementovaný durable checkout/worker/callback, predvolene OFF. Fixné Sandbox/Production URL a oddelené credentials; historické V40 A nie je aktuálny V41 runtime ani produkčná aktivácia. |
 
@@ -243,7 +232,7 @@ Serverové secrets sa neprenášajú do klientskych mapových konfigurácií. S�
   Manuálny dispatch spúšťa celý balík. CI produkuje identifikovateľný backend JAR a debug APK.
   Fyzické/live gates a [provider-OFF staging CD](../operations/staging-deployment.md#manuálny-staging-cd-po-samostatnej-autorizácii)
   sa spúšťajú samostatne. [Git workflow](../development/workflow.md).
-- Testcontainers DB, routing/Matrix/FCM/GoPay loopback fixtures a historický testový demo adapter sú rozlíšené testovacie alebo simulačné vstupy.
+- Testcontainers DB, routing/Matrix/GoPay loopback fixtures a historický testový demo adapter sú rozlíšené testovacie alebo simulačné vstupy.
   Historický HTTPS customer tok používa reálne Spring/PostgreSQL vrstvy so syntetickými providermi a Driver HTTP klientom;
   nie je náhradou dvoch fyzických APK. V DOC-03A sa tieto služby ani fixtures nespúšťali.
 
@@ -253,7 +242,7 @@ Serverové secrets sa neprenášajú do klientskych mapových konfigurácií. S�
   ale bežný composition root ho nezapína; Driver ride tracking je debug/UAT opt-in s release OFF.
 - Stav nasadenia, verejný mobilný ingress, živí provideri, fyzické zariadenia, vizuálny súhlas a release GO
   sa nedajú odvodiť zo zdrojových adaptérov ani z hosted backend/web PASS. Ich gate vlastní STATUS.
-- Live PSP a Customer push sa z GoPay/mock E2E a Driver push implementácie nesmú domyslieť.
+- Live PSP sa z GoPay/mock E2E nesmie domyslieť. Push notifikácie systém nemá; zatvorená appka ponuku neoznámi.
   [Produktové rozhodnutie](../product/mobile-product-architecture.md) drží KMP/iOS ON HOLD;
   [navigation boundary](../operations/google-navigation.md) opisuje rozhranie, nie hotovú alternatívu Google.
 - OpenAPI producent zostáva samostatná téma. ADR register vlastní index a konceptuálny ERD dátový model; nejde o generovaný API/DDL katalóg.

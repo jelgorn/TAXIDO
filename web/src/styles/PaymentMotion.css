@@ -7,29 +7,29 @@
 
 .tax.customer-experience .quote-checkout .btn.gateway-opening:disabled {
   justify-content:center;gap:8px;cursor:progress;opacity:1;
-  background:var(--primary);color:var(--primary-foreground);border-color:var(--primary);
+  background:var(--brand);color:var(--on-brand);border-color:var(--brand);
 }
 .tax.customer-experience .quote-checkout .btn.gateway-opening:disabled:hover {
-  background:var(--primary-hover);border-color:var(--primary-hover);
+  background:var(--brand-hover);border-color:var(--brand-hover);
 }
 .flow-spinner { display:block;width:68px;height:68px;animation:flow-spin 1.05s linear infinite; }
 .gateway-opening .flow-spinner { flex:none;width:18px;height:18px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation-duration:.78s; }
 
-.tax.customer-experience .shell:has(.payment-focus) { padding-block:0;position:relative; }
-.tax.customer-experience .shell:has(.payment-focus) header {
-  position:absolute;inset:0 0 auto;justify-content:center;border:0;background:none;box-shadow:none;padding-block:24px;
-}
-.tax.customer-experience .shell:has(.payment-focus) header > :not(.logo),
-.tax.customer-experience .shell:has(.payment-focus) footer { display:none; }
+
+
+.site:has(.payment-focus) header { position:absolute;inset:0 0 auto;border:0;background:none; }
+.site:has(.payment-focus) header>.wrap { justify-content:center; }
+.site:has(.payment-focus) :is(header nav,.tools,footer) { display:none; }
+.tax main:has(.payment-focus) { padding:0; }
 .tax .payment-focus { display:grid;place-items:center;min-height:100svh;padding-block:120px; }
 .tax .payment-center { text-align:center;display:grid;justify-items:center;gap:12px;width:min(100%,390px);animation:flow-enter .22s ease-out; }
-.tax .payment-center h1 { font-size:clamp(26px,5vw,36px);line-height:1.15;letter-spacing:-.04em;margin:16px 0 0;text-wrap:balance; }
+.tax .payment-center h1 { font-size:clamp(26px,5vw,36px);line-height:1.1;letter-spacing:-.055em;margin:16px 0 0;text-wrap:balance; }
 .tax .payment-center p { margin:0;color:var(--mute);line-height:1.55;min-height:3.1em;font-size:16px;text-wrap:balance; }
 .tax .payment-assist { height:0;display:grid;justify-items:center;align-content:start;gap:8px;color:var(--mute); }
 .tax .payment-assist small { font-size:12px; }
 
 .tax .driver-search { display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,390px);gap:20px;margin-block:20px;animation:flow-enter .22s ease-out; }
-.tax .pickup-view { position:relative;display:grid;min-height:clamp(480px,65svh,740px);background:var(--surface-raised);border-radius:20px;overflow:hidden; }
+.tax .pickup-view { position:relative;display:grid;min-height:clamp(480px,65svh,740px);background:var(--surface-raised);border-radius:22px;overflow:hidden; }
 .tax .pickup-view p { margin:auto;text-align:center;padding:16px;color:var(--foreground);font-size:14px; }
 .tax .pickup-map,.tax .pickup-map>[role=region],.tax .pickup-map>p { position:absolute;inset:0; }
 .tax .map-skeleton::before { content:"";display:block;width:120px;height:12px;border-radius:10px;background:var(--line);margin:0 auto 12px; }
@@ -40,15 +40,14 @@
 }
 .pickup-pulse::before { content:"";position:absolute;inset:-6px;border-radius:50%;background:var(--brand);animation:flow-pulse 2.2s ease-out infinite; }
 .tax.customer-experience .panel.search-panel { margin:0;align-self:start;padding:24px;width:100%;max-width:none; }
-.tax .search-panel h1 { font-size:clamp(25px,3vw,30px);letter-spacing:-.04em;line-height:1.2;margin:0;text-wrap:balance; }
+.tax .search-panel h1 { font-size:clamp(25px,3vw,30px);letter-spacing:-.055em;line-height:1.1;margin:0;text-wrap:balance; }
 .tax .search-track { height:5px;border-radius:6px;overflow:hidden;background:var(--line);margin-top:16px; }
 .search-track::after { content:"";display:block;width:34%;height:100%;background:var(--brand);border-radius:inherit;animation:flow-sweep 1.75s ease-in-out infinite; }
 .tax .search-panel .ride-stop-list { margin-block:22px; }
 .tax .search-route-note { font-size:14px;color:var(--mute);margin-block:20px; }
 .tax .driver-search:has(.pickup-view > p:not(.map-skeleton),.pickup-error) { grid-template-columns:minmax(0,460px);justify-content:center;gap:0; }
-.tax .driver-search .pickup-view:has(> p:not(.map-skeleton),.pickup-error) { min-height:72px;border-radius:18px 18px 0 0; }
-.tax.customer-experience .pickup-view:has(> p:not(.map-skeleton),.pickup-error) + .search-panel { border-radius:0 0 18px 18px; }
-.tax.customer-experience .search-panel details summary { list-style-position:inside; }
+.tax .driver-search .pickup-view:has(> p:not(.map-skeleton),.pickup-error) { min-height:72px;border-radius:22px 22px 0 0; }
+.tax.customer-experience .pickup-view:has(> p:not(.map-skeleton),.pickup-error) + .search-panel { border-radius:0 0 22px 22px; }
 .tax .search-fare,.tax .search-actions { display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);padding-top:12px;flex-wrap:wrap; }
 .tax .search-fare strong { font-size:22px;letter-spacing:-.035em;margin-left:auto; }
 .tax .search-fare img { width:72px;height:auto; }
@@ -62,17 +61,15 @@
 .ride-skeleton i:last-child { width:60%; }
 .ride-skeleton i,.map-skeleton::before { animation:flow-shimmer .9s ease-in-out infinite alternate; }
 @media (max-width:899px) {
-  .tax .shell:has(.driver-search) { min-height:100dvh;display:flex;flex-direction:column; }
-  .tax .shell:has(.driver-search) main { flex:1;display:flex;flex-direction:column; }
-  .tax .driver-search { flex:1;grid-template-columns:minmax(0,1fr);grid-template-rows:1fr auto;gap:0;margin:0 -16px; }
+  .site>.tax:has(.driver-search),.tax .shell:has(.driver-search),.tax .shell:has(.driver-search) main { display:flex;flex-direction:column;flex:1; }
+  .tax .shell:has(.driver-search) { width:100%; }
+  .tax main:has(.driver-search) { padding:0; }
+  .tax .driver-search { flex:1;grid-template-columns:minmax(0,1fr);grid-template-rows:1fr auto;gap:0;margin:0; }
   .tax .driver-search:has(.pickup-view > p:not(.map-skeleton),.pickup-error) { flex:none;grid-template-rows:auto auto;margin:12px 0; }
   .tax .pickup-view { min-height:150px;border-radius:0; }
   .tax.customer-experience .panel.search-panel { padding:16px 16px max(6px,env(safe-area-inset-bottom));border-radius:0;max-height:max(300px,58dvh);overflow-y:auto; }
   .tax .search-panel .ride-stop-list { margin-block:16px; }
   .tax .search-fare img { width:56px; }
-}
-@media (min-width:768px) and (max-width:899px) {
-  .tax .driver-search { margin-inline:-24px; }
 }
 @media (prefers-reduced-motion:reduce) {
   .tax .flow-spinner,.tax .payment-center,.tax .driver-search,.search-track::after,.pickup-pulse::before,.ride-skeleton i,.map-skeleton::before { animation:none; }

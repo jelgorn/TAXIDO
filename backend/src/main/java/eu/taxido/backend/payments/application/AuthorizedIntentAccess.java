@@ -22,5 +22,4 @@ public class AuthorizedIntentAccess {
         return new Authorization(i.id(),i.authorized(),i.reference());
     }
     public record Authorization(UUID intentId,java.time.Instant authorizedAt,UUID reference) { }
-    public void requireCashQuoteAvailable(UUID quote) {if(repository.conflictingQuote(quote))throw new PaymentException(HttpStatus.CONFLICT,"CARD_INTENT_UNRESOLVED","Resolve the existing card intent before changing payment method.");}
 }

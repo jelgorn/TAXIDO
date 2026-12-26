@@ -22,8 +22,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
-import eu.taxido.backend.notifications.application.PushEvents;
-import eu.taxido.backend.notifications.application.PushEventType;
 
 /** Durable consent and provider evidence, without impersonating a customer's live browser session. */
 @Service
@@ -32,12 +30,10 @@ public class GoPayLifecycle {
     private final PaymentIntentRepository intents;private final GoPayOperationRepository operations;
     private final IdentityAccountAccess accounts;private final GoPayPaymentGateway gateway;private final GoPayConfiguration config;
     private final BookingService bookings;private final eu.taxido.backend.bookings.application.BookingPaymentAccess bookingReads;private final PaymentRepository records;private final TransactionTemplate transactions;private final Clock clock;
-    private final PushEvents push;
     private volatile boolean stopping;
     public GoPayLifecycle(PaymentIntentRepository intents,GoPayOperationRepository operations,IdentityAccountAccess accounts,
-            GoPayPaymentGateway gateway,GoPayConfiguration config,BookingService bookings,eu.taxido.backend.bookings.application.BookingPaymentAccess bookingReads,PaymentRepository records,TransactionTemplate transactions,Clock clock,PushEvents push) {
+            GoPayPaymentGateway gateway,GoPayConfiguration config,BookingService bookings,eu.taxido.backend.bookings.application.BookingPaymentAccess bookingReads,PaymentRepository records,TransactionTemplate transactions,Clock clock) {
         this.intents=intents;this.operations=operations;this.accounts=accounts;this.gateway=gateway;this.config=config;this.bookings=bookings;this.bookingReads=bookingReads;this.records=records;this.transactions=transactions;this.clock=clock;
-        this.push=push;
     }
     private record Work(Intent intent,Provider provider,Operation operation,String email,ReviewRequest review) {
         @Override public String toString() {return "GoPayWork[redacted]";}
@@ -78,8 +74,22 @@ public class GoPayLifecycle {
             if(pollingStopped())return 0;
             transactions.executeWithoutResult(tx->{var i=intents.byId(id).orElseThrow();accounts.lockExistingAccount(i.owner());lockBooking(id);intents.own(id,i.owner(),true);operations.provider(id,true);operations.status(id,0);});
         }
+        for(var candidate:operations.lateStatuses(config.environment(),config.merchantGoId(),16)) {
+            if(pollingStopped())return 0;
+            transactions.executeWithoutResult(tx->{lockIntent(candidate);operations.lateStatus(candidate.intent());});
+        }
+        for(var candidate:operations.undeliveredCheckouts(now(),16)) {
+            if(pollingStopped())return 0;
+            transactions.executeWithoutResult(tx->{
+                var i=lockIntent(candidate);
+                // The CREATE stays in REVIEW; only the customer stops waiting for a checkout that can no longer be opened.
+                if(!i.status().equals("UNKNOWN") || operations.provider(i.id(),false).paymentId()!=null
+                        || operations.queuedReview(i.id()).isPresent())return;
+                intents.change(i,"EXPIRED",null,null,null,null);intents.event(i,"EXPIRE",null,i.key(),now());
+            });
+        }
         if(pollingStopped())return 0;
-        int count=0;
+        int count=0;RuntimeException failed=null;
         for(var candidate:operations.candidates(16)) {
             if(pollingStopped())break;
             Work work=transactions.execute(tx->{
@@ -101,6 +111,8 @@ public class GoPayLifecycle {
                         && !operations.stagingOperationApproved(i.id(),op.kind(),op.cents())) {
                     operations.review(op,"STAGING_NOT_APPROVED",true);operations.disposition(i.id(),"REVIEW");return null;
                 }
+                // Verified evidence, such as a refund made in the GoPay portal, can overtake the queued mutation.
+                if(confirmed(p,op.kind())) {operations.finish(op,"FINISHED");return null;}
                 if(!java.util.Set.of("CREATE","STATUS").contains(op.kind()) && !eligible(i,p,op)) {
                     operations.review(op,"INELIGIBLE",true);return null;
                 }
@@ -124,9 +136,18 @@ public class GoPayLifecycle {
             });
             if(work==null)continue;
             count++;
-            execute(work);
+            // One payment that cannot be finished must not hold back the others.
+            try {execute(work);}
+            catch(RuntimeException failure) {if(failed==null)failed=failure;}
         }
+        if(failed!=null)throw failed;
         return count;
+    }
+    private Intent lockIntent(GoPayOperationRepository.Candidate candidate) {
+        accounts.lockExistingAccount(candidate.owner());lockBooking(candidate.intent());
+        var i=intents.own(candidate.intent(),candidate.owner(),true).orElseThrow();
+        operations.provider(i.id(),true);
+        return i;
     }
     public record RecoveryReview(UUID requestId,UUID operationId,String outcome,UUID observationId) { }
     @Transactional
@@ -224,7 +245,8 @@ public class GoPayLifecycle {
                     else operations.finishStatus(op,false);
                 } else if(confirmed(p,op.kind())) {
                     operations.finish(op,"FINISHED");
-                } else if(notSent && !invalidPreflight && op.attempts()<3)operations.retryNotSent(op);
+                } else if(notSent && !invalidPreflight
+                        && op.attempts()<(op.kind().equals("CREATE")?3:GoPayOperationRepository.UNSENT_ATTEMPTS))operations.retryNotSent(op);
                 else if(notSent && op.kind().equals("CREATE") && p.paymentId()==null && i.status().equals("UNKNOWN")) {
                     operations.failNotSent(op,invalidPreflight?"PREFLIGHT_VALIDATION":"NOT_SENT_EXHAUSTED");
                     intents.change(i,"REJECTED",null,null,null,null);
@@ -273,7 +295,7 @@ public class GoPayLifecycle {
                 finishFinancialWork(work,i,p,null);
                 return false;
             }
-            if(!op.kind().equals("STATUS") || i.booking()!=null || p.authorized()!=null && i.status().equals("EXPIRED")) {
+            if(!op.kind().equals("STATUS") || i.booking()!=null || p.authorized()!=null && closedWithoutBooking(i)) {
                 financialResult(work,i,p,receipt,response,observation,at);return false;
             }
             if(i.status().equals("AUTHORIZED") && response.state()!=GoPayPaymentGateway.State.AUTHORIZED) {
@@ -286,10 +308,13 @@ public class GoPayLifecycle {
             }
             Instant authorized=p.authorized();String disposition=p.disposition();
             if(response.state()==GoPayPaymentGateway.State.AUTHORIZED && authorized==null)authorized=at;
-            if(response.state()==GoPayPaymentGateway.State.PAID)disposition="REVIEW";
+            if(java.util.Set.of(GoPayPaymentGateway.State.PAID,GoPayPaymentGateway.State.REFUNDED,
+                    GoPayPaymentGateway.State.PARTIALLY_REFUNDED).contains(response.state()))disposition="REVIEW";
             else if(disposition.equals("REVIEW") && java.util.Set.of(GoPayPaymentGateway.State.AUTHORIZED,
                     GoPayPaymentGateway.State.CANCELED,GoPayPaymentGateway.State.TIMEOUTED).contains(response.state()))disposition="OPEN";
             operations.verified(p,response,observation,at,authorized,null,null,0,disposition);
+            // Late evidence for a checkout that was already closed: the hold cannot become a ride any more.
+            if(authorized!=null && closedWithoutBooking(i))voidRequired(i,p.cents());
             if(i.status().equals("UNKNOWN")) {
                 String status=response.state()==GoPayPaymentGateway.State.AUTHORIZED?(at.isBefore(i.expires()) && accounts.isActiveCustomer(i.owner())?"AUTHORIZED":"EXPIRED"):
                         response.state()==GoPayPaymentGateway.State.CANCELED || response.state()==GoPayPaymentGateway.State.TIMEOUTED?"REJECTED":"UNKNOWN";
@@ -315,10 +340,13 @@ public class GoPayLifecycle {
         if(p.paymentId()==null || p.authorized()==null)return false;
         if(op.kind().equals("VOID"))return p.captured()==null && p.voided()==null && !"PAID".equals(p.state())
                 && !operations.capturePending(i.id())
-                && (i.booking()==null && i.status().equals("EXPIRED") || i.booking()!=null && java.util.Set.of("CANCELLED","EXPIRED","ABORTED").contains(bookingReads.read(i.booking(),null,false).status()));
+                && (closedWithoutBooking(i) || i.booking()!=null && java.util.Set.of("CANCELLED","EXPIRED","ABORTED").contains(bookingReads.read(i.booking(),null,false).status()));
         if(i.booking()==null || !bookingReads.read(i.booking(),null,false).status().equals("COMPLETED"))return false;
         if(op.kind().equals("CAPTURE"))return p.captured()==null && p.voided()==null && now().isBefore(i.created().plusSeconds(4*86400));
         return op.kind().equals("REFUND") && p.captured()!=null && p.refunded()==0 && op.actor()!=null && op.approval()!=null;
+    }
+    private static boolean closedWithoutBooking(Intent i) {
+        return i.booking()==null && java.util.Set.of("EXPIRED","REJECTED").contains(i.status());
     }
     private PaymentView lockReceipt(Intent i) {
         return i.booking()==null?null:records.find(i.booking(),true).orElseThrow();
@@ -361,14 +389,18 @@ public class GoPayLifecycle {
                 refunded=p.cents();record="REFUNDED";
             }
         }
+        // Refunded outside TAXIDO: the observation itself is the evidence, no refund is requested here.
+        if(mutation==null && result.state()==GoPayPaymentGateway.State.REFUNDED && captured!=null && refunded==0) {
+            refunded=p.cents();record="REFUNDED";mutation=observation;
+        }
         if(record!=null)disposition="OPEN";
-        else if(result.state()==GoPayPaymentGateway.State.PARTIALLY_REFUNDED || result.state()==GoPayPaymentGateway.State.PAID && captured==null)disposition="REVIEW";
+        else if(!(kind!=null && confirmed(p,kind)) && (captured==null || result.state()==GoPayPaymentGateway.State.PARTIALLY_REFUNDED)
+                && !java.util.Set.of(GoPayPaymentGateway.State.CREATED,GoPayPaymentGateway.State.PAYMENT_METHOD_CHOSEN,
+                    GoPayPaymentGateway.State.AUTHORIZED).contains(result.state()))disposition="REVIEW";
         operations.verified(p,result,observation,at,p.authorized(),captured,voided,refunded,disposition);
         if(record!=null && receipt!=null) {
             if(!records.financial(receipt,record,i.owner(),mutation,at))
                 throw new IllegalStateException("Verified GoPay effect cannot advance receipt");
-            if(record.equals("CAPTURED") || record.equals("VOIDED"))
-                push.customerRide(PushEventType.valueOf(record),i.booking(),i.owner(),at);
         } else restoreCapture(i,p,receipt,at);
         finishFinancialWork(work,i,p,record!=null || kind!=null && confirmed(p,kind)?kind:null);
     }

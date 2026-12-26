@@ -29,6 +29,10 @@ fun googleKey(variant: String): String {
 }
 // Automated test tasks must never carry a live Google key; they run through test.ps1 with -Ptaxido.synthetic=true.
 val automatedTestRequested = gradle.startParameter.taskNames.any { Regex("(?i)unittest|androidtest|^connected").containsMatchIn(it) }
+// Support is e-mail only. The address is in gradle.properties; a build without one hides the contact action.
+val supportEmail = providers.gradleProperty("taxido.support.email").getOrElse("").trim().also {
+    require(it.isEmpty() || it.matches(Regex("[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"))) { "Invalid support e-mail" }
+}
 val authLinkHost = local.getProperty("taxido.auth.linkHost", "sandbox.taxido.eu").also {
     require(it.matches(Regex("[a-z0-9]+([.-][a-z0-9]+)*\\.[a-z]{2,}"))) { "Invalid auth link host" }
 }
@@ -45,6 +49,7 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "AUTH_LINK_HOST", "\"$authLinkHost\"")
+        buildConfigField("String", "SUPPORT_EMAIL", "\"$supportEmail\"")
         manifestPlaceholders["authLinkHost"] = authLinkHost
         manifestPlaceholders["customerNetworkConfig"] = "@xml/network_security_config"
     }
@@ -57,11 +62,10 @@ android {
             // It therefore follows rideTracking unless the account-only mode is requested explicitly.
             val trackingSse = providers.gradleProperty("taxido.uat.customerTrackingSse").orNull
                 ?: (providers.gradleProperty("taxido.uat.customerSse").orNull == "true" &&
-                    providers.gradleProperty("taxido.uat.rideTracking").orNull == "true").toString()
+                    providers.gradleProperty("taxido.uat.rideTracking").orNull != "false").toString()
             buildConfigField("boolean", "CUSTOMER_TRACKING_SSE_ENABLED", (trackingSse == "true").toString())
             buildConfigField("boolean", "CUSTOMER_SSE_ENABLED", (providers.gradleProperty("taxido.uat.customerSse").orNull == "true").toString())
-            buildConfigField("boolean", "RIDE_TRACKING_ENABLED", (providers.gradleProperty("taxido.uat.rideTracking").orNull == "true").toString())
-            buildConfigField("boolean", "CONTROLLED_PUSH", (providers.gradleProperty("taxido.uat.push").orNull == "true").toString())
+            buildConfigField("boolean", "RIDE_TRACKING_ENABLED", (providers.gradleProperty("taxido.uat.rideTracking").orNull != "false").toString())
             if (synthetic) manifestPlaceholders["customerNetworkConfig"] = "@xml/synthetic_network_security_config"
             // Manual debug builds use the live Maps/Places key from ignored local.properties (taxido.debug.google.enabled=true).
             val debugGoogleKey = if (synthetic) "" else googleKey("debug")
@@ -70,20 +74,15 @@ android {
             }
             buildConfigField("String", "GOOGLE_KEY", "\"$debugGoogleKey\"")
             manifestPlaceholders["customerGoogleKey"] = debugGoogleKey
-            for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))
-                buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.debug.firebase.$key", if (key == "environment") "test" else ""))
         }
         release {
             buildConfigField("boolean", "LOCAL_MEASUREMENT", "false")
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.release.baseUrl"))
             buildConfigField("boolean", "CUSTOMER_SSE_ENABLED", "false")
             buildConfigField("boolean", "CUSTOMER_TRACKING_SSE_ENABLED", "false")
-            buildConfigField("boolean", "RIDE_TRACKING_ENABLED", "false")
-            buildConfigField("boolean", "CONTROLLED_PUSH", "false")
+            buildConfigField("boolean", "RIDE_TRACKING_ENABLED", "true")
             buildConfigField("String", "GOOGLE_KEY", "\"${googleKey("release")}\"")
             manifestPlaceholders["customerGoogleKey"] = googleKey("release")
-            for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))
-                buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.release.firebase.$key"))
             // Unsigned: Customer production signing is configured independently outside Git.
             isMinifyEnabled = true
             isShrinkResources = true
@@ -107,7 +106,8 @@ android {
             buildConfigField("boolean", "LOCAL_MEASUREMENT", "true")
             for ((field, property) in listOf("CUSTOMER_SSE_ENABLED" to "customerSse", "CUSTOMER_TRACKING_SSE_ENABLED" to "customerTrackingSse",
                     "RIDE_TRACKING_ENABLED" to "rideTracking"))
-                buildConfigField("boolean", field, (providers.gradleProperty("taxido.uat.$property").orNull == "true").toString())
+                buildConfigField("boolean", field, providers.gradleProperty("taxido.uat.$property").orNull
+                    ?: (property == "rideTracking").toString())
             manifestPlaceholders["customerNetworkConfig"] = "@xml/synthetic_network_security_config"
         }
     }
@@ -131,7 +131,6 @@ dependencies {
     implementation(libs.maps.compose)
     implementation(libs.maps)
     implementation(libs.places)
-    implementation(libs.firebase.messaging)
     constraints {
         implementation("androidx.datastore:datastore-preferences:1.2.1")
     }

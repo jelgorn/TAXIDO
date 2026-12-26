@@ -49,7 +49,7 @@ class RestCompatibilityTest {
             assertWire(mapper, "payment-intent", new PaymentIntentView(
                     UUID.fromString("20000000-0000-4000-8000-000000000001"),
                     UUID.fromString("20000000-0000-4000-8000-000000000002"),
-                    "CARD", "GOPAY", new BigDecimal("18.45"), "EUR", "UNKNOWN",
+                    "GOPAY", new BigDecimal("18.45"), "EUR", "UNKNOWN",
                     Instant.parse("2026-11-26T12:00:00Z"), Instant.parse("2026-11-26T12:15:00Z"),
                     null, null, 2, null, "SANDBOX", null, false));
         });

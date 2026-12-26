@@ -68,7 +68,6 @@ class RideCompletionIntegrationTest {
     private static final String PASSWORD="Booking-integration-password",APP_PASSWORD=UUID.randomUUID().toString(),MIGRATION_PASSWORD=UUID.randomUUID().toString();
     private static final String API="/api/v1/bookings",TARIFFS="/api/v1/admin/pricing/tariffs";
     private static final GoogleRoutesMock ROUTING=new GoogleRoutesMock();
-    private static Path coverage;
     private static Flyway flyway;
     @Container static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("taxido_dispatch_test").withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
@@ -78,16 +77,11 @@ class RideCompletionIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("15").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(55);
-        coverage=Files.createTempDirectory(Path.of("target").toAbsolutePath(),"booking-test-").resolve("coverage.json");
-        Files.writeString(coverage,"""
-                {"approvalReference":"ISOLATED_BOOKING_TEST","cells":[{"regionCode":"TEST","municipalityCode":"TEST_CITY",
-                "minLatitude":48,"maxLatitude":49,"minLongitude":17,"maxLongitude":18}]}
-                """);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(62);
         registry.add("taxido.dispatch.offers.enabled",()->true);registry.add("taxido.dispatch.automatic.enabled",()->true);registry.add("taxido.dispatch.automatic.provider",()->"DISABLED");registry.add("taxido.dispatch.offers.batch-size",()->2);
         registry.add("taxido.bookings.search.enabled",()->true);registry.add("taxido.bookings.search.timeout",()->"PT10M");
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
-        ROUTING.configure(registry,coverage);
+        ROUTING.configure(registry);
     }
     @Autowired private eu.taxido.backend.payments.application.GoPayLifecycle goPayWorker;
     @Autowired private JdbcTemplate runtime;
@@ -120,7 +114,6 @@ class RideCompletionIntegrationTest {
         org.mockito.Mockito.doAnswer(invocation->clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS)).when(offerClock).now();
         migration=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD));
         migration.execute("TRUNCATE taxido.pricing_tariff_version CASCADE");migration.execute("TRUNCATE taxido.identity_account CASCADE");migration.execute("TRUNCATE taxido.identity_rate_limit");
-        migration.update("UPDATE taxido.google_billing_policy SET approved_scope='taxido-test' WHERE approved_scope IS NULL");
         ROUTING.reset();jar.clear();clock.now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);String hash=passwords.encode(PASSWORD);
         admin=seed("admin@example.test","ADMIN",hash);customer=seed("customer@example.test","CUSTOMER",hash);other=seed("other@example.test","CUSTOMER",hash);driver=seed("driver@example.test","DRIVER",hash);
         for(Actor actor:List.of(customer,other)) assertThat(post("/api/v1/customers/me",Map.of("firstName","Test","lastName","Customer","phoneNumber","+421900123456"),actor,null).statusCode()).isEqualTo(201);
@@ -136,7 +129,7 @@ class RideCompletionIntegrationTest {
         acceptedOffer=offer().offerId();assertThat(accept(acceptedOffer,driver).statusCode()).isEqualTo(200);
         clock.now=clock.now.plusSeconds(5);assertThat(arrive(driver).statusCode()).isEqualTo(200);clock.now=clock.now.plusSeconds(7);assertThat(start(driver).statusCode()).isEqualTo(200);clock.now=clock.now.plusSeconds(11);
     }
-    @AfterAll static void stop() throws Exception {ROUTING.close();if(coverage!=null) {Files.deleteIfExists(coverage);Files.deleteIfExists(coverage.getParent());}}
+    @AfterAll static void stop() throws Exception {ROUTING.close();}
 
     @Test void isolatedQuoteToCompletionReleasesCapacityPreservesSnapshotsAndDoesNotRecordPayment() throws Exception {
         String original=snapshot(),price=quoteSnapshot(),assignmentBefore=assignment();var reservation=offers.ownReservation(UUID.fromString(bookingId),driverId).orElseThrow();var arrived=arrivalTime();var started=startedTime();
@@ -267,17 +260,10 @@ class RideCompletionIntegrationTest {
             else{var first=pool.submit(swap);assertThat(entered.await(10,TimeUnit.SECONDS)).isTrue();var next=pool.submit(()->complete(driver));try{awaitBlockedBy(pid.get());}finally{release.countDown();}first.get(10,TimeUnit.SECONDS);assertThat(next.get(10,TimeUnit.SECONDS).statusCode()).isEqualTo(200);}
         }finally{release.countDown();}assertCompleted();assertThat(drivers.dispatchCandidate(driverId).vehicleId()).isEqualTo(replacement);assertThat(tree(complete(driver)).get("vehicleId").asString()).isEqualTo(vehicleId.toString());
     }
-    @Test void fleetChangeMayCommitWhileCompletionHoldsRideLocksWithoutInvertingFleetGate() throws Exception {
-        String fleetId=attachFleet();var entered=new CountDownLatch(1);var release=new CountDownLatch(1);var pid=new java.util.concurrent.atomic.AtomicInteger();holdComplete(entered,release,pid);
-        try(var pool=Executors.newSingleThreadExecutor()) {
-            var first=pool.submit(()->complete(driver));assertThat(entered.await(10,TimeUnit.SECONDS)).isTrue();try{assertThat(post("/api/v1/admin/fleets/"+fleetId+"/activity",Map.of("active",false,"reason","Isolated test"),admin,null).statusCode()).isEqualTo(200);}finally{release.countDown();}assertThat(first.get(10,TimeUnit.SECONDS).statusCode()).isEqualTo(200);
-        }finally{release.countDown();}assertCompleted();assertThat(complete(driver).statusCode()).isEqualTo(200);
-    }
-    @Test void completionDoesNotWaitForFleetExclusiveGateOrRestoreFleetEligibility() throws Exception {
-        String fleetId=attachFleet();assertThat(post("/api/v1/admin/fleets/"+fleetId+"/activity",Map.of("active",false,"reason","Isolated test"),admin,null).statusCode()).isEqualTo(200);
+    @Test void completionDoesNotWaitForExclusiveContextGate() throws Exception {
         try(var connection=java.sql.DriverManager.getConnection(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)) {
             connection.setAutoCommit(false);try(var statement=connection.prepareStatement("SELECT pg_advisory_xact_lock(?)")){statement.setLong(1,812442901376L);statement.execute();}try{assertThat(complete(driver).statusCode()).isEqualTo(200);}finally{connection.rollback();}
-        }assertCompleted();assertThat(drivers.dispatchCandidate(driverId).eligible()).isFalse();
+        }assertCompleted();
     }
     @ParameterizedTest @ValueSource(strings={"release","bookingAudit","dispatchAudit"})
     void anyWriteFailureRollsBackBookingReleaseAndBothAudits(String operation) throws Exception {
@@ -334,7 +320,7 @@ class RideCompletionIntegrationTest {
         assertThat(complete(driver).statusCode()).isEqualTo(200);var original=completedTime();clock.now=clock.now.plusSeconds(601);assertThat(bookings.expireDueBatch()).isZero();assertThat(dispatch.reconcileBatch()).isZero();assertThat(post(API+"/"+bookingId+"/cancel",Map.of(),customer,null).statusCode()).isEqualTo(409);assertThat(start(driver).statusCode()).isEqualTo(404);assertThat(arrive(driver).statusCode()).isEqualTo(404);assertThat(completedTime()).isEqualTo(original);assertCompleted();
     }
     @Test void v16RejectsPartialReleasePartialCompletionAndMutableHistoryAtCommit() throws Exception {
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("70");assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("77");assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();
         for(String sql:List.of("UPDATE taxido.booking SET status='COMPLETED'","UPDATE taxido.booking SET status='COMPLETED',completed_at='infinity'","UPDATE taxido.booking SET status='COMPLETED',completed_at=started_at-interval '1 second'","UPDATE taxido.booking SET status='COMPLETED',completed_at=started_at","UPDATE taxido.dispatch_capacity_reservation SET status='RELEASED',released_at=created_at","UPDATE taxido.dispatch_capacity_reservation SET status='RELEASED',released_at=created_at,release_reason='RIDE_COMPLETED'","UPDATE taxido.booking SET started_at=started_at+interval '1 second'","UPDATE taxido.booking SET arrived_at=arrived_at+interval '1 second'"))assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         assertThatThrownBy(()->runtime.execute("INSERT INTO taxido.booking(id,customer_id,owner_account_id,quote_id,status,payment_method,created_at,contact_name,contact_phone,tariff_version_id,vehicle_category,currency,net_total,vat_total,gross_total,quote_snapshot) SELECT gen_random_uuid(),customer_id,owner_account_id,quote_id,'COMPLETED',payment_method,created_at,contact_name,contact_phone,tariff_version_id,vehicle_category,currency,net_total,vat_total,gross_total,quote_snapshot FROM taxido.booking"))
                 .isInstanceOf(DataAccessException.class).hasMessageContaining("Completion requires a server timestamp");
@@ -474,10 +460,6 @@ class RideCompletionIntegrationTest {
         var principal=identities.authenticate(tokens.hash(admin.token()),clock.now).orElseThrow();org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(principal,null,List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN"))));
         try{drivers.setOnline(id,true);}finally{org.springframework.security.core.context.SecurityContextHolder.clearContext();}return id;
     }
-    private String fleet()throws Exception{var result=post("/api/v1/admin/fleets",Map.of("name","Isolated test fleet"),admin,null);assertThat(result.statusCode()).isEqualTo(201);String id=tree(result).get("fleetId").asString();assertThat(post("/api/v1/admin/fleets/"+id+"/activity",Map.of("active",true),admin,null).statusCode()).isEqualTo(200);return id;}
-    private String attachFleet()throws Exception {
-        assertThat(post("/api/v1/admin/drivers/"+driverId+"/vehicle-assignments/current/end",null,admin,null).statusCode()).isEqualTo(204);String id=fleet();assertThat(post("/api/v1/admin/fleets/"+id+"/drivers",Map.of("driverId",driverId),admin,null).statusCode()).isEqualTo(201);assertThat(post("/api/v1/admin/fleets/"+id+"/vehicles",Map.of("vehicleId",vehicleId),admin,null).statusCode()).isEqualTo(201);assertThat(post("/api/v1/admin/drivers/"+driverId+"/vehicle-assignments",Map.of("vehicleId",vehicleId),admin,null).statusCode()).isEqualTo(201);return id;
-    }
     private void invalidate(String cause)throws Exception {
         if(cause.equals("account"))migration.update("UPDATE taxido.identity_account SET state='DISABLED' WHERE id=?",driver.id());
         if(cause.equals("role"))migration.update("DELETE FROM taxido.identity_account_role WHERE account_id=?",driver.id());
@@ -491,7 +473,6 @@ class RideCompletionIntegrationTest {
     private DataAccessResourceFailureException failure() {return new DataAccessResourceFailureException("sensitive dispatch SQL");}
     private int count(String table) {return runtime.queryForObject("SELECT count(*) FROM taxido."+table,Integer.class);}
     private String key() {return UUID.randomUUID().toString();}
-    private Map<String,Object> body(String q) {return Map.of("quoteId",q,"paymentMethod","CASH");}
     private String createQuote(Actor actor,boolean stops) throws Exception {
         var input=new HashMap<String,Object>();input.put("pickup",Map.of("latitude",48.1,"longitude",17.1));input.put("dropoff",Map.of("latitude",48.4,"longitude",17.4));input.put("serviceType","TAXI");input.put("vehicleCategory","ECONOMY");
         var response=post("/api/v1/quotes",input,actor,null);assertThat(response.statusCode()).isEqualTo(201);return tree(response).get("quoteId").asString();

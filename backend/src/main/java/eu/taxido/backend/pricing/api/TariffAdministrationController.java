@@ -42,7 +42,7 @@ class TariffAdministrationController {
     private ResponseEntity<TariffVersion> ok(TariffVersion value) {return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(value);}
     record Draft(@Min(1) long versionNumber,@Pattern(regexp="[A-Z0-9_-]{1,32}") String regionCode,
                  @NotNull @Pattern(regexp="TAXI") String serviceType,
-                 @NotNull @Pattern(regexp="ECONOMY|BUSINESS|FIRST_CLASS|XX7") String vehicleCategory,
+                 @NotNull @Pattern(regexp="ECONOMY|BUSINESS|FIRST_CLASS|XXL") String vehicleCategory,
                  @NotNull @Pattern(regexp="EUR") String currency,
                  @NotNull @DecimalMin("0") @Digits(integer=8,fraction=4) BigDecimal perKmNet,
                  @NotNull @DecimalMin("0") @Digits(integer=8,fraction=4) BigDecimal outsidePerKmNet,

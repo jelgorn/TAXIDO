@@ -61,10 +61,10 @@ import java.time.format.DateTimeFormatter
 /** Approved WebP vehicle photos (same set as the web picker). */
 @DrawableRes
 fun VehicleCategory.rideOptionImage(): Int = when (this) {
-    VehicleCategory.ECONOMY -> R.drawable.vehicle_comfort_v2
+    VehicleCategory.ECONOMY -> R.drawable.vehicle_economy_v2
     VehicleCategory.BUSINESS -> R.drawable.vehicle_business_v2
     VehicleCategory.FIRST_CLASS -> R.drawable.vehicle_first_class_v2
-    VehicleCategory.XX7 -> R.drawable.vehicle_xxl_v2
+    VehicleCategory.XXL -> R.drawable.vehicle_xxl_v2
 }
 
 private val validityFormat = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault())

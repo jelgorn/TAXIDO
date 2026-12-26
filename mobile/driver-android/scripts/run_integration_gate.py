@@ -1,4 +1,4 @@
-"""I21/MD01: disposable Spring/PostgreSQL, current APK and emulator; no live providers or captures."""
+"""Driver device gates: disposable Spring/PostgreSQL, current APK and emulator; no live providers or captures."""
 import argparse
 import csv
 import hashlib
@@ -25,9 +25,8 @@ BUILD_CONFIG = 'generated/source/buildConfig/debug/eu/taxido/mobile/BuildConfig.
 APK_IDENTITIES = ((APP, 'debug'), (APP + '.test', 'debugAndroidTest'))
 TEST_RUNNER = 'androidx.test.runner.AndroidJUnitRunner'
 CONFIG_FIELDS = {'DEBUG', 'APPLICATION_ID', 'BUILD_TYPE', 'VERSION_CODE', 'VERSION_NAME', 'API_BASE_URL',
-                 'NAVIGATION_API_KEY', 'PUSH_APIKEY', 'PUSH_APPID', 'PUSH_ENVIRONMENT', 'PUSH_PROJECTID',
-                 'PUSH_SENDERID', 'RIDE_TRACKING_ENABLED', 'DRIVER_SSE_ENABLED', 'ADAPTIVE_GPS_ENABLED',
-                 'TRACKING_GRANT_ENABLED', 'PLACE_NAMES', 'LOCAL_MEASUREMENT'}
+                 'NAVIGATION_API_KEY', 'RIDE_TRACKING_ENABLED', 'DRIVER_SSE_ENABLED', 'ADAPTIVE_GPS_ENABLED',
+                 'TRACKING_GRANT_ENABLED', 'PLACE_NAMES', 'LOCAL_MEASUREMENT', 'WEB_BASE_URL'}
 ANDROID_ATTR = '{http://schemas.android.com/apk/res/android}'
 
 
@@ -75,8 +74,7 @@ def config_fields(text, packaged=False):
 
 def isolated_config(values, navigation_key="", ride_tracking=False):
     expected = dict(DEBUG=True, APPLICATION_ID=APP, BUILD_TYPE='debug', API_BASE_URL=ORIGIN,
-                    NAVIGATION_API_KEY=navigation_key, PUSH_APIKEY='', PUSH_APPID='', PUSH_ENVIRONMENT='test',
-                    PUSH_PROJECTID='', PUSH_SENDERID='', RIDE_TRACKING_ENABLED=ride_tracking,
+                    NAVIGATION_API_KEY=navigation_key, RIDE_TRACKING_ENABLED=ride_tracking,
                     DRIVER_SSE_ENABLED=False, ADAPTIVE_GPS_ENABLED=False, TRACKING_GRANT_ENABLED=False,
                     PLACE_NAMES=bool(navigation_key), LOCAL_MEASUREMENT=True)
     for field, value in expected.items():
@@ -123,8 +121,7 @@ def inspect_built_apks(destination, sdk, command, snapshot, navigation_key=""):
     values = config_fields(source)
     isolated_config(values, navigation_key)
     analyzer = sdk / 'cmdline-tools/latest/bin' / ('apkanalyzer.bat' if os.name == 'nt' else 'apkanalyzer')
-    aapt = sdk / 'build-tools/36.0.0' / ('aapt2.exe' if os.name == 'nt' else 'aapt2')
-    if not analyzer.is_file() or not aapt.is_file():
+    if not analyzer.is_file():
         raise RuntimeError('Android SDK APK inspection tools are missing')
     packaged = config_fields(command([str(analyzer), 'dex', 'code', '--class', 'eu.taxido.mobile.BuildConfig', str(apks[0])]).decode('utf-8'), packaged=True)
     isolated_config(packaged, navigation_key)
@@ -144,18 +141,13 @@ def inspect_built_apks(destination, sdk, command, snapshot, navigation_key=""):
             if document.get(ANDROID_ATTR + 'versionCode') != str(values['VERSION_CODE']) or document.get(ANDROID_ATTR + 'versionName') != values['VERSION_NAME']:
                 raise RuntimeError('APK version and BuildConfig disagree')
             entries = applications[0].findall('meta-data')
-            for name, expected in (('com.google.android.geo.API_KEY', navigation_key), ('firebase_messaging_auto_init_enabled', 'false'),
-                                   ('firebase_analytics_collection_enabled', 'false')):
-                matches = [e for e in entries if e.get(ANDROID_ATTR + 'name') == name]
-                if len(matches) != 1 or matches[0].get(ANDROID_ATTR + 'value') != expected:
-                    raise RuntimeError('Unsafe provider manifest metadata: ' + name)
+            matches = [e for e in entries if e.get(ANDROID_ATTR + 'name') == 'com.google.android.geo.API_KEY']
+            if len(matches) != 1 or matches[0].get(ANDROID_ATTR + 'value') != navigation_key:
+                raise RuntimeError('Unsafe provider manifest metadata: com.google.android.geo.API_KEY')
         else:
             runners = document.findall('instrumentation')
             if len(runners) != 1 or runners[0].get(ANDROID_ATTR + 'targetPackage') != APP or runners[0].get(ANDROID_ATTR + 'name') != TEST_RUNNER:
                 raise RuntimeError('Wrong AndroidTest APK target or runner')
-    resources = command([str(aapt), 'dump', 'resources', str(apks[0])]).decode('utf-8')
-    if re.search(r'\bstring/google_app_id\b', resources):
-        raise RuntimeError('Packaged Firebase automatic initialization resource is forbidden')
     unchanged_artifacts(snapshot)
     return {name: snapshot[root / name] for name in APK_FILES}
 
@@ -227,8 +219,8 @@ def validate_full_app_fixture(fixture):
                         for k, limit in (('latitude', 90), ('longitude', 180))) for p in route)):
             raise RuntimeError('Approved simulated route must contain two finite WGS84 points')
     identity = fixture.get('identity', {})
-    if type(identity.get('migration')) is not int or identity['migration'] != 70:
-        raise RuntimeError('Full-app requires validated V70 database provenance')
+    if type(identity.get('migration')) is not int or identity['migration'] != 77:
+        raise RuntimeError('Full-app requires validated V77 database provenance')
     if (fixture.get('backend') != 'http://127.0.0.1:18160' or fixture.get('control') != 'http://127.0.0.1:18161'
             or fixture.get('controlledCard') != 'TEST_CLASSPATH_ONLY_NO_HOSTED_CHECKOUT'
             or identity.get('driverId') != fixture['driverId']
@@ -251,8 +243,8 @@ def main(args):
                      or os.environ.get('TAXIDO_FULL_APP_E2E') != 'confirm-isolated-controlled-card-only'):
         raise RuntimeError('Start FULL-APP-E2E-01 through the isolated HTTPS launcher')
     if full_demo and (not args.fixture_file or not getattr(args, 'demo_node', None) or not getattr(args, 'demo_web', None)
-                      or args.test_class or args.recover_lost_accept):
-        raise RuntimeError('Start DEMO-01 through the shared HTTPS launcher')
+                      or args.test_class or args.recover_lost_accept or not interactive):
+        raise RuntimeError('Start interactive DEMO-01 through the shared HTTPS launcher')
     if interactive and not full_demo:
         raise RuntimeError('Interactive mode requires DEMO-01')
     google_navigation = getattr(args, 'google_navigation', False)
@@ -395,20 +387,6 @@ def main(args):
         adb('shell', 'am', 'start', '-W', '-n', APP + '/eu.taxido.mobile.app.MainActivity')
         wait_ui(expected, allow_restored_session)
 
-    def tap_notification(title):
-        adb('shell', 'cmd', 'statusbar', 'expand-notifications')
-        def tap():
-            node = next((n for n in ui_nodes() if n.get('text') == title), None)
-            if node is None:
-                return False
-            bounds = [int(v) for v in re.findall(r'\d+', node.get('bounds', ''))]
-            if len(bounds) != 4:
-                raise RuntimeError('Notification node has no usable bounds')
-            adb('shell', 'input', 'tap', str((bounds[0] + bounds[2]) // 2), str((bounds[1] + bounds[3]) // 2))
-            return True
-        wait_until(tap, 25, 'Required system notification is not reachable')
-        wait_ui('Ste online')
-
     def private(name):
         return adb('exec-out', 'run-as', APP, 'cat', 'no_backup/' + name)
 
@@ -421,7 +399,7 @@ def main(args):
         if len(current) != 1 or not current[0].isdigit():
             raise RuntimeError('Expected exactly one foreground application PID')
         previous = current[0]
-        # UID-scoped SIGKILL preserves notification/PendingIntent state; package force-stop does not.
+        # UID-scoped SIGKILL replaces only the process; package force-stop also stops the package.
         adb('shell', 'run-as', APP, 'kill', '-9', previous)
         wait_until(lambda: subprocess.run(['adb', '-s', args.serial, 'shell', 'test', '-d', '/proc/' + previous],
                                           capture_output=True, timeout=10).returncode == 1,
@@ -449,6 +427,8 @@ def main(args):
         env['TAXIDO_GATE_APP_BUILD'] = str(build_workspace / 'gradle-app')
         started_ns = time.time_ns()
         provider_args = [] if google_navigation else ['-Ptaxido.synthetic=true', '-Ptaxido.synthetic.baseUrl=' + ORIGIN]
+        # The gate measures dispatch alone, so location sharing with the customer is switched off here.
+        provider_args += ['-Ptaxido.uat.rideTracking=false', '-Ptaxido.uat.trackingGrant=false']
         build([str(android_build / 'gradlew.bat'), '-p', str(android_build), ':app:assembleDebug',
                ':app:assembleDebugAndroidTest', '--rerun-tasks', '--init-script',
                str(build_workspace / init_script.name), *provider_args], android_build, 'assemble')
@@ -536,7 +516,7 @@ def main(args):
             if not all(pathlib.Path(p).is_file() for p in dependencies.split(';')):
                 raise RuntimeError('Generated fixture dependency classpath contains missing files')
             phase = 'fixture-startup'
-            fixture_class = {'i21': 'AndroidDriverDeviceFixture', 'md01': 'AndroidPushDeviceFixture',
+            fixture_class = {'i21': 'AndroidDriverDeviceFixture',
                              'earn02': 'AndroidEarningsDeviceFixture',
                              'i22': 'AndroidActiveRideDeviceFixture'}[fixture_group]
             with (output / 'fixture.log').open('wb') as log:
@@ -559,7 +539,7 @@ def main(args):
             if (manifest.resolve() != pathlib.Path(env['TAXIDO_NEXT_AUTH_READY']).resolve()
                     or fixture.get('backend') != 'http://127.0.0.1:18160'
                     or fixture.get('control') != 'http://127.0.0.1:18161'
-                    or env.get('TAXIDO_NEXT_FULL_DEMO') != ('interactive' if interactive else 'yes')):
+                    or env.get('TAXIDO_NEXT_FULL_DEMO') != 'interactive'):
                 raise RuntimeError('Shared DEMO-01 manifest or loopback origin mismatch')
             shared_identity = control('/demo01/identity')
             if persistent_userdata and shared_identity['database'] != 'taxido_demo_local':
@@ -596,9 +576,8 @@ def main(args):
         if not persistent_userdata:
             clear_test_app()
         adb('shell', 'run-as', APP, 'mkdir', '-p', 'no_backup')
-        names = ([] if interactive else ['demo01-test-fixture.json'] if full_demo else
+        names = ([] if interactive else
                  ['earn02-test-fixture.json'] if args.gate == 'earn02' else
-                 ['md01-test-fixture.json'] if args.gate == 'md01' else
                  ['i22-test-fixture.json', 'i20-test-fixture.json'] if args.gate in ('drv02c', 'i22') else
                  ['i21-test-fixture.json', 'i20-test-fixture.json'])
         for name in names:
@@ -673,35 +652,6 @@ def main(args):
             print('Stop: create ' + str(stop_file), flush=True)
             wait_until(stop_file.is_file, 6600, 'Interactive demo reached its local time limit')
             results.append({'scenario': 'interactive-local-stack', 'status': 'PASS', 'identity': shared_identity})
-        elif full_demo:
-            phase = 'shared-browser-and-apk'
-            with (manifest.parent / 'demo01-browser.log').open('wb') as log:
-                browser = subprocess.Popen([args.demo_node, 'node_modules/@playwright/test/cli.js', 'test',
-                    '--config', 'playwright.booking-create.config.ts', '--grep', 'REAL FULL DEMO'],
-                    cwd=args.demo_web, env=env, stdout=log, stderr=subprocess.STDOUT,
-                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
-            instrument('browser-bookings-on-driver-apk',
-                'eu.taxido.mobile.LiveDriverDeviceTest#browserBookingsCompleteAndSettleInActualDriverWorkspace',
-                1, ('-e', 'demo01', 'yes'))
-            browser_exit = browser.wait(timeout=75)
-            if browser_exit:
-                raise RuntimeError('DEMO-01 browser gate failed; inspect protected browser log')
-            proofs = [json.loads(p.read_text(encoding='utf-8')) for p in
-                      (manifest.parent / 'booking-create-browser-results').rglob('demo01-evidence.json')]
-            if ({p['ride']['payment_method'] for p in proofs} != {'CASH', 'CARD'} or len(proofs) != 2
-                    or any(p['identity'] != shared_identity or p['web'] != 'PASS' or p['android'] != 'PASS' for p in proofs)):
-                raise RuntimeError('Both browser/APK proofs must identify the same Spring and PostgreSQL instance')
-            launch('Ste offline')
-            previous = kill_process()
-            launch('Ste offline')
-            current = pids()
-            if len(current) != 1 or current[0] == previous:
-                raise RuntimeError('Driver process replacement was not verified')
-            instrument('persisted-ledger-and-account-switch',
-                'eu.taxido.mobile.LiveDriverDeviceTest#fullDemoRestartAndForeignDriverIsolation',
-                1, ('-e', 'demo01', 'yes'))
-            results.append({'scenario': 'shared-cash-card', 'status': 'PASS', 'browserExitCode': browser_exit,
-                            'oldPid': int(previous), 'newPid': int(current[0]), 'rides': proofs})
         elif args.test_class:
             extra = ('-e', 'drv02aRecovery', 'yes', '-e', 'operation', args.operation) if args.gate == 'drv02c' else ()
             instrument('selected-diagnostic', args.test_class, extra=extra)
@@ -724,7 +674,9 @@ def main(args):
         elif args.gate == 'i21':
             instrument('permission-matrix', 'eu.taxido.mobile.AndroidLocationPermissionDeviceTest', 1)
             for test, count in (('DriverUiDeviceTest', 1), ('LoginUiDeviceTest', 5),
-                                ('SecureStorageDeviceTest', 3), ('DriverScreenDeviceTest', 7)):
+                                ('SecureStorageDeviceTest', 3), ('DriverScreenDeviceTest', 7),
+                                ('NotificationUiDeviceTest', 1),
+                                ('NavigationRecoveryUiDeviceTest#inconsistentWarningRemainsAfterTheTransientFailureIsCleared', 1)):
                 instrument(test, 'eu.taxido.mobile.' + test, count)
             instrument('real-auth', 'eu.taxido.mobile.LiveAuthDeviceTest#realLoginRestartRotationMeLogoutAndAccountBoundary', 1)
             if args.recover_lost_accept:
@@ -808,63 +760,6 @@ def main(args):
                                 inspectorPid=native['inspectorPid'], originalPid=int(original_pid[0]),
                                 ciphertextPreserved=True, bootstrapMutationReplay=False, transport=transport,
                                 serverEvidence=control('/evidence')))
-        else:
-            instrument('notification-ui', 'eu.taxido.mobile.NotificationUiDeviceTest', 1)
-            selector = 'eu.taxido.mobile.PushDeviceTest#isolatedSchedulerPushPermissionTapExpiryAndAccountSwitch'
-            instrument('permission-tap-expiry-account', selector, 1)
-            # Compose's coroutine-test handler cannot attach after Application startup. Only the lifecycle probes attach.
-            launch('Ste online')
-            instrument('prepare-notification-process', 'eu.taxido.mobile.PushDeviceTest#prepareNotificationForActualProcessDeath',
-                       1, ('--no-restart',))
-            phase = 'md01-process-death'
-            before = {name: private(name) for name in ('push.v1', 'push-open.v1')}
-            notifications = adb('shell', 'cmd', 'notification', 'list')
-            original = json.loads(private('md01-recovery.json'))
-            required = [key for key in notifications.splitlines() if APP.encode() in key and
-                        ('|' + original['eventId'] + '|').encode() in key]
-            if len(required) != 1:
-                raise RuntimeError('Required recovery notifications are not present before process death')
-            reads = control('/push/read-count')['count']
-            previous = kill_process()
-            if original['phaseAPid'] != int(previous):
-                raise RuntimeError('Killed PID differs from the completed Phase A assertion owner')
-            after_notifications = adb('shell', 'cmd', 'notification', 'list')
-            if any(key not in after_notifications.splitlines() for key in required):
-                raise RuntimeError('Process termination removed a required system notification')
-            tap_notification('MD01 · opakovaný event')
-            current = pids()
-            if len(current) != 1 or current[0] == previous:
-                raise RuntimeError('System PendingIntent did not start a new application PID')
-            # Production bootstrap withdraws old offer notifications while session ownership is unverified.
-            restored_notifications = adb('shell', 'cmd', 'notification', 'list')
-            if any(key in restored_notifications.splitlines() for key in required):
-                raise RuntimeError('Bootstrap did not withdraw old offer notifications')
-            if reads != control('/push/read-count')['count']:
-                raise RuntimeError('Rejected restored notification selected an offer detail')
-            control('/push/no-post')
-            if any(private(name) != data for name, data in before.items()):
-                raise RuntimeError('Restored notification changed context ciphertext or admission ledger')
-            host = {'oldPid': int(previous), 'newPid': int(current[0]), 'notificationsPreserved': True,
-                    'systemTaps': 1, 'oldNotificationsWithdrawn': True, 'detailReads': reads}
-            adb('shell', '-T', 'run-as', APP, 'sh', '-c', "'cat > no_backup/md01-host-recovery.json'",
-                data=json.dumps(host).encode())
-            instrument('actual-process-recovery', 'eu.taxido.mobile.PushDeviceTest#afterActualProcessDeathContextRemainsBoundToCurrentOwner',
-                       1, ('--no-restart', '-e', 'md01Recovery', 'yes'))
-            inspector = private('md01-recovered-pid').strip().decode()
-            if not inspector.isdigit() or previous == inspector:
-                raise RuntimeError('MD01 recovery did not use a new PID')
-            # Recovery logs out after checking both files in-process; the open ledger must survive logout too.
-            if before['push-open.v1'] != private('push-open.v1'):
-                raise RuntimeError('Rejected recovery taps changed the persisted admission ledger')
-            results.append({'scenario': 'notification-process-death', 'status': 'PASS', 'oldPid': int(previous), 'newPid': int(current[0]),
-                            'inspectorPid': int(inspector),
-                            'systemNotificationsPreserved': True})
-            workspace_selector = 'eu.taxido.mobile.DriverWorkspaceDeviceTest#'
-            focused = ('identicalIntentCannotBeReadmittedAfterAnEpochChange',
-                       'anUncertainPresenceCommandBlocksATapAlreadyBeingVerified',
-                       'syntheticNotificationTapsKeepEveryActiveRideControlAndDeferAnUnfinishedRead')
-            instrument('workspace-regressions-scripted-transport', ','.join(workspace_selector + method for method in focused), 3)
-            instrument('recovery-warning-ui', 'eu.taxido.mobile.NavigationRecoveryUiDeviceTest#inconsistentWarningRemainsAfterTheTransientFailureIsCleared', 1)
         if gps_errors:
             phase = 'gps-feed'
             raise RuntimeError('Synthetic emulator GPS feed failed')
@@ -873,7 +768,7 @@ def main(args):
         if browser:
             logs += (manifest.parent / ('full-app-browser.log' if full_app else 'demo01-browser.log')).read_text(encoding='utf-8', errors='replace')
         if any(fixture[k] in logs for k in ('password', 'controlKey')) or re.search(
-                r'"(?:accessToken|refreshToken|firebaseInstallationId)"\s*:|Bearer\s+[A-Za-z0-9_-]{43}\b|'
+                r'"(?:accessToken|refreshToken)"\s*:|Bearer\s+[A-Za-z0-9_-]{43}\b|'
                 r'Synthetic I2[12]|\+4219000000(?:01|21|22)|(?<![\d.])(?:48\.123[45]|17\.123[45])\d*', logs):
             raise RuntimeError('Device privacy log scan failed (content redacted)')
     except (Exception, KeyboardInterrupt) as error:
@@ -974,7 +869,7 @@ def main(args):
               'installedArtifactVerification': 'PASS' if installed_verified else 'FAIL' if attempts else 'NOT_RUN',
               'quarantine': quarantine,
               'errors': errors, 'cleanupErrors': cleanup_errors,
-              'screenshots': 'OFF', 'liveFirebase': 'NOT_RUN', 'liveGoogle': 'NOT_RUN'}
+              'screenshots': 'OFF', 'liveGoogle': 'NOT_RUN'}
     (output / 'results.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
     if result['status'] != 'PASS':
         details = [e['phase'] + ': ' + e['error'] for e in errors] + cleanup_errors
@@ -984,7 +879,7 @@ def main(args):
 
 def cli():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--gate', required=True, choices=('i21', 'md01', 'drv02c', 'i22', 'earn02', 'demo01', 'fullapp'))
+    parser.add_argument('--gate', required=True, choices=('i21', 'drv02c', 'i22', 'earn02', 'demo01', 'fullapp'))
     parser.add_argument('--interactive', action='store_true')
     parser.add_argument('--google-navigation', action='store_true')
     parser.add_argument('--persistent-userdata')

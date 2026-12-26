@@ -21,7 +21,7 @@ async function fixture(page: Page, logged = true) {
       state.calls++; const headers = await req.allHeaders();
       expect(req.method()).toBe("POST"); expect(url.search).toBe("");
       for (const name of ["cookie", "authorization", "x-xsrf-token"]) expect(headers[name]).toBeUndefined();
-      expect(req.postDataJSON()).toEqual({ pickup: state.pickup, dropoff: { latitude: 48.2, longitude: 17.2 }, stops: [] });
+      expect(req.postDataJSON()).toEqual({ pickup: state.pickup, dropoff: { latitude: 48.2, longitude: 17.2 } });
       const distance = state.distance;
       if (state.pending) await state.pending;
       if (state.network) return route.abort("failed");
@@ -108,7 +108,7 @@ for (const change of ["edit", "clear", "navigation", "logout", "account"]) test(
     } else if (change === "clear") {
       await page.getByRole("button", { name: "Odstrániť cieľ", exact: true }).click();
     } else if (change === "navigation") {
-      await page.getByRole("link", { name: "Pomoc", exact: true }).first().click(); await expect(page).toHaveURL(/pomoc$/); await page.goBack();
+      await page.getByRole("banner").getByRole("link", { name: "Pomoc a podpora", exact: true }).click(); await expect(page).toHaveURL(/pomoc$/); await page.goBack();
     } else {
       state.logged = change === "account"; state.account = "22222222-2222-4222-8222-222222222222";
       await page.evaluate(kind => { const channel = new BroadcastChannel("taxido-web-session"); channel.postMessage(kind); channel.close(); }, change === "logout" ? "logout" : "changed");

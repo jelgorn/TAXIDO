@@ -6,6 +6,7 @@ import eu.taxido.mobile.core.network.AuthException
 import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.feature.driver.*
 import eu.taxido.mobile.feature.offers.DriverCommands
+import eu.taxido.mobile.feature.offers.OfferAnnouncements
 import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -22,7 +23,7 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
     private val environment: () -> LocationStatus? = { null }, revalidationMillis: Long = 5_000,
     private val rideTrackingEnabled: Boolean = false, pipeline: Mutex = Mutex(), mapPreviewEnabled: Boolean = false,
     private val trace: ((String) -> Unit)? = null, private val trackingGrantEnabled: Boolean = false,
-    private val adaptiveGpsEnabled: Boolean = false) {
+    private val adaptiveGpsEnabled: Boolean = false, private val announceOffer: () -> Unit = {}) {
     init { require(revalidationMillis in 5_000..10_000) }
     val coordinator = DriverSessionCoordinator(repository, clock, scope, OfferPollingPolicy(revalidationMillis))
     val location = DriverLocationOwner(source, clock, repository, scope, ::uploadAllowed, pipeline, mapPreviewEnabled,
@@ -51,6 +52,19 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
     private var startingUntil = 0L
     private var closed = false
     var onStop: () -> Unit = {}
+    /** The driver ended sharing on purpose; nothing restarts it until they start it again. */
+    var stoppedByDriver = false
+        private set
+    fun stopByDriver() { stoppedByDriver = true; stop() }
+
+    /** Session lifetime, not the screen's: an offer received in the background is heard too, once. */
+    private val offerJob = scope.launch {
+        val announcements = OfferAnnouncements(clock)
+        coordinator.state.collect { read ->
+            if (coordinator.authority()?.snapshot?.offerEligible == true &&
+                announcements.admit(read.offers?.items.orEmpty())) announceOffer()
+        }
+    }
 
     private val sessionJob = scope.launch(start = CoroutineStart.LAZY) {
         repository.auth.state.collect { session ->
@@ -188,6 +202,7 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
         }
         try { repository.checkSession() } catch (_: AuthException) { stop(ShiftStatus.SESSION_INVALID); return false }
         location.stopConsent()
+        stoppedByDriver = false
         continuousShift = true
         legacyCustomerSharing = !automaticTracking && shareWithCustomer && rideTrackingEnabled
         startTicket()
@@ -414,5 +429,6 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
         stop(ShiftStatus.SESSION_INVALID)
         coordinator.close()
         sessionJob.cancel()
+        offerJob.cancel()
     }
 }

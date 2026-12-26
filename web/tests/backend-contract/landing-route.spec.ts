@@ -10,7 +10,7 @@ async function place(page: Page, index: number, id: string) {
   await input.press("Enter");
 }
 
-for (const logged of [false, true]) test("Landing Places to owned checkout, signed in = " + logged, async ({ page }) => {
+for (const logged of [false, true]) test("Ride entry Places to owned checkout, signed in = " + logged, async ({ page }) => {
   const state = await fixture(page, true);
   state.logged = logged;
   state.temporaryPlaces = true;
@@ -20,7 +20,7 @@ for (const logged of [false, true]) test("Landing Places to owned checkout, sign
     state.logged = true;
     return route.fulfill({ status: 204 });
   });
-  const points = { pickup: { latitude: 48.1234568, longitude: 17.1 }, dropoff: { latitude: 48.2, longitude: 17.1 }, stops: [] };
+  const points = { pickup: { latitude: 48.1234568, longitude: 17.1 }, dropoff: { latitude: 48.2, longitude: 17.1 } };
   const labels = ["slow", "destination"].map(placeId => ({ name: null, formattedAddress: null, placeId, source: "PLACES" }));
   await page.route("**/public/ride-options", route => {
     expect(state.logged).toBe(true);
@@ -37,26 +37,30 @@ for (const logged of [false, true]) test("Landing Places to owned checkout, sign
     Object.assign(quote.route, { provider: "google_test", encodedPolyline: "????" });
     return route.fulfill({ status: 201, json: { ...quote, placesPositions: [0, 1] } });
   });
-  await page.goto("/");
+  await page.goto("/jazda");
   const cta = page.getByRole("button", { name: "Zobraziť ceny" });
-  await expect(cta).toBeDisabled();
+  if (logged) await expect(cta).toHaveCount(0); else await expect(cta).toBeDisabled();
+  const ready = async (complete: boolean) => {
+    if (logged) return expect(page.locator(".ride-offers")).toHaveCount(complete ? 1 : 0);
+    return complete ? expect(cta).toBeEnabled() : expect(cta).toBeDisabled();
+  };
   await page.getByRole("textbox", { name: "Miesto vyzdvihnutia" }).click();
   await place(page, 0, "missing");
   await expect(page.getByText(/Miesto sa nepodarilo potvrdiť/)).toBeVisible();
   await place(page, 0, "slow");
   await place(page, 1, "destination");
-  await expect(cta).toBeDisabled();
+  await ready(false);
   await page.evaluate(() => window.dispatchEvent(new Event("resolve-route-place")));
-  await expect(cta).toBeEnabled();
+  await ready(true);
   await expect(page.locator("gmp-basic-place-autocomplete:visible")).toHaveCount(0);
   await expect(page.locator("gmp-place-details-compact").first()).toHaveCSS("color-scheme", "light");
   await page.evaluate(() => document.documentElement.classList.add("dark"));
   await expect(page.locator("gmp-place-details-compact").first()).toHaveCSS("color-scheme", "dark");
   await page.getByLabel("Upraviť – Cieľ cesty", { exact: true }).click();
-  await expect(cta).toBeDisabled();
+  await ready(false);
   await expect(page.locator("gmp-basic-place-autocomplete").last()).toHaveCSS("color-scheme", "dark");
   await page.getByRole("textbox", { name: "Cieľ cesty" }).press("Escape");
-  await cta.click();
+  if (!logged) await cta.click();
   if (!logged) {
     await expect(page).toHaveURL("/prihlasenie");
     await expect(page.getByText("Po prihlásení pokračujete k výberu vozidla.")).toBeVisible();
@@ -76,7 +80,7 @@ for (const logged of [false, true]) test("Landing Places to owned checkout, sign
       }
     }
   }
-  await expect(page).toHaveURL("/jazda/vyber");
+  await expect(page).toHaveURL(logged ? "/jazda" : "/jazda/vyber");
   await expect(page.locator(".route-form-panel").getByRole("button", { name: "Upraviť – Cieľ cesty" })).toHaveText("Bod podľa adresy");
   await page.getByRole("button", { name: "Vybrať Economy", exact: true }).click();
   await page.getByRole("button", { name: "Pokračovať", exact: true }).click();
@@ -88,11 +92,11 @@ for (const logged of [false, true]) test("Landing Places to owned checkout, sign
   expect(await page.evaluate(() => Reflect.get(window, "__routeGoogle").details)).toEqual(["missing","slow","destination"]);
   expect(state.external).toEqual([]);
 });
-test("Landing map refines a selected address without extra pricing or stale labels", async ({ page }) => {
+test("Ride entry map refines a selected address without extra pricing or stale labels", async ({ page }) => {
   const state = await fixture(page, true);
   state.logged = false;
   state.temporaryPlaces = true;
-  await page.goto("/");
+  await page.goto("/jazda");
   await page.getByRole("textbox", { name: "Miesto vyzdvihnutia" }).click();
   await place(page, 0, "pickup");
   await place(page, 1, "destination");
@@ -113,10 +117,10 @@ test("Landing map refines a selected address without extra pricing or stale labe
   await button("Odstrániť cieľ").click();
   await expect(button("Zobraziť ceny")).toBeDisabled();
 });
-test("Landing recovers from session outage without calling pricing", async ({ page }) => {
+test("Ride entry recovers from session outage without calling pricing", async ({ page }) => {
   const state = await fixture(page, true);
   await page.route("**/web/auth/me", route => route.fulfill({ status: 503, json: { code: "UNAVAILABLE" } }), { times: 1 });
-  await page.goto("/");
+  await page.goto("/jazda");
   await page.getByRole("button", { name: "Obnoviť pripojenie" }).click();
   await expect(page.getByRole("textbox", { name: "Miesto vyzdvihnutia" })).toBeEnabled();
   expect(state.mutations.filter(path => /ride-options|quotes/.test(path))).toEqual([]);

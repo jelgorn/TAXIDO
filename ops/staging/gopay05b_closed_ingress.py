@@ -99,7 +99,7 @@ def verify(session, identities, request):
     if customer["email"] != session["customerEmail"] or "CUSTOMER" not in customer["roles"]:
         raise RuntimeError("Customer identity mismatch")
     methods = value("GET", api + "/payments/methods", 200, owned_headers, name="checkout hard closed")
-    if methods.get("card") is not False or methods.get("cash") is not False or methods.get("provider") != "GOPAY":
+    if methods.get("card") is not False or methods.get("provider") != "GOPAY":
         raise RuntimeError("Checkout is not closed")
     # Ownership uses an existing immutable quote, including an expired historical quote.
     owned = value("GET", api + "/quotes/" + quote, 200, owned_headers, name="existing quote owner read")

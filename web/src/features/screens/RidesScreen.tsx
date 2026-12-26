@@ -33,7 +33,6 @@ function PreviewRidesScreen() {
     setDetail,
     receipt,
     setReceipt,
-    setSupport,
     pastRides,
     selectedTrip,
     selectedRide,
@@ -199,10 +198,7 @@ function PreviewRidesScreen() {
               )}
               <button
                 className="textbtn"
-                onClick={() => {
-                  setSupport(true);
-                  go("help");
-                }}
+                onClick={() => go("help")}
               >
                 Pomoc s touto jazdou →
               </button>

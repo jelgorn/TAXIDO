@@ -6,12 +6,12 @@ import java.time.Instant
 
 /* Pure presentation mapping (no Compose, no resources) so every state is JVM-testable. */
 
-/** Customer-facing names. Backend enums stay unchanged: ECONOMY=Economy, BUSINESS=Business, FIRST_CLASS=First Class, XX7=XXL. */
+/** Customer-facing names of the four backend categories. */
 fun VehicleCategory.rideOptionName(): String = when (this) {
     VehicleCategory.ECONOMY -> "Economy"
     VehicleCategory.BUSINESS -> "Business"
     VehicleCategory.FIRST_CLASS -> "First Class"
-    VehicleCategory.XX7 -> "XXL"
+    VehicleCategory.XXL -> "XXL"
 }
 
 /** Descriptive text only (same wording as the approved web picker); no capacity, model or ETA claims. */
@@ -19,7 +19,7 @@ fun VehicleCategory.rideOptionDescription(): String = when (this) {
     VehicleCategory.ECONOMY -> "Pohodlná jazda na každý deň"
     VehicleCategory.BUSINESS -> "Keď chcete cestovať vo vyššej triede"
     VehicleCategory.FIRST_CLASS -> "Najvyššia trieda vozidla"
-    VehicleCategory.XX7 -> "Spolu aj s väčšou batožinou"
+    VehicleCategory.XXL -> "Spolu aj s väčšou batožinou"
 }
 
 /** The only way money is shown: "12,50 €" with a non-breaking space; amounts have at most two decimals by contract. */
@@ -82,7 +82,6 @@ fun RideOptionsFailure.text(): String = when (this) {
     RideOptionsFailure.ESTIMATES_DISABLED -> "Prehľad cien teraz nie je dostupný."
     RideOptionsFailure.RATE_LIMITED -> "Príliš veľa pokusov. Počkajte chvíľu a skúste to znova."
     RideOptionsFailure.ROUTE_NOT_FOUND -> "Nenašla sa overená cestná trasa. Skontrolujte miesto nástupu a cieľ."
-    RideOptionsFailure.OUTSIDE_COVERAGE -> "Niektoré miesto je mimo oblasti, kde TAXIDO jazdí."
     RideOptionsFailure.POINT_SOURCE_UNSUPPORTED -> "Miesto z vyhľadávania tu zatiaľ nie je dostupné. Vymažte ho krížikom a vyberte bod priamo na mape alebo použite polohu zariadenia."
     RideOptionsFailure.REJECTED -> "Ceny pre túto trasu sa nepodarilo vypočítať. Skontrolujte miesta a skúste to znova."
     RideOptionsFailure.INVALID_RESPONSE -> "Ceny sa nepodarilo overiť. Skúste to znova."

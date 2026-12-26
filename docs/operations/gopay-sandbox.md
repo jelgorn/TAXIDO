@@ -11,7 +11,7 @@
 ## Aktuálny stav a stop podmienky
 
 - GoPay transport, worker aj checkout sú predvolene **OFF**. Lokálna príprava nepovoľuje živé GoPay,
-  Google, FCM, produkčné PKI, CAPTURE ani release. Produkčný checkout tento runbook nepodporuje.
+  Google, produkčné PKI, CAPTURE ani release. Produkčný checkout tento runbook nepodporuje.
 - **Živé OWNED quote sú blokované (#69).** Pre syntetické overenie použi offline CARD.
 - Scenáre A/B (V40) sú vyradené (#127): nové finančné session sa nimi nezakladajú. Ostáva recovery a
   zatvorenie ingressu pre existujúce journaly ([detail](#gopay-04a-isolated-local-osrm-proposal-and-scenario-a-approval-gates)).
@@ -47,6 +47,24 @@ Preflight žiada OAuth scope `payment-all` a číta platobné nástroje pre GoID
 capture, void ani refundu. Exit 2 znamená chýbajúce credentials, 1 iné zlyhanie. OAuth 400/401
 nerozlíši zlý secret od nesprávneho prostredia. Pred každým testom navyše znovu over kontrakt
 notifikácií a preautorizácie v [dokumentácii GoPay](https://doc.gopay.com/).
+
+## Nastavenia GoPay účtu (checklist)
+
+Sandbox a produkcia majú samostatné GoID, Client ID a Client Secret. Pre každé prostredie over:
+
+1. E-shop (GoID) prijíma **EUR** a platobný nástroj **PAYMENT_CARD** s 3D Secure.
+2. API prístup má scope `payment-all` (create, status, capture, void, refund).
+3. **Predautorizácia** je povolená. V Sandboxe je predvolene zapnutá, v produkcii ju zapína technická podpora GoPay
+   ([podmienky](https://help.gopay.com/en/knowledge-base/integration-of-payment-gateway/integration-of-payment-gateway-1/pre-authorized-payments)).
+   Rezervácia platí 4 dni.
+4. Plný capture, void-authorization a plný refund sú povolené pre daný GoID. Čiastočný capture TAXIDO nepoužíva.
+5. Return URL `https://<origin>/platba/navrat` a notification URL
+   `https://<origin>/api/v1/payments/gopay/notifications` sú verejné HTTPS na rovnakom origine; notifikácia je GET bez prihlásenia.
+6. Do prostredia patria iba jeho credentials cez existujúci secret store; `TAXIDO_GOPAY_PRODUCTION_APPROVED=false`, kým
+   produkciu neschváli vlastník.
+7. Testovacie karty a výsledok podľa sumy (centy `00` úspech, `04` zamietnutie) uvádza
+   [GoPay](https://help.gopay.com/en/knowledge-base/integration-of-payment-gateway/integration-of-payment-gateway-1/testing-payments-in-the-sandbox).
+   Cenu určuje server, preto na schválený beh vyber trasu s vhodnou sumou.
 
 ## Konfigurácia
 
@@ -270,8 +288,8 @@ drain gate; operácia, audit a spotrebovaná rezervácia ostávajú.
    neposiela finančnú mutáciu. Neskorá platná autorizácia ide existujúcimi pravidlami bookingu a
    expirácie.
 
-Automatický STATUS končí po šiestich claimoch alebo keď sa do trojminútového rozpočtu nezmestí ďalšie
-čítanie. Známe ID v callbacku môže vyvolať jedno overené čítanie za minútu.
+Rýchly automatický STATUS končí po šiestich claimoch alebo keď sa do trojminútového rozpočtu nezmestí ďalšie
+čítanie. Potom worker 14 dní od vytvorenia intentu pokračuje pomalými čítaniami (15 s až 1 h podľa veku). Známe ID v callbacku môže vyvolať jedno overené čítanie za minútu.
 [Architektúra](../architecture/web-payment-intent-lifecycle.md#txd-005006-durable-recovery).
 
 ## Neisté operácie a monitoring
@@ -280,7 +298,7 @@ Metriky (na ingresse ich obmedz): `taxido.gopay.unknown.creates`, `pending.mutat
 `expiring.holds`, `stuck.authorizations`, `oldest.pending.seconds`, `worker.errors`. Alarmuj dlho pred
 konzervatívnym deadline capture (vytvorenie intentu + 4 dni); `expiring.holds` počíta posledných 6 h.
 
-- **CREATE neznámy, bez provider ID:** zmraz intent v REVIEW. V GoPay portáli alebo cez podporu hľadaj
+- **CREATE neznámy, bez provider ID:** operácia ostáva v REVIEW; zákazníka uvoľní expirácia quote, lebo hosted URL nedostal. V GoPay portáli alebo cez podporu hľadaj
   podľa UUID intentu; over obchodníka, prostredie, sumu, menu a existenciu holdu. Nový CREATE nie.
   Hold rieš schváleným postupom GoPay a zaznamenaj referenciu podpory. Neupravuj provider fakty,
   nevymýšľaj observácie a neresetuj UNKNOWN na READY.
@@ -290,6 +308,8 @@ konzervatívnym deadline capture (vytvorenie intentu + 4 dni); `expiring.holds` 
 - **Stratená odpoveď COMPLETE:** prečítaj pôvodný booking a platbu; capture už môže byť zaradený.
 - **Zlyhaný binding:** autorizáciu zachovaj, worker znova overí stav a spôsobilosť; expirovaný alebo
   neplatný quote sa kompenzuje, neoživuje.
+- **Úplný refund v GoPay portáli:** po overenom REFUNDED sa účtenka a zárobok zmenia na REFUNDED bez nového POST.
+  Overenie spustí notifikácia; bez nej ho worker nájde pri dennej kontrole zaúčtovaných platieb (14 dní od vytvorenia).
 - **Neočakávaný PAID alebo čiastočný refund:** REVIEW a schválený obchodný postup; nevytváraj booking,
   zárobok ani payout na zakrytie rozdielu.
 - **Uviaznutý hold pred dokončením jazdy** potrebuje schválený cancel/void; refund po capture je
@@ -331,8 +351,7 @@ k aktuálnej schéme.
   `Run-GoPaySandboxTunnel.ps1 -Action Stop -RunDirectory <dir>`. Guard odmietne zastavenie pri
   otvorenej platbe, holde, nedokončenej operácii, REVIEW alebo nedostupnom dôkaze; vtedy ponechaj
   connector, worker, operátorský prístup a DB. Po journale beh nikdy neopakuj.
-- Merané návrhy pre OSRM cestu (nie schválenie): [coverage](../../backend/config/gopay-04a-coverage.draft.json),
-  [route](../../backend/config/gopay-04a-route.draft.json) (1 376,2 m / 217,7 s),
+- Merané návrhy pre OSRM cestu (nie schválenie): [route](../../backend/config/gopay-04a-route.draft.json) (1 376,2 m / 217,7 s),
   [tarifa](../../backend/config/gopay-04a-tariff.draft.json). Compose pre lokálny OSRM už v checkoute
   nie je ([historická verzia](https://github.com/jelgorn/TAXIDO/blob/60762a0241516de28c579eb96ce648c832ee3963/ops/staging/compose.gopay-osrm.yaml)).
   Staging preflight pripúšťa len routing `DISABLED` alebo `GOOGLE`; platené Google volania potrebujú

@@ -102,7 +102,7 @@ class BookingListIntegrationTest {
         owner.update("UPDATE taxido.booking_stop SET position=2 WHERE booking_id=? AND kind='DROPOFF'",v62Active);
         assertThat(latest.migrate().migrationsExecuted).isOne();
         latest.validate();
-        assertThat(upgrade.target("latest").load().migrate().migrationsExecuted).isEqualTo(7);
+        assertThat(upgrade.target("latest").load().migrate().migrationsExecuted).isEqualTo(14);
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
         registry.add("taxido.pricing.routing.provider",()->"DISABLED");registry.add("taxido.identity.delivery-enabled",()->false);
     }
@@ -161,7 +161,7 @@ class BookingListIntegrationTest {
         UUID id=insertCurrent(a.id(),CREATED);var response=list("",a);var item=tree(response).get("items").get(0);
         assertThat(item.get("bookingId").asString()).isEqualTo(id.toString());assertThat(item.get("status").asString()).isEqualTo("SEARCHING");
         assertThat(item.get("grossTotal").asDecimal()).isEqualByComparingTo("1.23");
-        assertThat(mapper.convertValue(item,Map.class).keySet()).containsExactlyInAnyOrder("bookingId","quoteId","status","createdAt","paymentMethod","vehicleCategory","currency","grossTotal","stops");
+        assertThat(mapper.convertValue(item,Map.class).keySet()).containsExactlyInAnyOrder("bookingId","quoteId","status","createdAt","vehicleCategory","currency","grossTotal","stops");
         assertThat(response.body()).doesNotContain("contact","phone","latitude","longitude","snapshot","driverId");
         owner.update("DELETE FROM taxido.customer_profile WHERE account_id=?",b.id());
         assertThat(tree(list("",b)).get("items").size()).isZero();
@@ -253,7 +253,7 @@ class BookingListIntegrationTest {
         owner.execute("ANALYZE taxido.booking");var plan=new StringBuilder();
         for(boolean continuation:List.of(false,true)) {
             var args=new ArrayList<Object>();args.add(a.id());
-            String sql="EXPLAIN (ANALYZE,BUFFERS) SELECT id,quote_id,status,created_at,payment_method,vehicle_category,currency,gross_total FROM taxido.booking WHERE owner_account_id=? AND status IN ('SEARCHING','ASSIGNED','ARRIVED','IN_PROGRESS')";
+            String sql="EXPLAIN (ANALYZE,BUFFERS) SELECT id,quote_id,status,created_at,vehicle_category,currency,gross_total FROM taxido.booking WHERE owner_account_id=? AND status IN ('SEARCHING','ASSIGNED','ARRIVED','IN_PROGRESS')";
             if(continuation) {sql+=" AND (created_at,id)<(?,?)";args.add(ts(cursor.createdAt()));args.add(cursor.bookingId());}
             sql+=" ORDER BY created_at DESC,id DESC LIMIT ?";args.add(21);
             String text=String.join("\n",owner.query(sql,(rs,row)->rs.getString(1),args.toArray()));

@@ -138,6 +138,8 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
                 Text(detail.status.receiptTitle(), fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.Black,
                     modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite })
                 if (detail.abortedByDriver) Text("Vodič ukončil jazdu pred jej začatím.", fontSize = 16.sp)
+                if (detail.status == BookingStatus.ABORTED && detail.startedAt != null)
+                    Text("Jazda bola predčasne ukončená pre problém počas cesty.", fontSize = 16.sp)
                 Text(detail.createdAt.display(), color = LocalTaxidoColors.current.mutedForeground, fontSize = 14.sp,
                     modifier = Modifier.padding(top = 7.dp, bottom = 20.dp))
                 TaxidoFormFeedback(state.failure?.message(), TaxidoFeedbackTone.ERROR)

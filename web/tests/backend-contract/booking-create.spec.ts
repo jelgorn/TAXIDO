@@ -36,7 +36,7 @@ for (const mapEnabled of [false, true]) {
         await accept(page);
         await page.evaluate(scheme => document.documentElement.classList.toggle("dark", scheme === "dark"), colorScheme);
         await expect(page.locator("body")).toHaveCSS("background-color",
-          colorScheme === "dark" ? "rgb(17, 17, 17)" : "rgb(250, 250, 250)");
+          colorScheme === "dark" ? "rgb(17, 17, 17)" : "rgb(255, 255, 255)");
         expect(mapBootstraps).toBe(mapEnabled ? 1 : 0);
         const metrics = page.locator(".checkout-distance");
         await expect(metrics).toContainText("96,783 km");
@@ -72,7 +72,7 @@ for (const mapEnabled of [false, true]) {
   }
 }
 
-const verifying = (page: Page) => page.getByRole("heading", { name: "Overujeme platbu", exact: true });
+const verifying = (page: Page) => page.getByRole("heading", { name: "Overujeme rezerváciu platby", exact: true });
 const searching = (page: Page) => page.getByRole("heading", { name: "Hľadáme vodiča", exact: true });
 const detailUrl = /\/moje-jazdy\/[0-9a-f-]{36}$/;
 const create = (page: Page) => page.getByRole("button",{name:"Pokračovať k platbe",exact:true});
@@ -143,27 +143,27 @@ test("BOOKING FIXTURE unresolved recovery blocks a replacement intent across nav
   expect(s.posts).toBe(1);expect(s.keys).toEqual([key]);
 });
 
-for(const width of [390,768,1440])test('PAYMENT FIXTURE method choice, durable CARD binding and status at '+width,async({page})=>{
- const s=await fixture(page);s.cardEnabled=true;s.method='CARD';await page.setViewportSize({width,height:900});await accept(page);
+for(const width of [390,768,1440])test('PAYMENT FIXTURE durable CARD binding and status at '+width,async({page})=>{
+ const s=await fixture(page);s.cardEnabled=true;await page.setViewportSize({width,height:900});await accept(page);
  await expect(page.getByRole('radio', { name: 'Platba kartou' })).toBeChecked();expect(s.posts).toBe(0);
  await page.getByRole('button',{name:'Pokračovať k platbe',exact:true}).click();await expect(searching(page)).toBeVisible();expect(s.posts).toBe(1);
- await expect(page).toHaveURL(detailUrl);await expect(page.getByRole("group",{name:"Stav platby"}).getByRole("status")).toHaveText("SANDBOX · Suma je rezervovaná na karte.");
+ await expect(page).toHaveURL(detailUrl);await expect(page.getByRole("group",{name:"Stav platby"}).getByRole("status")).toHaveText("SANDBOX · Suma rezervovaná.");
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);expect((await new AxeBuilder({page}).include('main').analyze()).violations).toEqual([]);
 });
-test('PAYMENT FIXTURE lost CARD acknowledgement retains the original method and key until GET recovers it',async({page})=>{
+test('PAYMENT FIXTURE lost CARD acknowledgement retains the original intent key until GET recovers it',async({page})=>{
  const s=await fixture(page);s.lose=true;s.hideReads=true;
  await page.clock.install();await accept(page);await expect(page.getByRole('radio',{name:'Platba kartou'})).toBeChecked();
  await create(page).click();await expect(verifying(page)).toBeVisible();await expect.poll(()=>s.intentReads).toBe(1);
  const pending=await page.evaluate(key=>JSON.parse(sessionStorage.getItem(key)!).records[0], RECOVERY_KEY);
- expect(pending.paymentMethod).toBe('CARD');expect(pending.idempotencyKey).toBe(s.keys[0]);
+ expect(pending.idempotencyKey).toBe(s.keys[0]);
  s.hideReads=false;await page.reload();await expect(searching(page)).toBeVisible();expect(s.keys).toEqual([pending.idempotencyKey]);
 });
 test('PAYMENT FIXTURE private capability off never offers usable CARD',async({page})=>{
  const s=await fixture(page);s.cardEnabled=false;await accept(page);const card=page.getByRole('radio', { name: 'Platba kartou' });await expect(card).toBeDisabled();await expect(card).not.toBeChecked();await expect(create(page)).toHaveCount(0);await expect(page.getByText("Platba kartou momentálne nie je dostupná.",{exact:false})).toBeVisible();expect(s.posts).toBe(0);
- await expect(page.locator("main")).not.toContainText("Hotovosť");await expect(page.getByRole("button",{name:"Hotovosť · nedostupná",exact:true})).toHaveCount(0);expect(s.posts).toBe(0);
+ expect(s.posts).toBe(0);
 });
 
-for(const [status,message] of [["REJECTED","Platba sa nepodarila."],["UNKNOWN","Overujeme platbu"],["EXPIRED","Platnosť platby vypršala."]] as const)test('PAYMENT INTENT '+status+' has no Booking before server confirmation',async({page})=>{
+for(const [status,message] of [["REJECTED","Platba zamietnutá."],["UNKNOWN","Overujeme rezerváciu platby"],["EXPIRED","Platnosť platby vypršala."]] as const)test('PAYMENT INTENT '+status+' has no Booking before server confirmation',async({page})=>{
  const s=await fixture(page);s.intentStatus=status;await page.clock.install();await accept(page);await expect(page.getByRole("radio")).toBeChecked();await create(page).click();
  await expect(page.getByText(message,{exact:true})).toBeVisible();
  await expect(page.getByText("Číslo objednávky",{exact:true})).toHaveCount(0);
@@ -186,13 +186,13 @@ test("GOPAY CONTRACT opens the validated gateway automatically and ignores forge
  expect(s.created).toBe(false);expect(s.posts).toBe(1);
 });
 
-for(const [status,label] of [["AUTHORIZED","Suma je rezervovaná na karte."],["CAPTURED","Platba bola zaúčtovaná."],["VOIDED","Rezervácia sumy bola zrušená."],["REFUNDED","Platba bola vrátená."],["RECONCILIATION_REQUIRED","Stav platby sa ešte overuje."],["UNSETTLED","Čakáme na potvrdenie platby."],["DEMO_SUCCEEDED","Ukážková platba · bez úhrady"],["UNKNOWN","Výsledok platby je zatiaľ neznámy."],["DEMO_REJECTED","Ukážková platba bola zamietnutá."],["DEMO_AUTHORIZED","Ukážková autorizácia · bez úhrady"]])test('PAYMENT UI FIXTURE '+status+' is truthful',async({page})=>{
+for(const [status,label] of [["AUTHORIZED","Suma rezervovaná."],["CAPTURED","Platba úspešná."],["VOIDED","Rezervácia sumy bola zrušená."],["REFUNDED","Platba bola vrátená."],["RECONCILIATION_REQUIRED","Výsledok platby sa zatiaľ overuje."],["UNSETTLED","Čakáme na potvrdenie platby."],["DEMO_SUCCEEDED","Ukážková platba · bez úhrady"],["UNKNOWN","Výsledok platby je zatiaľ neznámy."],["DEMO_REJECTED","Ukážková platba bola zamietnutá."],["DEMO_AUTHORIZED","Ukážková autorizácia · bez úhrady"]])test('PAYMENT UI FIXTURE '+status+' is truthful',async({page})=>{
  const s=await fixture(page);s.paymentStatus=status;s.paymentMode=status.startsWith("DEMO") || status==="UNKNOWN"?"DEMO":"GOPAY";
  await accept(page);await create(page).click();
  await expect(page.getByRole("heading",{level:1})).toHaveText(status==="AUTHORIZED"?"Hľadáme vodiča":"Objednávka prijatá; vodič zatiaľ nepriradený");
  const payment = page.getByRole("group",{name:"Stav platby"}).getByRole("status");
  await expect(payment).toHaveText((s.paymentMode==="DEMO" ? "DEMO · " : "SANDBOX · ") + label);
- if(status!=="CAPTURED")await expect(payment).not.toContainText("Platba bola zaúčtovaná.");
+ if(status!=="CAPTURED")await expect(payment).not.toContainText("Platba úspešná.");
  expect(s.posts).toBe(1);
 });
 test('PAYMENT UI capability outage retries only the capability read and retains changed price',async({page})=>{
@@ -268,7 +268,7 @@ for(const status of [429,503] as const) test("payment "+status+" Retry-After sur
   expect(s.intentReads).toBe(2);expect(s.posts).toBe(1);
 });
 
-for(const status of [429,503] as const) test("DBR-01 "+status+" failed deadline write stays paused across reloads",async({page})=>{
+for(const status of [429,503] as const) test("DBR-01 "+status+" failed deadline write stays quiet until a reload repeats the read",async({page})=>{
   const s=await fixture(page);s.intentStatus="PENDING_AUTHORIZATION";
   await page.addInitScript(key=>{
     const write=Storage.prototype.setItem;
@@ -291,20 +291,20 @@ for(const status of [429,503] as const) test("DBR-01 "+status+" failed deadline 
   const record=await readJournal();
   expect(s.intentReads).toBe(1);
   expect(s.posts).toBe(1); // The only POST is the user's original checkout.
-  for(let reload=0;reload<2;reload++){
-    await page.clock.fastForward(10_000);await page.reload();
-    await focusAndOnline(page);
-    await page.clock.runFor(1_000);
-    expect(s.intentReads).toBe(1);
-    await expect(page.getByRole("heading",{name:"Výsledok platby sa nedá overiť"})).toBeVisible();
-    await expect(page.getByRole("button",{name:"Skontrolovať stav",exact:true})).toHaveCount(0);
-    await expect(page.getByRole("button",{name:"Zopakovať pôvodný pokus",exact:true})).toHaveCount(0);
-    expect(await readJournal()).toEqual(record);
-    expect(s.posts).toBe(1);
-  }
+  // The page that could not save the cooldown stays quiet; a reload resumes with a careful delay and the original key.
+  await page.reload();await focusAndOnline(page);
+  await page.clock.runFor(1_000);
+  await expect(verifying(page)).toBeVisible();
+  expect(s.intentReads).toBe(1);
+  expect(await readJournal()).toEqual(record);
+  await page.clock.runFor(6_000);
+  await expect.poll(()=>s.intentReads).toBe(2);
+  await expect.poll(async()=>(await readJournal()).retryAfterUntil ?? 0).toBeGreaterThan(now+100_000);
+  expect((await readJournal()).idempotencyKey).toBe(record.idempotencyKey);
+  expect(s.posts).toBe(1);
 });
 
-test("DBR-01 reload during a protected GET pauses recovery with its original key",async({page})=>{
+test("DBR-01 PAY-002 reload during a protected GET repeats the read with its original key",async({page})=>{
   const s=await fixture(page);s.intentStatus="PENDING_AUTHORIZATION";
   await page.clock.install();await accept(page);
   let release!:()=>void;
@@ -313,11 +313,12 @@ test("DBR-01 reload during a protected GET pauses recovery with its original key
   const before=await page.evaluate(key=>JSON.parse(sessionStorage.getItem(key)!).records[0],RECOVERY_KEY);
   expect(before.readAttempt).toMatch(/^[a-f0-9-]{36}$/);
   await page.reload();
-  await expect(page.getByRole("heading",{name:"Výsledok platby sa nedá overiť"})).toBeVisible();
+  await expect(verifying(page)).toBeVisible();
   s.control.readGate=null;release();
-  await focusAndOnline(page);await page.clock.fastForward(901_000);
-  expect(s.intentReads).toBe(1);expect(s.posts).toBe(1);
-  expect(await page.evaluate(key=>JSON.parse(sessionStorage.getItem(key)!).records[0],RECOVERY_KEY)).toEqual(before);
+  await focusAndOnline(page);await page.clock.runFor(7_000);
+  await expect.poll(()=>s.intentReads).toBeGreaterThanOrEqual(2);expect(s.posts).toBe(1);
+  const after=await page.evaluate(key=>JSON.parse(sessionStorage.getItem(key)!).records[0],RECOVERY_KEY);
+  expect(after.idempotencyKey).toBe(before.idempotencyKey);
 });
 
 test("terminal payment restores checkout only after server confirms financial resolution",async({page})=>{
@@ -326,7 +327,7 @@ test("terminal payment restores checkout only after server confirms financial re
   await expect(verifying(page)).toBeVisible();await expect(create(page)).toHaveCount(0);
   await expect.poll(()=>s.intentReads).toBe(1);
   await page.clock.runFor(12_100);
-  await expect(page.getByText("Overenie trvá dlhšie.",{exact:true})).toBeVisible();
+  await expect(page.getByText("Výsledok platby sa zatiaľ overuje.",{exact:true})).toBeVisible();
   expect(s.posts).toBe(1);
   s.checkoutResolved=true;s.providerState="CANCELED";
   await page.clock.runFor(3_100);

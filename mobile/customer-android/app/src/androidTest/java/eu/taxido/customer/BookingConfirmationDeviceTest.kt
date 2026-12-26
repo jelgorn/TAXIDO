@@ -74,18 +74,17 @@ class BookingConfirmationDeviceTest {
             val suffix = "${if (isDark) "dark" else "light"}-font${(scale * 100).toInt()}"
             compose.onNodeWithText("Pokračovať k platbe").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
             compose.onNodeWithText("Platba kartou cez GoPay").assertExists()
-            compose.onNodeWithText("Hotovosť").assertDoesNotExist(); capture("confirmation-$suffix")
+            capture("confirmation-$suffix")
         }
         compose.runOnIdle { route.value = route.value.copy(expired = true) }
         // One reason and one action: the expired price is renewed, payment is not offered next to it.
         compose.onNodeWithText("Pokračovať k platbe").assertDoesNotExist()
         compose.onNodeWithText("Obnoviť cenu").performScrollTo().assertHeightIsAtLeast(48.dp).performClick(); capture("expired")
         assertEquals(1, renewals)
-        compose.runOnIdle { state.value = BookingState(ready = true, pending = PendingBooking(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID().toString(), Instant.now())) }
-        compose.onNodeWithText("Overiť pôvodnú objednávku opätovným odoslaním").performScrollTo().performClick()
-        compose.onNodeWithText("Overiť pôvodnú objednávku?").assertExists()
-        compose.onNodeWithText("Späť").performClick()
-        compose.onNodeWithText("Načítať stav objednávky").performScrollTo().assertIsDisplayed(); capture("unknown")
+        compose.runOnIdle { state.value = BookingState(ready = true, pending = PendingBooking(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID().toString(), Instant.now(),
+            intentId = UUID.randomUUID(), customerId = UUID.randomUUID(), amount = "2.46".toBigDecimal())) }
+        compose.onNodeWithText("Overiť pôvodnú objednávku").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Načítať stav objednávky").assertDoesNotExist(); capture("unknown")
         compose.runOnIdle { state.value = BookingState(failure = Failure.STORAGE) }
         compose.onNodeWithText("Uložená objednávka sa nedá overiť, preto teraz nemôžete objednať ďalšiu.", substring = true).performScrollTo().assertExists(); capture("storage-blocker")
     }
@@ -132,27 +131,21 @@ class BookingConfirmationDeviceTest {
     }
     @Test fun backgroundCheckKeepsThePendingOrderInPlaceAndOnlyACommandLocksIt() {
         open()
-        val pending = PendingBooking(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID().toString(), Instant.now())
+        val pending = PendingBooking(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID().toString(), Instant.now(),
+            intentId = UUID.randomUUID(), customerId = UUID.randomUUID(), amount = "2.46".toBigDecimal())
         val idle = BookingState(ready = true, pending = pending, failure = Failure.NETWORK)
         compose.runOnIdle { state.value = idle }
-        val action = compose.onNodeWithText("Načítať stav objednávky").performScrollTo()
+        val action = compose.onNodeWithText("Overiť pôvodnú objednávku").performScrollTo()
         val before = action.getUnclippedBoundsInRoot()
         // The checkout polls every three seconds; that read must not replace what the customer is reading or tapping.
         compose.runOnIdle { state.value = idle.copy(busy = true) }
         action.assertIsDisplayed().assertIsEnabled()
         assertEquals(before, action.getUnclippedBoundsInRoot())
         compose.onNodeWithText("Výsledok pôvodnej objednávky nie je potvrdený.", substring = true).assertExists()
-        compose.onNodeWithText("Overiť pôvodnú objednávku opätovným odoslaním").performScrollTo().assertIsEnabled().performClick()
-        // A command is never dropped silently: it waits until the read has ended.
-        compose.onNodeWithText("Opätovne odoslať pôvodnú objednávku").assertIsNotEnabled()
-        compose.runOnIdle { state.value = idle }
-        compose.onNodeWithText("Opätovne odoslať pôvodnú objednávku").assertIsEnabled()
-        compose.onNodeWithText("Späť").performClick()
         compose.runOnIdle { state.value = idle.copy(busy = true) }
         compose.onNodeWithContentDescription("Späť").performClick(); assertEquals(1, backs)
         compose.runOnIdle { state.value = idle.copy(busy = true, committing = true, failure = null) }
         compose.onNodeWithText("Overujeme objednávku…").performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithText("Načítať stav objednávky").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithContentDescription("Späť").performClick(); assertEquals(1, backs)
     }
     @Test fun authorizedCardIsNeverPresentedAsPaidOrAsAConfirmedRide() {
@@ -161,17 +154,18 @@ class BookingConfirmationDeviceTest {
         fun intent(status: PaymentIntentStatus, provider: String? = null) = PaymentIntent(UUID.randomUUID(), UUID.randomUUID(), "2.46".toBigDecimal(), status,
             now, now.plusSeconds(600), null, null, 1, null, "SANDBOX", provider)
         compose.runOnIdle { state.value = BookingState(ready = true, cardAvailable = true, payment = intent(PaymentIntentStatus.AUTHORIZED)) }
-        compose.onNodeWithText("Karta je overená. Vytvárame objednávku…").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Zaplatené", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Suma rezervovaná. Vytvárame objednávku…").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Platba úspešná", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Objednávka je potvrdená").assertDoesNotExist()
         compose.runOnIdle { state.value = BookingState(ready = true, cardAvailable = true, payment = intent(PaymentIntentStatus.UNKNOWN)) }
-        compose.onNodeWithText("Overujeme výsledok platby. Neplaťte znova, pôvodná platba zostáva zachovaná.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Výsledok platby sa zatiaľ overuje. Neplaťte znova, pôvodná platba zostáva zachovaná.").performScrollTo().assertIsDisplayed()
         compose.runOnIdle { state.value = BookingState(ready = true, cardAvailable = true, payment = intent(PaymentIntentStatus.REJECTED, "CANCELED")) }
         compose.onNodeWithText("Platba bola zrušená. Objednávka nevznikla.").performScrollTo().assertIsDisplayed()
     }
     @Test fun unreadableAndLostKeyIntentsRemainRecoveryBlockers() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val account = UUID.randomUUID(); val intent = PendingBooking(account, UUID.randomUUID(), UUID.randomUUID().toString(), Instant.now())
+        val account = UUID.randomUUID(); val intent = PendingBooking(account, UUID.randomUUID(), UUID.randomUUID().toString(), Instant.now(),
+            intentId = UUID.randomUUID(), customerId = UUID.randomUUID(), amount = "2.46".toBigDecimal())
         val store = androidBookingStore(context); store.save(intent)
         val name = java.security.MessageDigest.getInstance("SHA-256").digest(account.toString().toByteArray()).joinToString("") { "%02x".format(it) }
         val file = java.io.File(context.noBackupFilesDir, "booking-intents.v1/$name")

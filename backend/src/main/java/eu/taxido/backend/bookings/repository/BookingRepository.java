@@ -38,11 +38,11 @@ public class BookingRepository {
                 WHERE b.id=? AND b.status='SEARCHING'
                 """,(rs,row)->readQuoteMetrics(rs),bookingId).stream().findFirst();
     }
-    /** The price the customer agreed to and how it is paid, read from the booking itself. */
+    /** The price the customer agreed to, read from the booking itself. */
     public Optional<eu.taxido.backend.bookings.application.BookingService.OfferPayment> offerPayment(UUID bookingId) {
-        return jdbc.query("SELECT gross_total,currency,payment_method FROM taxido.booking WHERE id=? AND status='SEARCHING'",
+        return jdbc.query("SELECT gross_total,currency FROM taxido.booking WHERE id=? AND status='SEARCHING'",
                 (rs,row)->new eu.taxido.backend.bookings.application.BookingService.OfferPayment(
-                        rs.getBigDecimal("gross_total"),rs.getString("currency"),rs.getString("payment_method")),
+                        rs.getBigDecimal("gross_total"),rs.getString("currency")),
                 bookingId).stream().findFirst();
     }
     private QuoteMetrics readQuoteMetrics(ResultSet rs) throws SQLException {
@@ -76,15 +76,15 @@ public class BookingRepository {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM taxido.booking WHERE quote_id=?)",Boolean.class,quote));
     }
     public Optional<eu.taxido.backend.bookings.application.BookingPaymentAccess.Snapshot> paymentSnapshot(UUID id,UUID owner,boolean lock) {
-        return jdbc.query("SELECT id,owner_account_id,payment_method,status,quote_id,tariff_version_id,gross_total,currency,created_at,completed_at FROM taxido.booking WHERE id=?"+(owner==null?"":" AND owner_account_id=?")+(lock?" FOR UPDATE":""),
-                (rs,row)->new eu.taxido.backend.bookings.application.BookingPaymentAccess.Snapshot(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getString(3),rs.getString(4),rs.getObject(5,UUID.class),rs.getObject(6,UUID.class),rs.getBigDecimal(7),rs.getString(8),rs.getTimestamp(9).toInstant(),rs.getTimestamp(10)==null?null:rs.getTimestamp(10).toInstant()),owner==null?new Object[]{id}:new Object[]{id,owner}).stream().findFirst();
+        return jdbc.query("SELECT id,owner_account_id,status,quote_id,tariff_version_id,gross_total,currency,created_at,completed_at FROM taxido.booking WHERE id=?"+(owner==null?"":" AND owner_account_id=?")+(lock?" FOR UPDATE":""),
+                (rs,row)->new eu.taxido.backend.bookings.application.BookingPaymentAccess.Snapshot(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getString(3),rs.getObject(4,UUID.class),rs.getObject(5,UUID.class),rs.getBigDecimal(6),rs.getString(7),rs.getTimestamp(8).toInstant(),rs.getTimestamp(9)==null?null:rs.getTimestamp(9).toInstant()),owner==null?new Object[]{id}:new Object[]{id,owner}).stream().findFirst();
     }
     public Optional<eu.taxido.backend.bookings.application.DispatchBookingSnapshot> dispatchRead(UUID id) {
         return jdbc.query(dispatchReadSql()+" WHERE b.id=?",this::mapDispatchRead,id).stream().findFirst();
     }
     public static String dispatchReadSql() {
         return """
-                SELECT b.id,b.status,b.created_at,b.search_deadline,b.vehicle_category,b.payment_method,
+                SELECT b.id,b.status,b.created_at,b.search_deadline,b.vehicle_category,
                   EXISTS (SELECT 1 FROM taxido.identity_account a JOIN taxido.identity_account_role r ON r.account_id=a.id
                     WHERE a.id=b.owner_account_id AND a.state='ACTIVE' AND a.email_verified_at IS NOT NULL AND r.role='CUSTOMER'
                     AND EXISTS (SELECT 1 FROM taxido.customer_profile c WHERE c.account_id=a.id)) AS active_customer
@@ -94,7 +94,7 @@ public class BookingRepository {
     private eu.taxido.backend.bookings.application.DispatchBookingSnapshot mapDispatchRead(ResultSet rs,int row) throws SQLException {
         return new eu.taxido.backend.bookings.application.DispatchBookingSnapshot(rs.getObject("id",UUID.class),rs.getString("status"),
                 rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("search_deadline")==null?null:rs.getTimestamp("search_deadline").toInstant(),
-                rs.getString("vehicle_category"),rs.getString("payment_method"),rs.getBoolean("active_customer"));
+                rs.getString("vehicle_category"),rs.getBoolean("active_customer"));
     }
     /** The caller passes only bounded active and payment-recovery IDs from the same MVCC snapshot. */
     public List<BookingView> realtimeBookings(UUID owner,List<UUID> ids) {
@@ -104,7 +104,7 @@ public class BookingRepository {
         args.add(owner);
         args.addAll(ids);
         return jdbc.query("""
-                SELECT b.id,b.customer_id,b.quote_id,b.status,b.payment_method,b.created_at,b.arrived_at,
+                SELECT b.id,b.customer_id,b.quote_id,b.status,b.created_at,b.arrived_at,
                        b.started_at,b.completed_at,b.aborted_at,b.contact_name,b.contact_phone,b.tariff_version_id,
                        b.vehicle_category,b.currency,b.net_total,b.vat_total,b.gross_total,
                        (SELECT coalesce(jsonb_agg(jsonb_build_object('position',s.position,'kind',s.kind,
@@ -114,7 +114,7 @@ public class BookingRepository {
                 FROM taxido.booking b WHERE b.owner_account_id=? AND b.id IN (
                 """+marks+") ORDER BY b.id",(rs,n)->new BookingView(rs.getObject("id",UUID.class),
                 rs.getObject("customer_id",UUID.class),rs.getObject("quote_id",UUID.class),rs.getString("status"),
-                rs.getString("payment_method"),rs.getTimestamp("created_at").toInstant(),optionalTime(rs,"arrived_at"),
+                rs.getTimestamp("created_at").toInstant(),optionalTime(rs,"arrived_at"),
                 optionalTime(rs,"started_at"),optionalTime(rs,"completed_at"),optionalTime(rs,"aborted_at"),
                 new BookingView.Contact(rs.getString("contact_name"),rs.getString("contact_phone")),
                 new BookingView.Price(rs.getObject("tariff_version_id",UUID.class),rs.getString("vehicle_category"),
@@ -137,7 +137,7 @@ public class BookingRepository {
             case ACTIVE->"'SEARCHING','ASSIGNED','ARRIVED','IN_PROGRESS'";
             case HISTORY->"'COMPLETED','CANCELLED','EXPIRED','ABORTED'";
         };
-        String sql="SELECT id,quote_id,status,created_at,payment_method,vehicle_category,currency,gross_total,"
+        String sql="SELECT id,quote_id,status,created_at,vehicle_category,currency,gross_total,"
                 +"(SELECT coalesce(jsonb_agg(jsonb_build_object('position',s.position,'kind',s.kind,'name',s.name,'formattedAddress',s.formatted_address) ORDER BY s.position),'[]'::jsonb)::text FROM taxido.booking_route_stop s WHERE s.booking_id=b.id) AS stops FROM taxido.booking b "
                 +"WHERE owner_account_id=? AND status IN ("+states+")";
         var args=new java.util.ArrayList<Object>();args.add(owner);
@@ -146,15 +146,15 @@ public class BookingRepository {
         }
         sql+=" ORDER BY created_at DESC,id DESC LIMIT ?";args.add(query.limit()+1);
         return jdbc.query(sql,(rs,row)->new BookingListItem(rs.getObject("id",UUID.class),rs.getObject("quote_id",UUID.class),rs.getString("status"),
-                rs.getTimestamp("created_at").toInstant(),rs.getString("payment_method"),rs.getString("vehicle_category"),rs.getString("currency"),rs.getBigDecimal("gross_total"),List.of(mapper.readValue(rs.getString("stops"),BookingListItem.Stop[].class))),args.toArray());
+                rs.getTimestamp("created_at").toInstant(),rs.getString("vehicle_category"),rs.getString("currency"),rs.getBigDecimal("gross_total"),List.of(mapper.readValue(rs.getString("stops"),BookingListItem.Stop[].class))),args.toArray());
     }
     public void insert(Booking b,UUID intentId) {
         var price=b.price();
         jdbc.update("""
-                INSERT INTO taxido.booking(id,customer_id,owner_account_id,quote_id,status,payment_method,created_at,contact_name,
+                INSERT INTO taxido.booking(id,customer_id,owner_account_id,quote_id,status,created_at,contact_name,
                     contact_phone,tariff_version_id,vehicle_category,currency,net_total,vat_total,gross_total,quote_snapshot,search_deadline,payment_intent_id)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CAST(? AS jsonb),?,?)
-                """,b.id(),b.customerId(),b.ownerAccountId(),b.quoteId(),b.status().name(),b.paymentMethod(),Timestamp.from(b.createdAt()),
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,CAST(? AS jsonb),?,?)
+                """,b.id(),b.customerId(),b.ownerAccountId(),b.quoteId(),b.status().name(),Timestamp.from(b.createdAt()),
                 b.contactName(),b.contactPhone(),price.tariffVersionId(),price.vehicleCategory(),price.currency(),price.netTotal(),price.vatTotal(),price.grossTotal(),price.quoteJson(),
                 b.searchDeadline()==null?null:Timestamp.from(b.searchDeadline()),intentId);
     }
@@ -189,14 +189,14 @@ public class BookingRepository {
     public Optional<eu.taxido.backend.bookings.application.BookingService.HistoricalRide> historicalRide(
             UUID booking,String status,Instant endedAt) {
         return jdbc.query("""
-                SELECT id,status,created_at,arrived_at,started_at,vehicle_category,gross_total,currency,payment_method,quote_id
+                SELECT id,status,created_at,arrived_at,started_at,vehicle_category,gross_total,currency,quote_id
                 FROM taxido.booking WHERE id=? AND status=? AND coalesce(completed_at,aborted_at)=?
                 """,(rs,row)->{var streets=streets(booking);return new eu.taxido.backend.bookings.application.BookingService.HistoricalRide(
                 rs.getObject("id",UUID.class),rs.getString("status"),rs.getTimestamp("created_at").toInstant(),
                 Optional.ofNullable(rs.getTimestamp("arrived_at")).map(Timestamp::toInstant).orElse(null),
                 Optional.ofNullable(rs.getTimestamp("started_at")).map(Timestamp::toInstant).orElse(null),
                 endedAt,rs.getString("vehicle_category"),rs.getBigDecimal("gross_total"),rs.getString("currency"),
-                rs.getString("payment_method"),quoteMetrics(rs.getObject("quote_id",UUID.class)),
+                quoteMetrics(rs.getObject("quote_id",UUID.class)),
                         streets[0],streets[1]);},
                 booking,status,Timestamp.from(endedAt)).stream().findFirst();
     }
@@ -236,12 +236,12 @@ public class BookingRepository {
     public Optional<Booking> tryLockForDispatch(UUID id) {
         return jdbc.query("SELECT * FROM taxido.booking WHERE id=? FOR UPDATE SKIP LOCKED",this::map,id).stream().findFirst().map(this::withStops);
     }
-    public static String automaticDispatchRelationSql() {return "SELECT b.id,b.status,b.payment_method,b.created_at,b.search_deadline,(b.payment_method='CARD' AND EXISTS(SELECT 1 FROM ("+eu.taxido.backend.payments.application.PaymentDispatchEligibility.relationSql()+") p WHERE p.booking_id=b.id)) AS payment_authorized FROM taxido.booking b";}
+    public static String automaticDispatchRelationSql() {return "SELECT b.id,b.status,b.created_at,b.search_deadline,EXISTS(SELECT 1 FROM ("+eu.taxido.backend.payments.application.PaymentDispatchEligibility.relationSql()+") p WHERE p.booking_id=b.id) AS payment_authorized FROM taxido.booking b";}
     public Optional<Booking> lockOwn(UUID id,UUID owner) {
         return jdbc.query("SELECT * FROM taxido.booking WHERE id=? AND owner_account_id=? FOR UPDATE",this::map,id,owner).stream().findFirst().map(this::withStops);
     }
     public List<Booking> lockDue(Instant now,int limit) {
-        return jdbc.query("SELECT * FROM taxido.booking WHERE payment_method='CARD' AND status='SEARCHING' AND search_deadline<=? "
+        return jdbc.query("SELECT * FROM taxido.booking WHERE status='SEARCHING' AND search_deadline<=? "
                 +"ORDER BY search_deadline,id LIMIT ? FOR UPDATE SKIP LOCKED",this::map,Timestamp.from(now),limit);
     }
     public boolean transition(UUID id,BookingStatus target) {
@@ -350,6 +350,26 @@ public class BookingRepository {
                 """,(rs,row)->new AbortAudit(rs.getObject(1,UUID.class),rs.getTimestamp(2).toInstant(),rs.getString(3)),
                 id,actor,driver,reservation).stream().findFirst();
     }
+    public void operatorAbortAudit(UUID decision,UUID id,String previous,UUID operator,UUID driver,UUID reservation,Instant now,
+            String reason,String note,byte[] keyHash,byte[] requestHash) {
+        jdbc.update("""
+                INSERT INTO taxido.booking_transition_audit
+                (id,booking_id,operation,previous_state,new_state,actor_account_id,actor_driver_id,reservation_id,occurred_at,actor_type,reason_code,note,idempotency_key_hash,request_hash)
+                VALUES (?,?,'ABORT',?,'ABORTED',?,?,?,?,'ADMIN',?,?,?,?)
+                """,decision,id,previous,operator,driver,reservation,Timestamp.from(now),reason,note,keyHash,requestHash);
+    }
+    public record OperatorAudit(UUID decision,Instant at,String reason,UUID operator,byte[] keyHash,byte[] requestHash) { }
+    public Optional<OperatorAudit> operatorAbort(UUID id) {
+        return jdbc.query("""
+                SELECT id,occurred_at,reason_code,actor_account_id,idempotency_key_hash,request_hash
+                FROM taxido.booking_transition_audit WHERE booking_id=? AND operation='ABORT' AND actor_type='ADMIN'
+                """,(rs,row)->new OperatorAudit(rs.getObject(1,UUID.class),rs.getTimestamp(2).toInstant(),rs.getString(3),
+                rs.getObject(4,UUID.class),rs.getBytes(5),rs.getBytes(6)),id).stream().findFirst();
+    }
+    public boolean abortKeyUsed(UUID operator,byte[] keyHash) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM taxido.booking_transition_audit WHERE operation='ABORT' AND actor_account_id=? AND idempotency_key_hash=?)",
+                Boolean.class,operator,keyHash));
+    }
     public boolean abortedByDriver(UUID id) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM taxido.booking_transition_audit
@@ -360,11 +380,11 @@ public class BookingRepository {
     private Booking withStops(Booking b) {
         List<BookingStop> stops=jdbc.query("SELECT id,position,kind FROM taxido.booking_stop WHERE booking_id=? ORDER BY position",
                 (rs,row)->new BookingStop(rs.getObject("id",UUID.class),rs.getInt("position"),rs.getString("kind")),b.id());
-        return new Booking(b.id(),b.customerId(),b.ownerAccountId(),b.quoteId(),b.status(),b.paymentMethod(),b.createdAt(),b.contactName(),b.contactPhone(),b.price(),stops,b.searchDeadline());
+        return new Booking(b.id(),b.customerId(),b.ownerAccountId(),b.quoteId(),b.status(),b.createdAt(),b.contactName(),b.contactPhone(),b.price(),stops,b.searchDeadline());
     }
     private Booking map(ResultSet rs,int row) throws SQLException {
         return new Booking(rs.getObject("id",UUID.class),rs.getObject("customer_id",UUID.class),rs.getObject("owner_account_id",UUID.class),
-                rs.getObject("quote_id",UUID.class),BookingStatus.valueOf(rs.getString("status")),rs.getString("payment_method"),rs.getTimestamp("created_at").toInstant(),
+                rs.getObject("quote_id",UUID.class),BookingStatus.valueOf(rs.getString("status")),rs.getTimestamp("created_at").toInstant(),
                 rs.getString("contact_name"),rs.getString("contact_phone"),new BookingPriceSnapshot(rs.getObject("tariff_version_id",UUID.class),
                 rs.getString("vehicle_category"),rs.getString("currency"),rs.getBigDecimal("net_total"),rs.getBigDecimal("vat_total"),rs.getBigDecimal("gross_total"),
                 rs.getString("quote_snapshot")),List.of(),

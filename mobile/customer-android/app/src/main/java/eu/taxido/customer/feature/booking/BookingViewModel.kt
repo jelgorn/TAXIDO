@@ -27,16 +27,27 @@ class BookingViewModel(private val auth: AuthRepository, private val commands: B
     private var generation = 0L
     private var job: Job? = null
     private var recoveryRequested = false
+    private var retry: Job? = null
+    private var attempts = 0
+
+    /** A check of the original order that failed for a passing reason repeats itself, a bounded number of times. */
+    private fun retryLater(failure: Failure?, retryAfterMillis: Long = 0) {
+        if (failure?.transient != true) { attempts = 0; return }
+        if (attempts >= 6) return
+        val wait = retryDelay(attempts++, retryAfterMillis)
+        retry = viewModelScope.launch { delay(wait); restore() }
+    }
     init {
         viewModelScope.launch {
             auth.state.collect { session ->
                 if (session.epoch == mutable.value.epoch && session.status.keepsOwner) return@collect
                 if (session.epoch != mutable.value.epoch || session.status != SessionStatus.AUTHENTICATED) {
-                    generation++; job?.cancel()
+                    generation++; job?.cancel(); retry?.cancel()
                     recoveryRequested = false
                     mutable.value = BookingState(epoch = session.epoch)
                 }
                 if (session.status == SessionStatus.AUTHENTICATED) {
+                    attempts = 0
                     if (mutable.value.busy) recoveryRequested = true else restore()
                 }
             }
@@ -46,6 +57,7 @@ class BookingViewModel(private val auth: AuthRepository, private val commands: B
         val current = mutable.value
         if (current.busy || auth.state.value.status != SessionStatus.AUTHENTICATED || current.epoch != auth.state.value.epoch) return
         val ticket = ++generation; val epoch = current.epoch
+        retry?.cancel()
         // The checkout reads a pending payment every few seconds: its last error stays until that read has a result.
         val background = !commits && current.pending != null
         mutable.value = current.copy(busy = true, committing = commits,
@@ -53,13 +65,24 @@ class BookingViewModel(private val auth: AuthRepository, private val commands: B
         job = viewModelScope.launch {
             try {
                 val result = withContext(io) { withTimeout(60_000) { block(epoch) } }
-                if (ticket == generation && auth.state.value.epoch == epoch) mutable.value = BookingState(
-                    result.pending, result.booking, ready = true, failure = result.failure, code = result.code, epoch = epoch, payment = result.payment, cardAvailable = result.cardAvailable)
+                if (ticket == generation && auth.state.value.epoch == epoch) {
+                    // An outage does not erase what the server last confirmed about this payment.
+                    val known = current.payment.takeIf { result.failure?.transient == true && it != null && it.id == result.pending?.intentId }
+                    mutable.value = BookingState(result.pending, result.booking, ready = true, failure = result.failure,
+                        code = result.code, epoch = epoch, payment = result.payment ?: known, cardAvailable = result.cardAvailable)
+                    if (!commits) retryLater(result.failure)
+                }
             } catch (_: TimeoutCancellationException) {
-                if (ticket == generation) mutable.value = current.copy(busy = false, ready = false, failure = Failure.NETWORK)
+                if (ticket == generation) {
+                    mutable.value = current.copy(busy = false, ready = false, failure = Failure.NETWORK)
+                    if (!commits) retryLater(Failure.NETWORK)
+                }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: AuthException) {
-                if (ticket == generation && auth.state.value.epoch == epoch) mutable.value = current.copy(busy = false, ready = false, failure = error.failure, code = error.code)
+                if (ticket == generation && auth.state.value.epoch == epoch) {
+                    mutable.value = current.copy(busy = false, ready = false, failure = error.failure, code = error.code)
+                    if (!commits) retryLater(error.failure, error.retryAfterMillis)
+                }
             } finally {
                 if (ticket == generation && recoveryRequested) {
                     recoveryRequested = false
@@ -87,8 +110,9 @@ class BookingViewModel(private val auth: AuthRepository, private val commands: B
         val current = mutable.value
         if (current.pending != null || current.busy && current.booking == null) return
         // Invalidate an in-flight read of the previous confirmed ride before preparing another quote.
-        generation++; job?.cancel()
+        generation++; job?.cancel(); retry?.cancel()
         recoveryRequested = false
+        attempts = 0
         mutable.value = BookingState(epoch = current.epoch)
         restore()
     }

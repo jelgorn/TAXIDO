@@ -59,14 +59,14 @@ zachováva `FLAG_SECURE`.
 
 - Web je **Next.js 16 / React 19** (`web/src/app`, `components`, `features`); pravidlá v [web/AGENTS.md](../../web/AGENTS.md) a [web/README](../../web/README.md). Spring vlastní auth, ceny a lifecycle.
 - **Verejný náhľad ceny:** `POST /api/v1/public/ride-options` (štyri odhady kategórií). Záväzná cena je owner-scoped `POST /api/v1/quotes` iba pre vybranú kategóriu; zmena ceny vyžaduje nové potvrdenie.
-- **Platba:** nové objednávky sú iba `CARD` cez GoPay (preautorizácia → capture); `CASH` zostáva len v historických záznamoch. Transport, worker a checkout sú predvolene **OFF**.
+- **Platba:** nové objednávky sú iba `CARD` cez GoPay (preautorizácia → capture); hotovosť neexistuje. Transport, worker a checkout sú predvolene **OFF**.
 - **Realtime a tracking:** existuje SSE `/api/v1/realtime/customer/stream`, `GET /bookings/{id}/assignment` a `/driver-location`. Zákaznícke ETA príchodu vodiča ani produkčný daňový doklad neexistujú. Zrušenie zákazníkom je možné iba v `SEARCHING`.
-- **Kategórie:** `ECONOMY`, `BUSINESS`, `FIRST_CLASS`, `XX7`.
+- **Kategórie:** `ECONOMY`, `BUSINESS`, `FIRST_CLASS`, `XXL`.
 
 ## 5. Existuje vs. otvorené release gates
 
-Existencia kódu nie je aktivácia ani overenie. Release Customer build má `CUSTOMER_SSE`,
-tracking SSE a push vypnuté; live GoPay, hostované Google quotes, fyzické zariadenia, TalkBack
+Existencia kódu nie je aktivácia ani overenie. Release Customer build má `CUSTOMER_SSE`
+a tracking SSE vypnuté; live GoPay, hostované Google quotes, fyzické zariadenia, TalkBack
 a produkčné nasadenie sú otvorené gates. Aktuálny stav vlastní [STATUS](../STATUS.md) a
 [FEATURE_MATRIX](../FEATURE_MATRIX.md).
 

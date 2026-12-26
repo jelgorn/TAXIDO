@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.UUID;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-public record BookingView(UUID bookingId,UUID customerId,UUID quoteId,String status,String paymentMethod,Instant createdAt,
+public record BookingView(UUID bookingId,UUID customerId,UUID quoteId,String status,Instant createdAt,
                           @JsonInclude(JsonInclude.Include.NON_NULL) Instant arrivedAt,
                           @JsonInclude(JsonInclude.Include.NON_NULL) Instant startedAt,
                           @JsonInclude(JsonInclude.Include.NON_NULL) Instant completedAt,
@@ -19,8 +19,8 @@ public record BookingView(UUID bookingId,UUID customerId,UUID quoteId,String sta
                           @JsonInclude(JsonInclude.Include.NON_NULL) Boolean abortedByDriver,
                           @JsonInclude(JsonInclude.Include.NON_NULL) RouteGeometry routeGeometry) {
     public BookingView {stops=List.copyOf(stops);}
-    public BookingView(UUID bookingId,UUID customerId,UUID quoteId,String status,String paymentMethod,Instant createdAt,Instant arrivedAt,Instant startedAt,Instant completedAt,Instant abortedAt,Contact contact,Price price,List<Stop> stops){
-        this(bookingId,customerId,quoteId,status,paymentMethod,createdAt,arrivedAt,startedAt,completedAt,abortedAt,contact,price,stops,null,null,null,null,null,null);
+    public BookingView(UUID bookingId,UUID customerId,UUID quoteId,String status,Instant createdAt,Instant arrivedAt,Instant startedAt,Instant completedAt,Instant abortedAt,Contact contact,Price price,List<Stop> stops){
+        this(bookingId,customerId,quoteId,status,createdAt,arrivedAt,startedAt,completedAt,abortedAt,contact,price,stops,null,null,null,null,null,null);
     }
     public record RouteGeometry(String provider,String encodedPolyline) {
         @Override public String toString() {return "RouteGeometry[redacted]";}

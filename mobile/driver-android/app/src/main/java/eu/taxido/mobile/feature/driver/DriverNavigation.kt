@@ -1,10 +1,6 @@
 package eu.taxido.mobile.feature.driver
 
 import eu.taxido.mobile.core.location.ShiftState
-import eu.taxido.mobile.core.auth.SessionState
-import eu.taxido.mobile.core.auth.SessionStatus
-import eu.taxido.mobile.core.model.Identity
-import eu.taxido.mobile.core.model.Role
 import java.time.Instant
 
 
@@ -59,10 +55,6 @@ fun DriverState.vehicleReady(): Boolean = vehicle?.let { it.active && it.approva
 fun DriverState.canStartShift(): Boolean = fresh && !busy && pending == null &&
     profile?.online == true && profile.approvalStatus == Approval.APPROVED && vehicleReady()
 
-fun DriverState.canOpenOfferFromPush(session: SessionState, identity: Identity, epoch: Long): Boolean =
-    fresh && !refreshing && !busy && pending == null && active == null && session.status == SessionStatus.AUTHENTICATED &&
-        session.epoch == epoch && session.identity == identity && Role.DRIVER in identity.roles
-
 /** Presentation interruption only; acceptance still belongs to DriverCommands. */
 fun DriverState.canReturnAfterCompletion(bookingId: java.util.UUID?): Boolean =
     bookingId != null && completion?.bookingId == bookingId && fresh && !refreshing && !busy &&
@@ -77,10 +69,14 @@ fun DriverState.incomingOfferId(destination: DriverDestination, now: Instant, el
             (destination != DriverDestination.ACTIVE_RIDE || it.bookingId != completedBookingId) && it.canRespond(now, elapsedNanos)
         }?.offerId else null
 
-/** A new process, or Android stopping the service, leaves an online driver without tracking until they resume it. */
+/** A new process, or Android stopping the service, leaves an online driver without tracking. */
 internal fun DriverState.needsLocationResume(serviceAvailable: Boolean, service: ShiftState): Boolean =
     serviceAvailable && !service.active && profile?.online == true
 
 /** An explicit start is dropped by an unresolved change, a failed read, or a ride that leaves the driver offline. */
 internal fun DriverState.abandonsLocationStart(): Boolean =
     !busy && (pending != null || failure != null || active != null && profile?.online != true)
+
+/** The app resumes it itself, once the driver has started it here before and has not stopped it on purpose. */
+internal fun DriverState.canAutoResumeLocation(acknowledged: Boolean, stoppedByDriver: Boolean, service: ShiftState): Boolean =
+    acknowledged && !stoppedByDriver && needsLocationResume(true, service) && canStartShift()

@@ -7,7 +7,7 @@ import { WebSession } from "../src/lib/api/session.ts";
 import { quoteOwner } from "./fixtures/quote.ts";
 const id=(i:number)=>"55555555-5555-4555-8555-"+i.toString().padStart(12,"0");
 const cursor="A".repeat(39),cursor2="B".repeat(39);
-const item=(i=1,status:BookingItem["status"]="SEARCHING"):BookingItem=>({bookingId:id(i),quoteId:id(i+100),status,createdAt:"2026-01-01T00:00:00Z",paymentMethod:"CASH",vehicleCategory:"ECONOMY",currency:"EUR",grossTotal:10});
+const item=(i=1,status:BookingItem["status"]="SEARCHING"):BookingItem=>({bookingId:id(i),quoteId:id(i+100),status,createdAt:"2026-01-01T00:00:00Z",vehicleCategory:"ECONOMY",currency:"EUR",grossTotal:10});
 const tick=()=>new Promise<void>(r=>setImmediate(r));
 async function setup(t:{after:(fn:()=>void)=>void},list?:typeof bookingApi.list) {
   let accountId=quoteOwner;const identity=()=>({accountId,email:"fixture@example.test",roles:["CUSTOMER"] as ("CUSTOMER")[]});
@@ -23,7 +23,7 @@ test("empty ACTIVE/HISTORY are server results; 20 limit, no automatic polling, s
   s.flow.select("HISTORY");await tick();assert.equal(scope,"HISTORY");assert.deepEqual(s.flow.snapshot().items,[]);s.flow.more();await tick();assert.equal(s.calls(),2);
 });
 test("opaque pages, same createdAt ordering, all categories and cross-page ID deduplication",async t=>{
-  const s=await setup(t,async(_o,_s,c)=>c?{items:[item(2),{...item(3),vehicleCategory:"FIRST_CLASS"},{...item(4),vehicleCategory:"XX7"}],nextCursor:null}:{items:[item(1),{...item(2),vehicleCategory:"BUSINESS"}],nextCursor:cursor});
+  const s=await setup(t,async(_o,_s,c)=>c?{items:[item(2),{...item(3),vehicleCategory:"FIRST_CLASS"},{...item(4),vehicleCategory:"XXL"}],nextCursor:null}:{items:[item(1),{...item(2),vehicleCategory:"BUSINESS"}],nextCursor:cursor});
   s.flow.more();s.flow.more();await tick();assert.equal(s.calls(),2);assert.deepEqual(s.flow.snapshot().items.map(i=>i.bookingId),[1,2,3,4].map(id));assert.equal(s.flow.snapshot().nextCursor,null);s.flow.more();assert.equal(s.calls(),2);
 });
 test("single flight across tab switch and stale response cannot restore old scope",async t=>{

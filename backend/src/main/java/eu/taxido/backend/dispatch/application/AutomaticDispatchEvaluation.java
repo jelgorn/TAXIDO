@@ -44,7 +44,7 @@ public class AutomaticDispatchEvaluation {
         if(bookingId==null || !settings.enabled() || !offers.enabled()) return result(Status.BOOKING_NOT_READY);
         if(settings.provider().equals("DISABLED")) return result(Status.ETA_PROVIDER_UNAVAILABLE);
         var pickup=bookings.pickupForDispatch(bookingId);if(pickup.isEmpty()) return result(Status.BOOKING_NOT_READY);
-        var visited=new ArrayList<UUID>();int elements=0;Status last=Status.NO_MATCHABLE_DRIVERS;
+        var visited=new ArrayList<UUID>();Status last=Status.NO_MATCHABLE_DRIVERS;
         for(int radius:settings.radiiMeters()) {
             Instant deadline=clock.instant().plus(settings.roundDeadline());
             long hardEnd=System.nanoTime()+settings.roundDeadline().toNanos();
@@ -55,8 +55,7 @@ public class AutomaticDispatchEvaluation {
                     .record(Duration.between(candidate.observedAt(),discoveredAt).isNegative()?Duration.ZERO:Duration.between(candidate.observedAt(),discoveredAt));
             if(!clock.instant().isBefore(deadline) || System.nanoTime()>=hardEnd) return result(Status.STALE_SNAPSHOT);
             if(candidates.isEmpty()) continue;
-            if(elements+candidates.size()>settings.bookingElements()) return result(Status.BUDGET_EXHAUSTED);
-            elements+=candidates.size();candidates.forEach(c->visited.add(c.driverId()));
+            candidates.forEach(c->visited.add(c.driverId()));
             var providerDeadline=clock.instant().plusNanos(Math.min(java.time.Duration.between(clock.instant(),deadline).toNanos(),hardEnd-System.nanoTime()));
             var batch=metrics.timer("taxido.dispatch.eta").record(()->claim==null?provider.estimate(pickup.get(),candidates,providerDeadline)
                     :provider.estimateClaimed(pickup.get(),candidates,providerDeadline,claim,coordination));

@@ -3,7 +3,6 @@ package eu.taxido.backend.drivers.api;
 import eu.taxido.backend.drivers.application.DriverException;
 import eu.taxido.backend.identity.application.IdentityException;
 import eu.taxido.backend.vehicles.application.VehicleException;
-import eu.taxido.backend.fleet.application.FleetException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
@@ -20,7 +19,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes={DriverController.class,DriverAdministrationController.class,DriverCustomerProfileController.class,DriverLocationController.class})
+@RestControllerAdvice(assignableTypes={DriverController.class,DriverAdministrationController.class,DriverCustomerProfileController.class,DriverLocationController.class,DriverRegistrationController.class})
 class DriverExceptionHandler {
     private static final Logger log=LoggerFactory.getLogger(DriverExceptionHandler.class);
     @ExceptionHandler(DriverException.class)
@@ -29,8 +28,6 @@ class DriverExceptionHandler {
     ResponseEntity<Error> identity(IdentityException e) { return response(e.status().value(), e.code(), e.getMessage()); }
     @ExceptionHandler(VehicleException.class)
     ResponseEntity<Error> vehicle(VehicleException e) { return response(e.status().value(), e.code(), e.getMessage()); }
-    @ExceptionHandler(FleetException.class)
-    ResponseEntity<Error> fleet(FleetException e) { return response(e.status().value(),e.code(),e.getMessage()); }
     @ExceptionHandler(DataAccessException.class)
     ResponseEntity<Error> unavailable() {
         log.error("Driver data store unavailable");

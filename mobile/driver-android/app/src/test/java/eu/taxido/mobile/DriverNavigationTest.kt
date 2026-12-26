@@ -103,9 +103,19 @@ class DriverNavigationTest {
         owner.start(plan()); assertEquals(NavigationStatus.PAUSED, owner.state.value.status)
         assertNull(owner.state.value.plan); assertEquals(0, fake.requests)
         fake.initResult = NavigationStatus.READY
+        fake.deferInit = true
         owner.start(plan(generation = 5)); advanceTimeBy(10_000); owner.reconcile(plan(generation = 4))
         advanceTimeBy(5_001); assertNull(owner.state.value.plan)
         assertEquals(NavigationStatus.STOPPED, owner.state.value.status)
+    }
+    @Test fun runningGuidanceOutlivesAnOutageAndKeepsOneSession() = runTest {
+        val fake = FakeDriverNavigationEngine()
+        val owner = DriverNavigationOwner(fake, backgroundScope, { true }, { testScheduler.currentTime })
+        owner.start(plan()); advanceTimeBy(600_000)
+        assertEquals(NavigationStatus.GUIDING, owner.state.value.status)
+        owner.reconcile(plan(generation = 2)); owner.start(plan(generation = 3))
+        assertEquals(1, fake.requests)
+        owner.stop()
     }
     @Test fun progressReroutingMuteAndCancellationHaveNoExtraRequests() = runTest {
         val fake = FakeDriverNavigationEngine()

@@ -8,8 +8,7 @@ export async function GET() {
   const headers = { "Cache-Control": "no-store" };
   try {
     const config = configuredMap(JSON.parse(await readFile(".env.google-demo.json", "utf8")));
-    const temporaryPlaces = process.env.TAXIDO_LOCAL_PLACES_BOOKING_APPROVED === "true"
-      && process.env.TAXIDO_DISPATCH_ZONES_ENABLED !== "true";
+    const temporaryPlaces = process.env.TAXIDO_DISPATCH_ZONES_ENABLED !== "true";
     return Response.json(config ? { ...config, temporaryPlaces } : { enabled: false }, { headers });
   } catch {
     return Response.json({ enabled: false }, { status: 503, headers });

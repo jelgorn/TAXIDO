@@ -113,12 +113,6 @@ public class IdentityAccountAccess {
         }
         return actor.accountId();
     }
-    public boolean isAdministrator() {
-        UUID id=requireAuthenticatedAccount();
-        var authentication=SecurityContextHolder.getContext().getAuthentication();
-        return authentication.getAuthorities().stream().anyMatch(a->a.getAuthority().equals("ROLE_ADMIN"))
-                && identities.roles(id).contains(AccountRole.ADMIN);
-    }
     @Transactional(propagation=Propagation.MANDATORY)
     public void lockVerifiedAccount(UUID id) {
         var target=identities.lockAccount(id);
@@ -135,6 +129,17 @@ public class IdentityAccountAccess {
             throw new IdentityException(HttpStatus.BAD_REQUEST, "ACCOUNT_NOT_ELIGIBLE", "An existing verified active account is required.");
         }
         identities.grantDriverRole(accountId, actor, clock.instant());
+    }
+
+    /** The database requires a completed self-registration. The role alone grants no right to drive. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void grantRegisteredDriverRole(UUID accountId) {
+        identities.grantRegisteredDriverRole(accountId, clock.instant());
+    }
+
+    /** The caller's own sign-in e-mail. */
+    public String ownEmail() {
+        return identities.email(requireAuthenticatedAccount()).orElseThrow(this::forbidden);
     }
 
     public void requireActiveDriver(UUID accountId) {

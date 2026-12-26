@@ -2,7 +2,8 @@ import { session } from "@/lib/api/session";
 import { validResetPassword } from "@/lib/api/password-policy";
 import { spring, apiMessage } from "@/lib/api/client";
 import Image from "next/image";
-const authIllustration = "/assets/ae743fe6bce56b17ec76f2b8.png";
+import { ArrowLeft, ArrowRight } from "@phosphor-icons/react";
+import "./auth.css";
 import { useEffect, useRef, useState } from "react";
 import { Feedback, FeedbackDialog } from "./Feedback";
 import type { FormEvent } from "react";
@@ -181,17 +182,15 @@ export function AuthPanel({
   }
   return (
     <>
-      <div className="auth auth-stable">
-        <div className="auth-image auth-illustration">
-          <Image
-            src={authIllustration}
-            alt="3D ilustrácia auta na trase cez Bratislavu v jemných slivkových farbách"
-            width={1024}
-            height={1536}
-            decoding="async"
-          />
-        </div>
-        <section className="auth-form">
+      <div className="auth">
+        <section className="panel auth-form">
+          <button
+            type="button"
+            className="row back"
+            onClick={standard ? onBack : () => switchMode("login")}
+          >
+            <ArrowLeft /> {standard ? "Späť k trase" : "Späť na prihlásenie"}
+          </button>
           <div className="auth-heading">
             <h1>
               {standard ? (
@@ -206,14 +205,14 @@ export function AuthPanel({
                 "Zabudli ste heslo?"
               )}
             </h1>
-            {standard && continueRide && <p className="sub">Po prihlásení pokračujete k výberu vozidla.</p>}
-            {!standard && <p className="sub">
+            {standard && continueRide && <p>Po prihlásení pokračujete k výberu vozidla.</p>}
+            {!standard && <p>
               {mode === "verify" ? "Zadajte šesťmiestny overovací kód." : "Obnovte prístup k svojmu účtu."}
             </p>}
           </div>
           {standard && (
             <div
-              className="tabs auth-tabs"
+              className="auth-tabs"
               role="tablist"
               aria-label="Prístup k účtu"
             >
@@ -227,7 +226,6 @@ export function AuthPanel({
                   role="tab"
                   aria-selected={mode === v}
                   aria-controls="auth-content"
-                  className={mode === v ? "active" : ""}
                   onClick={() => switchMode(v)}
                 >
                   {l}
@@ -241,9 +239,9 @@ export function AuthPanel({
             role={standard ? "tabpanel" : undefined}
             aria-labelledby={standard ? "tab-" + mode : undefined}
           >
-            {mode === "newpass" && resetNoticeKind && <Feedback className={`status auth-status-${resetNoticeKind}`} tone={resetNoticeKind === "error" ? "error" : "info"} urgent={resetNoticeKind === "error"}>
+            {mode === "newpass" && resetNoticeKind && <Feedback tone={resetNoticeKind === "error" ? "error" : "info"} urgent={resetNoticeKind === "error"}>
               {invalidLink && "Odkaz je neplatný, použitý alebo expirovaný. "}
-              <button type="button" className="textbtn" onClick={() => { resetToken.current = ""; switchMode("reset"); }}>Vyžiadať nový odkaz</button>
+              <button type="button" className="text" onClick={() => { resetToken.current = ""; switchMode("reset"); }}>Vyžiadať nový odkaz</button>
             </Feedback>}
             <form
               key={mode}
@@ -252,7 +250,7 @@ export function AuthPanel({
             >
               <div className="auth-fields">
                 {mode === "register" && !backendEnabled && (
-                  <label className="field">
+                  <label>
                     <span>Meno a priezvisko</span>
                     <input
                       required
@@ -263,7 +261,7 @@ export function AuthPanel({
                 )}
                 {(!["verify", "newpass"].includes(mode) ||
                   (backendEnabled && mode === "verify")) && (
-                  <label className="field">
+                  <label>
                     <span>Emailová adresa</span>
                     <input
                       required
@@ -279,7 +277,7 @@ export function AuthPanel({
                   <>
                     <label
                       className={
-                        "field password-field " +
+                        "password-field " +
                         (passwordError ? "has-error" : "")
                       }
                     >
@@ -371,7 +369,7 @@ export function AuthPanel({
                           </p>
                         </div>
                         {passwordError && (
-                          <Feedback className="auth-error" id="password-error" tone="error" placement="field">Doplňte:{" "}
+                          <Feedback id="password-error" tone="error" placement="field">Doplňte:{" "}
                             {rules
                               .filter((r) => !r.met)
                               .map((r) => r.text.toLocaleLowerCase("sk"))
@@ -381,7 +379,7 @@ export function AuthPanel({
                         )}
                         <label
                           className={
-                            "field password-field " +
+                            "password-field " +
                             (confirmError ? "has-error" : "")
                           }
                         >
@@ -409,13 +407,13 @@ export function AuthPanel({
                           </div>
                         </label>
                         {confirmError ? (
-                          <Feedback className="auth-error" id="confirm-error" tone="error" placement="field">{confirm
+                          <Feedback id="confirm-error" tone="error" placement="field">{confirm
                               ? "Heslá sa nezhodujú. Skontrolujte ich, prosím."
                               : "Zopakujte heslo pre kontrolu."}
                           </Feedback>
                         ) : (
                           matches && (
-                            <Feedback className="auth-match" id="confirm-match" tone="success" placement="field">Heslá sa zhodujú</Feedback>
+                            <Feedback id="confirm-match" tone="success" placement="field">Heslá sa zhodujú</Feedback>
                           )
                         )}
                       </>
@@ -423,7 +421,7 @@ export function AuthPanel({
                   </>
                 )}
                 {mode === "login" && (
-                  <div className="row auth-login-options">
+                  <div className="line">
                     {!backendEnabled ? <label className="check">
                       <input
                         type="checkbox"
@@ -438,14 +436,14 @@ export function AuthPanel({
                     </label> : null}
                     <button
                       type="button"
-                      className="textbtn"
+                      className="text"
                       onClick={() => switchMode("reset")}
                     >
                       Zabudli ste heslo?
                     </button>
                   </div>
                 )}
-                {mode === "register" && (backendEnabled ? <p className="small">Registrácia vytvára skutočný účet. Právne informácie čakajú na schválenie prevádzkovateľom. <button type="button" className="textbtn" onClick={onLegal}>Prečítať právne informácie</button></p> :
+                {mode === "register" && (backendEnabled ? <small>Registrácia vytvára skutočný účet. Právne informácie čakajú na schválenie prevádzkovateľom. <button type="button" className="text" onClick={onLegal}>Prečítať právne informácie</button></small> :
                   <label className="check auth-consent">
                     <input required type="checkbox" />
                     <span>
@@ -459,7 +457,7 @@ export function AuthPanel({
                 )}
                 {mode === "verify" && (
                   <>
-                    <label className="field">
+                    <label>
                       <span>Overovací kód</span>
                       <input
                         name="code"
@@ -471,14 +469,14 @@ export function AuthPanel({
                         placeholder="000000"
                       />
                     </label>
-                    <p className="small">
+                    <small>
                       {backendEnabled
                         ? "Zadajte platný šesťmiestny kód z overovacieho emailu."
                         : "V prototype môžete použiť ľubovoľných 6 číslic."}
-                    </p>
+                    </small>
                     <button
                       type="button"
-                      className="textbtn"
+                      className="text"
                       onClick={async () => {
                         if (!backendEnabled) {
                           setNotice({ kind: "info", message: "Ukážka opätovného odoslania. Email sa neodoslal." });
@@ -502,13 +500,13 @@ export function AuthPanel({
                 )}
               </div>
               {notice && <div className="auth-notice">
-                <Feedback className={`status auth-status-${notice.kind}`} tone={notice.kind} urgent={notice.kind === "error"}>{notice.message}</Feedback>
+                <Feedback tone={notice.kind} urgent={notice.kind === "error"}>{notice.message}</Feedback>
               </div>}
               <button
                 type="submit"
                 disabled={pending}
                 aria-busy={pending}
-                className="btn wide auth-submit"
+                className="action auth-submit"
               >
                 {
                   (
@@ -521,7 +519,7 @@ export function AuthPanel({
                     } as Record<string, string>
                   )[mode]
                 }
-                <span aria-hidden="true">→</span>
+                <ArrowRight weight="bold" />
               </button>
             </form>
           </div>
@@ -552,49 +550,46 @@ export function AuthPanel({
               </button>
             </>
           )}
-          <p className="small auth-prototype-note">
+          <small>
             {backendEnabled
               ? "Prihlásenie zabezpečuje TAXIDO. Údaje sa odosielajú iba existujúcemu serveru."
               : "Ukážka prístupu k účtu. Nepoužívajte skutočné heslo."}
-          </p>
-          <div className="row auth-bottom">
-            <button
-              className="textbtn"
-              onClick={standard ? onBack : () => switchMode("login")}
-            >
-              ← {standard ? "Späť k trase" : "Späť na prihlásenie"}
-            </button>
-            <button className="textbtn" onClick={onLegal}>
-              Podmienky a súkromie
-            </button>
-          </div>
+          </small>
+          <button type="button" className="text auth-legal" onClick={onLegal}>
+            Podmienky a súkromie
+          </button>
         </section>
+        <div className="auth-image">
+          <Image src="/assets/preview-passenger.webp" alt="" fill unoptimized />
+        </div>
       </div>
       {googleOpen && (
-        <FeedbackDialog className="google-dialog" label="Pokračovať cez Google" onCancel={() => setGoogleOpen(false)}>
+        <FeedbackDialog label="Pokračovať cez Google" onCancel={() => setGoogleOpen(false)}>
+          <div className="panel">
             <GoogleMark />
-            <h2 id="google-title">Pokračovať cez Google</h2>
-            <p className="sub">
+            <h2>Pokračovať cez Google</h2>
+            <p>
               Ukážka prihlásenia do TAXIDO. Skutočné prepojenie s účtom Google
               zatiaľ nie je pripojené.
             </p>
-            <div className="note">
+            <small>
               Po pokračovaní sa otvorí ukážkový účet bez zadávania údajov
               Google.
-            </div>
+            </small>
             <button
               autoFocus
-              className="btn wide"
+              className="action"
               onClick={() => {
                 setGoogleOpen(false);
                 onSuccess();
               }}
             >
-              Pokračovať v ukážke →
+              Pokračovať v ukážke <ArrowRight weight="bold" />
             </button>
-            <button className="textbtn" onClick={() => setGoogleOpen(false)}>
+            <button className="text" onClick={() => setGoogleOpen(false)}>
               Zrušiť
             </button>
+          </div>
         </FeedbackDialog>
       )}
     </>

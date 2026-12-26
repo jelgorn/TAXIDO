@@ -65,33 +65,34 @@ class EarningsUiDeviceTest {
         compose.onNodeWithText("Skúsiť znova").assertDoesNotExist()
     }
 
-    @Test fun compactLandscapeAtLargeFontScrollsCashAndCardPagesAndRefreshes() {
-        val cash = DriverEarning(UUID.randomUUID(), UUID.randomUUID(), Instant.parse("2026-11-06T12:00:00Z"),
-            EarningsPaymentMethod.CASH, "EUR", BigDecimal("10.00"), BigDecimal("1.00"), value, EarningsStatus.EARNING_RECORDED)
-        val card = cash.copy(earningId = UUID.randomUUID(), bookingId = UUID.randomUUID(),
-            paymentMethod = EarningsPaymentMethod.CARD, status = EarningsStatus.PAYMENT_CONFIRMED_DEMO)
+    @Test fun compactLandscapeAtLargeFontScrollsPagesAndRefreshes() {
+        val pending = DriverEarning(UUID.randomUUID(), UUID.randomUUID(), Instant.parse("2026-11-06T12:00:00Z"),
+            "EUR", BigDecimal("10.00"), BigDecimal("1.00"), value, EarningsStatus.EARNING_RECORDED)
+        val confirmed = pending.copy(earningId = UUID.randomUUID(), bookingId = UUID.randomUUID(),
+            status = EarningsStatus.PAYMENT_CONFIRMED_DEMO)
         val totals = EarningsSummary("EUR", 2, BigDecimal("20.00"), BigDecimal("2.00"), BigDecimal("18.00"), value, value)
-        val state = mutableStateOf<EarningsState>(EarningsState.Ready(totals, EarningsPage(listOf(cash), 0, 20, true)))
+        val state = mutableStateOf<EarningsState>(EarningsState.Ready(totals, EarningsPage(listOf(pending), 0, 20, true)))
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
                 Box(Modifier.requiredSize(350.dp, 275.dp)) {
                     TaxidoTheme {
                         EarningsScreen(state.value, {}, { state.value = EarningsState.Refreshing }, {
-                            state.value = EarningsState.Ready(totals, EarningsPage(listOf(cash, card), 1, 20, false))
+                            state.value = EarningsState.Ready(totals, EarningsPage(listOf(pending, confirmed), 1, 20, false))
                         })
                     }
                 }
             }
         }
-        reveal("Hotovosť").assertIsDisplayed()
         reveal("Čaká na potvrdenie").assertIsDisplayed()
         reveal("Načítať ďalšie").assertHasClickAction().performClick()
-        reveal("Karta").assertIsDisplayed()
+        val entry = hasText("Potvrdené") and hasAnyAncestor(hasTestTag("earnings-entry"))
+        compose.onNodeWithTag("earnings-list").performScrollToNode(entry)
+        compose.onNode(entry).assertIsDisplayed()
         compose.onNodeWithTag("earnings-list").performScrollToNode(hasContentDescription("Obnoviť zárobky"))
         compose.onNodeWithContentDescription("Obnoviť zárobky").assertIsDisplayed().performClick()
         compose.onNodeWithTag("earnings-list").performScrollToNode(hasContentDescription("Obnovujeme zárobky…"))
         compose.onNodeWithContentDescription("Obnovujeme zárobky…").assertIsDisplayed().assert(hasClickAction().not())
-        compose.onNodeWithText("Karta").assertDoesNotExist()
+        compose.onNodeWithTag("earnings-entry").assertDoesNotExist()
     }
 
     @Test fun sandboxShowsDailyNetAndRefundBreakdownWithLegacySwitch() {
@@ -100,7 +101,7 @@ class EarningsUiDeviceTest {
         val date = java.time.LocalDate.of(2026, 11, 26)
         val totals = day.copy(sandbox = SandboxEarningsScope(date, day, 0))
         val record = DriverEarning(booking, booking, Instant.parse("2026-11-26T12:00:00Z"),
-            EarningsPaymentMethod.CARD, "EUR", BigDecimal("2.46"), BigDecimal("0.25"), BigDecimal("2.21"),
+            "EUR", BigDecimal("2.46"), BigDecimal("0.25"), BigDecimal("2.21"),
             EarningsStatus.REFUNDED, SandboxEarningTerms(1, BigDecimal("0.10"), "REFUNDED", BigDecimal("-2.21"), zero))
         val switched = mutableStateOf(false)
         compose.setContent { TaxidoTheme {

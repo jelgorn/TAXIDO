@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import eu.taxido.customer.core.auth.*
 import eu.taxido.customer.core.ui.LocalContentShown
+import eu.taxido.customer.core.ui.SupportContact
 import eu.taxido.customer.core.ui.message
 import eu.taxido.customer.core.ui.design.*
 
@@ -146,7 +147,7 @@ fun CustomerAppShell(
                         CustomerDestination.ROUTE -> route()
                         CustomerDestination.PROFILE -> profile()
                         CustomerDestination.ACCOUNT -> accountRoot()
-                        CustomerDestination.NOTIFICATIONS, CustomerDestination.SETTINGS, CustomerDestination.SUPPORT -> extra(visibleNavigation.destination)
+                        CustomerDestination.SETTINGS, CustomerDestination.SUPPORT -> extra(visibleNavigation.destination)
                         CustomerDestination.BOOKING_CONFIRMATION -> booking()
                         CustomerDestination.ACTIVE_BOOKINGS, CustomerDestination.BOOKING_HISTORY, CustomerDestination.BOOKING_DETAIL -> rides()
                     }
@@ -171,6 +172,7 @@ fun CustomerAppShell(
                 ) {
                     TaxidoButton("Skúsiť znova", revalidate)
                     TaxidoButton("Odhlásiť sa", logout, variant = TaxidoButtonVariant.TEXT)
+                    SupportContact()
                 }
                 SessionStatus.LOGGING_OUT -> CustomerSessionPanel("Odhlasujeme vás", "Chvíľu strpenia, ukončujeme vaše prihlásenie.", busy = true)
                 SessionStatus.AUTHENTICATED -> if (!session.customerAccess())
@@ -180,13 +182,16 @@ fun CustomerAppShell(
                 SessionStatus.SESSION_EXPIRED -> CustomerSessionPanel("Prihlásenie treba obnoviť", session.failure?.message() ?: "Prihlásenie už nie je platné.") {
                     TaxidoButton("Obnoviť prihlásenie", recover)
                     TaxidoButton("Prejsť na prihlásenie", forget, variant = TaxidoButtonVariant.TEXT)
+                    SupportContact()
                 }
                 SessionStatus.ROTATION_UNCERTAIN -> CustomerSessionPanel("Prihlásenie treba obnoviť", "Obnovenie prihlásenia sa nepodarilo potvrdiť. Prihláste sa znova.") {
                     TaxidoButton("Prejsť na prihlásenie", forget)
+                    SupportContact()
                 }
                 SessionStatus.LOGOUT_UNCONFIRMED -> CustomerSessionPanel("Odhlásenie nebolo potvrdené", "Zákaznícke údaje sú skryté. Zopakujte odhlásenie po obnovení pripojenia.") {
                     TaxidoButton("Zopakovať odhlásenie", logout)
                     TaxidoButton("Odhlásiť sa iba v tomto zariadení", forget, variant = TaxidoButtonVariant.TEXT)
+                    SupportContact()
                 }
                 SessionStatus.ANONYMOUS -> account()
             }

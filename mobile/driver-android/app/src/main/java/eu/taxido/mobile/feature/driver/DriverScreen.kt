@@ -51,11 +51,12 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
     nestedPage: @Composable (DriverDestination) -> Unit = {},
     accountLoading: Boolean = false,
     accountRefreshing: Boolean = false,
-    refreshAccount: (() -> Unit)? = null) {
+    refreshAccount: (() -> Unit)? = null,
+    account: eu.taxido.mobile.feature.account.AccountUi = eu.taxido.mobile.feature.account.AccountUi()) {
     var expanded by remember(ui.page) { mutableStateOf(false) }
     var callAction by remember(ui.page, ui.rideBookingId, ui.customer != null) { mutableStateOf<(() -> Unit)?>(null) }
     var backNotice by remember(ui.page) { mutableStateOf("") }
-    val notice = ui.snackbar.ifEmpty { backNotice }
+    val notice = ui.snackbar.ifEmpty { backNotice }.ifEmpty { ui.linkNotice.orEmpty() }
     var measuredSheet by remember { mutableIntStateOf(0) }
     val layer = nested ?: when (ui.page) {
         DriverPage.PROFILE -> DriverDestination.PROFILE
@@ -96,7 +97,7 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
         else if (panelUi.page == DriverPage.SESSION) Column(Modifier.fillMaxSize().padding(start=20.dp,end=20.dp,top=32.dp,bottom=24.dp)) {
             DriverBrand(28)
             Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
-                Column(Modifier.fillMaxWidth()) { DriverHeading("Prihlásenie vypršalo",24,heavy=true); Spacer(Modifier.height(24.dp)); DriverButton("Prihlásiť sa", actions.back) }
+                Column(Modifier.fillMaxWidth()) { DriverHeading("Prihlásenie vypršalo",24,heavy=true); Spacer(Modifier.height(24.dp)); DriverButton("Prihlásiť sa", actions.back); Spacer(Modifier.height(24.dp)); SupportContact() }
             }
         }
         else if (navigationControls != null) {
@@ -106,7 +107,7 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
                     val scrollAll = maxHeight < (190f * LocalDensity.current.fontScale).dp
                     val panelScroll = if (scrollAll) Modifier.verticalScroll(rememberScrollState()) else Modifier
                     Column(panelScroll.fillMaxWidth()) {
-                        if (notice.isNotEmpty()) DriverSnackbar(notice) { backNotice = "" }
+                        if (notice.isNotEmpty()) DriverSnackbar(notice) { backNotice = ""; actions.linkNoticeShown() }
                         DriverBottomSheet(ui, actions, expanded, { expanded = !expanded }, { callAction = actions.call },
                             landscape, short, completionEarning, homeColors = null,
                             navigationControls = navigationControls, scrollOutside = scrollAll)
@@ -154,7 +155,7 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
                 .onSizeChanged { measuredSheet = it.height }) {
                 if (notice.isNotEmpty() || !landscape && ui.page != DriverPage.OFFER && actions.recenter != null) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.Bottom) {
-                    if (notice.isNotEmpty()) { Box(Modifier.weight(1f)) { DriverSnackbar(notice) { backNotice="" } }; Spacer(Modifier.width(12.dp)) }
+                    if (notice.isNotEmpty()) { Box(Modifier.weight(1f)) { DriverSnackbar(notice) { backNotice = ""; actions.linkNoticeShown() } }; Spacer(Modifier.width(12.dp)) }
                     actions.recenter?.let { DriverIconButton(DriverIcons.recenter, "Vycentrovať mapu na vozidlo", it,
                         mapControlSurface, filled = !home, color = homeColors?.onSurface ?: DriverStyle.text) }
                 }
@@ -190,7 +191,7 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
                         DriverDestination.HISTORY -> history(actions.back)
                         DriverDestination.HELP -> DriverHelpScreen(actions.back, bottomInset)
                         DriverDestination.PROFILE, DriverDestination.VEHICLE -> DriverAccountScreen(last[0], actions, bottomInset,
-                            accountLoading, accountRefreshing, refreshAccount)
+                            accountLoading, accountRefreshing, refreshAccount, account)
                         else -> nestedPage(page)
                     }
                 }
@@ -204,8 +205,11 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
         DialogLayer(abortOpen) { key(abort[0]) {
             var selected by remember { mutableStateOf<AbortReason?>(null) }
             val view = LocalView.current
-            DriverDialog("Zrušiť jazdu?", "Vyberte dôvod. Po potvrdení sa jazda ukončí a vozidlo sa uvoľní.",
-                "Potvrdiť zrušenie", { if (abortOpen) selected?.let { DriverHaptics.confirm(view); actions.confirmAbort(it) } }, { if (abortOpen) actions.cancel() }, ui.busy,
+            val incident = ui.page == DriverPage.ACTIVE
+            DriverDialog(if (incident) "Nahlásiť problém s jazdou" else "Zrušiť jazdu?",
+                if (incident) "Vyberte dôvod. Po potvrdení sa rozbehnutá jazda predčasne ukončí, nedá sa obnoviť a prejdete do režimu offline. Pri ohrození volajte 112."
+                else "Vyberte dôvod. Po potvrdení sa jazda ukončí a vozidlo sa uvoľní.",
+                if (incident) "Ukončiť jazdu" else "Potvrdiť zrušenie", { if (abortOpen) selected?.let { DriverHaptics.confirm(view); actions.confirmAbort(it) } }, { if (abortOpen) actions.cancel() }, ui.busy,
                 confirmEnabled = selected != null, destructive = true) {
                 Column(Modifier.selectableGroup()) {
                     AbortReason.entries.forEach { reason ->
@@ -275,6 +279,8 @@ private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boo
                         DriverHeading("Zrušenie potvrdené", heavy = true)
                         Spacer(Modifier.height(8.dp))
                         DriverText("Jazda je ukončená a vozidlo je voľné.", 15, height = 1.5f)
+                        // The server takes the Driver offline after an incident on a started ride.
+                        if (!ui.vehicleLocked) DriverText("Ste offline. Nové jazdy začnete dostávať, až keď sa znova prepnete do online.", 15, height = 1.5f)
                     }
                     else -> {
                         Row(Modifier.fillMaxWidth().heightIn(min=28.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -306,7 +312,8 @@ private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boo
                         if (ui.page == DriverPage.PICKUP) ArrivalLocationStatus(ui, a)
                         navigationControls?.invoke()
                         if (navigationControls != null && ui.page != DriverPage.PICKUP) RideLocationStatus(ui, a)
-                        if (ui.canAbort) DriverTextButton("Zrušiť jazdu", a.abort, Modifier.fillMaxWidth())
+                        if (ui.canAbort) DriverTextButton(if (ui.page == DriverPage.ACTIVE) "Nahlásiť problém s jazdou" else "Zrušiť jazdu",
+                            a.abort, Modifier.fillMaxWidth())
                     }
                 }
             }
@@ -390,25 +397,30 @@ private fun ColumnScope.AvailabilityContent(ui: DriverUiState, actions: DriverAc
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             // Decorative: the heading and the line below say the same in words, so large text gets the room.
             if (LocalDensity.current.fontScale < 1.5f) DriverIcon(when {
-                ui.feedback == "connection" -> DriverIcons.offline
+                ui.feedback == "connection" || ui.homeLink == HomeLink.NETWORK -> DriverIcons.offline
                 issue?.action in setOf(ReadinessAction.PERMISSION, ReadinessAction.GPS, ReadinessAction.RESUME_LOCATION) -> DriverIcons.locationOff
                 issue != null -> DriverIcons.error
+                ui.homeLink == HomeLink.WEAK_GPS -> DriverIcons.locationOff
+                ui.homeLink == HomeLink.CONNECTING -> DriverIcons.info
                 unverified -> DriverIcons.info
                 online -> DriverIcons.online
                 else -> DriverIcons.offlineShift
             }, 28, when {
-                issue != null -> DriverStyle.palette.warning
+                issue != null || ui.homeLink != null -> DriverStyle.palette.warning
                 online && !unverified -> DriverStyle.palette.success
                 else -> colors.onSurfaceVariant
             })
             DriverHeading(when {
+                ui.homeLink != null -> ui.homeLink.title
+                online && !unverified && issue?.action in setOf(ReadinessAction.PERMISSION, ReadinessAction.GPS,
+                    ReadinessAction.RESUME_LOCATION) -> "Nedostávate jazdy"
                 unverified -> if (online) "Naposledy online" else "Dostupnosť sa overuje"
                 online -> "Ste online"
                 else -> "Ste offline"
             }, heavy = true, color = colors.onSurface,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
-        DriverText(issue?.message ?: when {
+        DriverText(issue?.message ?: ui.homeLink?.message ?: when {
             ui.feedback.isNotEmpty() && ui.feedback != "operation" -> "Overujeme dostupnosť…"
             online -> "Čakáte na objednávky"
             ui.availabilityNotice != null -> ui.availabilityNotice
