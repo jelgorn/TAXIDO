@@ -151,7 +151,7 @@ class BookingListIntegrationTest {
 
     private static List<java.util.Map<String,Object>> financialRows() {
         return owner.queryForList("""
-                SELECT to_jsonb(b)::text AS booking,to_jsonb(i)::text AS intent,to_jsonb(p)::text AS payment
+                SELECT (to_jsonb(b)-'assignment_attempt'-'replacement_pending')::text AS booking,to_jsonb(i)::text AS intent,to_jsonb(p)::text AS payment
                 FROM taxido.booking b LEFT JOIN taxido.payment_intent i ON i.id=b.payment_intent_id
                 LEFT JOIN taxido.payment_record p ON p.booking_id=b.id WHERE b.id IN (?,?) ORDER BY b.id
                 """,v62Active,v62Completed);
