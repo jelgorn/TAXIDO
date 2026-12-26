@@ -157,6 +157,13 @@ final class FullRideTestEnvironment implements AutoCloseable {
     }
 
     Client client() {return new Client();}
+    /** Public registration as the mobile apps do it: address, delivered code, then the password. Returns the new session. */
+    JsonNode register(String email) throws Exception {
+        String registration=auth("/registration",Map.of("email",email),202).get("registrationToken").asString();
+        String completion=auth("/registration/verify",Map.of("registrationToken",registration,"email",email,"code",code(email)),200).get("completionToken").asString();
+        return auth("/registration/complete",Map.of("registrationToken",registration,"completionToken",completion,"email",email,"password",password),200);
+    }
+    private JsonNode auth(String path,Object body,int expected) throws Exception {return new Client().call("POST","/auth"+path,body,expected);}
     String code(String email) throws Exception {
         long deadline=System.nanoTime()+java.time.Duration.ofSeconds(20).toNanos();
         while(System.nanoTime()<deadline) {
@@ -205,8 +212,7 @@ final class FullRideTestEnvironment implements AutoCloseable {
             return mapper.readTree(receipt.body());
         }
         UUID register(String email) throws Exception {
-            call("POST","/auth/register",Map.of("email",email,"password",password),202);
-            call("POST","/auth/verify-email",Map.of("email",email,"code",code(email)),204);
+            FullRideTestEnvironment.this.register(email);
             login(email);return UUID.fromString(call("GET","/web/auth/me",null,200).get("accountId").asString());
         }
     }

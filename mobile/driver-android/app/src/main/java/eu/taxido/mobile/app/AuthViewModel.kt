@@ -3,26 +3,28 @@ package eu.taxido.mobile.app
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import eu.taxido.mobile.core.auth.AuthRepository
+import eu.taxido.mobile.core.auth.SessionStatus
+import eu.taxido.mobile.core.network.Failure
+import eu.taxido.mobile.feature.registration.PendingRegistrationStore
+import eu.taxido.mobile.feature.registration.RegistrationAccount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-class AuthViewModel(private val auth: AuthRepository) : ViewModel() {
+class AuthViewModel(private val auth: AuthRepository, pending: PendingRegistrationStore? = null) : ViewModel() {
     val state = auth.state
-    /** Kept in memory only, so a registration can sign in right after its e-mail is verified. */
-    var pendingEmail: String? = null
-        private set
-    var pendingPassword: String? = null
-        private set
-    fun remember(email: String, password: String) { pendingEmail = email; pendingPassword = password }
-    fun forgetPending() { pendingEmail = null; pendingPassword = null }
-    val post: suspend (String, String) -> Unit = auth::anonymous
+    val post: suspend (String, String) -> String = auth::anonymous
+    val registration = RegistrationAccount(post, { started, password ->
+        auth.completeRegistration(started.token, started.completionToken.orEmpty(), started.email, password)
+        if (signedIn()) null else auth.state.value.failure ?: Failure.NETWORK
+    }, pending)
+    private fun signedIn() = auth.state.value.status == SessionStatus.AUTHENTICATED
     fun login(email: String, password: String) {
-        remember(email, password)
         viewModelScope.launch(Dispatchers.IO) {
             auth.login(email, password)
-            if (auth.state.value.status == eu.taxido.mobile.core.auth.SessionStatus.AUTHENTICATED) forgetPending()
+            if (signedIn()) registration.forget()
         }
     }
+    fun finishRegistration(password: String) { viewModelScope.launch(Dispatchers.IO) { registration.complete(password) } }
     fun logout() { viewModelScope.launch(Dispatchers.IO) { auth.logout() } }
     fun forgetLocal() { viewModelScope.launch(Dispatchers.IO) { auth.forgetLocal() } }
     fun revalidate() { viewModelScope.launch(Dispatchers.IO) { auth.revalidate() } }

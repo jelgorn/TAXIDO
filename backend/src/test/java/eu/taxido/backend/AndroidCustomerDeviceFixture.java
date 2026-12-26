@@ -41,9 +41,8 @@ final class AndroidCustomerDeviceFixture {
                 throw new AssertionError("Migration invariant failed");
             String email = "i23-customer-" + env.suffix + "@example.test";
             String other = "i23-other-" + env.suffix + "@example.test";
-            // Only the secondary account is prepared through public register + delivered SMTP code.
-            AndroidAuthenticationHttpIntegrationTest.call(env, "POST", "/register", Map.of("email", other, "password", env.password), null, 202);
-            AndroidAuthenticationHttpIntegrationTest.call(env, "POST", "/verify-email", Map.of("email", other, "code", env.code(other)), null, 204);
+            // Only the secondary account is prepared through public registration with the delivered SMTP code.
+            env.register(other);
             var workers = Executors.newCachedThreadPool();
             var loseNext = new AtomicReference<String>();
             var counts = new ConcurrentHashMap<String, AtomicInteger>();

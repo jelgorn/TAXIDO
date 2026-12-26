@@ -158,7 +158,13 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
         }
     }
 
-    suspend fun login(email: String, password: String) {
+    suspend fun login(email: String, password: String) = signIn { epoch -> api.login(email.trim(), password, epoch) }
+
+    /** The proven address becomes an account and this device is signed in to it. */
+    suspend fun completeRegistration(token: String, completionToken: String, email: String, password: String) =
+        signIn { epoch -> api.completeRegistration(token, completionToken, email, password, epoch) }
+
+    private suspend fun signIn(credentials: suspend (Long) -> Tokens) {
         currentCoroutineContext().ensureActive()
         val expected = synchronized(guard) {
             if (mutable.value.status in setOf(SessionStatus.LOGGING_OUT, SessionStatus.LOGOUT_UNCONFIRMED)) return
@@ -178,7 +184,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
             currentCoroutineContext().ensureActive()
             operations.withLock {
                 synchronized(guard) { checkEpoch(expected) }
-                val tokens = api.login(email.trim(), password, expected)
+                val tokens = credentials(expected)
                 // Persist only the refresh credential, before any protected content is exposed.
                 saveReady(tokens, expected)
                 val identity = api.me(tokens.access, expected)

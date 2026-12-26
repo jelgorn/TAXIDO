@@ -94,12 +94,14 @@ test("@visual-audit authentication forms and verification feedback", async ({ pa
   await capture(page, info, { id: "sign-in-rejected", screen: "Sign-in", state: "Invalid credentials", fixture: "auth · HTTP 401" });
   await page.goto("/registracia");
   await email.fill("fixture@example.test");
-  await page.getByRole("textbox", { name: "Heslo", exact: true }).fill("ValidPassword123!");
-  await page.getByRole("textbox", { name: "Potvrdenie hesla" }).fill("ValidPassword123!");
-  await page.getByRole("button", { name: "Vytvoriť účet" }).click();
+  await page.getByRole("button", { name: "Poslať overovací kód" }).click();
   await expect(page).toHaveURL(/overenie-emailu$/);
   await expect(page.getByRole("textbox", { name: "Overovací kód" })).toBeVisible();
   await capture(page, info, { id: "verification-code", screen: "Account verification", state: "Code requested", fixture: "auth · registration accepted" });
+  await page.getByRole("textbox", { name: "Overovací kód" }).fill("123456");
+  await page.getByRole("button", { name: "Overiť email" }).click();
+  await expect(page.getByRole("textbox", { name: "Potvrdenie hesla" })).toBeVisible();
+  await capture(page, info, { id: "registration-password", screen: "Account password", state: "Email verified", fixture: "auth · code accepted" });
 });
 
 test("@visual-audit authentication notice meanings in forced dark", async ({ page }, info) => {

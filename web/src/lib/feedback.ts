@@ -34,6 +34,8 @@ export const feedback = {
   forbidden: banner("Požiadavka nebola povolená. Obnovte stránku a skúste to znova."),
   rateLimited: banner("Príliš veľa pokusov. Chvíľu počkajte a skúste to znova."),
   codeRejected: banner("Kód je nesprávny alebo už neplatí. Skontrolujte ho alebo si vyžiadajte nový."),
+  registrationRejected: banner("Overenie už neplatí. Začnite registráciu znova. Ak ste účet už vytvorili, prihláste sa."),
+  alreadyRegistered: banner("S touto adresou už máte účet. Prihláste sa, alebo si obnovte heslo."),
   resetRejected: banner("Heslo sa nezmenilo. Odkaz už neplatí alebo je nové heslo rovnaké ako pôvodné. Vyžiadajte si nový odkaz."),
   sessionExpired: banner("Platnosť prihlásenia vypršala. Prihláste sa znova."),
   offline: banner("Nie ste pripojení na internet. Skontrolujte pripojenie a skúste to znova.", "Skúsiť znova"),

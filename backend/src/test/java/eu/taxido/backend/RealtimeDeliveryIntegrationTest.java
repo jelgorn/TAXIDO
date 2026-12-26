@@ -441,8 +441,8 @@ class RealtimeDeliveryIntegrationTest {
                 var smtp=new Stall();
                 ControlledMail.next.set(smtp);
                 try {
-                    env.client().call("POST","/auth/register",Map.of("email",
-                            "rt02-stalled-"+env.suffix+"@example.test","password",env.password),202);
+                    env.client().call("POST","/auth/registration",Map.of("email",
+                            "rt02-stalled-"+env.suffix+"@example.test"),202);
                     assertWhileBlocked(env,stream,UUID.fromString(driver.id()),smtp,1);
                 } finally {
                     smtp.release.countDown();

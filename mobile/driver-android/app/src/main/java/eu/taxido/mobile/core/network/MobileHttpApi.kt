@@ -86,14 +86,16 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
     }
 
     override suspend fun login(email: String, password: String, epoch: Long) = AuthJson.tokens(
-        send("POST", "/api/v1/auth/login", AuthJson.body("email" to email, "password" to password).dropLast(1) +
-            ",\"resumeVerification\":true}", null, epoch, 200))
-    override suspend fun anonymous(path: String, body: String, epoch: Long) {
-        val expected = requireNotNull(mapOf("/api/v1/driver-registration/account" to 202, "/api/v1/auth/verify-email" to 204,
-            "/api/v1/auth/verification/resend" to 202, "/api/v1/auth/password-reset/request" to 202)[path])
-        exchange("POST", path, body, null, epoch) {
-            // An accepted request carries no data the app needs.
-            if (!it.isSuccessful) read(it, expected) else if (it.code != expected) throw AuthException(Failure.PROTOCOL)
+        send("POST", "/api/v1/auth/login", AuthJson.body("email" to email, "password" to password), null, epoch, 200))
+    override suspend fun completeRegistration(token: String, completionToken: String, email: String, password: String, epoch: Long) = AuthJson.tokens(
+        send("POST", "/api/v1/auth/registration/complete", AuthJson.body("registrationToken" to token, "completionToken" to completionToken,
+            "email" to email, "password" to password), null, epoch, 200))
+    override suspend fun anonymous(path: String, body: String, epoch: Long): String {
+        val (expected, answers) = requireNotNull(mapOf("/api/v1/auth/registration" to (202 to true), "/api/v1/auth/registration/resend" to (202 to false),
+            "/api/v1/auth/registration/verify" to (200 to true), "/api/v1/auth/password-reset/request" to (202 to false))[path])
+        return exchange("POST", path, body, null, epoch) {
+            // Other accepted requests carry no data the app needs.
+            if (answers || !it.isSuccessful) read(it, expected) else if (it.code != expected) throw AuthException(Failure.PROTOCOL) else ""
         }
     }
     override suspend fun upload(path: String, jpeg: ByteArray, access: String, epoch: Long, progress: (Float) -> Unit): String {
@@ -331,6 +333,6 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
     private class Sent { @Volatile var started = false }
     private companion object {
         const val DEVICE_HEADER = "X-Device-Token"
-        val DEVICE_PATHS = setOf("/api/v1/auth/login")
+        val DEVICE_PATHS = setOf("/api/v1/auth/login", "/api/v1/auth/registration/complete")
     }
 }

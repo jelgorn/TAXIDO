@@ -31,6 +31,11 @@ object AuthJson {
         Tokens(access, expires, refresh, refreshExpires)
     }
 
+    /** A one-use registration right and its end. */
+    fun grant(body: String, name: String): Pair<String, Instant> = parse(body) { json ->
+        json.string(name).also { require(opaque.matches(it)) } to Instant.parse(json.string("expiresAt"))
+    }
+
     fun identity(body: String): Identity = parse(body) { json ->
         val id = json.string("accountId")
         require(uuid.matches(id))

@@ -74,20 +74,23 @@ class AccountProfileDeviceTest {
                 .put("preferredLanguage", p.preferredLanguage).put("createdAt", p.createdAt.toString()).put("updatedAt", p.updatedAt.toString()).toString()
         }
         private suspend fun call() { requests++; hold?.await(); failure?.let { throw AuthException(it) } }
-        override suspend fun register(email: String, password: String, epoch: Long) = call()
-        override suspend fun verify(email: String, code: String, epoch: Long) = call()
-        override suspend fun resend(email: String, epoch: Long) = call()
+        override suspend fun startRegistration(email: String, epoch: Long): StartedRegistration { call(); return StartedRegistration("s".repeat(43), Instant.now().plusSeconds(3600)) }
+        override suspend fun verify(token: String, email: String, code: String, epoch: Long): String { call(); return "c".repeat(43) }
+        override suspend fun resend(token: String, email: String, epoch: Long) = call()
         override suspend fun requestReset(email: String, epoch: Long) = call()
         override suspend fun confirmReset(token: String, password: String, epoch: Long) = call()
     }
     private fun exampleProfile() = CustomerProfile(UUID.fromString("33e4567e-e89b-12d3-a456-426614174000"), UUID.fromString("23e4567e-e89b-12d3-a456-426614174000"),
         "Žofia", "Šťastná", "+421900000023", "sk", Instant.parse("2026-10-29T10:00:00Z"), Instant.parse("2026-10-29T10:00:00Z"))
-    private fun open(useLive: Boolean = false, useProfile: Boolean = false) {
+    private fun open(useLive: Boolean = false, useProfile: Boolean = false, pending: PendingRegistration? = null) {
         live = useLive
         liveProfile = useProfile
         val auth = AuthRepository(api, RouteTestStore()); runBlocking { auth.bootstrap() }
         if (useProfile) runBlocking { auth.login("synthetic@example.test", "synthetic-password") }
-        model = AccountViewModel(auth, AccountRepository(api)); profiles = ProfileViewModel(auth, ProfileRepository(auth))
+        model = AccountViewModel(auth, AccountRepository(api), object : PendingRegistrationStore {
+            override fun load() = pending
+            override fun save(value: PendingRegistration?) {}
+        }); profiles = ProfileViewModel(auth, ProfileRepository(auth))
         compose.setContent {
             val density = LocalDensity.current
             val host = LocalView.current
@@ -144,7 +147,7 @@ class AccountProfileDeviceTest {
                 compose.runOnIdle { profileState.value = null; accountState.value = AccountForm(page, email = "synthetic@example.test", token = if (page == AccountPage.RESET_CONFIRM) "t".repeat(43) else "") }
                 compose.onNodeWithText(text(page.action())).performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
                 if (scale == 2f) capture("${page.name.lowercase()}-$suffix-actions")
-                if (page !in setOf(AccountPage.LOGIN, AccountPage.VERIFIED, AccountPage.RESET_SUCCESS)) compose.onNodeWithText(if (page == AccountPage.CHANGE_EMAIL) "Späť na overenie" else "Späť na prihlásenie").performScrollTo().assertIsDisplayed()
+                if (page !in setOf(AccountPage.LOGIN, AccountPage.RESET_SUCCESS)) compose.onNodeWithText("Späť na prihlásenie").performScrollTo().assertIsDisplayed()
                 capture("${page.name.lowercase()}-$suffix", text(page.title()))
             }
             for ((name, state) in listOf("onboarding" to ProfileState(loaded = true, editing = true),
@@ -190,7 +193,7 @@ class AccountProfileDeviceTest {
     }
     private val noError = SemanticsMatcher.keyNotDefined(SemanticsProperties.Error)
     @Test fun errorAppearsAfterLeavingAFilledFieldAndClearsWhileTyping() {
-        open(true); compose.runOnIdle { model.open(AccountPage.REGISTER) }
+        open(true)
         val email = compose.onNode(hasSetTextAction() and hasText("E-mail"))
         val password = compose.onNode(hasSetTextAction() and hasText("Heslo"))
         email.performScrollTo().performClick().performTextInput("synthetic")
@@ -217,8 +220,8 @@ class AccountProfileDeviceTest {
         compose.runOnIdle { assertEquals(2, refreshes) }
     }
     @Test fun visibilityPasteBusyResendAndRateLimitUseRealViewModel() {
-        open(true)
-        compose.runOnIdle { model.open(AccountPage.REGISTER); model.password("synthetic-password") }
+        open(true, pending = PendingRegistration("synthetic@example.test", "s".repeat(43), System.currentTimeMillis() + 3_600_000, 0))
+        compose.runOnIdle { model.open(AccountPage.FINISH); model.password("synthetic-password") }
         compose.onNode(hasSetTextAction() and hasText("Heslo")).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
         compose.onNodeWithContentDescription("Zobraziť heslo").performScrollTo().performClick(); compose.onNodeWithText("synthetic-password").assertExists()
         compose.onNodeWithContentDescription("Skryť heslo").performScrollTo().performClick(); compose.onNode(hasSetTextAction() and hasText("Heslo")).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
@@ -246,11 +249,9 @@ class AccountProfileDeviceTest {
         open(true); compose.runOnIdle { model.open(AccountPage.REGISTER); font.floatValue = 2f }
         compose.onNode(hasSetTextAction() and hasText("E-mail")).performScrollTo().performClick().performTextInput("synthetic@example.test")
         compose.waitUntil(5000) { ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == true }
-        compose.onNode(hasSetTextAction() and hasText("E-mail")).performImeAction()
-        compose.onNode(hasSetTextAction() and hasText("Heslo")).assertIsFocused()
-        compose.onNodeWithText("Zaregistrovať sa").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Poslať overovací kód").performScrollTo().assertIsDisplayed()
         capture("register-ime-font200", text(AccountPage.REGISTER.title()))
-        compose.onNode(hasSetTextAction() and hasText("Heslo")).performScrollTo().performClick()
+        compose.onNode(hasSetTextAction() and hasText("E-mail")).performScrollTo().performClick()
         compose.waitUntil(5000) { ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == true }
         Espresso.pressBack()
         // The framework reports the target visibility before Compose finishes resizing for the IME.
@@ -279,13 +280,13 @@ class AccountProfileDeviceTest {
     }
     @Test fun everyAccountFormUsesNextThenDoneWithoutBypassingValidation() {
         open(true)
-        for (page in listOf(AccountPage.LOGIN, AccountPage.REGISTER, AccountPage.VERIFY, AccountPage.CHANGE_EMAIL, AccountPage.RESET_REQUEST, AccountPage.RESET_CONFIRM)) {
+        for (page in listOf(AccountPage.LOGIN, AccountPage.REGISTER, AccountPage.VERIFY, AccountPage.FINISH, AccountPage.RESET_REQUEST, AccountPage.RESET_CONFIRM)) {
             compose.runOnIdle { if (page == AccountPage.RESET_CONFIRM) model.resetLink("t".repeat(43)) else model.open(page) }
             val labels = when (page) {
-                AccountPage.LOGIN, AccountPage.REGISTER -> listOf("E-mail", "Heslo")
+                AccountPage.LOGIN -> listOf("E-mail", "Heslo")
+                AccountPage.FINISH -> listOf("Heslo")
                 AccountPage.VERIFY -> listOf("Overovací kód")
-                AccountPage.CHANGE_EMAIL -> listOf("Správny e-mail", "Heslo")
-                AccountPage.RESET_REQUEST -> listOf("E-mail")
+                AccountPage.REGISTER, AccountPage.RESET_REQUEST -> listOf("E-mail")
                 else -> listOf("Nové heslo", "Potvrďte nové heslo")
             }
             for ((index, label) in labels.withIndex()) {

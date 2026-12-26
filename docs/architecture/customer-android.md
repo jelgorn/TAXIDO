@@ -110,9 +110,9 @@ observer a jeho odstránenie pri opustení obrazovky.
 [AccountViewModel](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/authentication/AccountViewModel.kt) vlastní prihlasovací,
 registračný, verifikačný a reset formulár. [AccountRepository](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/authentication/AccountRepository.kt)
 volá mobilné `/api/v1/auth` operácie registrácie, overenia kódu, resend a resetu hesla.
-Registrácia, oprava adresy a reset request používajú generické potvrdenie. Po overení e-mailu alebo dokončení
-resetu používateľ prejde cez success obrazovku na login. `MainActivity` spracuje validovaný HTTPS reset link
-aj počas prihlásenej relácie a skryje business obsah. Pending recovery hint prežije reštart procesu; heslá/OTP/reset token nie. [AuthRepository](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/auth/AuthRepository.kt) pri password
+Registrácia a reset request používajú generické potvrdenie. Po overení e-mailu si používateľ nastaví heslo a je prihlásený
+([poradie krokov](customer-auth.md)); po dokončení resetu prejde cez success obrazovku na login. `MainActivity` spracuje validovaný HTTPS reset link
+aj počas prihlásenej relácie a skryje business obsah. Rozpracovaná registrácia prežije reštart procesu šifrovane; heslá/OTP/reset token nie. [AuthRepository](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/auth/AuthRepository.kt) pri password
 logine vyčistí predošlý refresh záznam, uloží nový refresh a pred chráneným UI načíta `/auth/me`.
 Prístup vyžaduje serverom vrátenú rolu CUSTOMER. Epochy rušia staré požiadavky a oddeľujú dáta
 účtov aj pri zmene identity alebo rolí.

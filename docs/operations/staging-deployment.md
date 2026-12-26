@@ -155,8 +155,8 @@ samostatnými overovacími krokmi.
 1. DBA dodá auditovaného syntetického ADMIN cez schválený provisioning postup. Lokálny
    `bootstrap_initial_admin` je viazaný na `_local`. Operátor potrebuje autentifikovaný
    privátny prístup a izolované staging identity.
-2. Pre dva rôzne schválené testovacie účty použiť `POST /api/v1/auth/register`, privátne
-   doručenie kódu a `POST /api/v1/auth/verify-email`. Overiť login a `GET /api/v1/auth/me`.
+2. Pre dva rôzne schválené testovacie účty prejsť [registráciu](../architecture/backend.md#registration)
+   s privátnym doručením kódu. Overiť login a `GET /api/v1/auth/me`.
    Customer dokončí vlastný profil cez `POST /api/v1/customers/me` a overí ho cez GET.
 3. ADMIN použije `POST /api/v1/admin/drivers` s verifikovaným account ID a schváleným
    testovacím menom, potom `POST /api/v1/admin/drivers/{id}/approve`. Cez

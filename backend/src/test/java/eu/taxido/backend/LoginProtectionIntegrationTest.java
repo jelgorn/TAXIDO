@@ -203,9 +203,9 @@ class LoginProtectionIntegrationTest {
     }
 
     @Test
-    void unknownPendingAndDisabledAccountsAnswerLikeAnExistingOne() throws Exception {
-        UUID pending = seed("pending@example.test"), disabled = seed("disabled@example.test");
-        owner.update("UPDATE taxido.identity_account SET state='PENDING_VERIFICATION', email_verified_at=NULL WHERE id=?", pending);
+    void unknownRegisteringAndDisabledAccountsAnswerLikeAnExistingOne() throws Exception {
+        UUID disabled = seed("disabled@example.test");
+        assertThat(post(OWNER, "/registration", Map.of("email", "pending@example.test")).statusCode()).isEqualTo(202);
         owner.update("UPDATE taxido.identity_account SET state='DISABLED' WHERE id=?", disabled);
         for (var guess : List.of(List.of(EMAIL, WRONG), List.of("unknown@example.test", WRONG),
                 List.of("pending@example.test", PASSWORD), List.of("disabled@example.test", PASSWORD))) {
@@ -254,24 +254,7 @@ class LoginProtectionIntegrationTest {
     }
 
     @Test
-    void strangerCannotUseUpTheOwnersRegistrationVerificationOrRecovery() throws Exception {
-        var register = Map.of("email", "new@example.test", "password", PASSWORD);
-        for (int i = 0; i < 4; i++) assertThat(post(ATTACKER, "/register", register).statusCode()).isEqualTo(i < 3 ? 202 : 429);
-        assertThat(post(OWNER, "/register", register).statusCode()).isEqualTo(202);
-        assertThat(post(OWNER, "/verification/resend", Map.of("email", "new@example.test")).statusCode()).isEqualTo(202);
-        // However many sources ask, at most three messages an hour leave for one address.
-        assertThat(owner.queryForObject("SELECT count(*) FROM taxido.identity_email_verification", Integer.class)).isOne();
-
-        // An issued code no real code can match; failures count as for any other.
-        owner.update("UPDATE taxido.identity_email_verification SET issued_at=now(),expires_at=now()+interval '600 seconds'");
-        var guess = Map.of("email", "new@example.test", "code", "000000");
-        for (int i = 0; i < 6; i++) assertThat(post(ATTACKER, "/verify-email", guess).statusCode()).isEqualTo(i < 5 ? 400 : 429);
-        assertThat(owner.queryForObject("SELECT failed_attempts FROM taxido.identity_email_verification", Integer.class)).isEqualTo(5);
-        assertThat(post(OWNER, "/verify-email", guess).statusCode()).isEqualTo(400);
-        assertThat(owner.queryForObject("SELECT failed_attempts FROM taxido.identity_email_verification", Integer.class)).isEqualTo(6);
-        for (int i = 0; i < 10; i++) post("127.0.7." + (i + 1), "/verify-email", guess);
-        assertThat(owner.queryForObject("SELECT failed_attempts FROM taxido.identity_email_verification", Integer.class)).isEqualTo(10);
-
+    void strangerCannotUseUpTheOwnersRecovery() throws Exception {
         for (int i = 0; i < 4; i++)
             assertThat(post(ATTACKER, "/password-reset/request", Map.of("email", EMAIL)).statusCode()).isEqualTo(i < 3 ? 202 : 429);
         assertThat(post(OWNER, "/password-reset/request", Map.of("email", EMAIL)).statusCode()).isEqualTo(202);

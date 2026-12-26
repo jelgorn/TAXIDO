@@ -197,7 +197,7 @@ Health vracia iba `{"status":"UP"}`. Neexistujúce doménové API aj interné ma
 vracajú anonymnému GET **401**, bez login redirectu. Management vystavuje len health.
 Form login, HTTP Basic a vstavaný Spring logout sú vypnuté, predvolený používateľ je vypnutý.
 Security filter nepoužíva HttpSession; vlastné serverové sessions sú v PostgreSQL.
-CSRF výnimku majú explicitné mobilné register/verify-email/verification/resend/login/logout/refresh a password-reset/request/confirm cesty
+CSRF výnimku majú explicitné mobilné registration (vrátane resend/verify/complete)/login/logout/refresh a password-reset/request/confirm cesty
 a požiadavky s úspešne overeným Bearer tokenom.
 Cookie transport má samostatný security chain bez týchto výnimiek. Samotná Authorization hlavička
 CSRF nevypína; kombinácia session cookie a Authorization sa odmieta pred vykonaním operácie.

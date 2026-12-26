@@ -75,3 +75,7 @@ fun androidSessionStore(context: Context): SessionStore = EncryptedSessionStore(
 
 fun androidDeviceTokenStore(context: Context): DeviceTokenStore = BlobDeviceTokenStore(
     AndroidAtomicBlob { File(context.noBackupFilesDir, "device.v1") })
+
+fun androidPendingRegistrationStore(context: Context): eu.taxido.mobile.feature.registration.PendingRegistrationStore =
+    eu.taxido.mobile.feature.registration.EncryptedPendingRegistrationStore(
+        AndroidAtomicBlob { File(context.noBackupFilesDir, "pending-registration.v1") }, AndroidSecretKeyProvider("taxido.driver.registration.v1"))

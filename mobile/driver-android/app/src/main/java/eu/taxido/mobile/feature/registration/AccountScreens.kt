@@ -10,98 +10,88 @@ import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.core.ui.*
 import kotlinx.coroutines.launch
 
-/** Sends a registration or recovery request that needs no session. */
-typealias AnonymousPost = suspend (path: String, body: String) -> Unit
-
-/** Step 1 without a session: the account together with the first registration data. */
+/** The e-mail comes first; its owner proves it with the code before a password can be set. */
 @Composable
-fun CreateAccountScreen(post: AnonymousPost, onCreated: (email: String, password: String) -> Unit,
-    back: () -> Unit, modifier: Modifier = Modifier) {
-    var firstName by rememberSaveable { mutableStateOf("") }
-    var lastName by rememberSaveable { mutableStateOf("") }
+fun CreateAccountScreen(account: RegistrationAccount, back: () -> Unit, modifier: Modifier = Modifier) {
     var email by rememberSaveable { mutableStateOf("") }
-    var prefix by rememberSaveable { mutableStateOf("+421") }
-    var number by rememberSaveable { mutableStateOf("") }
-    var accepted by rememberSaveable { mutableStateOf(false) }
-    var password by remember { mutableStateOf("") }
-    var repeated by remember { mutableStateOf("") }
-    var errors by remember { mutableStateOf(emptyMap<String, String>()) }
+    var error by remember { mutableStateOf<String?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val open = rememberWebPage()
     BackHandler(onBack = back)
     fun submit() {
         if (busy) return
-        val phone = fullPhone(prefix, number)
-        errors = buildMap {
-            if (firstName.isBlank() || firstName.trim().length > 50) put("firstName", "Zadajte meno.")
-            if (lastName.isBlank() || lastName.trim().length > 49) put("lastName", "Zadajte priezvisko.")
-            if (!validEmail(email)) put("email", "Zadajte platný e-mail, napríklad vas@email.sk.")
-            if (phone == null) put("phone", "Zadajte platné telefónne číslo.")
-            if (password.length !in 12..128) put("password", "Heslo musí mať aspoň 12 znakov.")
-            if (repeated != password) put("repeated", "Heslá sa nezhodujú.")
-            if (!accepted) put("terms", "Bez súhlasu s podmienkami účet nevytvoríme.")
-        }
+        error = if (validEmail(email)) null else "Zadajte platný e-mail, napríklad vas@email.sk."
         failure = null
-        if (errors.isNotEmpty() || phone == null) return
+        if (error != null) return
         busy = true
         scope.launch {
-            try {
-                post("/api/v1/driver-registration/account", accountBody(email, password, firstName, lastName, phone))
-                onCreated(email.trim(), password)
-            } catch (error: AuthException) { failure = registrationError(error.failure) }
+            try { account.start(email) }
+            catch (failed: AuthException) { failure = accountError(failed) }
             finally { busy = false }
         }
     }
-    StepScreen("Vytvorenie účtu", "Vytvoriť účet", ::submit, modifier, back = back, step = 1, loading = busy) {
-        Field("Meno", firstName, { firstName = it }, errors["firstName"], enabled = !busy)
-        Field("Priezvisko", lastName, { lastName = it }, errors["lastName"], enabled = !busy)
-        Field("E-mail", email, { email = it }, errors["email"], KeyboardType.Email, enabled = !busy)
-        PhoneFields(prefix, number, { prefix = it }, { number = it }, errors["phone"], !busy)
-        Field("Heslo", password, { password = it }, errors["password"], KeyboardType.Password, password = true, enabled = !busy)
-        Field("Potvrdenie hesla", repeated, { repeated = it }, errors["repeated"], KeyboardType.Password, last = true,
-            password = true, enabled = !busy)
-        TermsAcceptance(accepted, { accepted = it }, errors["terms"], open, !busy)
-        failure?.let { DriverFeedback("server", it) }
+    StepScreen("Vytvorenie účtu", "Poslať overovací kód", ::submit, modifier, back = back, step = 1, loading = busy) {
+        Field("E-mail", email, { email = it }, error, KeyboardType.Email, last = true, enabled = !busy)
+        (failure ?: account.notice)?.let { DriverFeedback("server", it) }
     }
 }
 
-/** The existing e-mail verification by code. */
 @Composable
-fun VerifyEmailScreen(email: String, post: AnonymousPost, onVerified: () -> Unit, back: () -> Unit, modifier: Modifier = Modifier) {
+fun VerifyEmailScreen(email: String, account: RegistrationAccount, back: () -> Unit, modifier: Modifier = Modifier) {
     var code by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    var notice by remember { mutableStateOf<String?>(null) }
+    var sent by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     BackHandler(onBack = back)
     fun send(verify: Boolean) {
         if (busy) return
         if (verify && !code.matches(Regex("[0-9]{6}"))) { error = "Zadajte 6-miestny kód z e-mailu."; return }
-        busy = true; error = null; notice = null
+        busy = true; error = null; sent = null
         scope.launch {
             try {
-                if (verify) {
-                    post("/api/v1/auth/verify-email", codeBody(email, code))
-                    onVerified()
-                } else {
-                    post("/api/v1/auth/verification/resend", emailBody(email))
-                    notice = "Ak je overenie možné, poslali sme nový kód."
-                }
+                if (verify) account.verify(code)
+                else { account.resend(); sent = "Ak je overenie možné, poslali sme nový kód." }
             } catch (failed: AuthException) {
-                error = if (failed.failure == Failure.BAD_REQUEST) "Kód nie je správny alebo už neplatí." else registrationError(failed.failure)
+                error = if (failed.failure == Failure.BAD_REQUEST) "Kód nie je správny alebo už neplatí." else accountError(failed)
             } finally { busy = false }
         }
     }
     StepScreen("Overte svoj e-mail", "Overiť", { send(true) }, modifier, back = back, step = 1, loading = busy) {
-        DriverText("Na adresu $email sme poslali 6-miestny kód. Ak už účet existuje, prihláste sa alebo si obnovte heslo.",
+        DriverText("Na adresu $email sme poslali 6-miestny kód, alebo správu, že účet s ňou už existuje.",
             15, color = DriverStyle.muted)
         Field("Overovací kód", code, { code = it.filter(Char::isDigit).take(6) }, error, KeyboardType.NumberPassword, last = true, enabled = !busy)
         DriverTextButton("Poslať nový kód", { send(false) }, color = DriverStyle.accent, enabled = !busy)
-        notice?.let { DriverText(it, 14, color = DriverStyle.muted) }
+        sent?.let { DriverText(it, 14, color = DriverStyle.muted) } ?: account.notice?.let { DriverFeedback("server", it) }
     }
 }
+
+/** The last step creates the account and signs in. Name, phone and terms follow in the driver registration. */
+@Composable
+fun SetPasswordScreen(email: String, busy: Boolean, failure: String?, onPassword: (String) -> Unit, back: () -> Unit,
+    modifier: Modifier = Modifier) {
+    var password by remember { mutableStateOf("") }
+    var repeated by remember { mutableStateOf("") }
+    var errors by remember { mutableStateOf(emptyMap<String, String>()) }
+    BackHandler(onBack = { if (!busy) back() })
+    StepScreen("Nastavte si heslo", "Vytvoriť účet", {
+        errors = buildMap {
+            if (password.length !in 12..128 || password.isBlank()) put("password", "Heslo musí mať aspoň 12 znakov.")
+            if (repeated != password) put("repeated", "Heslá sa nezhodujú.")
+        }
+        if (errors.isEmpty() && !busy) onPassword(password)
+    }, modifier, back = back.takeIf { !busy }, step = 1, loading = busy) {
+        DriverText("Adresa $email je overená.", 15, color = DriverStyle.muted)
+        Field("Heslo", password, { password = it }, errors["password"], KeyboardType.Password, password = true, enabled = !busy)
+        Field("Potvrdenie hesla", repeated, { repeated = it }, errors["repeated"], KeyboardType.Password, last = true,
+            password = true, enabled = !busy)
+        failure?.let { DriverFeedback("server", it) }
+    }
+}
+
+private fun accountError(error: AuthException) =
+    if (error.failure == Failure.RATE_LIMITED) rateLimitedText(error.retryAfterMillis) else registrationError(error.failure)
 
 /** The existing password reset: the e-mail carries a link that sets the new password. */
 @Composable

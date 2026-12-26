@@ -49,45 +49,15 @@ class IdentityController {
         this.limiter = limiter;
     }
 
-    @PostMapping(value = "/register", consumes = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<RegistrationResponse> register(@Valid @RequestBody RegistrationRequest request,
-                                                 HttpServletRequest http) {
-        identity.register(request.email(), request.password(), http.getRemoteAddr());
-        return ResponseEntity.accepted().body(new RegistrationResponse(
-                "If registration is available, a verification email will be sent."));
-    }
-
-    @PostMapping(value = "/verify-email", consumes = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<Void> verify(@Valid @RequestBody VerificationRequest request, HttpServletRequest http) {
-        identity.verifyEmail(request.email(), request.code(), http.getRemoteAddr());
-        return ResponseEntity.noContent().build();
-    }
-
-    @PostMapping(value = "/verification/resend", consumes = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<RegistrationResponse> resend(@Valid @RequestBody ResendRequest request, HttpServletRequest http) {
-        identity.resendVerification(request.email(),http.getRemoteAddr());
-        return ResponseEntity.accepted().body(new RegistrationResponse(
-                "If registration is available, a verification email will be sent."));
-    }
-
     @PostMapping(value = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
     LoginResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http, HttpServletResponse response) {
-        var result = identity.login(request.email(), request.password(), source(http), SessionTransport.MOBILE, Boolean.TRUE.equals(request.resumeVerification()));
+        var result = identity.login(request.email(), request.password(), source(http), SessionTransport.MOBILE);
+        return signedIn(result, response);
+    }
+
+    static LoginResponse signedIn(IdentityService.LoginResult result, HttpServletResponse response) {
         response.setHeader(DEVICE_HEADER, result.device());
         return new LoginResponse(result.token(), "Bearer", result.expiresAt(), result.refreshToken(), result.refreshExpiresAt());
-    }
-
-    @PostMapping(value = "/verification/change-email", consumes = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<RegistrationResponse> correctEmail(@Valid @RequestBody EmailCorrection request, HttpServletRequest http) {
-        identity.correctPendingEmail(request.email(), request.password(), request.newEmail(), source(http));
-        return ResponseEntity.accepted().body(new RegistrationResponse("If this correction is available, a verification email will be sent."));
-    }
-
-    record EmailCorrection(
-            @NotBlank @Email @Size(max=254) @Pattern(regexp="[\\x21-\\x7E]+") String email,
-            @NotBlank @Size(max=128) String password,
-            @NotBlank @Email @Size(max=254) @Pattern(regexp="[\\x21-\\x7E]+") String newEmail) {
-        @Override public String toString() { return "EmailCorrection[redacted]"; }
     }
 
     @PostMapping(value = "/refresh", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -132,39 +102,13 @@ class IdentityController {
         return new MeResponse(principal.accountId(), principal.email(), principal.roles());
     }
 
-    record RegistrationRequest(
-            @NotBlank @Email @Size(max = 254) @Pattern(regexp = "[\\x21-\\x7E]+") String email,
-            @NotBlank @Size(min = 12, max = 128) String password) {
-        RegistrationRequest {
-            email = Account.normalizeEmail(email);
-        }
-        @Override public String toString() { return "RegistrationRequest[redacted]"; }
-    }
-
     record LoginRequest(
             @NotBlank @Email @Size(max = 254) @Pattern(regexp = "[\\x21-\\x7E]+") String email,
-            @NotBlank @Size(max = 128) String password, Boolean resumeVerification) {
+            @NotBlank @Size(max = 128) String password) {
         LoginRequest {
             email = Account.normalizeEmail(email);
         }
         @Override public String toString() { return "LoginRequest[redacted]"; }
-    }
-
-    record VerificationRequest(
-            @NotBlank @Email @Size(max = 254) @Pattern(regexp = "[\\x21-\\x7E]+") String email,
-            @NotBlank @Pattern(regexp = "[0-9]{6}") String code) {
-        VerificationRequest {
-            email = Account.normalizeEmail(email);
-        }
-        @Override public String toString() { return "VerificationRequest[redacted]"; }
-    }
-
-    record ResendRequest(@NotBlank @Email @Size(max=254) @Pattern(regexp="[\\x21-\\x7E]+") String email) {
-        ResendRequest { email=Account.normalizeEmail(email); }
-        @Override public String toString() { return "ResendRequest[redacted]"; }
-    }
-
-    record RegistrationResponse(String message) {
     }
 
     record RefreshRequest(@NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{43}") String refreshToken) {

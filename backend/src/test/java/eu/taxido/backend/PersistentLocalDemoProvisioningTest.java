@@ -87,30 +87,42 @@ class PersistentLocalDemoProvisioningTest {
         assertThat(fixtureSql.queryForObject("SELECT rolcanlogin FROM pg_roles WHERE rolname='taxido_demo_provisioner'",Boolean.class)).isFalse();
     }
 
-    @Test void resumesExpiredVerificationAcrossSpringRestart() throws Exception {
+    @Test void registrationContinuesAcrossSpringRestartsAndDemoReusesTheAccount() throws Exception {
         Flyway.configure().dataSource(DB.getJdbcUrl(),"taxido_migration",MIGRATION)
             .defaultSchema("taxido").createSchemas(false).load().migrate();
-        var fixtureSql = new JdbcTemplate(new DriverManagerDataSource(DB.getJdbcUrl(),DB.getUsername(),DB.getPassword()));
         var reads = new JdbcTemplate(new DriverManagerDataSource(DB.getJdbcUrl(),"taxido_app",APP));
-        String email="expired-demo@next-auth.example.test";
+        var json=new ObjectMapper();
+        String email="restart-demo@next-auth.example.test", registration, completion;
         try(var app=startSpring(); var http=HttpClient.newHttpClient()) {
-            post(http,api(app)+"/auth/register",null,
-                new ObjectMapper().writeValueAsString(java.util.Map.of("email",email,"password",PASSWORD)),202);
-            app.getBean(eu.taxido.backend.identity.infrastructure.IdentityEmailDispatcher.class).deliverNext();
+            registration=json.readTree(post(http,api(app)+"/auth/registration",null,
+                json.writeValueAsString(java.util.Map.of("email",email)),202)).get("registrationToken").asString();
         }
-        UUID account=reads.queryForObject("SELECT id FROM taxido.identity_account WHERE email_normalized=?",UUID.class,email);
-        assertThat(fixtureSql.update("""
-            UPDATE taxido.identity_email_verification SET created_at=created_at-interval '20 minutes',
-                issued_at=issued_at-interval '20 minutes', expires_at=expires_at-interval '20 minutes',
-                window_expires_at=window_expires_at-interval '20 minutes', last_requested_at=last_requested_at-interval '20 minutes'
-            WHERE account_id=? AND issued_at IS NOT NULL
-            """,account)).isEqualTo(1);
+        // The queued mail, the code and the right to finish each outlive the process that created them.
+        try(var app=startSpring(); var http=HttpClient.newHttpClient()) {
+            assertThat(app.getBean(eu.taxido.backend.identity.infrastructure.IdentityEmailDispatcher.class).deliverNext()).isTrue();
+        }
+        try(var app=startSpring(); var http=HttpClient.newHttpClient()) {
+            completion=json.readTree(post(http,api(app)+"/auth/registration/verify",null,json.writeValueAsString(java.util.Map.of(
+                "registrationToken",registration,"email",email,"code",latestCode(http,json))),200)).get("completionToken").asString();
+            assertThat(reads.queryForObject("SELECT count(*) FROM taxido.identity_account WHERE email_normalized=?",Integer.class,email)).isZero();
+        }
         String mailpit="http://"+MAIL.getHost()+":"+MAIL.getMappedPort(8025);
-        try(var app=startSpring()) {
-            assertThat(new PersistentLocalDemo(reads,api(app),PASSWORD).account(email,mailpit,
-                app.getBean(eu.taxido.backend.identity.infrastructure.IdentityEmailDispatcher.class)::deliverNext)).isEqualTo(account);
+        try(var app=startSpring(); var http=HttpClient.newHttpClient()) {
+            post(http,api(app)+"/auth/registration/complete",null,json.writeValueAsString(java.util.Map.of("registrationToken",registration,
+                "completionToken",completion,"email",email,"password",PASSWORD)),200);
+            UUID account=reads.queryForObject("SELECT id FROM taxido.identity_account WHERE email_normalized=? AND state='ACTIVE'",UUID.class,email);
+            Runnable deliver=app.getBean(eu.taxido.backend.identity.infrastructure.IdentityEmailDispatcher.class)::deliverNext;
+            var demo=new PersistentLocalDemo(reads,api(app),PASSWORD);
+            assertThat(demo.account(email,mailpit,deliver)).isEqualTo(account);
+            assertThat(demo.account("fresh-demo@next-auth.example.test",mailpit,deliver)).isNotEqualTo(account);
         }
-        assertThat(reads.queryForObject("SELECT state FROM taxido.identity_account WHERE id=?",String.class,account)).isEqualTo("ACTIVE");
+    }
+
+    private static String latestCode(HttpClient http,ObjectMapper json) throws Exception {
+        var latest=http.send(HttpRequest.newBuilder(URI.create("http://"+MAIL.getHost()+":"+MAIL.getMappedPort(8025)+"/api/v1/message/latest")).GET().build(),HttpResponse.BodyHandlers.ofString());
+        var match=java.util.regex.Pattern.compile("(?m)^([0-9]{6})\\r?$").matcher(json.readTree(latest.body()).get("Text").asString());
+        assertThat(match.find()).isTrue();
+        return match.group(1);
     }
 
     private static ServletWebServerApplicationContext startSpring() {

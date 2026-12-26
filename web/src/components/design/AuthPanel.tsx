@@ -1,10 +1,11 @@
 import { session } from "@/lib/api/session";
 import { validResetPassword } from "@/lib/api/password-policy";
 import { ApiError, spring, apiMessage } from "@/lib/api/client";
+import { pendingRegistration, type RegistrationProof } from "@/lib/api/registration";
 import Image from "next/image";
 import { ArrowLeft, ArrowRight } from "@phosphor-icons/react";
 import "./auth.css";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Feedback, FeedbackDialog } from "./Feedback";
 import type { FormEvent } from "react";
 function GoogleMark() {
@@ -36,10 +37,12 @@ type Props = {
   setEmail: (s: string) => void;
   onSuccess: () => void;
   continueRide?: boolean;
-  onLogin?: (email: string, password: string) => Promise<void>;
+  onLogin?: (email: string, password: string, proof?: RegistrationProof) => Promise<void>;
   onBack: () => void;
   onLegal: () => void;
 };
+// The server never says whether the address already has an account; its owner learns it from the mailbox.
+const codeSent = "Pozrite si email. Poslali sme tam kód, alebo správu, že účet s touto adresou už existuje.";
 type AuthNotice = { kind: "success" | "error" | "info"; message: string };
 export function AuthPanel({
   mode,
@@ -48,7 +51,7 @@ export function AuthPanel({
   setEmail,
   onSuccess,
   continueRide,
-  onLogin = (email, password) => session.login(email, password),
+  onLogin = (email, password, proof) => session.login(email, password, proof),
   onBack,
   onLegal,
 }: Props) {
@@ -78,8 +81,15 @@ export function AuthPanel({
     }
     setInvalidLink(!resetToken.current);
   }, [mode]);
+  // The code and the password are two steps of one page; the account does not exist before the second one.
+  // Undefined until the browser could read it.
+  const registration = useSyncExternalStore(pendingRegistration.subscribe, pendingRegistration.snapshot, () => undefined);
+  const [previewVerified, setPreviewVerified] = useState(false);
+  const finishing = mode === "verify" && (backendEnabled ? !!registration?.completionToken : previewVerified);
+  const step = finishing ? "finish" : mode;
+  const missing = backendEnabled && mode === "verify" && registration === null;
   const standard = mode === "login" || mode === "register";
-  const creating = mode === "register" || mode === "newpass";
+  const creating = finishing || mode === "newpass";
   const rules = [
     {
       text: "Aspoň 12 znakov",
@@ -142,14 +152,21 @@ export function AuthPanel({
           setPassword("");
           onSuccess();
         } else if (mode === "register") {
-          await spring.register(email, password);
+          pendingRegistration.save(await spring.startRegistration(email));
           switchMode("verify");
-          setNotice({ kind: "info", message: "Ak je registrácia dostupná, pošleme vám overovací email." });
+        } else if (finishing && registration?.completionToken) {
+          const { registrationToken, completionToken } = registration;
+          await onLogin(registration.email, password, { registrationToken, completionToken });
+          pendingRegistration.save(null);
+          setPassword("");
+          setConfirm("");
+          onSuccess();
         } else if (mode === "verify") {
           const code = new FormData(e.currentTarget).get("code");
-          await spring.verifyEmail(email, String(code ?? ""));
-          switchMode("login");
-          setNotice({ kind: "success", message: "Email bol overený. Teraz sa môžete prihlásiť." });
+          if (!registration) { switchMode("register"); return; }
+          pendingRegistration.save({ ...registration, completionToken: await spring.verifyEmail(registration, String(code ?? "")) });
+          setAttempted(false);
+          setNotice({ kind: "success", message: "Email je overený. Zostáva nastaviť heslo." });
         } else if (mode === "reset") {
           await spring.requestPasswordReset(email);
           setNotice({ kind: "info", message: "Ak je obnova účtu dostupná, pošleme vám email s odkazom na obnovu." });
@@ -165,12 +182,18 @@ export function AuthPanel({
       } catch (error) {
         setNotice({ kind: "error", message: apiMessage(error) + (mode === "login" && error instanceof ApiError && error.status === 429 ? " Ak ste heslo zabudli, obnovte si ho." : "") });
         if (mode === "login") setPassword("");
+        if (finishing && registration && error instanceof ApiError && error.code === "INVALID_REGISTRATION") {
+          // The right to finish has run out; the same registration can still prove the address again.
+          pendingRegistration.save({ ...registration, completionToken: undefined });
+          setNotice({ kind: "error", message: "Čas na nastavenie hesla vypršal. Vyžiadajte si nový kód. Ak ste účet už vytvorili, prihláste sa." });
+        }
       } finally {
         setPending(false);
       }
       return;
     }
-    if (mode === "login" || mode === "verify") onSuccess();
+    if (mode === "login" || finishing) { setPreviewVerified(false); onSuccess(); }
+    else if (mode === "verify") { setAttempted(false); setPreviewVerified(true); }
     else if (mode === "register") switchMode("verify");
     else if (mode === "reset") {
       switchMode("newpass");
@@ -197,8 +220,10 @@ export function AuthPanel({
                 <>
                   Vaša jazda <span>začína tu.</span>
                 </>
+              ) : finishing ? (
+                "Nastavte si heslo."
               ) : mode === "verify" ? (
-                "Overte svoj účet."
+                "Overte svoj email."
               ) : mode === "newpass" ? (
                 "Nastavte nové heslo."
               ) : (
@@ -207,7 +232,7 @@ export function AuthPanel({
             </h1>
             {standard && continueRide && <p>Po prihlásení pokračujete k výberu vozidla.</p>}
             {!standard && <p>
-              {mode === "verify" ? "Zadajte šesťmiestny overovací kód." : "Obnovte prístup k svojmu účtu."}
+              {finishing ? "Po uložení hesla bude účet hotový." : mode === "verify" ? (backendEnabled ? codeSent : "Zadajte šesťmiestny overovací kód.") : "Obnovte prístup k svojmu účtu."}
             </p>}
           </div>
           {standard && (
@@ -243,13 +268,17 @@ export function AuthPanel({
               {invalidLink && "Odkaz je neplatný, použitý alebo expirovaný. "}
               <button type="button" className="text" onClick={() => { resetToken.current = ""; switchMode("reset"); }}>Vyžiadať nový odkaz</button>
             </Feedback>}
-            <form
-              key={mode}
+            {missing && <Feedback tone="info">
+              Registrácia v tomto okne neprebieha alebo už vypršala.{" "}
+              <button type="button" className="text" onClick={() => switchMode("register")}>Začať registráciu</button>
+            </Feedback>}
+            {!missing && <form
+              key={step}
               onSubmit={submit}
               onInvalid={() => setAttempted(true)}
             >
               <div className="auth-fields">
-                {mode === "register" && !backendEnabled && (
+                {finishing && !backendEnabled && (
                   <label>
                     <span>Meno a priezvisko</span>
                     <input
@@ -268,12 +297,13 @@ export function AuthPanel({
                       type="email"
                       autoComplete="email"
                       placeholder="vas@email.sk"
-                      value={email}
+                      value={mode === "verify" ? registration?.email ?? "" : email}
+                      readOnly={mode === "verify"}
                       onChange={(e) => setEmail(e.target.value)}
                     />
                   </label>
                 )}
-                {["login", "register", "newpass"].includes(mode) && (
+                {["login", "finish", "newpass"].includes(step) && (
                   <>
                     <label
                       className={
@@ -443,7 +473,7 @@ export function AuthPanel({
                     </button>
                   </div>
                 )}
-                {mode === "register" && (backendEnabled ? <small>Registrácia vytvára skutočný účet. Právne informácie čakajú na schválenie prevádzkovateľom. <button type="button" className="text" onClick={onLegal}>Prečítať právne informácie</button></small> :
+                {finishing && (backendEnabled ? <small>Registrácia vytvára skutočný účet. Právne informácie čakajú na schválenie prevádzkovateľom. <button type="button" className="text" onClick={onLegal}>Prečítať právne informácie</button></small> :
                   <label className="check auth-consent">
                     <input required type="checkbox" />
                     <span>
@@ -455,7 +485,7 @@ export function AuthPanel({
                     </span>
                   </label>
                 )}
-                {mode === "verify" && (
+                {step === "verify" && (
                   <>
                     <label>
                       <span>Overovací kód</span>
@@ -474,6 +504,9 @@ export function AuthPanel({
                         ? "Zadajte platný šesťmiestny kód z overovacieho emailu."
                         : "V prototype môžete použiť ľubovoľných 6 číslic."}
                     </small>
+                    <button type="button" className="text" onClick={() => { pendingRegistration.save(null); switchMode("register"); }}>
+                      Zmeniť emailovú adresu
+                    </button>
                     <button
                       type="button"
                       className="text"
@@ -485,8 +518,8 @@ export function AuthPanel({
                         if (pending) return;
                         setPending(true);
                         try {
-                          await spring.resendVerification(email);
-                          setNotice({ kind: "info", message: "Ak je overenie dostupné, pošleme vám nový kód." });
+                          if (registration) await spring.resendCode(registration);
+                          setNotice({ kind: "info", message: codeSent });
                         } catch (error) {
                           setNotice({ kind: "error", message: apiMessage(error) });
                         } finally {
@@ -512,16 +545,17 @@ export function AuthPanel({
                   (
                     {
                       login: "Prihlásiť sa",
-                      register: "Vytvoriť účet",
-                      verify: "Overiť účet",
+                      register: "Poslať overovací kód",
+                      verify: "Overiť email",
+                      finish: "Vytvoriť účet",
                       reset: "Obnoviť heslo",
                       newpass: "Uložiť nové heslo",
                     } as Record<string, string>
-                  )[mode]
+                  )[step]
                 }
                 <ArrowRight weight="bold" />
               </button>
-            </form>
+            </form>}
           </div>
           {standard && (
             <>

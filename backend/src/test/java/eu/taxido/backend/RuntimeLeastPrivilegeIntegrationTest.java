@@ -40,7 +40,7 @@ import static org.assertj.core.api.Assertions.fail;
 class RuntimeLeastPrivilegeIntegrationTest {
     private static final String APP=UUID.randomUUID().toString(),MIGRATION=UUID.randomUUID().toString(),PROVISION=UUID.randomUUID().toString();
     private static final Instant CREATED=Instant.parse("2026-10-24T10:00:00Z");
-    private static final List<String> DATA=List.of("application_metadata","identity_account","identity_credentials","identity_account_role","identity_session","identity_refresh_family","identity_refresh_credential","identity_email_verification","identity_rate_limit","identity_password_reset","identity_password_reset_notice","identity_role_grant_audit");
+    private static final List<String> DATA=List.of("application_metadata","identity_account","identity_credentials","identity_account_role","identity_session","identity_refresh_family","identity_refresh_credential","identity_rate_limit","identity_password_reset","identity_password_reset_notice","identity_role_grant_audit");
     @Container static final PostgreSQLContainer POSTGRES=new PostgisTestContainer()
             .withDatabaseName("taxido_privilege_local").withUsername("test_bootstrap").withPassword(UUID.randomUUID().toString())
             .withEnv("TAXIDO_DB_APP_PASSWORD",APP).withEnv("TAXIDO_DB_MIGRATION_PASSWORD",MIGRATION)
@@ -100,14 +100,13 @@ class RuntimeLeastPrivilegeIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM taxido.flyway_schema_history WHERE NOT success",Long.class)).isZero();
     }
     @BeforeEach void fixture()throws Exception {
-        owner.execute("TRUNCATE taxido.identity_account CASCADE");owner.execute("TRUNCATE taxido.identity_rate_limit");
+        owner.execute("TRUNCATE taxido.identity_account CASCADE");owner.execute("TRUNCATE taxido.identity_rate_limit");if(codeSchema)owner.execute("TRUNCATE taxido.identity_registration");
         admin=account("ADMIN","ACTIVE");target=account("CUSTOMER","ACTIVE");family=UUID.randomUUID();session=UUID.randomUUID();credential=UUID.randomUUID();
         try(var c=runtime()){c.setAutoCommit(false);
             sql(c,"INSERT INTO taxido.identity_refresh_family(id,account_id,transport,created_at,expires_at) VALUES (?,?,'MOBILE',?,?)",family,target,ts(CREATED),ts(CREATED.plusSeconds(86400)));
             sql(c,"INSERT INTO taxido.identity_session(id,account_id,family_id,token_hash,created_at,expires_at) VALUES (?,?,?,?,?,?)",session,target,family,hash(1),ts(CREATED),ts(CREATED.plusSeconds(900)));
             sql(c,"INSERT INTO taxido.identity_refresh_credential(id,family_id,token_hash,created_at,expires_at) VALUES (?,?,?,?,?)",credential,family,hash(2),ts(CREATED),ts(CREATED.plusSeconds(3600)));
-            if(codeSchema) sql(c,"INSERT INTO taxido.identity_email_verification(id,account_id,token_hash,created_at,expires_at,next_attempt_at,last_requested_at,window_expires_at) VALUES (?,?,?,?,?,?,?,?)",UUID.randomUUID(),target,hash(3),ts(CREATED),ts(CREATED.plusSeconds(600)),ts(CREATED),ts(CREATED),ts(CREATED.plusSeconds(3600)));
-            else sql(c,"INSERT INTO taxido.identity_email_verification(id,account_id,token_hash,created_at,expires_at,next_attempt_at) VALUES (?,?,?,?,?,?)",UUID.randomUUID(),target,hash(3),ts(CREATED),ts(CREATED.plusSeconds(900)),ts(CREATED));
+            if(codeSchema) sql(c,"INSERT INTO taxido.identity_registration(id,email_normalized,session_hash,created_at,expires_at,requested_at,next_attempt_at) VALUES (?,?,?,?,?,?,?)",UUID.randomUUID(),"new@example.test",hash(3),ts(CREATED),ts(CREATED.plusSeconds(3600)),ts(CREATED),ts(CREATED));
             sql(c,"INSERT INTO taxido.identity_password_reset(id,account_id,token_hash,created_at,expires_at,next_attempt_at) VALUES (?,?,?,?,?,?)",UUID.randomUUID(),target,hash(4),ts(CREATED),ts(CREATED.plusSeconds(900)),ts(CREATED));
             sql(c,"INSERT INTO taxido.identity_password_reset_notice(id,account_id,created_at,next_attempt_at) VALUES (?,?,?,?)",UUID.randomUUID(),target,ts(CREATED),ts(CREATED));
             sql(c,"INSERT INTO taxido.identity_rate_limit VALUES ('LOGIN_IP',?,1,?)",hash(5),ts(CREATED.plusSeconds(900)));c.commit();
@@ -136,7 +135,7 @@ class RuntimeLeastPrivilegeIntegrationTest {
             new String[]{"identity_session","id,account_id,family_id,token_hash,created_at,expires_at"},
             new String[]{"identity_refresh_family","id,account_id,transport,created_at,expires_at"},
             new String[]{"identity_refresh_credential","id,family_id,token_hash,created_at,expires_at"},
-            new String[]{"identity_email_verification","id,account_id"},new String[]{"identity_rate_limit","scope,subject_hash"},
+            new String[]{"identity_registration","id,email_normalized,session_hash,created_at,expires_at"},new String[]{"identity_rate_limit","scope,subject_hash"},
             new String[]{"identity_password_reset","id,account_id,purpose,created_at,expires_at"},
             new String[]{"identity_password_reset_notice","id,account_id,created_at"})
             .flatMap(row->Arrays.stream(row[1].split(",")).map(column->Arguments.of(row[0],column)));}
@@ -145,7 +144,7 @@ class RuntimeLeastPrivilegeIntegrationTest {
     static Stream<Arguments> mutableColumns(){return Stream.of(
             new String[]{"identity_account","state,email_verified_at"},new String[]{"identity_credentials","password_hash"},
             new String[]{"identity_session","revoked_at"},new String[]{"identity_refresh_family","revoked_at"},new String[]{"identity_refresh_credential","consumed_at,attempt_hash,successor_id"},
-            new String[]{"identity_email_verification","token_hash,created_at,expires_at,consumed_at,failed_attempts,send_attempts,next_attempt_at,last_sent_at"},
+            new String[]{"identity_registration","requested_at,next_attempt_at,send_attempts,code_hash,code_expires_at,failed_attempts,grant_hash,grant_expires_at,completed_at"},
             new String[]{"identity_rate_limit","attempts,expires_at,retry_at"},new String[]{"identity_password_reset","token_hash,consumed_at,failed_attempts,send_attempts,next_attempt_at"},
             new String[]{"identity_password_reset_notice","send_attempts,next_attempt_at,delivered_at"})
             .flatMap(row->Arrays.stream(row[1].split(",")).map(column->Arguments.of(row[0],column)));}
@@ -167,9 +166,9 @@ class RuntimeLeastPrivilegeIntegrationTest {
         try(var c=runtime()) {var j=jdbc(c);
             assertThat(j.queryForObject("SELECT count(*) FROM pg_class WHERE relnamespace='taxido'::regnamespace AND relkind='r' AND (has_table_privilege(current_user,oid,'UPDATE') OR has_table_privilege(current_user,oid,'TRUNCATE') OR has_table_privilege(current_user,oid,'REFERENCES') OR has_table_privilege(current_user,oid,'TRIGGER'))",Integer.class)).isZero();
             assertThat(j.queryForObject("SELECT has_schema_privilege(current_user,'taxido','CREATE') OR has_schema_privilege(current_user,'public','CREATE') OR has_database_privilege(current_user,current_database(),'TEMP')",Boolean.class)).isFalse();
-            assertThat(j.queryForList("SELECT proname FROM pg_proc WHERE pronamespace='taxido'::regnamespace AND has_function_privilege(current_user,oid,'EXECUTE') ORDER BY proname",String.class)).containsExactly("abort_assigned_booking","booking_lifecycle_violation","cleanup_payment_intents","correct_pending_email","expire_booking_places","expire_temporary_places","grant_customer_role","grant_driver_role","grant_registered_driver_role","release_assignment","remove_expired_tracking_points","reserve_sandbox_financial_budget","reserve_staging_sandbox_quote","resume_replacement_search");
+            assertThat(j.queryForList("SELECT proname FROM pg_proc WHERE pronamespace='taxido'::regnamespace AND has_function_privilege(current_user,oid,'EXECUTE') ORDER BY proname",String.class)).containsExactly("abort_assigned_booking","booking_lifecycle_violation","cleanup_payment_intents","expire_booking_places","expire_temporary_places","grant_customer_role","grant_driver_role","grant_registered_driver_role","release_assignment","remove_expired_tracking_points","reserve_sandbox_financial_budget","reserve_staging_sandbox_quote","resume_replacement_search");
             assertThat(j.queryForObject("SELECT count(*) FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.pronamespace='taxido'::regnamespace AND a.grantee=0 AND a.privilege_type='EXECUTE'",Integer.class)).isZero();
-            assertThat(j.queryForObject("SELECT count(*) FROM pg_proc WHERE pronamespace='taxido'::regnamespace AND prosecdef AND (pg_get_userbyid(proowner)<>CASE WHEN oid IN ('taxido.invalidate_tracking_source()'::regprocedure,'taxido.clear_tracking_point()'::regprocedure,'taxido.remove_expired_tracking_points(timestamptz)'::regprocedure,'taxido.abort_assigned_booking(uuid,uuid,uuid,timestamptz)'::regprocedure,'taxido.cleanup_payment_intents(uuid,uuid,bytea)'::regprocedure,'taxido.correct_pending_email(uuid,text)'::regprocedure,'taxido.audit_gopay_change()'::regprocedure,'taxido.capture_customer_ride_snapshot()'::regprocedure,'taxido.capture_realtime_change()'::regprocedure,'taxido.capture_realtime_refund_recovery()'::regprocedure,'taxido.capture_realtime_rating()'::regprocedure,'taxido.capture_realtime_offer_dependency()'::regprocedure,'taxido.reserve_sandbox_financial_budget(uuid,text,uuid)'::regprocedure,'taxido.reserve_staging_sandbox_quote(uuid,text,uuid)'::regprocedure,'taxido.clear_terminal_places()'::regprocedure,'taxido.expire_booking_places()'::regprocedure,'taxido.expire_temporary_places()'::regprocedure,'taxido.release_assignment(uuid,uuid,timestamptz)'::regprocedure,'taxido.resume_replacement_search(uuid,timestamptz)'::regprocedure,'taxido.capture_realtime_incident()'::regprocedure) THEN 'taxido_migration' ELSE 'taxido_role_writer' END OR proconfig IS DISTINCT FROM CASE WHEN oid IN ('taxido.invalidate_tracking_source()'::regprocedure,'taxido.clear_tracking_point()'::regprocedure,'taxido.remove_expired_tracking_points(timestamptz)'::regprocedure) THEN ARRAY['search_path=pg_catalog, pg_temp'] WHEN oid IN ('taxido.reserve_sandbox_financial_budget(uuid,text,uuid)'::regprocedure,'taxido.reserve_staging_sandbox_quote(uuid,text,uuid)'::regprocedure,'taxido.clear_terminal_places()'::regprocedure,'taxido.expire_booking_places()'::regprocedure,'taxido.expire_temporary_places()'::regprocedure) THEN ARRAY['search_path=pg_catalog'] ELSE ARRAY['search_path=pg_catalog, taxido, pg_temp'] END)",Integer.class)).isZero();
+            assertThat(j.queryForObject("SELECT count(*) FROM pg_proc WHERE pronamespace='taxido'::regnamespace AND prosecdef AND (pg_get_userbyid(proowner)<>CASE WHEN oid IN ('taxido.invalidate_tracking_source()'::regprocedure,'taxido.clear_tracking_point()'::regprocedure,'taxido.remove_expired_tracking_points(timestamptz)'::regprocedure,'taxido.abort_assigned_booking(uuid,uuid,uuid,timestamptz)'::regprocedure,'taxido.cleanup_payment_intents(uuid,uuid,bytea)'::regprocedure,'taxido.audit_gopay_change()'::regprocedure,'taxido.capture_customer_ride_snapshot()'::regprocedure,'taxido.capture_realtime_change()'::regprocedure,'taxido.capture_realtime_refund_recovery()'::regprocedure,'taxido.capture_realtime_rating()'::regprocedure,'taxido.capture_realtime_offer_dependency()'::regprocedure,'taxido.reserve_sandbox_financial_budget(uuid,text,uuid)'::regprocedure,'taxido.reserve_staging_sandbox_quote(uuid,text,uuid)'::regprocedure,'taxido.clear_terminal_places()'::regprocedure,'taxido.expire_booking_places()'::regprocedure,'taxido.expire_temporary_places()'::regprocedure,'taxido.release_assignment(uuid,uuid,timestamptz)'::regprocedure,'taxido.resume_replacement_search(uuid,timestamptz)'::regprocedure,'taxido.capture_realtime_incident()'::regprocedure) THEN 'taxido_migration' ELSE 'taxido_role_writer' END OR proconfig IS DISTINCT FROM CASE WHEN oid IN ('taxido.invalidate_tracking_source()'::regprocedure,'taxido.clear_tracking_point()'::regprocedure,'taxido.remove_expired_tracking_points(timestamptz)'::regprocedure) THEN ARRAY['search_path=pg_catalog, pg_temp'] WHEN oid IN ('taxido.reserve_sandbox_financial_budget(uuid,text,uuid)'::regprocedure,'taxido.reserve_staging_sandbox_quote(uuid,text,uuid)'::regprocedure,'taxido.clear_terminal_places()'::regprocedure,'taxido.expire_booking_places()'::regprocedure,'taxido.expire_temporary_places()'::regprocedure) THEN ARRAY['search_path=pg_catalog'] ELSE ARRAY['search_path=pg_catalog, taxido, pg_temp'] END)",Integer.class)).isZero();
             assertThat(j.queryForObject("""
                     SELECT has_table_privilege('taxido.pricing_quote_route','INSERT')
                         AND has_table_privilege('taxido.pricing_quote_route','SELECT')
@@ -184,7 +183,7 @@ class RuntimeLeastPrivilegeIntegrationTest {
         assertThat(legacyAfter).isEqualTo(legacyBefore);assertThat(flyway.info().current().getVersion().toString()).isEqualTo("83");assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
     }
     @Test void customerRoleFunctionCannotBeRedirectedToAdminBySessionVariables()throws Exception {
-        UUID pending=account(null,"PENDING_VERIFICATION");try(var c=runtime()){c.setAutoCommit(false);sql(c,"SET LOCAL search_path=pg_temp,public");sql(c,"SET LOCAL taxido.requested_role='ADMIN'");sql(c,"SELECT taxido.grant_customer_role(?)",pending);c.commit();}
+        UUID pending=account(null,"ACTIVE");try(var c=runtime()){c.setAutoCommit(false);sql(c,"SET LOCAL search_path=pg_temp,public");sql(c,"SET LOCAL taxido.requested_role='ADMIN'");sql(c,"SELECT taxido.grant_customer_role(?)",pending);c.commit();}
         assertThat(owner.queryForList("SELECT role FROM taxido.identity_account_role WHERE account_id=?",String.class,pending)).containsExactly("CUSTOMER");
     }
     @Test void driverGrantIsAuditedAtomicAndIdempotent()throws Exception {
@@ -219,12 +218,13 @@ class RuntimeLeastPrivilegeIntegrationTest {
             resets.changePasswordAndConsume(target,"{pbkdf2@SpringSecurity_v5_8}SQL_REPLACEMENT_FIXTURE",now.plusSeconds(1));refresh.revokeAll(target,now.plusSeconds(1));c.commit();}
         assertThat(owner.queryForObject("SELECT id FROM taxido.identity_password_reset",UUID.class)).isNotEqualTo(old);assertThat(owner.queryForObject("SELECT revoked_at IS NOT NULL FROM taxido.identity_session",Boolean.class)).isTrue();
     }
-    @Test void verificationChallengeRotationDeliveryAndAccountActivationRemainWritable()throws Exception {
-        UUID pending=account(null,"PENDING_VERIFICATION");try(var c=runtime()){c.setAutoCommit(false);var j=jdbc(c);var ids=new IdentityRepository(j);
-            sql(c,"SELECT taxido.grant_customer_role(?)",pending);ids.replaceChallenge(pending,hash(8),CREATED,CREATED.plusSeconds(900));
-            var codes=new eu.taxido.backend.identity.infrastructure.VerificationCodes(java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(new java.security.SecureRandom().generateSeed(32)));
-            var delivery=ids.claimDelivery(codes,CREATED).orElseThrow();ids.confirmDelivery(delivery.challengeId(),delivery.hash(),CREATED.plusSeconds(1));ids.verifyAccount(pending,delivery.challengeId(),CREATED.plusSeconds(2));c.commit();}
-        assertThat(owner.queryForObject("SELECT state FROM taxido.identity_account WHERE id=?",String.class,pending)).isEqualTo("ACTIVE");
+    @Test void registrationFromCodeToAccountRemainsWritable()throws Exception {
+        UUID created=UUID.randomUUID();try(var c=runtime()){c.setAutoCommit(false);var j=jdbc(c);var registrations=new eu.taxido.backend.identity.repository.RegistrationRepository(j);
+            var delivery=registrations.claim(CREATED).orElseThrow();registrations.issueCode(delivery.id(),hash(8),CREATED.plusSeconds(600));registrations.delivered(delivery.id(),CREATED);
+            registrations.recordFailure(delivery.id());registrations.requestCode(delivery.id(),CREATED.plusSeconds(60));registrations.grant(delivery.id(),hash(9),CREATED.plusSeconds(900));
+            registrations.complete(delivery.id(),CREATED.plusSeconds(2));assertThat(new IdentityRepository(j).insertAccount(created,delivery.email(),"{pbkdf2@SpringSecurity_v5_8}SQL_ONLY_FIXTURE",CREATED.plusSeconds(2))).isTrue();c.commit();}
+        assertThat(owner.queryForObject("SELECT state='ACTIVE' AND email_verified_at IS NOT NULL FROM taxido.identity_account WHERE id=?",Boolean.class,created)).isTrue();
+        assertThat(owner.queryForList("SELECT role FROM taxido.identity_account_role WHERE account_id=?",String.class,created)).containsExactly("CUSTOMER");
     }
     @Test void realTechnicalCleanupAndRateLimitUpsertRetainRequiredPrivileges()throws Exception {
         try(var c=runtime()){c.setAutoCommit(false);var j=jdbc(c);var ids=new IdentityRepository(j);
@@ -232,8 +232,8 @@ class RuntimeLeastPrivilegeIntegrationTest {
             assertThat(attempts.count("LOGIN_IP",hash(5),CREATED.plusSeconds(1),CREATED.plusSeconds(901)).attempts()).isEqualTo(2);
             attempts.delay("LOGIN_IP",hash(5),CREATED.plusSeconds(60),CREATED.plusSeconds(901));attempts.rememberDevice(target,hash(9),CREATED,CREATED.plusSeconds(900));
             attempts.rememberDevice(target,hash(9),CREATED,CREATED.plusSeconds(1800));assertThat(attempts.knownDevice(target,hash(9),CREATED.plusSeconds(1000))).isTrue();
-            ids.cleanup(CREATED.plusSeconds(40L*86400));new PasswordResetRepository(j).cleanup(CREATED.plusSeconds(40L*86400));c.commit();}
-        for(String t:List.of("identity_session","identity_refresh_family","identity_refresh_credential","identity_email_verification","identity_rate_limit","identity_known_device","identity_password_reset","identity_password_reset_notice"))assertThat(owner.queryForObject("SELECT count(*) FROM taxido."+t,Integer.class)).isZero();
+            ids.cleanup(CREATED.plusSeconds(40L*86400));new eu.taxido.backend.identity.repository.RegistrationRepository(j).cleanup(CREATED.plusSeconds(40L*86400));new PasswordResetRepository(j).cleanup(CREATED.plusSeconds(40L*86400));c.commit();}
+        for(String t:List.of("identity_session","identity_refresh_family","identity_refresh_credential","identity_registration","identity_rate_limit","identity_known_device","identity_password_reset","identity_password_reset_notice"))assertThat(owner.queryForObject("SELECT count(*) FROM taxido."+t,Integer.class)).isZero();
         assertThat(owner.queryForObject("SELECT count(*) FROM taxido.identity_account",Integer.class)).isEqualTo(2);
     }
     private Map<String,String> provisioningEnvironment(int port){return Map.of("TAXIDO_LOCAL_ADMIN_BOOTSTRAP","confirm-local-initial-admin","TAXIDO_LOCAL_ADMIN_EMAIL",target+"@example.test","TAXIDO_DB_NAME",POSTGRES.getDatabaseName(),"TAXIDO_DB_PORT",Integer.toString(port),"TAXIDO_ADMIN_PROVISIONING_USERNAME","taxido_test_provisioner","TAXIDO_ADMIN_PROVISIONING_PASSWORD",PROVISION);}

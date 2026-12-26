@@ -64,7 +64,8 @@ class MainActivity : ComponentActivity() {
         val model = auth?.let {
             ViewModelProvider(this, object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T = AuthViewModel(it) as T
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    AuthViewModel(it, eu.taxido.mobile.core.security.androidPendingRegistrationStore(applicationContext)) as T
             })[AuthViewModel::class.java]
         }
         val placeNames = if (eu.taxido.mobile.BuildConfig.PLACE_NAMES) eu.taxido.mobile.core.location.AndroidPlaceNames(applicationContext) else null
@@ -174,5 +175,4 @@ class MainActivity : ComponentActivity() {
 @androidx.compose.runtime.Composable
 private fun SignIn(state: eu.taxido.mobile.core.auth.SessionState, model: AuthViewModel) =
     LoginScreen(state, model::login, Modifier.fillMaxSize().safeDrawingPadding(), post = model.post,
-        pendingEmail = model.pendingEmail, pendingPassword = model.pendingPassword,
-        onRegistered = model::remember, onVerificationClosed = model::forgetPending)
+        account = model.registration, onPassword = model::finishRegistration)

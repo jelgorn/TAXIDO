@@ -1,3 +1,4 @@
+import type { RegistrationProof } from "./registration";
 import { ApiError, ReadOwnerError, spring, type Identity, type ResourceReadGuard } from "./client.ts";
 
 export type SessionStatus = "loading" | "anonymous" | "authenticated" | "refreshing" | "expired" | "unavailable" | "logging-out";
@@ -111,12 +112,12 @@ export class WebSession {
   refresh = () => this.check(false);
   retryUnavailable = () => this.flight || this.state.status === "unavailable" ? this.restore() : Promise.resolve();
   canRetryLogout = () => this.blocked && this.state.status === "unavailable";
-  async login(email: string, password: string) {
+  async login(email: string, password: string, proof?: RegistrationProof) {
     this.blocked = false;
     const generation = this.begin("loading");
     this.loginGeneration = generation;
     try {
-      const identity = await this.api.login(email, password, () => generation === this.state.generation);
+      const identity = await this.api.login(email, password, () => generation === this.state.generation, proof);
       if (generation !== this.state.generation) throw new ApiError(0, "SESSION_CHANGED");
       this.principal = identity;
       this.publish("authenticated", identity);

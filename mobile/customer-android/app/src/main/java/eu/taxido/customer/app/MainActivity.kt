@@ -32,7 +32,7 @@ import eu.taxido.customer.core.ui.design.TaxidoDesignTheme
 import eu.taxido.customer.feature.authentication.AccountScreen
 import eu.taxido.customer.feature.authentication.AccountViewModel
 import eu.taxido.customer.feature.authentication.AccountPage
-import eu.taxido.customer.feature.authentication.FilePendingVerificationStore
+import eu.taxido.customer.core.security.androidPendingRegistrationStore
 import eu.taxido.customer.feature.authentication.PasswordResetLink
 import eu.taxido.customer.feature.home.HomeScreen
 import eu.taxido.customer.feature.profile.ProfileScreen
@@ -82,7 +82,7 @@ class MainActivity : ComponentActivity() {
         val provider = if (auth == null) null else ViewModelProvider(this, object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T = when (modelClass) {
-                AccountViewModel::class.java -> AccountViewModel(auth, requireNotNull(graph.accounts), FilePendingVerificationStore(noBackupFilesDir))
+                AccountViewModel::class.java -> AccountViewModel(auth, requireNotNull(graph.accounts), androidPendingRegistrationStore(applicationContext))
                 ProfileViewModel::class.java -> ProfileViewModel(auth, requireNotNull(graph.profiles))
                 RouteViewModel::class.java -> RouteViewModel(auth, requireNotNull(graph.quotes), graph.places, graph.location, graph.rideOptions,
                     addresses = eu.taxido.customer.core.location.AndroidAddressResolver(applicationContext), drafts = graph.routeDrafts)

@@ -199,6 +199,8 @@ taxido:
       redirect-uri: ${TAXIDO_GOOGLE_REDIRECT_URI:}
     delivery-enabled: ${TAXIDO_IDENTITY_DELIVERY_ENABLED:false}
     mail-from: ${TAXIDO_IDENTITY_MAIL_FROM:no-reply@taxido.local}
+    # Registration and password-reset mail each; protects the mailbox of the sender and of everybody else.
+    mails-per-hour: ${TAXIDO_IDENTITY_MAILS_PER_HOUR:300}
     verification:
       hmac-secret: ${TAXIDO_VERIFICATION_HMAC_SECRET:}
     password-reset:

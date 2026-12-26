@@ -112,8 +112,8 @@ def verify(session, identities, request):
     if me["accountId"] == customer["accountId"] or not {"CUSTOMER", "DRIVER"}.issubset(me["roles"]):
         raise RuntimeError("Separate cross-owner Driver/Customer identity required")
     call("GET", api + "/quotes/" + quote, 404, driver_headers, private=True, name="cross-owner quote denied")
-    for path in (api + "/admin/payments/gopay/backlog", api + "/drivers/me", api + "/auth/register",
-                 api + "/auth/verification/resend", "/actuator/health", "/metrics", "/debug/pprof",
+    for path in (api + "/admin/payments/gopay/backlog", api + "/drivers/me", api + "/auth/registration",
+                 api + "/auth/registration/resend", "/actuator/health", "/metrics", "/debug/pprof",
                  "/v3/api-docs", "/api/v1/messages", "/route/v1/driving/1,2;3,4", "/table/v1/driving/1,2;3,4", "/postgresql"):
         call("GET", path, 404, owned_headers, name="private route " + path)
     callback = api + "/payments/gopay/notifications"

@@ -217,13 +217,14 @@ class BackendDemoIntegrationTest {
 
     private Actor register(String name) throws Exception {
         String email=name+"@example.test",password=UUID.randomUUID().toString();
-        post("/api/v1/auth/register",Map.of("email",email,"password",password),null,null,202);
+        String registration=post("/api/v1/auth/registration",Map.of("email",email),null,null,202).get("registrationToken").asString();
         post("/api/v1/auth/login",Map.of("email",email,"password",password),null,null,401);
         assertThat(delivery.deliverNext()).as("real SMTP delivery tick").isTrue();
         var mail=mailLatest();
         var match=Pattern.compile("(?m)^([0-9]{6})\\r?$").matcher(mail.get("Text").asString());
         assertThat(match.find()).as("Mailpit contains a verification code").isTrue();
-        post("/api/v1/auth/verify-email",Map.of("email",email,"code",match.group(1)),null,null,204);
+        String completion=post("/api/v1/auth/registration/verify",Map.of("registrationToken",registration,"email",email,"code",match.group(1)),null,null,200).get("completionToken").asString();
+        post("/api/v1/auth/registration/complete",Map.of("registrationToken",registration,"completionToken",completion,"email",email,"password",password),null,null,200);
         var login=post("/api/v1/auth/login",Map.of("email",email,"password",password),null,null,200);
         var temporary=new Actor(null,login.get("accessToken").asString());
         var principal=get("/api/v1/auth/me",temporary,200);

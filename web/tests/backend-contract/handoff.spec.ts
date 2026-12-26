@@ -16,8 +16,9 @@ async function fixture(page: Page, logged = false) {
     if (path.endsWith("/me")) return route.fulfill({ status: state.logged ? 200 : 401, json: state.logged ? { accountId: state.account, email: "fixture@example.test", roles: ["CUSTOMER"] } : { code: "UNAUTHENTICATED" } });
     if (path.endsWith("/login")) { state.logged = true; return route.fulfill({ status: 204 }); }
     if (path.endsWith("/refresh")) return route.fulfill({ status: state.logged ? 204 : 401 });
-    if (path.endsWith("/register")) return route.fulfill({ status: 202 });
-    if (path.endsWith("/verify-email")) return route.fulfill({ status: 204 });
+    if (path.endsWith("/auth/registration")) return route.fulfill({ status: 202, json: { registrationToken: "r".repeat(43), expiresAt: "2099-01-01T00:00:00Z" } });
+    if (path.endsWith("/registration/verify")) return route.fulfill({ json: { completionToken: "c".repeat(43), expiresAt: "2099-01-01T00:00:00Z" } });
+    if (path.endsWith("/registration/complete")) { state.logged = true; return route.fulfill({ status: 204 }); }
     if (path === "/api/v1/public/ride-options") return route.fulfill({ json: rideOptionsFixture() });
     if (path === "/api/v1/quotes") {
       state.quotePosts++; const headers = await r.allHeaders(); expect(headers["x-xsrf-token"]).toBe("fixture"); expect(headers.authorization).toBeUndefined(); expect(r.postDataJSON()).toEqual({...quoteRequest,labels:[0,1].map(()=>({name:null,formattedAddress:null,placeId:null,source:"GPS"}))});
@@ -109,7 +110,7 @@ test("QUOTE FIXTURE a lower price shows a negative difference and still requires
   expect(state.quotePosts).toBe(1);
   expect(state.mutations.some(path => /bookings|payment-intents/.test(path))).toBe(false);
 });
-test("QUOTE FIXTURE registration and verification return to login without authenticating or creating a quote", async ({ page }) => {
+test("QUOTE FIXTURE registration proves the email first, signs in and keeps the route without creating a quote", async ({ page }) => {
   const state = await fixture(page); await page.goto("/jazda"); await page.waitForLoadState("networkidle");
   for (const [label, lat, lon] of [["cieľa", "48.2", "17.2"], ["vyzdvihnutia", "48.1", "17.1"]]) {
     await selectFixtureLocation(page, label, lat, lon);
@@ -118,10 +119,10 @@ test("QUOTE FIXTURE registration and verification return to login without authen
   expect(state.mutations.filter(path => path.endsWith("/ride-options"))).toHaveLength(0);
   await page.getByRole("tab", { name: "Registrácia", exact: true }).click();
   await expect(page).toHaveURL(/registracia$/);
-  await page.getByRole("tabpanel", { name: "Registrácia", exact: true }).getByRole("textbox", { name: "Emailová adresa" }).fill("fixture@example.test"); await page.getByRole("textbox", { name: "Heslo", exact: true }).fill("FixturePassword123!"); await page.getByRole("textbox", { name: "Potvrdenie hesla", exact: true }).fill("FixturePassword123!"); await page.getByRole("button", { name: "Vytvoriť účet", exact: false }).click();
-  await expect(page).toHaveURL(/overenie-emailu$/); await page.getByRole("textbox", { name: "Overovací kód" }).fill("123456"); await page.getByRole("button", { name: "Overiť účet", exact: false }).click(); await expect(page).toHaveURL(/prihlasenie$/);
-  expect(state.logged).toBe(false); expect(state.quotePosts).toBe(0);
-  await page.getByRole("textbox", { name: "Heslo", exact: true }).fill("FixturePassword123!"); await page.locator(".auth-submit").click();
+  await page.getByRole("tabpanel", { name: "Registrácia", exact: true }).getByRole("textbox", { name: "Emailová adresa" }).fill("fixture@example.test"); await page.getByRole("button", { name: "Poslať overovací kód" }).click();
+  await expect(page).toHaveURL(/overenie-emailu$/); await page.getByRole("textbox", { name: "Overovací kód" }).fill("123456"); await page.getByRole("button", { name: "Overiť email" }).click();
+  await page.getByRole("textbox", { name: "Heslo", exact: true }).fill("FixturePassword123!"); expect(state.logged).toBe(false);
+  await page.getByRole("textbox", { name: "Potvrdenie hesla", exact: true }).fill("FixturePassword123!"); await page.getByRole("button", { name: "Vytvoriť účet" }).click();
   await page.getByRole("button", { name: "Vybrať Economy", exact: true }).click();
   await page.getByRole("button", { name: "Pokračovať", exact: false }).click();
   await expect(page).toHaveURL(/jazda\/potvrdenie$/); expect(state.quotePosts).toBe(0);

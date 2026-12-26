@@ -70,8 +70,11 @@ for (const theme of ["light", "dark"]) {
     await page.goto("/registracia");
     const registration = page.getByRole("tabpanel", { name: "Registrácia" });
     await registration.getByRole("textbox", { name: "Emailová adresa" }).fill("fixture@example.test");
-    await registration.getByRole("textbox", { name: "Heslo", exact: true }).fill("slabe");
-    await registration.getByRole("button", { name: "Vytvoriť účet", exact: true }).click();
+    await registration.getByRole("button", { name: "Poslať overovací kód", exact: true }).click();
+    await page.getByRole("textbox", { name: "Overovací kód" }).fill("123456");
+    await page.getByRole("button", { name: "Overiť email", exact: true }).click();
+    await page.getByRole("textbox", { name: "Heslo", exact: true }).fill("slabe");
+    await page.getByRole("button", { name: "Vytvoriť účet", exact: true }).click();
     await expect(page.locator("#password-error")).toBeVisible();
     await save("field");
 

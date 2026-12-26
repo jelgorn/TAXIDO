@@ -13,7 +13,9 @@ test("real SMTP reset fragment, web fallback, session revocation and replay reco
   const email = `auth-ux-web-${randomUUID()}@example.test`, password = `${randomUUID()}-AuthUx`;
   let stage = "registration";
   try {
-    expect((await request.post(`${fixture.apiOrigin}/api/v1/auth/register`, { data: { email, password } })).status()).toBe(202);
+    const started = await request.post(`${fixture.apiOrigin}/api/v1/auth/registration`, { data: { email } });
+    expect(started.status()).toBe(202);
+    const { registrationToken } = await started.json();
     async function proof(purpose: string): Promise<string> {
       const response = await request.post(`${fixture.controlOrigin}/mail`, {
         headers: { "X-Fixture-Key": fixture.controlKey }, data: { email, purpose },
@@ -21,7 +23,10 @@ test("real SMTP reset fragment, web fallback, session revocation and replay reco
       expect(response.status()).toBe(200);
       return (await response.json()).proof;
     }
-    expect((await request.post(`${fixture.apiOrigin}/api/v1/auth/verify-email`, { data: { email, code: await proof("verification") } })).status()).toBe(204);
+    const verified = await request.post(`${fixture.apiOrigin}/api/v1/auth/registration/verify`, { data: { registrationToken, email, code: await proof("verification") } });
+    expect(verified.status()).toBe(200);
+    const { completionToken } = await verified.json();
+    expect((await request.post(`${fixture.apiOrigin}/api/v1/auth/registration/complete`, { data: { registrationToken, completionToken, email, password } })).status()).toBe(200);
     const session = await request.post(`${fixture.apiOrigin}/api/v1/auth/login`, { data: { email, password } });
     expect(session.status()).toBe(200);
     const old = await session.json();

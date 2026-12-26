@@ -90,14 +90,7 @@ fun personalBody(firstName: String, lastName: String, phone: String): String = b
     put("firstName", firstName.trim()); put("lastName", lastName.trim()); put("phone", phone); put("acceptedTerms", true)
 }.toString()
 
-fun accountBody(email: String, password: String, firstName: String, lastName: String, phone: String): String = buildJsonObject {
-    put("email", email.trim()); put("password", password)
-    put("firstName", firstName.trim()); put("lastName", lastName.trim()); put("phone", phone); put("acceptedTerms", true)
-}.toString()
-
 fun emailBody(email: String): String = buildJsonObject { put("email", email.trim()) }.toString()
-
-fun codeBody(email: String, code: String): String = buildJsonObject { put("email", email.trim()); put("code", code) }.toString()
 
 /** The server says how long to wait; without it the message stays general. */
 fun rateLimitedText(retryAfterMillis: Long): String {

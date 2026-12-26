@@ -77,10 +77,10 @@ class SecurityConfiguration {
             TokenSecrets tokens, Clock clock, IdentityErrorWriter errors, WebCookiePolicy cookies) throws Exception {
         return common(http, identities, tokens, clock, errors, cookies, false)
                 .csrf(csrf -> csrf
-                        .ignoringRequestMatchers("/api/v1/auth/register", "/api/v1/auth/verify-email", "/api/v1/auth/verification/resend", "/api/v1/auth/verification/change-email",
+                        .ignoringRequestMatchers("/api/v1/auth/registration", "/api/v1/auth/registration/resend",
+                                "/api/v1/auth/registration/verify", "/api/v1/auth/registration/complete",
                                 "/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/auth/refresh",
-                                "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm",
-                                "/api/v1/driver-registration/account")
+                                "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm")
                         .ignoringRequestMatchers(request -> Boolean.TRUE.equals(
                                 request.getAttribute(OpaqueTokenAuthenticationFilter.VERIFIED_BEARER))))
                 .build();
@@ -93,12 +93,12 @@ class SecurityConfiguration {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/v1/web/auth/csrf", "/api/v1/web/auth/google",
                                 "/api/v1/web/auth/google/authorize", "/api/v1/web/auth/google/callback").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/register",
-                                "/api/v1/auth/verify-email", "/api/v1/auth/verification/resend", "/api/v1/auth/verification/change-email", "/api/v1/auth/login",
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/registration", "/api/v1/auth/registration/resend",
+                                "/api/v1/auth/registration/verify", "/api/v1/auth/registration/complete",
+                                "/api/v1/web/auth/registration/complete", "/api/v1/auth/login",
                                 "/api/v1/web/auth/login", "/api/v1/web/auth/google/login", "/api/v1/auth/refresh", "/api/v1/web/auth/refresh",
                                 "/api/v1/web/auth/logout", "/api/v1/auth/logout",
                                 "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm",
-                                "/api/v1/driver-registration/account",
                                 "/api/v1/web/auth/password-reset/request", "/api/v1/web/auth/password-reset/confirm").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/me", "/api/v1/web/auth/me", "/api/v1/web/auth/methods").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/web/auth/google/link", "/api/v1/web/auth/google/unlink").authenticated()

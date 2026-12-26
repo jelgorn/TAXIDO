@@ -562,7 +562,7 @@ migračnou rolou do jednorazovej databázy.
 | DB bootstrap | PostgreSQL image init ako test_bootstrap | taxido_migration, taxido_app, taxido_role_writer NOLOGIN a taxido_admin_provisioner NOLOGIN |
 | Flyway | Samostatné migration TCP spojenie | V1–V20, validate, opakovaný migrate bez zmien |
 | Backend | Spring/Tomcat, datasource taxido_app | Hibernate validate, runtime Flyway a SQL init vypnuté |
-| Registrácia piatich účtov | HTTP register / login / verify-email / auth/me | Neoverený login 401; po verify login 200, iba CUSTOMER |
+| Registrácia piatich účtov | HTTP registration / verify / complete / login / auth/me | Pred dokončením login 401; potom 200, iba CUSTOMER |
 | Doručenie tokenu | **Interný IdentityEmailDispatcher.deliverNext** → skutočné SMTP → Mailpit HTTP read | Deterministický supported testovací delivery tick; scheduler sa tu netestuje |
 | Prvý ADMIN | **Offline LocalAdminBootstrap**, oddelený taxido_demo_provisioner TCP login | Verified účet + LOCAL_BOOTSTRAP audit; druhý bootstrap odmietnutý; provisioner potom NOLOGIN |
 | Customer profil | HTTP CUSTOMER | Syntetický kontakt, nikdy reálne telefónne číslo alebo osobné dáta |
@@ -598,12 +598,15 @@ $base = 'http://127.0.0.1:8081'
 $demoPassword = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
 $demoEmail = "demo-$([guid]::NewGuid().ToString('N'))@example.test"
 $credentials = @{ email=$demoEmail; password=$demoPassword } | ConvertTo-Json
-Invoke-WebRequest -Method Post -Uri "$base/api/v1/auth/register" -ContentType application/json -Body $credentials
+$registration = Invoke-RestMethod -Method Post -Uri "$base/api/v1/auth/registration" -ContentType application/json `
+    -Body (@{email=$demoEmail} | ConvertTo-Json)
 # Mailpit je lokálny sink, štandardne http://127.0.0.1:18025; kód nevypisujte do logu.
 # I03 vyžaduje externý HMAC key a zapnuté delivery podľa backend/README.md.
 $verificationCode = Read-Host 'Šesťmiestny kód z lokálneho Mailpit' -MaskInput
-Invoke-WebRequest -Method Post -Uri "$base/api/v1/auth/verify-email" -ContentType application/json `
-    -Body (@{email=$demoEmail;code=$verificationCode} | ConvertTo-Json)
+$proof = Invoke-RestMethod -Method Post -Uri "$base/api/v1/auth/registration/verify" -ContentType application/json `
+    -Body (@{registrationToken=$registration.registrationToken;email=$demoEmail;code=$verificationCode} | ConvertTo-Json)
+Invoke-RestMethod -Method Post -Uri "$base/api/v1/auth/registration/complete" -ContentType application/json -Body (@{
+    registrationToken=$registration.registrationToken;completionToken=$proof.completionToken;email=$demoEmail;password=$demoPassword} | ConvertTo-Json) | Out-Null
 $session = Invoke-RestMethod -Method Post -Uri "$base/api/v1/auth/login" -ContentType application/json -Body $credentials
 $customerHeaders = @{Authorization="Bearer $($session.accessToken)"}
 Invoke-RestMethod -Uri "$base/api/v1/auth/me" -Headers $customerHeaders

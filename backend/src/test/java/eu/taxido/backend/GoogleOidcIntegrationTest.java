@@ -208,7 +208,7 @@ class GoogleOidcIntegrationTest {
         jar.clear(); csrf();
         assertThat(send("POST", "/api/v1/web/auth/login", Map.of("email", "only@example.test", "password", PASSWORD), jar.get(policy.csrfCookieName()), jar).statusCode()).isEqualTo(401);
         assertThat(owner.queryForObject("SELECT count(*) FROM taxido.identity_credentials", Integer.class)).isZero();
-        assertThat(send("POST", "/api/v1/auth/register", Map.of("email", "only@example.test", "password", PASSWORD), null, new LinkedHashMap<>()).statusCode()).isEqualTo(202);
+        assertThat(send("POST", "/api/v1/auth/registration", Map.of("email", "only@example.test"), null, new LinkedHashMap<>()).statusCode()).isEqualTo(202);
         assertThat(owner.queryForObject("SELECT count(*) FROM taxido.identity_credentials", Integer.class)).isZero();
     }
 

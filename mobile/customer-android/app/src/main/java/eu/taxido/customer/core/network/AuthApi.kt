@@ -2,6 +2,7 @@ package eu.taxido.customer.core.network
 
 import eu.taxido.customer.core.model.Identity
 import eu.taxido.customer.core.model.Tokens
+import java.time.Instant
 
 enum class Failure { BAD_REQUEST, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, UNPROCESSABLE, RATE_LIMITED, UNAVAILABLE, NETWORK, PROTOCOL, STORAGE, STALE }
 
@@ -11,6 +12,9 @@ class AuthException(val failure: Failure, val code: String? = null, val retryAft
 
 interface AuthApi {
     suspend fun login(email: String, password: String, epoch: Long): Tokens
+    /** Creates the account of a proven address and signs in. */
+    suspend fun completeRegistration(token: String, completionToken: String, email: String, password: String, epoch: Long): Tokens =
+        throw AuthException(Failure.PROTOCOL)
     /** [attempt] is the stored secret of this rotation. It lets this device repeat the call when the response is lost. */
     suspend fun refresh(token: String, attempt: String, epoch: Long): Tokens
     suspend fun me(access: String, epoch: Long): Identity
@@ -26,11 +30,13 @@ interface AuthApi {
     fun cancelBefore(epoch: Long)
 }
 
+class StartedRegistration(val token: String, val expiresAt: Instant) { override fun toString() = "StartedRegistration[redacted]" }
+
 interface AccountApi {
-    suspend fun correctEmail(email: String, password: String, newEmail: String, epoch: Long) { throw AuthException(Failure.PROTOCOL) }
-    suspend fun register(email: String, password: String, epoch: Long)
-    suspend fun verify(email: String, code: String, epoch: Long)
-    suspend fun resend(email: String, epoch: Long)
+    suspend fun startRegistration(email: String, epoch: Long): StartedRegistration
+    /** Returns the short-lived right to finish this registration. */
+    suspend fun verify(token: String, email: String, code: String, epoch: Long): String
+    suspend fun resend(token: String, email: String, epoch: Long)
     suspend fun requestReset(email: String, epoch: Long)
     suspend fun confirmReset(token: String, password: String, epoch: Long)
 }

@@ -206,7 +206,7 @@ class AndroidIngressTest(IngressTestCase):
         prefix = "/api/v1"
         for method, path in [
             ("POST", "/auth/login"), ("POST", "/auth/refresh"), ("POST", "/auth/logout"),
-            ("GET", "/auth/me"), ("POST", "/auth/verification/change-email"),
+            ("GET", "/auth/me"), ("POST", "/auth/registration"),
             ("PATCH", "/customers/me"), ("POST", "/quotes"), ("GET", f"/quotes/{ID}"),
             ("GET", "/bookings?scope=ACTIVE&limit=20"), ("GET", f"/bookings/{ID}/payment"),
             ("GET", f"/bookings/{ID}/assignment"), ("POST", f"/bookings/{ID}/cancel"),
@@ -224,12 +224,12 @@ class AndroidIngressTest(IngressTestCase):
             ("POST", f"/drivers/me/offers/{ID}/accept"), ("POST", f"/drivers/me/bookings/{ID}/complete"),
             ("POST", f"/drivers/me/bookings/{ID}/abort"), ("GET", f"/drivers/me/bookings/{ID}/abort"),
             ("GET", f"/drivers/me/bookings/{ID}/arrival-start-status"),
-            ("POST", "/driver-registration/account"), ("GET", "/driver-registration"),
+            ("GET", "/driver-registration"),
             ("PUT", "/driver-registration/personal"), ("PUT", "/driver-registration/vehicle"),
             *[(method, f"/driver-registration/files/{kind}") for method in ("GET", "PUT")
                 for kind in ("PROFILE", "LICENCE_FRONT", "LICENCE_BACK", "VEHICLE")],
-            ("POST", "/driver-registration/complete"), ("POST", "/auth/verify-email"),
-            ("POST", "/auth/verification/resend"), ("POST", "/auth/password-reset/request"),
+            ("POST", "/driver-registration/complete"), ("POST", "/auth/registration/resend"),
+            ("POST", "/auth/registration/verify"), ("POST", "/auth/registration/complete"), ("POST", "/auth/password-reset/request"),
             ("POST", f"/realtime/driver/offers/{ID}/receipts/{ID}"),
             *[("GET", f"/realtime/{role}/{suffix}") for role in ("customer", "driver")
                 for suffix in ("snapshot", "active-v2/snapshot", f"events/{ID}", f"active-v2/events/{ID}")],
@@ -290,7 +290,10 @@ class AndroidIngressTest(IngressTestCase):
             ("PUT", f"/api/v1/drivers/me/bookings/{ID}/location?driverId=other"),
             ("GET", f"/api/v1/bookings/{ID}/driver-location/"),
             ("GET", f"/api/v1/bookings/{ID}/driver-location?trackingBooking={ID}"),
-            ("GET", "/api/v1/driver-registration/account"), ("POST", "/api/v1/driver-registration"),
+            ("POST", "/api/v1/driver-registration/account"), ("POST", "/api/v1/driver-registration"),
+            ("POST", "/api/v1/auth/register"), ("POST", "/api/v1/auth/verify-email"),
+            ("POST", "/api/v1/auth/verification/resend"), ("POST", "/api/v1/auth/verification/change-email"),
+            ("GET", "/api/v1/auth/registration"), ("POST", "/api/v1/auth/registration/"),
             ("GET", "/api/v1/driver-registration/"), ("GET", "/api/v1/driver-registration?accountId=other"),
             ("GET", "/api/v1/driver-registration/files/"), ("GET", f"/api/v1/driver-registration/files/{ID}"),
             ("DELETE", "/api/v1/driver-registration/files/PROFILE"), ("POST", "/api/v1/driver-registration/files/PROFILE"),

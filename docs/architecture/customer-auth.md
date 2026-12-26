@@ -5,18 +5,18 @@
 | type | REFERENCE |
 | status | CURRENT |
 | owner | Customer Android maintainer; Backend maintainer pre Identity |
-| scope | Customer bearer lifecycle, verification OTP, oprava pending adresy, password recovery a App Links konfigurácia |
-| sources | [Identity](../../backend/src/main/java/eu/taxido/backend/identity), [Customer auth](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/authentication), [V42](../../backend/src/main/resources/db/migration/V42__pending_email_correction.sql) |
+| scope | Customer bearer lifecycle, registrácia s overením e-mailu, password recovery a App Links konfigurácia |
+| sources | [Identity](../../backend/src/main/java/eu/taxido/backend/identity), [Customer auth](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/feature/authentication), [V83](../../backend/src/main/resources/db/migration/V83__login_protection_and_refresh_retry.sql) |
 
-Backend IdentityController a PasswordResetController zostávajú autoritou. AUTH-UX-01 pridáva iba credential-bound opravu neovereného e-mailu; serverová password policy sa nemení. Customer nepoužíva web cookies/CSRF ani web Google OAuth.
+Backend IdentityController a PasswordResetController zostávajú autoritou. Customer nepoužíva web cookies/CSRF ani web Google OAuth.
 
 | Endpoint | Očakávaný úspech | JSON vstup |
 |---|---|---|
-| POST `/api/v1/auth/register` | 202 | email, password |
-| POST `/api/v1/auth/verify-email` | 204 | email, code (6 ASCII číslic) |
-| POST `/api/v1/auth/verification/resend` | 202 | email |
-| POST `/api/v1/auth/login` | 200; pri správnom hesle neovereného účtu a `resumeVerification=true` 403 `EMAIL_VERIFICATION_REQUIRED` | email, password, voliteľné resumeVerification |
-| POST `/api/v1/auth/verification/change-email` | generické 202 | email, password, newEmail |
+| POST `/api/v1/auth/registration` | 202, registrationToken | email |
+| POST `/api/v1/auth/registration/resend` | 202 | registrationToken, email |
+| POST `/api/v1/auth/registration/verify` | 200, completionToken | registrationToken, email, code (6 ASCII číslic) |
+| POST `/api/v1/auth/registration/complete` | 200, prihlásenie | registrationToken, completionToken, email, password |
+| POST `/api/v1/auth/login` | 200 | email, password |
 | GET `/api/v1/auth/me` | 200 | iba bearer header |
 | POST `/api/v1/auth/refresh` | 200 | refreshToken, bez bearer |
 | POST `/api/v1/auth/logout` | 204 | refreshToken, bez bearer |
@@ -104,33 +104,16 @@ Customer login ponúka prihlásenie, registráciu a zabudnuté heslo. Samostatn�
 a manuálny reset token boli odstránené. Podporované Android alternatívne prihlásenie pred zmenou neexistovalo;
 webový Google OAuth zostáva zachovaný vo webovom klientovi.
 
-Registrácia má generické 202, serverový PENDING_VERIFICATION a automatický SMTP outbox.
+Poradie je e-mail → kód → heslo → prihlásenie; pravidlá a limity vlastní [backend](backend.md#registration).
 Natívny Verify Email zobrazuje adresu read-only a šesť vizuálnych buniek nad jedným logickým vstupom:
-ASCII kód, numerická IME, full paste/selection a jeden TalkBack focus. OTP trvá 10 minút;
-HMAC-SHA256 je viazaný na account/challenge/purpose so serverovým secretom.
-Platí 10 chybných pokusov na kód (5 z jednej siete), 3 odoslania v hodinovom okne a
-60-sekundový resend cooldown. [Všetky limity a dôvody](backend.md#login-protection).
-Nový kód zneplatní predchádzajúci; verify spotrebuje challenge pod account lockom.
-Úspech otvorí potvrdenie, potom login; neudeľuje sessions ani business oprávnenia.
+ASCII kód, numerická IME, full paste/selection a jeden TalkBack focus. „Zmeniť e-mail“ začne novú registráciu.
+Po vypršaní práva na nastavenie hesla sa aplikácia vráti na krok s kódom, po vypršaní registrácie na zadanie e-mailu.
+Ak účet medzitým vznikol, otvorí prihlásenie. Žiadny krok sa automaticky neopakuje.
 
-Customer posiela pri login `resumeVerification=true`. Len správne heslo pending účtu umožní 403
-`EMAIL_VERIFICATION_REQUIRED`; nesprávne heslo/neexistujúci účet majú naďalej rovnaké 401.
-Bez voliteľného parametra zostáva pôvodný Driver/web kontrakt. Tento stav nevytvára ďalší účet ani session;
-používateľ môže vyžiadať nový kód. REGISTER a VERIFY nikdy automaticky neopakujú HTTP mutáciu.
-
-Oprava adresy vyžaduje pôvodný e-mail, jeho heslo a novú adresu. Server zmení iba konkrétny pending účet,
-nikdy ACTIVE/external-only účet a nikdy účet obsadený novou adresou. Generické 202 neodhaľuje úspech ani
-existenciu cieľovej adresy; overenie doručeného OTP je autorita dokončenia. V42 udeľuje iba obmedzené
-EXECUTE na `correct_pending_email`, nie všeobecné UPDATE e-mailov. Account ID, role, heslo a rozpočty
-zostávajú zachované. Pôvodný kód prestane platiť okamžite; nový outbox rešpektuje existujúci 60 s interval.
-Vyčerpaný účet musí počkať na obnovenie okna. Nesprávne heslo/kolízia nemení účet ani pôvodný kód.
-
-Po registrácii/login resume sa do privátneho `noBackupFilesDir/pending-verification.v1` atomicky uloží
-iba e-mail, resend čas a 24-hodinová platnosť recovery hintu. Nie je to dôkaz identity ani session;
-nezapisuje sa heslo, OTP, reset token ani account ID. Nový proces obnoví Verify Email a cooldown.
-Úspešné verify/login alebo explicitný logout hint odstráni. ViewModel drží ostatné vstupy iba v pamäti;
-oneskorené odpovede nemôžu prepísať novší reset link. Toto je vedomá výnimka z pôvodného I23 pravidla
-neukladať e-mail: krátkodobý anonymný recovery hint, nie uložená autentifikovaná identita.
+Rozpracovaná registrácia (e-mail, oba tokeny, čas ďalšieho poslania, koniec platnosti) je šifrovaná kľúčom z Android
+Keystore v `noBackupFilesDir/pending-registration.v1`, najviac do konca platnosti zo servera. Reštart aplikácie pokračuje
+v tom istom kroku. Heslo, kód ani reset token sa neukladajú. Prihlásenie alebo odhlásenie záznam odstráni.
+Driver používa rovnaký postup aj uloženie; meno, telefón, súhlas a dokumenty dopĺňa až prihlásený účet.
 
 ## Obnova hesla a Android App Links
 

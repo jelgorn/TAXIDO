@@ -197,10 +197,14 @@ test("registration requirements, password visibility, confirmation, code and Goo
   page,
 }) => {
   await page.goto("/registracia");
-  await page.getByRole("textbox", { name: "Meno a priezvisko" }).fill("Test");
   await page
     .getByRole("textbox", { name: "Emailová adresa" })
     .fill("test@example.test");
+  await page.getByRole("button", { name: "Poslať overovací kód" }).click();
+  await expect(page).toHaveURL(/overenie-emailu$/);
+  await page.getByRole("textbox", { name: "Overovací kód" }).fill("123456");
+  await page.getByRole("button", { name: "Overiť email" }).click();
+  await page.getByRole("textbox", { name: "Meno a priezvisko" }).fill("Test");
   await page.getByRole("textbox", { name: "Heslo", exact: true }).fill("abc");
   await page.getByRole("textbox", { name: "Potvrdenie hesla" }).fill("abc");
   await page.locator(".auth-consent input").check();
@@ -223,9 +227,6 @@ test("registration requirements, password visibility, confirmation, code and Goo
     .getByRole("textbox", { name: "Potvrdenie hesla" })
     .fill("DemoPassword123!");
   await page.getByRole("button", { name: "Vytvoriť účet" }).click();
-  await expect(page).toHaveURL(/overenie-emailu$/);
-  await page.getByRole("textbox", { name: "Overovací kód" }).fill("123456");
-  await page.getByRole("button", { name: "Overiť účet" }).click();
   await expect(page).toHaveURL(/ucet$/);
   await page.goto("/prihlasenie");
   await page.getByRole("button", { name: "Google", exact: true }).click();

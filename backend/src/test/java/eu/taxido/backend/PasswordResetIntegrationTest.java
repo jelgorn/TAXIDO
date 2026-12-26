@@ -145,10 +145,9 @@ class PasswordResetIntegrationTest {
     }
 
     @Test
-    void pendingDisabledAndUnknownAccountsDoNotReceiveRecoveryMail() throws Exception {
-        seed("pending@example.test", "PENDING_VERIFICATION");
+    void disabledAndUnknownAccountsDoNotReceiveRecoveryMail() throws Exception {
         seed("disabled@example.test", "DISABLED");
-        for (String email : List.of("pending@example.test", "disabled@example.test", "unknown@example.test")) {
+        for (String email : List.of("disabled@example.test", "unknown@example.test")) {
             assertThat(requestReset(email).statusCode()).isEqualTo(202);
         }
         assertThat(count("identity_password_reset")).isZero();
@@ -166,12 +165,11 @@ class PasswordResetIntegrationTest {
 
     @Test
     void everyValidRequestPerformsTheSameDummyPasswordWork() throws Exception {
-        seed("pending@example.test", "PENDING_VERIFICATION");
         seed("disabled@example.test", "DISABLED");
-        for (String email : List.of(EMAIL, "pending@example.test", "disabled@example.test", "unknown@example.test")) {
+        for (String email : List.of(EMAIL, "disabled@example.test", "unknown@example.test")) {
             requestReset(email);
         }
-        verify(passwords, times(4)).matches(anyString(), anyString());
+        verify(passwords, times(3)).matches(anyString(), anyString());
     }
 
     @Test
@@ -621,8 +619,7 @@ class PasswordResetIntegrationTest {
 
     private UUID seed(String email, String state) {
         UUID id = UUID.randomUUID();
-        migration.update("INSERT INTO taxido.identity_account VALUES (?, ?, ?, now(), "
-                + (state.equals("PENDING_VERIFICATION") ? "NULL" : "now()") + ")", id, email, state);
+        migration.update("INSERT INTO taxido.identity_account VALUES (?, ?, ?, now(), now())", id, email, state);
         migration.update("INSERT INTO taxido.identity_credentials VALUES (?, ?)", id, passwords.encode(PASSWORD));
         migration.update("INSERT INTO taxido.identity_account_role VALUES (?, 'CUSTOMER')", id);
         return id;

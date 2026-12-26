@@ -91,7 +91,7 @@ koordinačných a retenčných tabuliek. „Vlastník“ znamená backendovú zo
 | Doména / modul | Vlastnené tabuľky | Účel, hlavné invarianty a migrácie |
 |---|---|---|
 | Bootstrap / infrastructure | `application_metadata` | Technické metadata; V1, runtime zápis odobratý vo V20 |
-| Identity / identity | `identity_account`, `identity_credentials`, `identity_account_role`, `identity_session`, `identity_email_verification`, `identity_rate_limit`, `identity_refresh_family`, `identity_refresh_credential`, `identity_password_reset`, `identity_password_reset_notice`, `identity_role_grant_audit`, `identity_external_identity`, `identity_auth_method_audit`, `identity_oauth_transaction`, `identity_known_device` | Účet, credentials, transportovo viazané sessions/refresh, email/reset, Google väzba a audity. Unique normalizovaný email, tokenové hashe, role/provisioning hranice; V2–V4, V7, V20–V22, V83 |
+| Identity / identity | `identity_account`, `identity_credentials`, `identity_account_role`, `identity_session`, `identity_registration`, `identity_rate_limit`, `identity_refresh_family`, `identity_refresh_credential`, `identity_password_reset`, `identity_password_reset_notice`, `identity_role_grant_audit`, `identity_external_identity`, `identity_auth_method_audit`, `identity_oauth_transaction`, `identity_known_device` | Účet, credentials, transportovo viazané sessions/refresh, email/reset, Google väzba a audity. Unique normalizovaný email, tokenové hashe, role/provisioning hranice; V2–V4, V7, V20–V22, V83 |
 | Customer / customers | `customer_profile` | Najviac jeden profil na účet, kontaktné údaje; V5, composite owner kľúč V10 |
 | Driver / drivers | `driver_profile`, `driver_vehicle_assignment`, `driver_administration_audit`, `driver_current_location` | Approval, online presence, historické priradenia a posledný dispatch GPS bod; V6–V7, V13, V19, V24 |
 | Vehicle / vehicles | `vehicle`, `vehicle_administration_audit` | Vozidlo, kapacita/kategória, approval a audit; V6–V7 |
@@ -144,7 +144,6 @@ erDiagram
     identity_account ||--o{ identity_refresh_family : "FK account_id"
     identity_refresh_family ||--o{ identity_refresh_credential : "FK family_id"
     identity_refresh_family o|--o{ identity_session : "nullable composite FK family_id account_id"
-    identity_account ||--o| identity_email_verification : "FK account_id UNIQUE"
     identity_account ||--o| identity_external_identity : "FK a UNIQUE account provider GOOGLE"
 ```
 
@@ -488,7 +487,7 @@ súbežný nový assignment bez odmazania fotografie a zachovať booking/payment
 
 ## AUTH-UX-01 — Identity V42 (2026-11-25)
 
-Na baseline `922305777777205a7f04eee7b667a8019c778ad7` + AUTH-UX-01 WIP pribúda V42; predchádzajúci V41 inventár vyššie je historický scope. `correct_pending_email(uuid,text)` je SECURITY DEFINER s fixným search_path a iba EXECUTE grantom pre runtime. Mení výhradne pending účet bez verified timestampu, rešpektuje unikátnosť adresy; aplikačná služba pred volaním vyžaduje heslo a zachováva OTP rozpočty. Nový `identity_password_reset.last_requested_at` zachováva existujúce challenge, credential hashe, TTL, účely a permissions; resend rotuje verifier až po 60 s. Nevzniká paralelný session/token model ani nová tabuľka. Živá DB nebola migrovaná. [Kontrakt](customer-auth.md), [overenie](../STATUS.md).
+Na baseline `922305777777205a7f04eee7b667a8019c778ad7` + AUTH-UX-01 WIP pribúda V42; predchádzajúci V41 inventár vyššie je historický scope. `correct_pending_email(uuid,text)` (V83 ju odstránila spolu s neoverenými účtami) je SECURITY DEFINER s fixným search_path a iba EXECUTE grantom pre runtime. Mení výhradne pending účet bez verified timestampu, rešpektuje unikátnosť adresy; aplikačná služba pred volaním vyžaduje heslo a zachováva OTP rozpočty. Nový `identity_password_reset.last_requested_at` zachováva existujúce challenge, credential hashe, TTL, účely a permissions; resend rotuje verifier až po 60 s. Nevzniká paralelný session/token model ani nová tabuľka. Živá DB nebola migrovaná. [Kontrakt](customer-auth.md), [overenie](../STATUS.md).
 
 ## DATA-FIX-03I — miesta, výsledok routingu a finančný dôkaz
 

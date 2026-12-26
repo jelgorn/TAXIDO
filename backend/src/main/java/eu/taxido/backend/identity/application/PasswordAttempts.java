@@ -73,9 +73,9 @@ public class PasswordAttempts {
     /** The account owner proved control of the e-mail address: trust starts again from this device only. */
     public String resetTo(UUID account, String email, String address) {
         repository.forgetDevices(account);
-        repository.clear("LOGIN_FAILED_SOURCE", source(email, address));
+        repository.clear("LOGIN_FAILED_SOURCE", source(email, LoginSource.network(address)));
         repository.clear("LOGIN_FAILED_ACCOUNT", tokens.hash(email));
-        return remember(account, null, clock.instant());
+        return remember(account);
     }
 
     private byte[] source(String email, String address) { return tokens.hash(email + "\n" + address); }
@@ -86,6 +86,11 @@ public class PasswordAttempts {
 
     private static void refuseUntil(Instant now, Instant until) {
         if (until != null && until.isAfter(now)) throw IdentityException.rateLimited(Duration.between(now, until));
+    }
+
+    /** Registration signs its new account in on this device. */
+    public String remember(UUID account) {
+        return remember(account, null, clock.instant());
     }
 
     private String remember(UUID account, String device, Instant now) {

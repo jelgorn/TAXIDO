@@ -51,10 +51,10 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
         .writeTimeout(15, TimeUnit.SECONDS).callTimeout(requestTimeoutMillis, TimeUnit.MILLISECONDS).build()
 
     override suspend fun login(email: String, password: String, epoch: Long) = AuthJson.tokens(
-        send("POST", "/api/v1/auth/login", AuthJson.body("email" to email, "password" to password).dropLast(1) + ",\"resumeVerification\":true}", null, epoch, setOf(200)))
-    override suspend fun correctEmail(email: String, password: String, newEmail: String, epoch: Long) {
-        accepted(send("POST", "/api/v1/auth/verification/change-email", AuthJson.body("email" to email, "password" to password, "newEmail" to newEmail), null, epoch, setOf(202)))
-    }
+        send("POST", "/api/v1/auth/login", AuthJson.body("email" to email, "password" to password), null, epoch, setOf(200)))
+    override suspend fun completeRegistration(token: String, completionToken: String, email: String, password: String, epoch: Long) = AuthJson.tokens(
+        send("POST", "/api/v1/auth/registration/complete", AuthJson.body("registrationToken" to token, "completionToken" to completionToken,
+            "email" to email, "password" to password), null, epoch, setOf(200)))
     override suspend fun refresh(token: String, attempt: String, epoch: Long) = AuthJson.tokens(
         exchange("POST", "/api/v1/auth/refresh", AuthJson.body("refreshToken" to token), null, epoch, attempt = attempt) { read(it, setOf(200)) })
     override suspend fun me(access: String, epoch: Long) = AuthJson.identity(send("GET", "/api/v1/auth/me", null, access, epoch, setOf(200)))
@@ -71,14 +71,17 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
     /** Public, credential-free estimate call: no Authorization header and no cookies (CookieJar.NO_COOKIES). One call = four estimates. */
     override suspend fun rideOptions(body: String): String =
         send("POST", "/api/v1/public/ride-options", body, null, Long.MAX_VALUE, setOf(200))
-    override suspend fun register(email: String, password: String, epoch: Long) {
-        accepted(send("POST", "/api/v1/auth/register", AuthJson.body("email" to email, "password" to password), null, epoch, setOf(202)))
-    }
-    override suspend fun verify(email: String, code: String, epoch: Long) {
-        send("POST", "/api/v1/auth/verify-email", AuthJson.body("email" to email, "code" to code), null, epoch, setOf(204))
-    }
-    override suspend fun resend(email: String, epoch: Long) {
-        accepted(send("POST", "/api/v1/auth/verification/resend", AuthJson.body("email" to email), null, epoch, setOf(202)))
+    override suspend fun startRegistration(email: String, epoch: Long) =
+        AuthJson.grant(send("POST", "/api/v1/auth/registration", AuthJson.body("email" to email), null, epoch, setOf(202)), "registrationToken")
+            .let { (token, expiresAt) -> StartedRegistration(token, expiresAt) }
+    override suspend fun verify(token: String, email: String, code: String, epoch: Long) =
+        AuthJson.grant(send("POST", "/api/v1/auth/registration/verify", AuthJson.body("registrationToken" to token, "email" to email, "code" to code),
+            null, epoch, setOf(200)), "completionToken").first
+    override suspend fun resend(token: String, email: String, epoch: Long) {
+        exchange("POST", "/api/v1/auth/registration/resend", AuthJson.body("registrationToken" to token, "email" to email), null, epoch) {
+            // An accepted request carries no data the app needs.
+            if (!it.isSuccessful) read(it, setOf(202)) else if (it.code != 202) throw AuthException(Failure.PROTOCOL)
+        }
     }
     override suspend fun requestReset(email: String, epoch: Long) {
         accepted(send("POST", "/api/v1/auth/password-reset/request", AuthJson.body("email" to email), null, epoch, setOf(202)))
@@ -263,7 +266,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
     private class Sent { @Volatile var started = false }
     private companion object {
         const val DEVICE_HEADER = "X-Device-Token"
-        val DEVICE_PATHS = setOf("/api/v1/auth/login", "/api/v1/auth/verification/change-email", "/api/v1/auth/password-reset/confirm")
+        val DEVICE_PATHS = setOf("/api/v1/auth/login", "/api/v1/auth/registration/complete", "/api/v1/auth/password-reset/confirm")
     }
 
     private fun read(response: Response, expected: Set<Int>, limit: Long = 64L * 1024): String {
@@ -274,7 +277,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
                 if (response.body.contentLength() > 65536 || source.request(65537)) null
                 else kotlinx.serialization.json.Json.parseToJsonElement(source.readUtf8()).jsonObject["code"]
                     ?.let { it as? kotlinx.serialization.json.JsonPrimitive }?.takeIf { it.isString && it.content in setOf(
-                        "EMAIL_VERIFICATION_REQUIRED", "INVALID_VERIFICATION", "INVALID_RESET", "INVALID_EMAIL_CORRECTION",
+                        "INVALID_VERIFICATION", "INVALID_REGISTRATION", "EMAIL_ALREADY_REGISTERED", "INVALID_RESET",
                         "CUSTOMER_NOT_FOUND", "INVALID_REQUEST", "ROUTE_NOT_FOUND", "ROUTE_POINT_SOURCE_UNSUPPORTED",
                         "ROUTING_TIMEOUT", "ROUTING_UPSTREAM_LIMITED", "ROUTING_RATE_LIMITED", "ROUTING_BUSY",
                         "ROUTING_UNAVAILABLE", "ROUTING_INVALID", "ROUTING_UPSTREAM_ERROR", "TARIFF_UNAVAILABLE",
