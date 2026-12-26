@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
  * One lock order for all of them: Account(s) -> Booking -> Driver -> Vehicle -> Reservation.
  */
 @Service
-public class RideRecovery {
+public class RideRecovery implements eu.taxido.backend.payments.application.UnfundedRides {
     private final DispatchRepository repository;
     private final DispatchService dispatch;
     private final BookingService bookings;
@@ -110,6 +110,20 @@ public class RideRecovery {
         if(!status.equals("ASSIGNED") && !status.equals("ARRIVED") || !stillTrue.getAsBoolean()) return false;
         dispatch.releaseAssignment(locked.reservation(),null,ReleaseActor.SYSTEM,reason,now());
         return true;
+    }
+
+    /** GoPay ended the reservation of a ride that has not started. A started ride is never interrupted. */
+    @Override
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public void end(UUID id) {
+        repository.commandLockTimeout();
+        var facts=bookings.recoveryFacts(id).orElseThrow(this::missing);
+        var locked=lock(facts);
+        var status=locked.facts().status();
+        if(!status.equals("SEARCHING") && !status.equals("ASSIGNED") && !status.equals("ARRIVED")) return;
+        if(locked.reservation()!=null)
+            dispatch.releaseAssignment(locked.reservation(),null,ReleaseActor.SYSTEM,ReleaseReason.PAYMENT_RESERVATION_LOST,now());
+        bookings.cancelUnfunded(id);
     }
 
     private record Locked(BookingService.RecoveryFacts facts,DispatchRepository.Reservation reservation) { }

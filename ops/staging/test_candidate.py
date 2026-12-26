@@ -152,7 +152,7 @@ class CandidateTest(unittest.TestCase):
         self.assertEqual((2, c.HOSTED_RUNNER), (manifest["schema_version"], manifest["runner_contract"]))
         self.assertEqual(self.source, manifest["build_provenance"]["checkout_sha"])
         self.assertEqual("OFF", manifest["runtime_requirements"]["delivery"])
-        self.assertEqual(80, manifest["runtime_requirements"]["schema_version"])
+        self.assertEqual(82, manifest["runtime_requirements"]["schema_version"])
         self.assertIn("backend/pom.xml", manifest["runtime_requirements"]["configuration_files"])
         self.assertEqual(self.origins["android"], manifest["artifacts"]["driver"]["identity"]["api_origin"])
         self.assertEqual("b" * 64, manifest["artifacts"]["customer"]["identity"]["signing_certificate_sha256"])

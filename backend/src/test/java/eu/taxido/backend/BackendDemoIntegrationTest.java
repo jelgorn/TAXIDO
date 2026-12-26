@@ -80,7 +80,7 @@ class BackendDemoIntegrationTest {
                 .defaultSchema("taxido").schemas("taxido").createSchemas(false).cleanDisabled(true).load();
         assertThat(flyway.migrate().migrationsExecuted).isEqualTo(79);
         flyway.validate();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("80");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("82");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username",()->"taxido_app");

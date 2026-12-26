@@ -42,7 +42,7 @@ BEGIN
   RAISE EXCEPTION 'Capture requires provider PAID and completed Booking' USING ERRCODE='23514';
  END IF;
  IF NEW.voided_at IS DISTINCT FROM OLD.voided_at AND (NEW.captured_at IS NOT NULL
-     OR NOT (NEW.provider_state='CANCELED' AND EXISTS(SELECT 1 FROM taxido.gopay_operation op WHERE op.intent_id=NEW.intent_id AND op.kind='VOID' AND (op.state IN ('IN_FLIGHT','UNKNOWN','FINISHED') OR op.state='REVIEW' AND op.review_reason IS NOT NULL AND op.send_certainty IS DISTINCT FROM 'NOT_SENT')))
+     OR NOT (NEW.provider_state='CANCELED' AND EXISTS(SELECT 1 FROM taxido.gopay_operation op WHERE op.intent_id=NEW.intent_id AND op.kind='VOID' AND (op.state IN ('IN_FLIGHT','UNKNOWN','FINISHED') OR op.state='REVIEW' AND op.review_reason IS NOT NULL AND op.send_certainty IS DISTINCT FROM 'NOT_SENT'))
           OR NEW.provider_state IN ('CANCELED','TIMEOUTED') AND EXISTS(SELECT 1 FROM taxido.lost_reservation l WHERE l.intent_id=NEW.intent_id))) THEN
   RAISE EXCEPTION 'Void requires verified cancellation of the original hold' USING ERRCODE='23514';
  END IF;
@@ -94,6 +94,8 @@ SELECT b.id AS booking_id,b.status,b.vehicle_category,b.gross_total,b.currency,b
     greatest(l.received_at,t.received_at,o.received_at) AS driver_seen_at,
     g.provider_state,g.disposition AS payment_disposition,g.authorized_at,g.captured_at,g.voided_at,g.refunded_cents,
     g.environment AS payment_environment,
+    EXISTS (SELECT 1 FROM taxido.payment_hold h WHERE h.booking_id=b.id AND h.decision IS NULL
+        AND h.review_deadline>now()) AS payment_held,
     (SELECT p.kind||' '||p.state FROM taxido.gopay_operation p WHERE p.intent_id=g.intent_id AND p.kind<>'STATUS'
         AND p.state IN ('READY','IN_FLIGHT','UNKNOWN','FAILED','REVIEW') ORDER BY p.created_at DESC,p.id LIMIT 1) AS open_payment_operation,
     (SELECT count(*) FROM taxido.ride_incident n WHERE n.booking_id=b.id AND n.status<>'RESOLVED') AS open_incidents,

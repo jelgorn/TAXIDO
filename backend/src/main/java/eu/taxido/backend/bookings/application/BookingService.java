@@ -110,7 +110,7 @@ public class BookingService {
         return repository.own(id,owner).map(this::detail).orElseThrow();
     }
     public enum ReleaseReason { CUSTOMER_CANCELLED, CUSTOMER_REPLACEMENT, CUSTOMER_NO_SHOW, VEHICLE_BREAKDOWN, PICKUP_UNREACHABLE,
-        SAFETY_INCIDENT, DRIVER_UNAVAILABLE, OTHER, OPERATOR_CANCELLED, OPERATOR_RELEASED, DRIVER_CONNECTION_LOST, DRIVER_SUSPENDED }
+        SAFETY_INCIDENT, DRIVER_UNAVAILABLE, OTHER, OPERATOR_CANCELLED, OPERATOR_RELEASED, DRIVER_CONNECTION_LOST, DRIVER_SUSPENDED, PAYMENT_RESERVATION_LOST }
     public enum ReleaseActor { CUSTOMER, DRIVER, ADMIN, SYSTEM }
     /** Ends one assignment before the ride starts. Dispatch holds Account(s) -> Booking -> Driver -> Vehicle -> Reservation
      * and has already released that reservation in this transaction. The card hold is untouched. */
@@ -148,6 +148,15 @@ public class BookingService {
         if(booking.status()!=BookingStatus.SEARCHING || !repository.transition(id,BookingStatus.CANCELLED))
             throw conflict("BOOKING_STATE_CONFLICT","Booking does not allow this operation in its current state.");
         repository.operatorCancelAudit(id,operator,clock.instant().truncatedTo(ChronoUnit.MICROS));
+        payments.lifecycle(id,"CANCELLED");
+    }
+    /** The card reservation is gone: an unassigned booking cannot be paid for, so the server ends it. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void cancelUnfunded(UUID id) {
+        var booking=repository.lockForDispatch(id).orElseThrow(this::missingDriverBooking);
+        if(booking.status()!=BookingStatus.SEARCHING || !repository.transition(id,BookingStatus.CANCELLED))
+            throw conflict("BOOKING_STATE_CONFLICT","Booking does not allow this operation in its current state.");
+        repository.unfundedCancelAudit(id,clock.instant().truncatedTo(ChronoUnit.MICROS));
         payments.lifecycle(id,"CANCELLED");
     }
     /** Lock-free facts used to decide which locks a recovery operation needs. */
@@ -274,6 +283,8 @@ public class BookingService {
         var booking=repository.lockForDispatch(id).orElseThrow(this::missingDriverBooking);
         repository.assignmentTime(id,driver,reservation).orElseThrow(this::missingDriverBooking);
         if(booking.status()==BookingStatus.IN_PROGRESS) return driverContext(booking);
+        // Under the Booking lock: GoPay already ended the reservation, so this ride must not begin.
+        if(payments.reservationLost(id)) throw conflict("PAYMENT_NOT_AUTHORIZED","The card authorization is no longer valid.");
         var arrived=repository.arrivedAt(id);
         var confirmed=repository.arrivalConfirmation(id,driver,reservation);
         var now=clock.instant().truncatedTo(ChronoUnit.MICROS);

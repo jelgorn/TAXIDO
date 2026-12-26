@@ -54,7 +54,7 @@ final class SandboxCommissionMigrationFixture {
                 "--exclude-table=taxido.booking_transition_audit","--exclude-table=taxido.booking_stop",
                 "--exclude-table=taxido.driver_registration","--exclude-table=taxido.driver_registration_file",
                 "--exclude-table=taxido.ride_incident","--exclude-table=taxido.operations_audit",
-                "--exclude-table=taxido.ride_evidence","--exclude-table=taxido.payment_hold",
+                "--exclude-table=taxido.ride_evidence","--exclude-table=taxido.payment_hold","--exclude-table=taxido.lost_reservation",
                 "--disable-triggers","--file=/tmp/pricing-v59-data.sql");
         command(postgres,"psql","-X","-q","-U",postgres.getUsername(),"-d",DATABASE,"-v","ON_ERROR_STOP=1",
                 "--single-transaction","-f","/tmp/pricing-v59-data.sql");
@@ -75,7 +75,7 @@ final class SandboxCommissionMigrationFixture {
         String oldArrival=arrivalReceipt(env.sql,booking);
         assertThat(oldArrival).isNotNull().isEqualTo(arrivalReceipt(target,booking));
         var latest=flyway.target("latest").load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(20);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(21);
         latest.validate();
         assertThat(fingerprint(target,booking)).isEqualTo(before);
         assertThat(arrivalReceipt(target,booking)).isEqualTo(oldArrival);

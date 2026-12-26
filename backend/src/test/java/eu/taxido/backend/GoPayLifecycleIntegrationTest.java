@@ -41,7 +41,7 @@ class GoPayLifecycleIntegrationTest {
     static GoPayLifecycle worker;static final MutableClock CLOCK=new MutableClock();
     static final Map<String,GoPayPaymentGateway.Payment> PAYMENTS=new ConcurrentHashMap<>();
     static final AtomicLong IDS=new AtomicLong(3000000000L);
-    static volatile GoPayPaymentGateway.State state;static volatile boolean deferCapture;
+    static volatile GoPayPaymentGateway.State state;static volatile boolean deferCapture,providerDown;
     static volatile CapturePause capturePause;
     static GoPayRecoveryHttpFixture providerHttp;
     static java.nio.file.Path approvalFile;
@@ -72,6 +72,7 @@ class GoPayLifecycleIntegrationTest {
             when(gateway.status(anyString(),any(),anyLong())).thenAnswer(call->{
                 assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
                 if(providerHttp!=null)return providerHttp.gateway().status(call.getArgument(0),call.getArgument(1),call.getArgument(2));
+                if(providerDown)throw new PaymentException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,"GOPAY_OUTCOME_UNKNOWN","Controlled outage");
                 var created=PAYMENTS.get((String)call.getArgument(0));assertThat(created).isNotNull();
                 assertThat((UUID)call.getArgument(1)).isEqualTo(created.order());assertThat((Long)call.getArgument(2)).isEqualTo(created.amountCents());
                 return new GoPayPaymentGateway.Payment(created.id(),created.order(),created.amountCents(),"EUR",state,created.checkoutUrl());
@@ -134,7 +135,7 @@ class GoPayLifecycleIntegrationTest {
         }
     }
     @BeforeEach void resetFixture() throws Exception {
-        env.sql.execute("TRUNCATE taxido.payment_intent CASCADE");env.sql.execute("TRUNCATE taxido.identity_rate_limit");CLOCK.time=Instant.now();state=GoPayPaymentGateway.State.AUTHORIZED;deferCapture=false;PAYMENTS.clear();
+        env.sql.execute("TRUNCATE taxido.payment_intent CASCADE");env.sql.execute("TRUNCATE taxido.identity_rate_limit");CLOCK.time=Instant.now();state=GoPayPaymentGateway.State.AUTHORIZED;deferCapture=false;providerDown=false;PAYMENTS.clear();
         clearInvocations(env.app.getBean(GoPayPaymentGateway.class));
         reset(env.app.getBean(eu.taxido.backend.bookings.repository.BookingRepository.class));
         when(env.app.getBean(GoPayConfiguration.class).strictStagingSandbox()).thenReturn(false);
@@ -1181,9 +1182,7 @@ class GoPayLifecycleIntegrationTest {
         assertThat(captureOperations(booking)).isZero();
     }
     @Test void unreachableProviderIsNotTreatedAsACancellation() throws Exception {
-        UUID booking=authorizedBooking();var gateway=env.app.getBean(GoPayPaymentGateway.class);
-        doThrow(new PaymentException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,"GOPAY_OUTCOME_UNKNOWN","Controlled outage"))
-                .when(gateway).status(anyString(),any(),anyLong());
+        UUID booking=authorizedBooking();providerDown=true;
         callback(providerPayment(booking));worker.runBatch();worker.runBatch();
         assertThat(bookingStatus(booking)).isEqualTo("SEARCHING");assertThat(recordStatus(booking)).isEqualTo("AUTHORIZED");
         assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.lost_reservation",Integer.class)).isZero();
