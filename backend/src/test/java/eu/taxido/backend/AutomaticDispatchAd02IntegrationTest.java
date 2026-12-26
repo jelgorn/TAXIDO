@@ -109,8 +109,14 @@ class AutomaticDispatchAd02IntegrationTest {
                 SELECT coalesce(sum(eta_elements),0) FROM taxido.automatic_dispatch_state
                 """,Long.class);
     }
+    @Test void smallGpsMoveDuringProviderCallKeepsThePaidDecision() throws Exception {
+        UUID booking=booking();int calls=matrix.calls.get();
+        matrix.beforeResponse=()->{try {clock.now=clock.now.plusSeconds(3);gps(near,48.1238,17.1235,10);gps(far,48.1303,17.13,10);} catch(Exception failure) {throw new IllegalStateException(failure);}};
+        var result=evaluateClaimed(booking);assertThat(result.status()).isEqualTo(AutomaticDispatchEvaluation.Status.CREATED);
+        assertThat(matrix.calls.get()).isEqualTo(calls+1);
+    }
     @Test void changedGpsDuringProviderCallRejectsEveryOldDecision() throws Exception {
-        UUID booking=booking();matrix.beforeResponse=()->{try {clock.now=clock.now.plusSeconds(3);gps(near,48.124,17.124,10);gps(far,48.131,17.131,10);} catch(Exception failure) {throw new IllegalStateException(failure);}};
+        UUID booking=booking();matrix.beforeResponse=()->{try {clock.now=clock.now.plusSeconds(3);gps(near,48.125,17.125,10);gps(far,48.132,17.132,10);} catch(Exception failure) {throw new IllegalStateException(failure);}};
         var result=evaluateClaimed(booking);assertThat(result.status()).isEqualTo(AutomaticDispatchEvaluation.Status.STALE_SNAPSHOT);
         assertThat(count("dispatch_offer",booking,"true")).isZero();assertThat(count("dispatch_capacity_reservation",booking,"true")).isZero();
     }
