@@ -80,7 +80,8 @@ public class RideWatch {
         if(operation!=null && (operation.endsWith(" UNKNOWN") || operation.endsWith(" REVIEW") || operation.endsWith(" FAILED"))) return true;
         if(ride.capturedAt()!=null) return !ride.status().equals("COMPLETED");
         boolean held=ride.authorizedAt()!=null && ride.voidedAt()==null;
-        if(held && ride.endedAt()!=null) return older(ride.endedAt(),now,Duration.ofMinutes(15));
+        // A ride-integrity hold is waiting on purpose until its review deadline.
+        if(held && ride.endedAt()!=null) return !ride.paymentHeld() && older(ride.endedAt(),now,Duration.ofMinutes(15));
         return held && ride.endedAt()==null && ("CANCELED".equals(ride.providerState()) || "TIMEOUTED".equals(ride.providerState()));
     }
     private static Instant latest(Instant first,Instant second) {

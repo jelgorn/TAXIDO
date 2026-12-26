@@ -351,7 +351,11 @@ class AutomaticDispatchAd02IntegrationTest {
         Instant acceptedAt=env.sql.queryForObject("SELECT created_at FROM taxido.dispatch_capacity_reservation WHERE booking_id=?",
                 java.sql.Timestamp.class,booking).toInstant();
         if(clock.now.isBefore(acceptedAt)) clock.now=acceptedAt;
-        for(String action:List.of("arrive","start","complete")) driver.client().call("POST","/drivers/me/bookings/"+booking+"/"+action,ArrivalFixture.body(action,null),200);
+        for(String action:List.of("arrive","start","complete")) {
+            if(action.equals("arrive")) RideDriveFixture.toPickup(env.sql,booking);
+            if(action.equals("complete")) RideDriveFixture.toDestination(env.sql,booking);
+            driver.client().call("POST","/drivers/me/bookings/"+booking+"/"+action,ArrivalFixture.body(action,null),200);
+        }
     }
     int count(String table,UUID booking,String where) {return env.sql.queryForObject("SELECT count(*) FROM taxido."+table+" WHERE booking_id=? AND "+where,Integer.class,booking);}
 }

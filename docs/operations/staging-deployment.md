@@ -8,7 +8,7 @@ s lokálnymi HTTP odpoveďami mimo produkčného JAR. [Runbook](sandbox-candidat
 <a id="aktuálny-android-baseline-v46"></a>
 ## Staging kandidát
 
-Aktuálna schéma je V80 (V78 a V79 patria ešte nezlúčeným vetvám). Predchádzajúca verzia aplikácie na schéme V80 nebola overená; návrat vyžaduje obnovu DB.
+Aktuálna schéma je V80 (V78 je rezervované a nepoužité). Predchádzajúca verzia aplikácie na schéme V80 nebeží; návrat vyžaduje obnovu DB.
 
 ### Google API
 
@@ -66,7 +66,7 @@ URI, query, identitu a headers. Backend vlastní bearer/RBAC, ownership, idempot
 ### Príprava a overenie runtime
 
 1. DBA schváli nový cieľ DB, PostGIS, TLS CA a role. Flyway z adresára presne zhodného s JAR
-   spustiť účtom `taxido_migration` v poradí validate → migrate → validate pre všetky migrácie zabalené v JAR (aktuálne V1–V77 a V80; zoznam musí zodpovedať `MIGRATIONS` v `ops/staging/preflight.py`).
+   spustiť účtom `taxido_migration` v poradí validate → migrate → validate pre všetky migrácie zabalené v JAR (aktuálne V1–V77, V79 a V80; zoznam musí zodpovedať `MIGRATIONS` v `ops/staging/preflight.py`).
    Použiť `createSchemas=false`, `cleanDisabled=true`. Runtime používa iba `taxido_app`,
    `sslmode=verify-full`, CA read-only a `ddl-auto=validate`. Spring nespúšťa migrácie.
 2. Priradiť presný JAR, digest image/DB CA a súbory konfigurácie k checkoutu. Použiť

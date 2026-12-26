@@ -13,7 +13,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-/** The only administrative ride command (ADR-003 incident exception). No panel, queue or takeover. */
+/** Administrative ride commands: the ADR-003 incident abort and held payments. No panel, queue or takeover. */
 @RestController
 @RequestMapping("/api/v1/admin/bookings")
 class AdminRideController {
@@ -25,6 +25,13 @@ class AdminRideController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(dispatch.abortByOperator(bookingId,
                 request.expectedStatus(),AbortReason.valueOf(request.reason()),request.note(),key));
     }
+    @PostMapping("/{bookingId}/payment-decision")
+    ResponseEntity<DispatchService.PaymentDecision> decide(@PathVariable UUID bookingId,@Valid @RequestBody PaymentDecisionRequest request) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(dispatch.decideHeldRide(bookingId,
+                "CAPTURE".equals(request.decision()),request.note()));
+    }
+    record PaymentDecisionRequest(@NotNull @Pattern(regexp="CAPTURE|RELEASE") String decision,
+            @NotBlank @Size(max=500) @Pattern(regexp="[^\\p{Cntrl}]*") String note) { }
     record IncidentAbortRequest(@NotNull @Pattern(regexp="ASSIGNED|ARRIVED|IN_PROGRESS") String expectedStatus,
             @NotNull @Pattern(regexp="DRIVER_UNAVAILABLE|VEHICLE_BREAKDOWN|SAFETY_INCIDENT|OPERATIONAL_FAILURE|OTHER") String reason,
             @NotBlank @Size(max=500) @Pattern(regexp="[^\\p{Cntrl}]*") String note) { }

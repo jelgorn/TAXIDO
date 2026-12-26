@@ -21,11 +21,11 @@ public class OperationsRepository {
 
     public record Ride(UUID bookingId,String status,int attempt,boolean replacementPending,Instant assignedAt,Instant startedAt,
             Instant completedAt,Instant endedAt,UUID driverId,String driverApproval,Instant driverSeenAt,Instant authorizedAt,Instant capturedAt,
-            Instant voidedAt,String providerState,String paymentDisposition,String openPaymentOperation) { }
+            Instant voidedAt,String providerState,String paymentDisposition,String openPaymentOperation,boolean paymentHeld) { }
 
     private static final String FINANCIAL = "(payment_disposition='REVIEW' OR coalesce(open_payment_operation,'') ~ ' (UNKNOWN|REVIEW|FAILED)$'"
             +" OR (captured_at IS NOT NULL AND status<>'COMPLETED')"
-            +" OR (authorized_at IS NOT NULL AND captured_at IS NULL AND voided_at IS NULL AND status IN ('COMPLETED','CANCELLED','EXPIRED','ABORTED') AND ended_at<now()-interval '15 minutes')"
+            +" OR (NOT payment_held AND authorized_at IS NOT NULL AND captured_at IS NULL AND voided_at IS NULL AND status IN ('COMPLETED','CANCELLED','EXPIRED','ABORTED') AND ended_at<now()-interval '15 minutes')"
             +" OR (status IN ('SEARCHING','ASSIGNED','ARRIVED','IN_PROGRESS') AND provider_state IN ('CANCELED','TIMEOUTED')))";
 
     /** Rides recovery has to look at: active ones, ones with an open incident and ones whose money disagrees. */
@@ -40,7 +40,7 @@ public class OperationsRepository {
         return new Ride(r.getObject("booking_id",UUID.class),r.getString("status"),r.getInt("assignment_attempt"),r.getBoolean("replacement_pending"),
                 time(r,"assigned_at"),time(r,"started_at"),time(r,"completed_at"),time(r,"ended_at"),r.getObject("driver_id",UUID.class),
                 r.getString("driver_approval"),time(r,"driver_seen_at"),time(r,"authorized_at"),time(r,"captured_at"),time(r,"voided_at"),
-                r.getString("provider_state"),r.getString("payment_disposition"),r.getString("open_payment_operation"));
+                r.getString("provider_state"),r.getString("payment_disposition"),r.getString("open_payment_operation"),r.getBoolean("payment_held"));
     }
     private static Instant time(ResultSet r,String column) throws SQLException {var t=r.getTimestamp(column);return t==null?null:t.toInstant();}
 

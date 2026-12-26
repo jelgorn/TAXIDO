@@ -76,7 +76,10 @@ class RideRecoveryIntegrationTest {
     @Test void driverReleaseKeepsTheBookingAndItsHoldForOneReplacementAcrossARestart() throws Exception {
         UUID id=booking();assign(id,driver);
         driver.client().call("POST",path(id)+"/arrive",ArrivalFixture.MANUAL,200);
+        env.sql.update("INSERT INTO taxido.ride_evidence(booking_id,pickup_proximity_meters) VALUES (?,1) "
+                +"ON CONFLICT(booking_id) DO UPDATE SET pickup_proximity_meters=1",id);
         var receipt=driver.client().call("POST",path(id)+"/abort",driver.release("CUSTOMER_NO_SHOW"),200);
+        assertThat(count(id,"ride_evidence")).as("evidence of the released driver").isZero();
         assertThat(receipt.get("status").asString()).isEqualTo("ABORTED");
         assertThat(driver.client().call("POST",path(id)+"/abort",driver.release("CUSTOMER_NO_SHOW"),200)).isEqualTo(receipt);
         assertThat(driver.client().call("GET",path(id)+"/abort",null,200)).isEqualTo(receipt);

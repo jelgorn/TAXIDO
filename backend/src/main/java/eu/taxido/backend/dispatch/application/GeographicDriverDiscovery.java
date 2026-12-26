@@ -4,6 +4,7 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import eu.taxido.backend.bookings.application.DispatchPickup;
 import eu.taxido.backend.bookings.application.ArrivalCheck;
@@ -28,8 +29,11 @@ public class GeographicDriverDiscovery {
     private final DispatchDiscoveryRepository repository;
     private final ArrivalSettings arrival;
     private final RideLocationService rideLocations;
+    private final eu.taxido.backend.drivers.application.DriverLocationService driverLocations;
     public GeographicDriverDiscovery(JdbcTemplate jdbc,DriverLocationPolicy locations,AutomaticDispatchSettings settings,Clock clock,
-            GeographicDiscoverySettings geography,ArrivalSettings arrival,RideLocationService rideLocations) {
+            GeographicDiscoverySettings geography,ArrivalSettings arrival,RideLocationService rideLocations,
+            eu.taxido.backend.drivers.application.DriverLocationService driverLocations) {
+        this.driverLocations=driverLocations;
         this.jdbc=jdbc;this.locations=locations;this.settings=settings;this.clock=clock;
         this.geography=geography;this.arrival=arrival;this.rideLocations=rideLocations;this.repository=new DispatchDiscoveryRepository(jdbc);
         repository.requireGeography();
@@ -66,6 +70,15 @@ public class GeographicDriverDiscovery {
         var outcome=jdbc.query(sql,(rs,row)->ArrivalCheck.Outcome.valueOf(rs.getString(1)),values.toArray()).stream().findFirst()
                 .orElse(ArrivalCheck.Outcome.GPS_UNAVAILABLE);
         return new ArrivalCheck(outcome,arrival.radiusMeters());
+    }
+    /** The newest server-received position of this reservation's Driver, from the same sources as ARRIVE. */
+    Optional<RideIntegrityPolicy.Fix> latestFix(DispatchRepository.Reservation reservation) {
+        var ride=rideLocations.arrivalSample(reservation)
+                .map(s->new RideIntegrityPolicy.Fix(s.latitude(),s.longitude(),s.accuracyMeters(),s.observedAt(),s.receivedAt()));
+        var driver=driverLocations.current(reservation.driverId())
+                .map(s->new RideIntegrityPolicy.Fix(s.latitude(),s.longitude(),s.accuracyMeters(),s.observedAt(),s.receivedAt()));
+        return java.util.stream.Stream.concat(ride.stream(),driver.stream())
+                .max(java.util.Comparator.comparing(RideIntegrityPolicy.Fix::observedAt));
     }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public List<LocationSnapshot> nearest(DispatchPickup pickup,int radius,List<UUID> evaluated) {

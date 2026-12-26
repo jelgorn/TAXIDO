@@ -102,7 +102,7 @@ class RealtimeReplayIntegrationTest {
         assertThat(config.target("54").load().migrate().migrationsExecuted).isEqualTo(1);
         assertThat(config.target("55").load().migrate().migrationsExecuted).isEqualTo(1);
         var latest = config.target("latest").load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(23);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(24);
         latest.validate();
         assertThat(latest.migrate().migrationsExecuted).isZero();
         assertThat(owner.queryForObject("SELECT state FROM taxido.identity_account WHERE id=?", String.class, legacy))

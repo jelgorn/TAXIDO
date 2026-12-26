@@ -320,6 +320,21 @@ public class BookingRepository {
                 VALUES (?,?,'ARRIVE','ASSIGNED','ARRIVED',?,?,?,?,'DRIVER','DRIVER_ARRIVED',?,?,?)
                 """,UUID.randomUUID(),id,actor,driver,reservation,Timestamp.from(now),mode.name(),check.outcome().name(),check.radiusMeters());
     }
+    /** One statement: it runs on every accepted ride location. */
+    public eu.taxido.backend.bookings.application.BookingService.RideRoute rideRoute(UUID id) {
+        return jdbc.queryForObject("""
+                SELECT p.latitude,p.longitude,d.latitude,d.longitude,b.started_at,EXISTS(
+                    SELECT 1 FROM taxido.booking_transition_audit a WHERE a.booking_id=b.id AND a.operation='ARRIVE' AND a.arrival_mode='STANDARD'
+                        AND a.attempt=b.assignment_attempt)
+                FROM taxido.booking b
+                LEFT JOIN taxido.booking_stop p ON p.booking_id=b.id AND p.kind='PICKUP'
+                LEFT JOIN taxido.booking_stop d ON d.booking_id=b.id AND d.kind='DROPOFF'
+                WHERE b.id=?
+                """,(r,n)->new eu.taxido.backend.bookings.application.BookingService.RideRoute(
+                        coordinate(r.getBigDecimal(1)),coordinate(r.getBigDecimal(2)),coordinate(r.getBigDecimal(3)),coordinate(r.getBigDecimal(4)),
+                        r.getBoolean(6),r.getTimestamp(5)==null?null:r.getTimestamp(5).toInstant()),id);
+    }
+    private static Double coordinate(java.math.BigDecimal value) {return value==null?null:value.doubleValue();}
     public Optional<Instant> arrivalConfirmation(UUID id,UUID driver,UUID reservation) {
         return jdbc.query("SELECT occurred_at FROM taxido.booking_transition_audit WHERE booking_id=? AND operation='ARRIVE' AND actor_driver_id=? AND reservation_id=?",
                 (rs,row)->rs.getTimestamp(1).toInstant(),id,driver,reservation).stream().findFirst();

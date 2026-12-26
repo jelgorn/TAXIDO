@@ -253,6 +253,8 @@ BEGIN
       AND EXISTS (SELECT 1 FROM taxido.dispatch_capacity_reservation r
                   WHERE r.id=reservation_uuid AND r.booking_id=b.id AND r.release_reason='ASSIGNMENT_RELEASED');
     IF NOT FOUND THEN RETURN false; END IF;
+    -- What was seen of the released Driver says nothing about the next one (ride integrity, V79).
+    DELETE FROM taxido.ride_evidence WHERE booking_id=booking_uuid;
     UPDATE taxido.automatic_dispatch_state SET mode='TERMINAL',claim_owner=NULL,lease_until=NULL,active_offer_id=NULL,
         last_outcome='ASSIGNMENT_RELEASED',updated_at=clock_timestamp()
     WHERE booking_id=booking_uuid AND mode='AUTO';
@@ -355,6 +357,8 @@ SELECT b.id AS booking_id,b.status,b.vehicle_category,b.gross_total,b.currency,b
     greatest(l.received_at,t.received_at,o.received_at) AS driver_seen_at,
     g.provider_state,g.disposition AS payment_disposition,g.authorized_at,g.captured_at,g.voided_at,g.refunded_cents,
     g.environment AS payment_environment,
+    EXISTS (SELECT 1 FROM taxido.payment_hold h WHERE h.booking_id=b.id AND h.decision IS NULL
+        AND h.review_deadline>now()) AS payment_held,
     (SELECT p.kind||' '||p.state FROM taxido.gopay_operation p WHERE p.intent_id=g.intent_id AND p.kind<>'STATUS'
         AND p.state IN ('READY','IN_FLIGHT','UNKNOWN','FAILED','REVIEW') ORDER BY p.created_at DESC,p.id LIMIT 1) AS open_payment_operation,
     (SELECT count(*) FROM taxido.ride_incident n WHERE n.booking_id=b.id AND n.status<>'RESOLVED') AS open_incidents

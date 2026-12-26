@@ -160,7 +160,7 @@ class DriverEarningsIntegrationTest {
         var offer=eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(env.app,booking,d.id());
         d.client().call("POST","/drivers/me/offers/"+offer.offerId()+"/accept",null,200);
     }
-    void start(UUID booking,Driver d) throws Exception {assign(booking,d);d.client().call("POST",path(booking)+"/arrive",ArrivalFixture.MANUAL,200);d.client().call("POST",path(booking)+"/start",null,200);}
+    void start(UUID booking,Driver d) throws Exception {assign(booking,d);d.client().call("POST",path(booking)+"/arrive",ArrivalFixture.MANUAL,200);d.client().call("POST",path(booking)+"/start",null,200);RideDriveFixture.toDestination(env.sql,booking);}
     String path(UUID booking) {return "/drivers/me/bookings/"+booking;}
     JsonNode complete(UUID booking,Driver d,int status) throws Exception {return d.client().call("POST",path(booking)+"/complete",null,status);}
     JsonNode settle(UUID booking,int status,String key) throws Exception {return admin.call("POST","/admin/demo-payments/"+booking+"/settle",Map.of(),status,key);}

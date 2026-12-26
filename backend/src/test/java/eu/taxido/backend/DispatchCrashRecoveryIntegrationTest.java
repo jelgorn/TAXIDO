@@ -33,8 +33,10 @@ class DispatchCrashRecoveryIntegrationTest {
                 originalDriver.call("POST",offerPath,null,200);
                 actionPath=complete?"/drivers/me/bookings/"+booking+"/complete":offerPath;
                 if(complete) {
+                    RideDriveFixture.toPickup(f.env.sql,booking);
                     originalDriver.call("POST","/drivers/me/bookings/"+booking+"/arrive",ArrivalFixture.MANUAL,200);
                     originalDriver.call("POST","/drivers/me/bookings/"+booking+"/start",null,200);
+                    RideDriveFixture.toDestination(f.env.sql,booking);
                 }
                 receipt=originalDriver.call("POST",actionPath,null,200).toString();
                 // Owner JdbcTemplate is outside the child JVM/transaction: visible receipts prove commit before kill.

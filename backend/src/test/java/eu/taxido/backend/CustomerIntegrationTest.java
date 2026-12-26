@@ -86,7 +86,7 @@ class CustomerIntegrationTest {
                 .defaultSchema("taxido").createSchemas(false).target("4").load().migrate();
         flyway = Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), "taxido_migration", MIGRATION_PASSWORD)
                 .defaultSchema("taxido").createSchemas(false).cleanDisabled(true).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(74);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(75);
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.password", () -> APP_PASSWORD);
     }

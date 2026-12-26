@@ -102,6 +102,7 @@ class CustomerDispatchDriverHttpLifecycleIntegrationTest {
             var started=driver.client().call("POST",lifecycle+"/start",null,200);
             assertThat(driver.client().call("POST",lifecycle+"/start",null,200)).isEqualTo(started);
             driver.client().call("POST",lifecycle+"/arrive",null,409);
+            RideDriveFixture.toDestination(env.sql,UUID.fromString(id));
             var completed=driver.client().call("POST",lifecycle+"/complete",null,200);
             assertThat(driver.client().call("POST",lifecycle+"/complete",null,200)).isEqualTo(completed);
             assertThat(completed.get("completed").asBoolean()).isTrue();
