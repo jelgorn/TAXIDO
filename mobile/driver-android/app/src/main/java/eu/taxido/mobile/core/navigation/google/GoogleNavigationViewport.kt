@@ -23,6 +23,8 @@ import eu.taxido.mobile.R
 import eu.taxido.mobile.feature.ride.ActiveRide
 import eu.taxido.mobile.feature.ride.scope
 import com.google.android.libraries.navigation.ForceNightMode
+import com.google.android.libraries.navigation.NavigationApi
+import com.google.android.libraries.navigation.RoadSnappedLocationProvider
 import com.google.android.libraries.navigation.NavigationView
 import com.google.android.libraries.navigation.StylingOptions
 
@@ -135,32 +137,49 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
         }
         onDispose { disposed = true }
     }
-    val position = remember(view) { DriverPosition(activity) }
+    val owner = remember(view) { mutableStateOf<DriverPosition?>(null) }
     DisposableEffect(view, locationAllowed, browsing) {
         var disposed = false
+        var position: DriverPosition? = null
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) position.listen() else if (event == Lifecycle.Event.ON_PAUSE) position.stop()
+            if (event == Lifecycle.Event.ON_RESUME) position?.listen() else if (event == Lifecycle.Event.ON_PAUSE) position?.stop()
         }
         view.getMapAsync { map ->
             map.uiSettings.isMyLocationButtonEnabled = false // the app's own recenter button is the only one
-            val shown = ownPosition(browsing, locationAllowed)
+            // Browsing: the vehicle replaces the provider's dot. Guidance: the SDK's indicator stays until the
+            // vehicle can stand on the road-snapped position, and comes back whenever the vehicle cannot.
             @Suppress("MissingPermission")
-            if (shown != OwnPosition.NONE) map.isMyLocationEnabled = shown == OwnPosition.NAVIGATION_SDK
-            if (!disposed && shown == OwnPosition.VEHICLE) {
-                position.attach(map)
+            if (locationAllowed) map.isMyLocationEnabled = !browsing
+            if (!disposed && locationAllowed) {
+                val own = if (browsing) DriverPosition(activity) else roadSnapped(activity)?.let { roads ->
+                    var ours = false
+                    DriverPosition(activity, roads) { shown ->
+                        if (!disposed && shown != ours) {
+                            ours = shown
+                            @Suppress("MissingPermission")
+                            map.isMyLocationEnabled = !shown
+                        }
+                    }
+                }
+                position = own
+                owner.value = own
+                own?.attach(map)
                 activity.lifecycle.addObserver(observer)
             }
         }
-        onDispose { disposed = true; activity.lifecycle.removeObserver(observer); position.remove() }
+        onDispose { disposed = true; activity.lifecycle.removeObserver(observer); position?.remove(); owner.value = null }
     }
     DisposableEffect(view, locationAllowed, recenterToken, browsing) {
         var disposed = false
-        if (browsing && locationAllowed) view.getMapAsync { if (!disposed) position.centre(animate = recenterToken > 0) }
+        if (browsing && locationAllowed) view.getMapAsync { if (!disposed) owner.value?.centre(animate = recenterToken > 0) }
         onDispose { disposed = true }
     }
     // Browsing and guidance each have their own map view; without the key the destroyed one would stay on screen, black.
     key(view) { AndroidView(factory = { view }, modifier = modifier) }
 }
+
+private fun roadSnapped(activity: ComponentActivity): RoadSnappedLocationProvider? =
+    try { NavigationApi.getRoadSnappedLocationProvider(activity.application) } catch (_: RuntimeException) { null }
 
 // TAXIDO black and yellow instead of the provider's green and blue header.
 private val guidanceStyle = StylingOptions()

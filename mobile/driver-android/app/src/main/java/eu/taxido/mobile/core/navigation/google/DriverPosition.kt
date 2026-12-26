@@ -17,6 +17,7 @@ import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.Marker
 import com.google.android.gms.maps.model.MarkerOptions
+import com.google.android.libraries.navigation.RoadSnappedLocationProvider
 import eu.taxido.mobile.R
 
 /**
@@ -47,18 +48,12 @@ internal fun sameDirectionAfterGap(movedMeters: Float, accuracyMeters: Float): B
 /** The vehicle arrives about when the next fix does, so it does not stop between fixes a second apart. */
 internal fun glideMillis(betweenFixesNanos: Long): Long = (betweenFixesNanos / 1_000_000L).coerceIn(300L, 1_500L)
 
-/** What shows the driver's own position; never two things at once. */
-internal enum class OwnPosition { NONE, VEHICLE, NAVIGATION_SDK }
-
 /**
- * The Navigation SDK draws and road-snaps its own indicator during guidance and has no way to change its look
- * (checked for 8.0.0), so guidance keeps it and the TAXIDO vehicle belongs to the browsing map only.
+ * Direction of a road-snapped position: the SDK's bearing follows the road, so it is taken whenever the car is not
+ * known to stand. Standing, or without a bearing, the last direction stays.
  */
-internal fun ownPosition(browsing: Boolean, locationAllowed: Boolean): OwnPosition = when {
-    !locationAllowed -> OwnPosition.NONE
-    browsing -> OwnPosition.VEHICLE
-    else -> OwnPosition.NAVIGATION_SDK
-}
+internal fun snappedHeading(previous: Float?, hasBearing: Boolean, bearing: Float, hasSpeed: Boolean, speedMetersPerSecond: Float): Float? =
+    if (hasBearing && bearing.isFinite() && (!hasSpeed || speedMetersPerSecond >= 1f)) bearing else previous
 
 /** Turns the shorter way round, also across north. [fraction] 0..1, result 0 until 360. */
 internal fun turned(from: Float, to: Float, fraction: Float): Float {
@@ -76,10 +71,23 @@ internal fun positionAge(ageNanos: Long): PositionAge = when {
 }
 
 /**
- * The driver's own position on the browsing map, drawn instead of the SDK's blue dot.
+ * The driver's own position drawn as the TAXIDO vehicle. On the browsing map it follows the phone's location and
+ * moves the camera; during guidance it follows [roads], the SDK's road-snapped position, and leaves the camera to
+ * the SDK. There it draws only once it knows a direction and says so through [vehicleShown], so the SDK's own
+ * indicator is hidden exactly while the vehicle stands in for it.
  * Display only: it listens while the screen is resumed and never stores, uploads or starts a shift.
  */
-internal class DriverPosition(private val activity: ComponentActivity) : LocationListener {
+internal class DriverPosition(
+    private val activity: ComponentActivity,
+    private val roads: RoadSnappedLocationProvider? = null,
+    private val vehicleShown: (Boolean) -> Unit = {},
+) : LocationListener {
+    private val roadListener = object : RoadSnappedLocationProvider.LocationListener {
+        override fun onLocationChanged(location: Location) {
+            if (Looper.myLooper() == Looper.getMainLooper()) this@DriverPosition.onLocationChanged(location)
+            else main.post { if (listening) this@DriverPosition.onLocationChanged(location) }
+        }
+    }
     private val manager = activity.getSystemService(LocationManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private val ageing = Runnable { latest?.let(::draw) }
@@ -98,7 +106,7 @@ internal class DriverPosition(private val activity: ComponentActivity) : Locatio
 
     fun attach(map: GoogleMap) {
         this.map = map
-        map.setOnCameraMoveStartedListener { reason ->
+        if (roads == null) map.setOnCameraMoveStartedListener { reason ->
             if (reason == GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE) follow = false
         }
         if (latest == null) latest = cached()
@@ -108,6 +116,11 @@ internal class DriverPosition(private val activity: ComponentActivity) : Locatio
     fun listen() {
         if (listening) return
         latest?.let(::draw)
+        if (roads != null) {
+            roads.addLocationListener(roadListener)
+            listening = true
+            return
+        }
         try {
             manager?.getProviders(false)?.filter { it == LocationManager.GPS_PROVIDER || it == LocationManager.NETWORK_PROVIDER }
                 ?.forEach { manager.requestLocationUpdates(it, 1_000L, 0f, this, Looper.getMainLooper()) }
@@ -117,6 +130,7 @@ internal class DriverPosition(private val activity: ComponentActivity) : Locatio
 
     fun stop() {
         manager?.removeUpdates(this)
+        roads?.removeLocationListener(roadListener)
         main.removeCallbacks(ageing)
         moving?.cancel()
         listening = false
@@ -154,7 +168,8 @@ internal class DriverPosition(private val activity: ComponentActivity) : Locatio
             } else if (showsDirection(location.hasSpeed(), location.provider == previous.provider, moved, accuracy))
                 bearing = (previous.bearingTo(location) + 360f) % 360f
         }
-        bearing = heading(bearing, location.hasBearing(), location.bearing, location.speed)
+        bearing = if (roads == null) heading(bearing, location.hasBearing(), location.bearing, location.speed)
+        else snappedHeading(bearing, location.hasBearing(), location.bearing, location.hasSpeed(), location.speed)
         draw(location)
         if (follow && map != null) move(location, animate = true)
     }
@@ -164,7 +179,7 @@ internal class DriverPosition(private val activity: ComponentActivity) : Locatio
     override fun onProviderEnabled(provider: String) = Unit
     override fun onProviderDisabled(provider: String) = Unit
 
-    private fun cached(): Location? = try {
+    private fun cached(): Location? = if (roads != null) null else try {
         manager?.getProviders(true)?.mapNotNull(manager::getLastKnownLocation)?.maxByOrNull { it.elapsedRealtimeNanos }
     } catch (_: SecurityException) { null }
 
@@ -172,6 +187,7 @@ internal class DriverPosition(private val activity: ComponentActivity) : Locatio
 
     /** The first move sets the zoom; later ones keep the zoom and skip movements too small to see. */
     private fun move(location: Location, animate: Boolean) {
+        if (roads != null) return
         val previous = cameraAt
         if (previous != null && previous.distanceTo(location) < 10f) return
         cameraAt = location
@@ -186,17 +202,19 @@ internal class DriverPosition(private val activity: ComponentActivity) : Locatio
         val map = map ?: return
         main.removeCallbacks(ageing)
         val age = age(location)
-        if (age == PositionAge.LOST) {
+        val heading = bearing
+        if (age == PositionAge.LOST || roads != null && heading == null) {
             moving?.cancel()
             marker?.remove()
             marker = null
+            vehicleShown(false)
             return
         }
         main.postDelayed(ageing, 5_000L)
         val position = LatLng(location.latitude, location.longitude)
-        val heading = bearing
         val shown = marker ?: map.addMarker(MarkerOptions().position(position).icon(if (heading == null) still else vehicle)
             .anchor(0.5f, 0.5f).flat(true).rotation(heading ?: 0f).zIndex(2f))?.also { marker = it; directed = heading != null } ?: return
+        vehicleShown(heading != null)
         moving?.cancel()
         shown.alpha = if (age == PositionAge.STALE) .55f else 1f
         shown.title = if (age == PositionAge.STALE) "Posledná známa poloha" else "Vaša poloha"

@@ -1,13 +1,12 @@
 package eu.taxido.mobile
 
-import eu.taxido.mobile.core.navigation.google.OwnPosition
 import eu.taxido.mobile.core.navigation.google.PositionAge
 import eu.taxido.mobile.core.navigation.google.glideMillis
 import eu.taxido.mobile.core.navigation.google.heading
-import eu.taxido.mobile.core.navigation.google.ownPosition
 import eu.taxido.mobile.core.navigation.google.positionAge
 import eu.taxido.mobile.core.navigation.google.sameDirectionAfterGap
 import eu.taxido.mobile.core.navigation.google.showsDirection
+import eu.taxido.mobile.core.navigation.google.snappedHeading
 import eu.taxido.mobile.core.navigation.google.turned
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,10 +72,12 @@ class DriverPositionTest {
         assertEquals(1_500L, glideMillis(seconds(20)))
     }
 
-    @Test fun ownPositionIsNeverShownTwice() {
-        assertEquals(OwnPosition.VEHICLE, ownPosition(browsing = true, locationAllowed = true))
-        assertEquals(OwnPosition.NAVIGATION_SDK, ownPosition(browsing = false, locationAllowed = true))
-        for (browsing in listOf(true, false)) assertEquals(OwnPosition.NONE, ownPosition(browsing, locationAllowed = false))
+    @Test fun aRoadSnappedDirectionNeedsNoSpeedButAStandingCarKeepsItsOwn() {
+        assertEquals(90f, snappedHeading(null, hasBearing = true, bearing = 90f, hasSpeed = false, speedMetersPerSecond = 0f))
+        assertEquals(10f, snappedHeading(10f, hasBearing = true, bearing = 90f, hasSpeed = true, speedMetersPerSecond = 0.2f))
+        assertEquals(90f, snappedHeading(10f, hasBearing = true, bearing = 90f, hasSpeed = true, speedMetersPerSecond = 3f))
+        assertEquals(10f, snappedHeading(10f, hasBearing = false, bearing = 0f, hasSpeed = true, speedMetersPerSecond = 3f))
+        assertNull(snappedHeading(null, hasBearing = true, bearing = Float.NaN, hasSpeed = false, speedMetersPerSecond = 0f))
     }
 
     @Test fun rotationTakesTheShorterWayAcrossNorth() {
