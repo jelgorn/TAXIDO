@@ -1346,6 +1346,31 @@ class DriverShiftTest {
             h.shift.stop()
         }
     }
+    @Test fun restartWithAnUnconfirmedRideCommandSharesTheRideTheServerStillReports() = runTest {
+        for (operation in DriverOperation.entries.filter { it.isLifecycle }) {
+            val (repo, api) = f.repository(); api.hasActive = true
+            val h = Harness(this, repo, api, rideEnabled = true); h.store.value = f.intent(operation); runCurrent()
+            h.ui(h.ready.copy(active = DriverJson.active(f.active, f.driver), pending = h.store.value))
+            assertTrue("$operation", h.shift.requestStart(true, true)); assertTrue(h.shift.activate()); runCurrent()
+            assertEquals("$operation", ShiftStatus.RUNNING, h.shift.state.value.status)
+            assertEquals("$operation", 1, h.source.listeners)
+            advanceTimeBy(10_001); runCurrent(); h.sample(); advanceTimeBy(1_001); runCurrent()
+            assertTrue("$operation", h.uploads() > 0)
+            h.shift.stop()
+        }
+    }
+    @Test fun rideIsSharedWhileItsUnconfirmedCommandIsBeingRechecked() = runTest {
+        val (repo, api) = f.repository(); api.hasActive = true
+        val h = Harness(this, repo, api, rideEnabled = true); h.store.value = f.intent(DriverOperation.COMPLETE); runCurrent()
+        val release = CompletableDeferred<Unit>()
+        api.onRequest = { if (it.path.endsWith("/drivers/me")) release.await() }
+        val recheck = backgroundScope.launch { h.commands.restore(repo) }; runCurrent()
+        h.ui(h.ready.copy(active = DriverJson.active(f.active, f.driver), pending = h.store.value))
+        assertTrue(h.shift.requestStart(true, true)); assertTrue(h.shift.activate()); runCurrent()
+        assertTrue(recheck.isActive)
+        assertEquals(ShiftStatus.RUNNING, h.shift.state.value.status); assertEquals(1, h.source.listeners)
+        release.complete(Unit); h.shift.stop()
+    }
     @Test fun activeRideWithoutCustomerOptInPausesDispatchAndCompletionRestoresShift() = runTest {
         val h = harness(); h.start(); h.api.hasActive = true
         advanceTimeBy(10_001); runCurrent(); assertEquals(ShiftStatus.RUNNING, h.shift.state.value.status)

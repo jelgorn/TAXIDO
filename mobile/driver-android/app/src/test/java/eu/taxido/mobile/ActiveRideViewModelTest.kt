@@ -126,6 +126,19 @@ class ActiveRideViewModelTest {
             m.foreground(false, false, false); assertNull(m.state.value.contact); assertNull(m.state.value.ride)
         } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
+    @Test fun restartWithAnUnconfirmedRideCommandShowsTheServerRideAndContact() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val (repo, _) = fixture(); val store = DriverFixtures.Store()
+            store.value = r.intent(DriverOperation.ARRIVE)
+            val m = model(testScheduler, repo, DriverCommands(store, Dispatchers.Main))
+            m.foreground(true, false, false); runCurrent(); m.section(DriverSection.ACTIVE); runCurrent()
+            assertEquals(store.value, m.state.value.pending)
+            assertEquals(f.booking, m.state.value.ride!!.bookingId)
+            assertEquals(f.booking, m.state.value.contact?.bookingId)
+            assertFalse(m.state.value.canPrepareRide())
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
+    }
     @Test fun slowAndFailedReadinessRetainLastDisplayWithoutGrantingAuthority() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {

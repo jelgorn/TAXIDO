@@ -32,8 +32,10 @@ internal fun offerListChangeMillis(offers: List<OfferView>, now: Instant, elapse
         if (it.actionDeadlineNanos == Long.MAX_VALUE) 0L else it.actionDeadlineNanos - elapsedNanos) }
     .filter { it > 0 }.minOrNull()?.let { (it - 1) / 1_000_000 + 1 }
 
+/** An unconfirmed ride command still opens the ride (the server's read decides what it shows), except over its own check. */
 fun DriverState.shouldOpenActiveRide(destination: DriverDestination): Boolean =
-    active != null && !busy && pending == null && destination != DriverDestination.ACTIVE_RIDE
+    active != null && !busy && destination != DriverDestination.ACTIVE_RIDE &&
+        (pending == null || pending.operation.isLifecycle && destination != DriverDestination.RECOVERY)
 
 /** Active ride details keep their last verified values while readiness is rechecked. */
 fun DriverState.toDriverUiState(destination: DriverDestination, identity: Identity, now: Instant, bookingId: UUID? = null,
