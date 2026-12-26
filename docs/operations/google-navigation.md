@@ -102,7 +102,9 @@ SKU v Cloud Console/billing exporte, projekt/variant a časové okno bez PII. Kl
 
 Na pozadí a počas príkazu sa navádzanie iba stíši (`DriverNavigationOwner.suspend`) a destinácia zostáva v Navigatore. Po 10 minútach,
 pri inej časti jazdy, konci relácie, strate presnej polohy alebo ručnom zastavení sa uvoľní a ďalší štart sa účtuje znova.
-Na zariadení zatiaľ neoverené.
+Otočenie telefónu a prepnutie tmavého režimu aktivitu neobnovujú (`configChanges` v manifeste), takže novú trasu nekupujú.
+Na S9 (27d29e6, 2026-12-26) pokračovalo navádzanie po krátkom pozadí a vypnutí obrazovky; otočenie trasu kúpilo znova.
+Opravené `configChanges` na zariadení zatiaľ neoverené, rovnako limit 10 minút.
 
 Žiadny background bootstrap request, automatický retry loop alebo klientsky odhad cesty z Haversine.
 Po STOP/process death sa VIA progress neobnovuje a nový štart môže účtovať všetky VIA znova.

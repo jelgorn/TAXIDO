@@ -30,7 +30,9 @@
         </provider>
         <service android:name=".core.location.DriverLocationService" android:exported="false"
             android:foregroundServiceType="location" />
-        <activity android:name=".app.MainActivity" android:exported="true" android:theme="@style/Theme.Taxido.Starting" android:windowSoftInputMode="adjustResize">
+        <!-- Recreating the activity drops the guidance owner and its destination, and the provider bills the next one. -->
+        <activity android:name=".app.MainActivity" android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode" android:theme="@style/Theme.Taxido.Starting" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
