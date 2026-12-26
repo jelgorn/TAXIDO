@@ -91,8 +91,6 @@ class RideCompletionIntegrationTest {
     @Autowired private ObjectMapper mapper;
     @Autowired private MutableClock clock;
     @Autowired private BookingService bookings;
-    @org.springframework.test.context.bean.override.mockito.MockitoBean private eu.taxido.backend.payments.application.DemoPaymentPolicy demoPolicy;
-    @org.springframework.test.context.bean.override.mockito.MockitoBean private eu.taxido.backend.payments.application.ServerDemoPaymentAdapter demoAdapter;
     @Autowired private org.springframework.transaction.PlatformTransactionManager transactions;
     @MockitoSpyBean private eu.taxido.backend.bookings.repository.BookingRepository bookingRepository;
     @MockitoSpyBean private eu.taxido.backend.dispatch.repository.DispatchRepository offers;
