@@ -220,6 +220,7 @@ public class GoPayOperationRepository {
         return jdbc.queryForList("SELECT observation_id FROM taxido.lost_reservation WHERE intent_id=?",UUID.class,intent).stream().findFirst();
     }
     /** Only for a ride that will never be charged: a lost hold then reads as released. */
+    public UUID owner(UUID intent) {return jdbc.queryForObject("SELECT owner_account_id FROM taxido.gopay_payment WHERE intent_id=?",UUID.class,intent);}
     public void releaseLost(UUID intent,Instant at) {
         jdbc.update("UPDATE taxido.gopay_payment SET voided_at=?,disposition='OPEN',revision=revision+1 WHERE intent_id=? AND voided_at IS NULL",Timestamp.from(at),intent);
     }

@@ -54,10 +54,20 @@ public class PaymentHolds {
         if(capture && !now().isBefore(held.deadline()))throw conflict("PAYMENT_HOLD_EXPIRED","The review window has ended.");
         var intent=payments.boundIntent(booking).orElseThrow(()->conflict("PAYMENT_NOT_HELD","This ride has no card reservation."));
         var provider=operations.provider(intent,true);
-        boolean lost=operations.lostObservation(intent).isPresent();
-        if(capture && lost)throw conflict("PAYMENT_RESERVATION_LOST","The card reservation no longer exists, so nothing can be captured.");
+        var lost=operations.lostObservation(intent);
+        // A reservation the provider already dropped cannot be charged; only releasing the hold is left.
+        if(capture && (provider.voided()!=null || "CANCELED".equals(provider.state()) || "TIMEOUTED".equals(provider.state())))
+            throw conflict("PAYMENT_AUTHORIZATION_INVALID","The card reservation is no longer valid.");
         if(!holds.decide(booking,decision,actor,note,now()))throw conflict("PAYMENT_HOLD_DECIDED","This ride's payment was already decided.");
-        if(lost || provider.authorized()==null || provider.captured()!=null || provider.voided()!=null)return true;
+        if(lost.isPresent()) {
+            // Nothing is left to void at the provider; a release closes the receipt here.
+            if(!capture && provider.voided()==null) {
+                var at=now();operations.releaseLost(intent,at);
+                payments.financial(payments.find(booking,true).orElseThrow(),"VOIDED",operations.owner(intent),lost.get(),at);
+            }
+            return true;
+        }
+        if(provider.authorized()==null || provider.captured()!=null || provider.voided()!=null)return true;
         String kind=capture?"CAPTURE":"VOID";
         operations.disposition(intent,kind+"_REQUIRED");
         operations.enqueue(intent,kind,provider.cents(),null,GoPayLifecycle.hash(kind+":"+intent),null);

@@ -1,22 +1,29 @@
 "use client";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { ArrowClockwise, ArrowLeft, Car, ClipboardText, CreditCard, SignOut, SquaresFour, Warning } from "@phosphor-icons/react";
+import { ArrowClockwise, ArrowLeft, Car, ClipboardText, CreditCard, Hourglass, SignOut, SquaresFour, Warning } from "@phosphor-icons/react";
 import { useExperience } from "@/features/experience/ExperienceProvider";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { FeedbackDialog } from "@/components/design/Feedback";
 import { ApiError, spring } from "@/lib/api/client";
 import { session } from "@/lib/api/session";
-import { abortReasons, actionLabel, errors, incidentKind, incidentStatus, paymentFilters, rideStatus } from "./labels";
+import { abortReasons, actionLabel, errors, holdDecision, holdReason, incidentKind, incidentStatus, paymentFilters, rideStatus } from "./labels";
 import styles from "./operations.module.css";
 
 type Row = Record<string, unknown>;
-const views = [["overview", "Prehľad", SquaresFour], ["rides", "Jazdy", Car], ["incidents", "Incidenty", Warning], ["payments", "Platby", CreditCard], ["audit", "Audit", ClipboardText]] as const;
+const views = [["overview", "Prehľad", SquaresFour], ["rides", "Jazdy", Car], ["incidents", "Incidenty", Warning], ["payments", "Platby", CreditCard], ["holds", "Zadržané", Hourglass], ["audit", "Audit", ClipboardText]] as const;
 type View = typeof views[number][0];
 
 const text = (value: unknown) => value === null || value === undefined || value === "" ? "—" : String(value);
 const when = (value: unknown) => typeof value === "string" ? new Date(value).toLocaleString("sk-SK") : "—";
 const short = (value: unknown) => typeof value === "string" ? value.slice(0, 8) : "—";
 const money = (row: Row) => new Intl.NumberFormat("sk-SK", { style: "currency", currency: text(row.currency) === "—" ? "EUR" : String(row.currency) }).format(Number(row.grossTotal));
+const meters = (value: unknown) => typeof value === "number" ? `${Math.round(value).toLocaleString("sk-SK")} m` : "nezaznamenané";
+/** Time left until the reservation is released without a decision. */
+const remaining = (deadline: unknown, now = Date.now()) => {
+  const minutes = Math.floor((Date.parse(String(deadline)) - now) / 60_000);
+  return !Number.isFinite(minutes) ? "—" : minutes < 0 ? "Lehota uplynula" : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+};
+const evidence = (row: Row) => `Nástup ${meters(row.pickupProximityMeters)} · cieľ ${meters(row.destinationProximityMeters)} · pohyb ${meters(row.movedMeters)}`;
 const message = (error: unknown) => error instanceof ApiError ? errors[error.code] ?? `Operácia zlyhala (${error.code}).` : "Operácia zlyhala.";
 const payment = (row: Row) => row.reservationLostAt ? "Rezervácia zanikla u GoPay" : row.voidedAt ? "Uvoľnená" : Number(row.refundedCents) > 0 ? "Refundovaná" : row.capturedAt ? "Stiahnutá" : row.authorizedAt ? "Autorizovaná" : text(row.providerState);
 
@@ -76,6 +83,7 @@ export function OperationsPanel() {
         : view === "rides" ? <Rides open={open} />
         : view === "incidents" ? <Incidents open={open} />
         : view === "payments" ? <Payments open={open} />
+        : view === "holds" ? <Holds open={open} />
         : <Audit open={open} />}
     </main>
   </div>;
@@ -129,8 +137,10 @@ function Overview({ go }: { go: (view: View) => void }) {
   const list = useList("/overview");
   const data = (list.data ?? {}) as Row;
   const tiles: [string, string, View][] = [["activeRides", "Aktívne jazdy", "rides"], ["searching", "Vo vyhľadávaní", "rides"],
-    ["openIncidents", "Nevyriešené incidenty", "incidents"], ["ridesForReview", "Jazdy na preverenie", "incidents"], ["unresolvedPayments", "Nevyriešené finančné operácie", "payments"]];
+    ["openIncidents", "Nevyriešené incidenty", "incidents"], ["ridesForReview", "Jazdy na preverenie", "incidents"], ["unresolvedPayments", "Nevyriešené finančné operácie", "payments"], ["heldPayments", "Zadržané platby na rozhodnutie", "holds"]];
   return <><Heading title="Prehľad" reload={list.reload} /><Status loading={list.loading} error={list.error} />
+    {Number(data.stuckHolds) > 0 && <p role="alert" className={styles.error}>Uvoľnenie rezervácie neprebehlo pri {text(data.stuckHolds)} platbách. Skontrolujte, či beží spracovanie platieb GoPay.{" "}
+      <button className={styles.link} onClick={() => go("holds")}>Zobraziť</button></p>}
     <div className={styles.tiles}>{tiles.map(([key, label, view]) => <button key={key} className={styles.tile} data-alert={key !== "activeRides" && key !== "searching" && Number(data[key]) > 0} onClick={() => go(view)}>
       <strong>{text(data[key])}</strong><span>{label}</span></button>)}</div></>;
 }
@@ -190,6 +200,24 @@ function Payments({ open }: { open: (row: Row) => void }) {
     <Pager page={page} count={list.rows.length} set={setPage} /></>;
 }
 
+function Holds({ open }: { open: (row: Row) => void }) {
+  const [state, setState] = useState("OPEN");
+  const [page, setPage] = useState(0);
+  const list = useList(`/holds?state=${state}&page=${page}`);
+  return <><Heading title="Zadržané platby" reload={list.reload}>
+    <div className={styles.filters}><select aria-label="Stav rozhodnutia" value={state} onChange={event => { setState(event.target.value); setPage(0); }}>
+      <option value="OPEN">Čakajú na rozhodnutie</option><option value="DECIDED">Rozhodnuté</option><option value="ALL">Všetky</option></select></div></Heading>
+    <p className={styles.note}>Bez rozhodnutia sa rezervácia po lehote sama uvoľní a zákazník neplatí. O platbe sa rozhoduje v detaile jazdy.</p>
+    <Status loading={list.loading} error={list.error} />
+    {!list.loading && <Table rows={list.rows} empty="Žiadne zadržané platby." open={open} columns={[
+      ["Jazda", row => <code>{short(row.bookingId)}</code>], ["Dôvod zadržania", row => holdReason[String(row.reason)] ?? text(row.reason)],
+      ["Suma", money], ["Platba", payment], ["Dôkazy o jazde", evidence],
+      ["Do uvoľnenia", row => row.decision ? "—" : remaining(row.reviewDeadline)],
+      ["Rozhodnutie", row => row.decision ? holdDecision[String(row.decision)] ?? text(row.decision) : "—"],
+      ["Upozornenie", row => row.stuck ? <Badge alert>Uvoľnenie neprebehlo</Badge> : "—"]]} />}
+    <Pager page={page} count={list.rows.length} set={setPage} /></>;
+}
+
 const auditColumns: [string, (row: Row) => ReactNode][] = [
   ["Čas", row => when(row.occurredAt)], ["Administrátor", row => text(row.actorEmail)], ["Operácia", row => actionLabel[String(row.action)] ?? text(row.action)],
   ["Jazda", row => <code>{short(row.bookingId)}</code>], ["Zmena", row => `${text(row.previousState)} → ${text(row.resultState)}`], ["Dôvod", row => text(row.reason)],
@@ -211,7 +239,10 @@ function Ride({ id, back }: { id: string; back: () => void }) {
   const [abortReason, setAbortReason] = useState("DRIVER_UNAVAILABLE");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
-  const data = (list.data ?? null) as { ride: Row; timeline: Row[]; incidents: Row[]; audit: Row[] } | null;
+  const data = (list.data ?? null) as { ride: Row; timeline: Row[]; incidents: Row[]; audit: Row[]; holds?: Row[] } | null;
+  const hold = data?.holds?.[0];
+  // The server checks all of this again; the button only avoids offering what would be refused.
+  const chargeable = !!hold && !hold.voidedAt && !["CANCELED", "TIMEOUTED"].includes(String(hold.providerState)) && hold.withinWindow === true;
   const ride = data?.ride;
   const status = String(ride?.status ?? "");
   const unstarted = status === "ASSIGNED" || status === "ARRIVED";
@@ -243,6 +274,24 @@ function Ride({ id, back }: { id: string; back: () => void }) {
     {result && <p role={result.ok ? "status" : "alert"} className={result.ok ? styles.success : styles.error}>{result.text}</p>}
     {ride && data && <>
       <div className={styles.actions}>{actions.map(action => <button key={action} className={action === "MARK_REVIEW" ? styles.secondary : styles.primary} onClick={() => ask(action)}>{actionLabel[action]}</button>)}</div>
+      {hold && <section className={`${styles.card} ${styles.hold}`} aria-label="Zadržaná platba">
+        <h2>Zadržaná platba</h2>
+        <dl>{([["Dôvod", holdReason[String(hold.reason)] ?? text(hold.reason)], ["Rezervovaná suma", money(hold)], ["Stav platby", payment(hold)],
+          ["Do automatického uvoľnenia", hold.decision ? "—" : remaining(hold.reviewDeadline)],
+          ["Príchod k nástupu", hold.standardArrival ? "Potvrdený polohou" : "Ručne, bez potvrdenia polohou"],
+          ["Najbližšie k nástupu", meters(hold.pickupProximityMeters)], ["Najbližšie k cieľu po začiatku", meters(hold.destinationProximityMeters)],
+          ["Najväčší pohyb od nástupu", meters(hold.movedMeters)], ["Posledná poloha počas jazdy", when(hold.observedAfterStartAt)],
+          ["Žiadosť zákazníka o ukončenie", hold.endRequested ? "Áno" : "Nie"],
+          ...(hold.decision ? [["Rozhodnutie", holdDecision[String(hold.decision)] ?? text(hold.decision)], ["Rozhodol", text(hold.decidedBy ?? "Automaticky po lehote")],
+            ["Kedy", when(hold.decidedAt)], ["Dôvod rozhodnutia", text(hold.note)]] : [])] as [string, string][])
+          .map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
+        {hold.stuck ? <p role="alert" className={styles.error}>Uvoľnenie rezervácie neprebehlo. Skontrolujte spracovanie platieb GoPay.</p> : null}
+        {!hold.decision && <>
+          <p className={styles.note}>Údaje o polohe môžu byť neúplné a samy nedokazujú, že zákazník má platiť. Ak si nie ste istí, sumu nestrhávajte: bez rozhodnutia sa rezervácia uvoľní.</p>
+          <div className={styles.actions}><button className={styles.secondary} onClick={() => ask("RELEASE_HELD")}>{actionLabel.RELEASE_HELD}</button>
+            <button className={styles.secondary} disabled={!chargeable} onClick={() => ask("CAPTURE_HELD")}>{actionLabel.CAPTURE_HELD}</button></div>
+        </>}
+      </section>}
       <div className={styles.cards}>
         {facts("Objednávka", [["ID", <code key="id">{text(ride.bookingId)}</code>], ["Kategória", text(ride.vehicleCategory)], ["Cena", money(ride)],
           ["Vytvorená", when(ride.createdAt)], ["Priradená", when(ride.assignedAt)], ["Vodič na mieste", when(ride.arrivedAt)], ["Začiatok", when(ride.startedAt)],
@@ -270,6 +319,8 @@ function Ride({ id, back }: { id: string; back: () => void }) {
       <form onSubmit={confirm}>
         <h2>{actionLabel[pending.action]}?</h2>
         <p>Zásah sa zapíše do auditu s vaším účtom. Jazda <code>{short(id)}</code>, stav {rideStatus[status] ?? status}.</p>
+        {pending.action === "CAPTURE_HELD" && hold && <p>Z karty zákazníka sa strhne celá rezervovaná suma {money(hold)}. Rozhodnutie sa nedá vrátiť.</p>}
+        {pending.action === "RELEASE_HELD" && <p>Zákazník za jazdu nezaplatí a vodič za ňu nedostane zárobok. Rozhodnutie sa nedá vrátiť.</p>}
         {pending.action === "END_STUCK_RIDE" && <label>Typ problému<select value={abortReason} onChange={event => setAbortReason(event.target.value)}>
           {Object.entries(abortReasons).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>}
         <label>Dôvod (povinný)<textarea value={reason} maxLength={500} required autoFocus onChange={event => setReason(event.target.value)} /></label>

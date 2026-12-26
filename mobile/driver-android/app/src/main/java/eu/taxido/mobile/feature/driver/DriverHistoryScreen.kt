@@ -187,7 +187,8 @@ internal fun DriverHistoryScreen(state: DriverHistoryState, drive: () -> Unit, r
             DriverText(paymentLabel(detail.payment), 16, modifier = Modifier.testTag("history-payment-status"))
             if (detail.payment.environment == "SANDBOX")
                 DriverText("GoPay · testovacia platba", 14, color = DriverStyle.muted)
-            when (detail.payment.reconciliation) {
+            if (detail.payment.review == "PENDING") DriverText(HELD_EARNING_NOTE, 14)
+            else when (detail.payment.reconciliation) {
                 "UNKNOWN" -> DriverText("Výsledok platobnej operácie zatiaľ nie je potvrdený.", 14)
                 "REVIEW" -> DriverText("Platobná operácia vyžaduje kontrolu.", 14)
             }
@@ -195,7 +196,12 @@ internal fun DriverHistoryScreen(state: DriverHistoryState, drive: () -> Unit, r
     }
 }
 
-internal fun paymentLabel(payment: DriverHistoryPayment): String = when (payment.mode) {
+internal const val HELD_EARNING_NOTE = "Za túto jazdu zatiaľ nemáte zárobok, o platbe rozhodne podpora. Môžete pokračovať v práci."
+
+internal fun paymentLabel(payment: DriverHistoryPayment): String = if (payment.review == "PENDING" &&
+    payment.status != "VOIDED" && payment.status != "REFUNDED") "Platbu preveruje podpora · zatiaľ nezaplatená"
+else if (payment.review == "RELEASED" && payment.status == "VOIDED") "Po preverení uvoľnená · za jazdu nie je zárobok"
+else when (payment.mode) {
     "DEMO" -> if (payment.status == "DEMO_SUCCEEDED") "Historická DEMO platba potvrdená" else "Historická DEMO platba nepotvrdená"
     "GOPAY" -> when (payment.status) {
         "AUTHORIZED" -> "Autorizovaná · úhrada nepotvrdená"

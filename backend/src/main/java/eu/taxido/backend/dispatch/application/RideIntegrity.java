@@ -39,6 +39,11 @@ public class RideIntegrity {
     }
     public Optional<String> holdReason(UUID booking,Optional<RideIntegrityPolicy.Fix> fix) {
         observe(booking,fix);
-        return policy.holdReason(bookings.rideRoute(booking),evidence.find(booking),clock.instant());
+        var seen=evidence.find(booking);
+        var reason=policy.holdReason(bookings.rideRoute(booking),seen,clock.instant());
+        if(reason.isPresent()) return reason;
+        // The customer asked to stop early: support decides the price unless the ride got where it was ordered to.
+        return bookings.openIncidentKinds(booking).contains("CUSTOMER_END_REQUESTED") && !policy.reachedDestination(seen)
+                ?Optional.of("EARLY_END_REQUESTED"):Optional.empty();
     }
 }

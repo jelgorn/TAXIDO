@@ -14,7 +14,9 @@ public class PaymentService {
     private final PaymentRepository repository;private final BookingPaymentAccess bookings;private final IdentityAccountAccess accounts;
     private final eu.taxido.backend.payments.repository.GoPayOperationRepository operations;private final eu.taxido.backend.payments.infrastructure.GoPayConfiguration config;
     private final NativeCheckoutAdmission admission;
-    public PaymentService(PaymentRepository repository,BookingPaymentAccess bookings,IdentityAccountAccess accounts,eu.taxido.backend.payments.repository.GoPayOperationRepository operations,eu.taxido.backend.payments.infrastructure.GoPayConfiguration config,NativeCheckoutAdmission admission) {
+    private final eu.taxido.backend.payments.repository.PaymentHoldRepository holds;
+    public PaymentService(PaymentRepository repository,BookingPaymentAccess bookings,IdentityAccountAccess accounts,eu.taxido.backend.payments.repository.GoPayOperationRepository operations,eu.taxido.backend.payments.infrastructure.GoPayConfiguration config,NativeCheckoutAdmission admission,eu.taxido.backend.payments.repository.PaymentHoldRepository holds) {
+        this.holds=holds;
         this.repository=repository;this.bookings=bookings;this.accounts=accounts;this.operations=operations;this.config=config;
         this.admission=admission;
     }
@@ -89,20 +91,25 @@ public class PaymentService {
     @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public PaymentView own(UUID booking) {
         UUID owner=accounts.requireAuthenticatedAccount();accounts.requireActiveCustomer(owner);bookings.read(booking,owner,false);
-        return repository.find(booking,false).map(payment->"GOPAY".equals(payment.mode())?payment.withRecovery(reconciliation(booking),reservationLost(booking)):payment)
+        return repository.find(booking,false).map(payment->"GOPAY".equals(payment.mode())?payment.with(reconciliation(booking),review(booking),reservationLost(booking)):payment)
                 .orElseThrow();
     }
     /** Trusted Dispatch read after historical driver attribution. No provider operation or payment identifiers. */
     public HistoryReceipt historyReceipt(UUID booking) {
         return repository.find(booking,false).map(payment->new HistoryReceipt(payment.status(),payment.mode(),payment.environment(),
-                        reconciliation(booking)))
+                        reconciliation(booking),review(booking)))
                 .orElseThrow();
+    }
+    /** A completed ride whose charge support decides: PENDING, then CHARGED or RELEASED. Null when never held. */
+    private String review(UUID booking) {
+        return holds.find(booking).map(h->h.decision()==null?"PENDING":"CAPTURE".equals(h.decision())?"CHARGED":"RELEASED").orElse(null);
     }
     private String reconciliation(UUID booking) {return repository.boundIntent(booking).map(operations::historyReconciliation).orElse(null);}
     /** Trusted SQL projection for dispatch to intersect with its own reservation attribution. */
     public static String recoveryBookingRelation() {
         return eu.taxido.backend.payments.repository.PaymentIntentRepository.recoveryBookingRelation();
     }
-    public record HistoryReceipt(String status,String mode,String environment,String reconciliation) { }
+    public record HistoryReceipt(String status,String mode,String environment,String reconciliation,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String review) { }
     static PaymentException cardUnavailable() {return new PaymentException(HttpStatus.SERVICE_UNAVAILABLE,"GOPAY_CHECKOUT_DISABLED","Card checkout awaits confirmed GoPay v3 capabilities and verified durable payment lifecycle.");}
 }

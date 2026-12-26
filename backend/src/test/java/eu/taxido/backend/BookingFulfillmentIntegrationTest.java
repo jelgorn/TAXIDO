@@ -75,7 +75,7 @@ class BookingFulfillmentIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("11").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(69);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(70);
         registry.add("taxido.dispatch.offers.enabled",()->true);registry.add("taxido.dispatch.automatic.enabled",()->true);registry.add("taxido.dispatch.automatic.provider",()->"DISABLED");registry.add("taxido.dispatch.offers.batch-size",()->2);
         registry.add("taxido.bookings.search.enabled",()->true);registry.add("taxido.bookings.search.timeout",()->"PT10M");
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
@@ -573,7 +573,8 @@ class BookingFulfillmentIntegrationTest {
         assertThat(historical.propertyNames()).containsExactlyInAnyOrder("ride","vehicle","payment");
         assertThat(historical.get("vehicle").propertyNames()).containsExactlyInAnyOrder("vehicleId","brand","model",
                 "color","registrationNumber","category");
-        assertThat(historical.get("payment").propertyNames()).containsExactlyInAnyOrder("status","mode","environment","reconciliation");
+        assertThat(historical.get("payment").propertyNames()).containsExactlyInAnyOrder("status","mode","environment","reconciliation","review");
+        assertThat(historical.get("payment").get("review").asString()).as("nothing was driven, so support decides").isEqualTo("PENDING");
         assertHistoryRideShape(historical.get("ride"));
         assertThat(historical.get("ride").get("status").asString()).isEqualTo("COMPLETED");
         assertThat(historical.get("payment").get("status").asString()).isEqualTo("AUTHORIZED");

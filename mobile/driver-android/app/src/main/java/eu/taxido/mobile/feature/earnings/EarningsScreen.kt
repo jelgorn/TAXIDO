@@ -457,7 +457,9 @@ internal fun CompletionFinancialPanel(repository: DriverRepository, booking: UUI
     current.payment?.let { payment ->
         DriverText(paymentLabel(payment), 13, modifier = Modifier.testTag("completion-payment-status"))
         if (payment.environment == "SANDBOX") DriverText("GoPay · testovacia platba", 13, color = DriverStyle.muted)
-        if (payment.reconciliation != null || payment.status == "RECONCILIATION_REQUIRED")
+        if (payment.review == "PENDING")
+            DriverText(eu.taxido.mobile.feature.driver.HELD_EARNING_NOTE, 13, modifier = Modifier.testTag("completion-held-note"))
+        else if (payment.reconciliation != null || payment.status == "RECONCILIATION_REQUIRED")
             DriverText("Platobná operácia čaká na overenie.", 13, color = DriverStyle.muted)
     } ?: DriverText("Stav úhrady sa nepodarilo overiť.", 13, color = DriverStyle.muted)
     current.earning?.let { earning ->
@@ -466,7 +468,7 @@ internal fun CompletionFinancialPanel(repository: DriverRepository, booking: UUI
             15, true, modifier = Modifier.testTag("completion-earning"))
         DriverText(earningStatus(earning.status) + " · testovacia evidencia, nevyplatiteľné", 13, color = DriverStyle.muted)
     }
-    if (current.earning == null && (current.payment != null || !current.failed))
+    if (current.earning == null && current.payment?.review == null && (current.payment != null || !current.failed))
         DriverText(if (current.failed) "Zárobok sa nepodarilo načítať." else "Evidovaný zárobok nie je dostupný.",
             13, color = DriverStyle.muted)
     val pendingPayment = current.payment?.status in setOf(null, "UNSETTLED", "AUTHORIZED", "DEMO_AUTHORIZED", "UNKNOWN", "RECONCILIATION_REQUIRED") ||

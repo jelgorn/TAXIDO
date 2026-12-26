@@ -56,8 +56,8 @@ class GoPayLifecycleIntegrationTest {
             if(file!=null)when(config.nativeAdmissionFile()).thenReturn(java.nio.file.Path.of(file));
             return config;
         }
-        @Bean @Primary PaymentService enabledTestPayments(eu.taxido.backend.payments.repository.PaymentRepository repository,eu.taxido.backend.bookings.application.BookingPaymentAccess bookings,eu.taxido.backend.identity.application.IdentityAccountAccess accounts,eu.taxido.backend.payments.repository.GoPayOperationRepository operations,GoPayConfiguration config,NativeCheckoutAdmission admission) {
-            var service=spy(new PaymentService(repository,bookings,accounts,operations,config,admission));doReturn(true).when(service).cardEnabled();return service;
+        @Bean @Primary PaymentService enabledTestPayments(eu.taxido.backend.payments.repository.PaymentRepository repository,eu.taxido.backend.bookings.application.BookingPaymentAccess bookings,eu.taxido.backend.identity.application.IdentityAccountAccess accounts,eu.taxido.backend.payments.repository.GoPayOperationRepository operations,GoPayConfiguration config,NativeCheckoutAdmission admission,eu.taxido.backend.payments.repository.PaymentHoldRepository holds) {
+            var service=spy(new PaymentService(repository,bookings,accounts,operations,config,admission,holds));doReturn(true).when(service).cardEnabled();return service;
         }
         @Bean @Primary GoPayPaymentGateway controlledProvider() {
             var gateway=mock(GoPayPaymentGateway.class);
@@ -1162,10 +1162,13 @@ class GoPayLifecycleIntegrationTest {
         worker.runBatch();worker.runBatch();
         String path="/admin/bookings/"+booking+"/payment-decision";
         assertThat(admin.call("POST",path,Map.of("decision","CAPTURE","note","Customer confirmed the ride"),409).get("code").asString())
-                .isEqualTo("PAYMENT_RESERVATION_LOST");
+                .isEqualTo("PAYMENT_AUTHORIZATION_INVALID");
         admin.call("POST",path,Map.of("decision","RELEASE","note","Reservation is gone"),200);
         worker.runBatch();worker.runBatch();
-        assertThat(captureOperations(booking)).isZero();assertThat(recordStatus(booking)).isEqualTo("RECONCILIATION_REQUIRED");
+        // The release closes the receipt: there is nothing left to void at the provider.
+        assertThat(captureOperations(booking)).isZero();assertThat(recordStatus(booking)).isEqualTo("VOIDED");
+        var payment=customer.call("GET","/bookings/"+booking+"/payment",null,200);
+        assertThat(payment.get("review").asString()).isEqualTo("RELEASED");assertThat(payment.get("reservationLost").asBoolean()).isTrue();
     }
     @Test void startRacingTheCancellationLeavesExactlyOneConsistentOutcome() throws Exception {
         UUID booking=authorizedBooking();var driver=acceptAsDriver(booking);position(booking,PICKUP,10,CLOCK.time);

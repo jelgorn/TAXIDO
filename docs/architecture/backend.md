@@ -761,11 +761,18 @@ Bod, na ktorý sa od predchádzajúceho nedalo dostať, sa ako dôkaz nepočíta
   o viac ako arrival radius a nebolo pri cieli (`NO_MOVEMENT`). Bez čerstvej polohy (výpadok GPS/internetu) stačí,
   že od START uplynul čas, za ktorý sa vzdušná vzdialenosť dá prejsť rýchlosťou
   `max-speed-meters-per-second` (55 m/s).
+  Rovnako ju zadrží (`EARLY_END_REQUESTED`, V81), ak zákazník počas jazdy požiadal o predčasné ukončenie, incident nie
+  je uzavretý a po START sa nikde nezaznamenala poloha do 500 m od cieľa. Pri dosiahnutom cieli sa účtuje bežne.
 - Zadržaná jazda nemá CAPTURE ani zárobok vodiča; DB trigger CAPTURE odmietne. ADMIN rozhodne cez
   `payment-decision` s telom `{"decision":"CAPTURE"|"RELEASE","note":"…"}`. Bez rozhodnutia GoPay worker po
   `taxido.payments.ride-review-window` (72 h, najviac 96 h) rezerváciu uvoľní (VOID). Otvorené prípady:
   `SELECT booking_id,reason,review_deadline FROM taxido.payment_hold WHERE decision IS NULL`; backend ich zapisuje
   do logu ako `RIDE_PAYMENT_HELD`. Worker musí bežať, inak rezerváciu uvoľní až GoPay.
+- **Operations:** `GET /api/v1/admin/operations/holds?state=OPEN|DECIDED|ALL&page=` (po 50) a akcie `CAPTURE_HELD` /
+  `RELEASE_HELD` volajú tú istú službu ako `payment-decision`, navyše s `Idempotency-Key` a `operations_audit`.
+  Služba odmietne CAPTURE zrušenej či vypršanej rezervácie (`409 PAYMENT_AUTHORIZATION_INVALID`).
+  Prehľad počíta nevyriešené zadržania a zaseknuté uvoľnenia (termín prešiel o 5 min, alebo rozhodnuté uvoľnenie
+  nie je potvrdené do 15 min či jeho operácia zlyhala). Zaseknuté loguje aj watcher ako `RIDE_HOLD_RELEASE_OVERDUE`.
 
 Pravidlá nechránia pred podvrhnutou (mock) GPS polohou.
 
