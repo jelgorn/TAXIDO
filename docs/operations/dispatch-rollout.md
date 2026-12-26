@@ -15,7 +15,7 @@ Prefix `taxido.dispatch.automatic.`; všetky duration majú milisekundovú presn
 | lease-duration | PT30S | 2–120 s; viac než round-deadline |
 | retry-backoff-min | PT2S | 100 ms–30 s |
 | retry-backoff-max | PT1M | min–5 min |
-| max-booking-attempts | 12 | 1–100 |
+| max-booking-attempts | 12 | 1–100; ponuky a Matrix kolá na Booking, po vyčerpaní Booking expiruje |
 | response-window | PT15S | pevná hodnota; inú konfiguráciu backend odmietne pri štarte |
 | max-search-age | PT15M | response window–1 deň od workflow enrollment |
 
