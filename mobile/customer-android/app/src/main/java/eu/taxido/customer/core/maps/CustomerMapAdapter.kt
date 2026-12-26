@@ -165,7 +165,7 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
                     onMapClick = { latLng -> if (!readOnly) Coordinates.from(latLng.latitude, latLng.longitude)?.let { point(RoutePoint(it, "Bod na mape", source = "MAP")) } }) {
                     if (drawn.size > 1) Polyline(points = drawn, color = lineColor, width = 12f, startCap = RoundCap(), endCap = RoundCap(),
                         jointType = JointType.ROUND)
-                    driver?.let { DriverMarker(it, stale, driverCar, driverBadge) }
+                    driver?.let { DriverMarker(it, stale, driverCar, driverBadge) { camera.position.zoom } }
                     draft.entries().forEach { entry -> entry.point?.let { value ->
                         key(entry.id) {
                             Marker(state = rememberUpdatedMarkerState(LatLng(value.coordinates.latitude.toDouble(), value.coordinates.longitude.toDouble())),
@@ -196,7 +196,7 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
  */
 @Composable
 @GoogleMapComposable
-private fun DriverMarker(track: DriverTrack, stale: Boolean, car: BitmapDescriptor, badge: BitmapDescriptor) {
+private fun DriverMarker(track: DriverTrack, stale: Boolean, car: BitmapDescriptor, badge: BitmapDescriptor, zoom: () -> Float) {
     val target = LatLng(track.point.latitude, track.point.longitude)
     val marker = remember { MarkerState(target) }
     var rotation by remember { mutableFloatStateOf(track.heading ?: 0f) }
@@ -212,10 +212,15 @@ private fun DriverMarker(track: DriverTrack, stale: Boolean, car: BitmapDescript
             rotation = heading ?: 0f
             return@LaunchedEffect
         }
+        val meters = FloatArray(1)
+        android.location.Location.distanceBetween(start.latitude, start.longitude, target.latitude, target.longitude, meters)
+        val turning = heading != null && turned(from, heading, 1f) != turned(from, heading, 0f)
         var shownAt = 0f
         animate(0f, 1f, animationSpec = tween(track.glideMillis, easing = LinearEasing)) { fraction, _ ->
-            // The map redraws with every step, and 30 a second already move the car by less than a pixel or two.
-            if (fraction < 1f && (fraction - shownAt) * track.glideMillis < 32f) return@animate
+            // Every step redraws the whole map, so a step is taken only when the car would visibly move or turn.
+            val step = glideStepMillis(meters[0], target.latitude, zoom(), track.glideMillis,
+                turning && shownAt * track.glideMillis < TURN_MILLIS)
+            if (fraction < 1f && (fraction - shownAt) * track.glideMillis < step) return@animate
             shownAt = fraction
             marker.position = LatLng(start.latitude + (target.latitude - start.latitude) * fraction,
                 start.longitude + (target.longitude - start.longitude) * fraction)

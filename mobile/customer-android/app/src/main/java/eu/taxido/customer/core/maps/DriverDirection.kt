@@ -5,6 +5,7 @@ import java.time.Duration
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.pow
 
 /**
  * What the confirmed positions so far say about the assigned driver. The server sends no heading, so a direction
@@ -43,5 +44,18 @@ internal fun turned(from: Float, to: Float, fraction: Float): Float =
 internal fun turnFraction(fraction: Float, glideMillis: Int): Float =
     if (glideMillis <= TURN_MILLIS) fraction else (fraction * glideMillis / TURN_MILLIS).coerceAtMost(1f)
 
-private const val TURN_MILLIS = 800
+/**
+ * How long between two redraws of the gliding car: the time it takes to move one dp at this [zoom], at most a tenth
+ * of a second, and every other frame while it [turning]s.
+ */
+internal fun glideStepMillis(meters: Float, latitude: Double, zoom: Float, glideMillis: Int, turning: Boolean): Float {
+    if (turning) return FRAME_STEP_MILLIS
+    val dp = meters / (EQUATOR_METERS * cos(Math.toRadians(latitude)) / (256 * 2.0.pow(zoom.toDouble())))
+    return (glideMillis / dp).toFloat().coerceIn(FRAME_STEP_MILLIS, SLOWEST_STEP_MILLIS)
+}
+
+internal const val TURN_MILLIS = 800
+private const val FRAME_STEP_MILLIS = 32f
+private const val SLOWEST_STEP_MILLIS = 100f
+private const val EQUATOR_METERS = 40_075_016.0
 private const val METERS_PER_DEGREE = 111_320.0

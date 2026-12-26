@@ -2,6 +2,7 @@ package eu.taxido.customer
 
 import eu.taxido.customer.core.maps.DriverTrack
 import eu.taxido.customer.core.maps.driverTrack
+import eu.taxido.customer.core.maps.glideStepMillis
 import eu.taxido.customer.core.maps.turnFraction
 import eu.taxido.customer.core.maps.turned
 import eu.taxido.customer.feature.booking.DriverLocationSnapshot
@@ -86,6 +87,16 @@ class DriverDirectionTest {
         assertEquals(1f, turnFraction(1f, 8_000), .001f)
         assertEquals(0f, turnFraction(0f, 8_000), .001f)
         assertEquals(.5f, turnFraction(.5f, 500), .001f)
+    }
+
+    @Test fun theCarIsRedrawnOnlyAsOftenAsItVisiblyMoves() {
+        // 80 m in 8 s at zoom 16 and this latitude is about 50 dp: a dp every 160 ms, capped at 100.
+        assertEquals(100f, glideStepMillis(80f, 48.1, 16f, 8_000, turning = false), .001f)
+        // Zoomed in two levels the same way is four times as many dp.
+        assertEquals(40f, glideStepMillis(80f, 48.1, 18f, 8_000, turning = false), 3f)
+        assertEquals(32f, glideStepMillis(80f, 48.1, 20f, 8_000, turning = false), .001f)
+        assertEquals(100f, glideStepMillis(0f, 48.1, 16f, 8_000, turning = false), .001f)
+        assertEquals(32f, glideStepMillis(0f, 48.1, 10f, 8_000, turning = true), .001f)
     }
 
     @Test fun theSameOrAnOlderReadingChangesNothing() {
