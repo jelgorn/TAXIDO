@@ -267,6 +267,7 @@ class RealtimeDeliveryIntegrationTest {
                 assertThat(secondBooking.get("cursor").asString()).isNotEqualTo(eventCursor);
                 customer.call("POST","/web/auth/logout",null,204);
                 customerStream.untilClosed();
+                RideDriveFixture.toPickup(env.sql,UUID.fromString(bookingId));
                 driver.client().call("POST","/drivers/me/bookings/"+bookingId+"/arrive",ArrivalFixture.MANUAL,200);
                 assertThat(secondStream.event("booking.changed").get("aggregateId").asString()).isEqualTo(bookingId);
                 driver.client().call("POST","/drivers/me/bookings/"+bookingId+"/start",null,200);
@@ -842,6 +843,7 @@ class RealtimeDeliveryIntegrationTest {
             locationPut(env,finishing,Map.of("latitude",48.2,"longitude",17.2,"accuracyMeters",5,
                     "observedAt",Instant.now(),"trackingGrant",ticket),200);
             long previous=generation(env,finishing);
+            RideDriveFixture.toPickup(env.sql,finishing.booking());
             for (String operation:List.of("arrive","start","complete")) {
                 var command=request(env,"/drivers/me/bookings/"+finishing.booking()+"/"+operation,finishing.driver());
                 var body="arrive".equals(operation)
@@ -1111,6 +1113,7 @@ class RealtimeDeliveryIntegrationTest {
                     "observedAt",Instant.now(),"trackingGrant",ticketA),200);
             String readA="/bookings/"+bookingA+"/driver-location";
             status(env,readA,rideA.customer(),"Accept","application/json",200);
+            RideDriveFixture.toPickup(env.sql,bookingA);
             for (String action : List.of("arrive","start","complete")) {
                 driver.client().call("POST","/drivers/me/bookings/"+bookingA+"/"+action,ArrivalFixture.body(action,null),200);
             }

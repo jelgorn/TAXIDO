@@ -127,7 +127,7 @@ class RideCompletionIntegrationTest {
         assertThat(post(TARIFFS+"/"+tariffId+"/activate",null,admin,null).statusCode()).isEqualTo(200);quote=createQuote(customer,true);
         bookingId=tree(create(quote,key(),customer)).get("bookingId").asString();driverId=readyDriver(driver,"BA123AB");vehicleId=drivers.dispatchCandidate(driverId).vehicleId();
         acceptedOffer=offer().offerId();assertThat(accept(acceptedOffer,driver).statusCode()).isEqualTo(200);
-        clock.now=clock.now.plusSeconds(5);assertThat(arrive(driver).statusCode()).isEqualTo(200);clock.now=clock.now.plusSeconds(7);assertThat(start(driver).statusCode()).isEqualTo(200);clock.now=clock.now.plusSeconds(11);
+        clock.now=clock.now.plusSeconds(5);assertThat(arrive(driver).statusCode()).isEqualTo(200);clock.now=clock.now.plusSeconds(7);assertThat(start(driver).statusCode()).isEqualTo(200);RideDriveFixture.toDestination(migration,UUID.fromString(bookingId));clock.now=clock.now.plusSeconds(11);
     }
     @AfterAll static void stop() throws Exception {ROUTING.close();}
 

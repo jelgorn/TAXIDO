@@ -32,6 +32,19 @@ class RideIntegrityPolicyTest {
         assertThat(policy.impossibleJump(fix(48.0,10,START),fix(48.003,10,START.plusSeconds(10)))).isFalse();
     }
 
+    @Test void anUnreachableUploadedPointIsNeverRecorded() {
+        var bookings=org.mockito.Mockito.mock(eu.taxido.backend.bookings.application.BookingService.class);
+        var store=org.mockito.Mockito.mock(eu.taxido.backend.dispatch.repository.RideEvidenceRepository.class);
+        org.mockito.Mockito.when(bookings.rideRoute(org.mockito.ArgumentMatchers.any())).thenReturn(manual);
+        Instant next=START.plusSeconds(10);
+        var integrity=new RideIntegrity(bookings,store,policy,java.time.Clock.fixed(next,java.time.ZoneOffset.UTC));
+        var booking=java.util.UUID.randomUUID();
+        integrity.observeUpload(booking,java.util.Optional.of(fix(49.0,10,START)),fix(48.0,10,next));
+        org.mockito.Mockito.verifyNoInteractions(store);
+        integrity.observeUpload(booking,java.util.Optional.of(fix(48.001,10,START)),fix(48.0,10,next));
+        org.mockito.Mockito.verify(store).add(org.mockito.ArgumentMatchers.eq(booking),org.mockito.ArgumentMatchers.any());
+    }
+
     @Test void staleFixesAreNotEvidence() {
         assertThat(policy.evidence(fix(48.0,10,START),manual,null,START.plusSeconds(46))).isEqualTo(Evidence.NONE);
     }

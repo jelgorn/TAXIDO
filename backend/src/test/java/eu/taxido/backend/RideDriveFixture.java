@@ -8,6 +8,8 @@ final class RideDriveFixture {
     private RideDriveFixture() { }
     /** Drives the assigned Driver to the pickup before ARRIVE. */
     static void toPickup(JdbcTemplate sql,UUID booking) {
+        sql.update("DELETE FROM taxido.ride_current_location WHERE booking_id=?",booking);
+        sql.update("DELETE FROM taxido.tracking_current_location WHERE booking_id=?",booking);
         sql.update("DELETE FROM taxido.driver_current_location WHERE driver_id IN (SELECT driver_id FROM taxido.dispatch_capacity_reservation WHERE booking_id=? AND status='ACTIVE')",booking);
         org.assertj.core.api.Assertions.assertThat(sql.update("""
                 INSERT INTO taxido.driver_current_location(driver_id,latitude,longitude,accuracy_meters,observed_at,received_at)

@@ -139,6 +139,8 @@ class RideLocationIntegrationTest {
     void terminalRidesBlockNewWritesReadsAndDoNotLeakIntoTheNextRide(String terminal) throws Exception {
         call(driver,"PUT",writePath(),sample(now()),200);
         finish(terminal);assertThat(get(customer).statusCode()).isEqualTo(409);assertThat(put(driver,now()).statusCode()).isEqualTo(409);
+        // The uploaded point at the pickup was kept as ride evidence, distances only.
+        assertThat(owner.queryForObject("SELECT pickup_proximity_meters FROM taxido.ride_evidence WHERE booking_id=?",Double.class,UUID.fromString(booking))).isZero();
         String old=booking;booking=newRide();assertThat(get(customer).statusCode()).isEqualTo(204);
         call(driver,"PUT",writePath(),sample(now()),200);assertThat(get(customer).statusCode()).isEqualTo(200);
         assertThat(request("GET","/bookings/"+old+"/driver-location",null,customer,new LinkedHashMap<>(),null).statusCode()).isEqualTo(409);
