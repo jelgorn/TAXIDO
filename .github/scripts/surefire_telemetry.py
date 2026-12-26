@@ -251,9 +251,10 @@ def configuration(work, version):
             or executions[0].findtext("{*}id") != "default-test"
             or executions[0].findtext("{*}phase") != "test"
             or [goal.text for goal in executions[0].findall("{*}goals/{*}goal")] != ["test"]
-            or surefire.findall("{*}executions//{*}configuration")
-            # The one reviewed plugin setting; anything else makes the recorded selection unverifiable.
-            or [(node.tag.split("}")[-1], node.text) for node in surefire.findall("{*}configuration/*")] not in ([], SUREFIRE_SETTINGS)
+            # Maven copies the plugin settings into the execution. Anything but the one reviewed
+            # setting makes the recorded selection unverifiable.
+            or any([(node.tag.split("}")[-1], node.text) for node in block] not in ([], SUREFIRE_SETTINGS)
+                   for block in surefire.findall(".//{*}configuration"))
             or any(Path(".mvn", name).exists() for name in ("maven.config", "jvm.config"))
             or any(Path("src/test").rglob("junit-platform.properties"))
             or set(os.environ.get("MAVEN_ARGS", "").split()) - MAVEN_LOGGING_FLAGS

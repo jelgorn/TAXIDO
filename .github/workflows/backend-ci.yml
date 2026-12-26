@@ -173,6 +173,10 @@ jobs:
           printf 'tested_checkout=%s\n' "$(git rev-parse HEAD)" > target/ci-jar/provenance.txt
           python3 -B ../.github/scripts/candidate_receipt.py record backend target/ci-jar
 
+      # The gate runs with --pull=never. No test in this job pulls the image for it.
+      - name: Pull the pinned database image
+        run: docker pull --quiet 'postgis/postgis:17-3.6@sha256:1ac10b2551ba84ae05db8e7da477afcd0a3fede99bcb7705da2ee157390cb095'
+
       - name: Verify runtime TLS and tracking ACL
         run: |
           # Exercise JDBC escaping for the mounted CA path.

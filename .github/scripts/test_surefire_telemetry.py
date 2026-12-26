@@ -198,7 +198,8 @@ class SurefireTelemetryTest(unittest.TestCase):
           <build><plugins><plugin><artifactId>maven-surefire-plugin</artifactId><version>3.5.6</version>
             <configuration>{settings}</configuration>
             <executions><execution><id>default-test</id><phase>test</phase>
-              <goals><goal>test</goal></goals></execution></executions>
+              <goals><goal>test</goal></goals>
+              <configuration>{settings}</configuration></execution></executions>
           </plugin></plugins></build>
         </project>'''
         reruns = "<surefire.rerunFailingTestsCount>1</surefire.rerunFailingTestsCount>"

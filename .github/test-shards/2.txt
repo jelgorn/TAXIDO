@@ -3,3 +3,4 @@ eu/taxido/backend/AutomaticOrchestrationIntegrationTest.java
 eu/taxido/backend/RideCompletionIntegrationTest.java
 eu/taxido/backend/DispatchCrashRecoveryIntegrationTest.java
 eu/taxido/backend/RideLocationIntegrationTest.java
+eu/taxido/backend/RideStartIntegrationTest.java

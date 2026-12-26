@@ -129,6 +129,12 @@ class ScopeTest(unittest.TestCase):
         matrix = ", ".join(f"'{shard.stem}'" for shard in shards)
         self.assertIn(f"shard: [{matrix}, rest]", (github / "workflows" / "backend-ci.yml").read_text())
 
+    def test_package_job_pulls_the_image_the_db_gate_runs(self):
+        root = Path(__file__).resolve().parents[2]
+        gate = (root / "ops" / "staging" / "Run-LocalDbGate.ps1").read_text()
+        image = next(part for part in gate.split("'") if part.startswith("postgis/postgis:"))
+        self.assertIn(f"docker pull --quiet '{image}'", (root / ".github" / "workflows" / "backend-ci.yml").read_text())
+
     def test_artifact_producer_and_release_trust_contract(self):
         workflows = Path(__file__).resolve().parents[1] / "workflows"
         producer = (workflows / "backend-ci.yml").read_text()
