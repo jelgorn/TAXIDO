@@ -212,7 +212,7 @@ class CandidateTest(unittest.TestCase):
     def test_hosted_full_ci_rejects_pr_old_attempt_non_main_or_skipped_lane(self):
         run = {"event": "workflow_dispatch", "head_sha": self.source, "head_branch": "main", "run_attempt": 1}
         jobs = [{"name": name, "conclusion": "success"} for name in (
-            "CI gate", "CI scope", "Infra and policy", "backend / Backend verify", "web / Frontend verify",
+            "CI gate", "CI scope", "Infra and policy", *c.BACKEND_JOBS, "web / Frontend verify",
             "customer / Customer verify", "driver / Driver verify")]
         replies = {"git/ref/heads/main": {"object": {"sha": self.source}},
                    f"compare/{self.source}...{self.source}": {"merge_base_commit": {"sha": self.source}},
@@ -223,6 +223,14 @@ class CandidateTest(unittest.TestCase):
                 with self.assertRaisesRegex(c.CheckError, "HOSTED_MAIN_DISPATCH"):
                     c.hosted_ci(run | change, 123, self.source, 1)
             jobs[-1]["conclusion"] = "skipped"
+            with self.assertRaisesRegex(c.CheckError, "HOSTED_FULL_CI"):
+                c.hosted_ci(run, 123, self.source, 1)
+            jobs[-1]["conclusion"] = "success"
+            shard = next(job for job in jobs if job["name"].endswith("(shard rest)"))
+            shard["conclusion"] = "failure"
+            with self.assertRaisesRegex(c.CheckError, "HOSTED_FULL_CI"):
+                c.hosted_ci(run, 123, self.source, 1)
+            jobs.remove(shard)
             with self.assertRaisesRegex(c.CheckError, "HOSTED_FULL_CI"):
                 c.hosted_ci(run, 123, self.source, 1)
 

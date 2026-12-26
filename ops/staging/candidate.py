@@ -147,6 +147,10 @@ def hosted_origins(android, web):
     return {"android": android, "web": web}
 
 
+BACKEND_JOBS = sorted(["backend / Backend package (Java 21)"] + [
+    f"backend / Backend tests (shard {shard})" for shard in ("1", "2", "3", "4", "rest")])
+
+
 def hosted_ci(run, run_id, source, attempt):
     require(run["event"] == "workflow_dispatch" and run["head_branch"] == "main"
             and run["head_sha"] == source and type(attempt) is int and attempt > 0
@@ -160,7 +164,11 @@ def hosted_ci(run, run_id, source, attempt):
     required_jobs = {"CI gate", "CI scope", "Infra and policy"}
     for lane in ("backend", "web", "customer", "driver"):
         matching = [job for job in jobs if job["name"].startswith(lane + " / ")]
-        require(len(matching) == 1 and matching[0]["conclusion"] == "success", "HOSTED_FULL_CI", "NOT_VERIFIED")
+        require(matching and all(job["conclusion"] == "success" for job in matching),
+                "HOSTED_FULL_CI", "NOT_VERIFIED")
+        expected = BACKEND_JOBS if lane == "backend" else None
+        require(sorted(job["name"] for job in matching) == expected if expected else len(matching) == 1,
+                "HOSTED_FULL_CI", "NOT_VERIFIED")
     for name in required_jobs:
         require([job["conclusion"] for job in jobs if job["name"] == name] == ["success"],
                 "HOSTED_FULL_CI", "NOT_VERIFIED")
