@@ -274,7 +274,7 @@ function Ride({ id, back }: { id: string; back: () => void }) {
     {result && <p role={result.ok ? "status" : "alert"} className={result.ok ? styles.success : styles.error}>{result.text}</p>}
     {ride && data && <>
       <div className={styles.actions}>{actions.map(action => <button key={action} className={action === "MARK_REVIEW" ? styles.secondary : styles.primary} onClick={() => ask(action)}>{actionLabel[action]}</button>)}</div>
-      {hold && <section className={styles.card} aria-label="Zadržaná platba">
+      {hold && <section className={`${styles.card} ${styles.hold}`} aria-label="Zadržaná platba">
         <h2>Zadržaná platba</h2>
         <dl>{([["Dôvod", holdReason[String(hold.reason)] ?? text(hold.reason)], ["Rezervovaná suma", money(hold)], ["Stav platby", payment(hold)],
           ["Do automatického uvoľnenia", hold.decision ? "—" : remaining(hold.reviewDeadline)],
