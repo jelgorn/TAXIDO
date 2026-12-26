@@ -63,10 +63,12 @@ public class IdentityEmailDispatcher {
 
     @Scheduled(fixedDelay = 1000, initialDelay = 1000, scheduler = "identityMailScheduler")
     public void dispatchScheduled() {
-        if (enabled && !stopping) {
-            deliverNext();
-            if (!stopping) deliverPasswordReset();
-            if (!stopping) deliverPasswordChangeNotice();
+        // Several per run: a flood that uses up the hourly budget must not keep an honest code waiting for minutes.
+        for (int i = 0; i < 10 && enabled && !stopping; i++) {
+            boolean sent = deliverNext();
+            if (!stopping) sent |= deliverPasswordReset();
+            if (!stopping) sent |= deliverPasswordChangeNotice();
+            if (!sent) return;
         }
     }
 

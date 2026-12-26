@@ -379,8 +379,15 @@ class RegistrationIntegrationTest {
         for (int i = 0; i < MAILS_PER_HOUR / 2 + 5; i++)
             if (post(ATTACKER, "/registration", Map.of("email", "flood" + i + "@example.test")).statusCode() == 202) accepted++;
         assertThat(accepted).isEqualTo(MAILS_PER_HOUR / 2);
-        for (int i = 0; i < MAILS_PER_HOUR; i++)
-            if (post("127.0.5." + (i + 1), "/registration", Map.of("email", "many" + i + "@example.test")).statusCode() == 202) accepted++;
+        // The rest arrives at once, so many of them see the last free place.
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(8)) {
+            var calls = new java.util.ArrayList<java.util.concurrent.Callable<Integer>>();
+            for (int i = 0; i < MAILS_PER_HOUR; i++) {
+                String source = "127.0.5." + (i + 1), address = "many" + i + "@example.test";
+                calls.add(() -> post(source, "/registration", Map.of("email", address)).statusCode());
+            }
+            for (var call : pool.invokeAll(calls)) if (call.get() == 202) accepted++;
+        }
         assertThat(accepted).isEqualTo(MAILS_PER_HOUR);
         assertThat(count("identity_registration")).isEqualTo(MAILS_PER_HOUR);
         int rows = count("identity_rate_limit");
@@ -388,7 +395,12 @@ class RegistrationIntegrationTest {
         assertThat(refused.statusCode()).isEqualTo(429);
         assertThat(refused.headers().firstValue("retry-after").map(Long::parseLong).orElseThrow()).isBetween(3400L, 3601L);
         assertThat(count("identity_rate_limit")).isEqualTo(rows);
-        int sent = 0;
+        // One scheduled run sends a batch, so an honest code does not wait behind the whole flood.
+        org.springframework.test.util.ReflectionTestUtils.setField(dispatcher, "enabled", true);
+        try { dispatcher.dispatchScheduled(); }
+        finally { org.springframework.test.util.ReflectionTestUtils.setField(dispatcher, "enabled", false); }
+        int sent = tree(mailbox("GET", "/api/v1/messages")).get("total").asInt() - 1;
+        assertThat(sent).isEqualTo(Math.min(10, MAILS_PER_HOUR - 1));
         while (dispatcher.deliverNext()) sent++;
         assertThat(sent).isEqualTo(MAILS_PER_HOUR - 1);
         assertThat(output.getAll()).contains("REGISTRATION_MAIL_BUDGET used=" + MAILS_PER_HOUR).doesNotContain("late@example.test", ATTACKER);

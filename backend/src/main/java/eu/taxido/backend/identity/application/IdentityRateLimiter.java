@@ -69,9 +69,11 @@ public class IdentityRateLimiter {
             if (refused == null) refused = over("REGISTER_SOURCE", email + "\n" + network(address), HOUR, 3);
             if (refused == null) refused = over("REGISTER_ADDRESS_HOUR", email, HOUR, 10);
             if (refused == null) refused = over("REGISTER_ADDRESS_DAY", email, Duration.ofDays(1), 30);
-            // Counted last: everybody shares this row.
-            if (refused == null) level[0] = attempts.count("REGISTER_ALL", tokens.hash("all"), now, now.plus(HOUR)).attempts();
-            return refused;
+            if (refused != null) return refused;
+            // Counted last: everybody shares this row. Requests that passed the first look together are decided here.
+            var used = attempts.count("REGISTER_ALL", tokens.hash("all"), now, now.plus(HOUR));
+            level[0] = used.attempts();
+            return used.attempts() > mailsPerHour ? Duration.between(now, used.expiresAt()) : null;
         });
         if (level[0] == (mailsPerHour + 1) / 2 || level[0] == mailsPerHour)
             log.warn("Security event REGISTRATION_MAIL_BUDGET used={} limit={}", level[0], mailsPerHour);
