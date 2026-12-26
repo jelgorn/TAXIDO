@@ -449,7 +449,7 @@ Dispatch algorithm is unchanged. The new Booking does not exist before authoriza
 
 ## Production limits
 
-This is an isolated DEMO system, not production card processing. Existing DemoPaymentPolicy remains fail-closed outside explicit demo/UAT profiles and private enablement; prod and mixed prod profiles cannot authorize demo cards. No real money or card data is handled.
+This is an isolated DEMO system, not production card processing. The demo card runtime has since been removed; no profile or flag can authorize a demo card. No real money or card data is handled.
 
 A future PSP needs durable idempotent reference mapping and provider timeouts, authenticated callbacks/reconciliation, signed amounts, cancellation/void/reversal receipts, and operational handling of late success after quote expiry. Proposed void flow: retain authorization proof, queue an idempotent void request keyed to its original provider reference in its own transaction, perform external call outside DB transaction, then persist result/unknown and reconcile until terminal. **Void/reversal is not implemented.** Such expired successful authorizations are retained, not cleaned.
 

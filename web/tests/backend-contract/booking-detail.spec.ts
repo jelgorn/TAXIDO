@@ -112,7 +112,9 @@ test("invalid assignment and cross-tab logout cannot expose vehicle identificati
 });
 test("assignment Retry-After delays the existing timer without adding a second interval",async({page})=>{
   const s=await fixture(page);s.status="ASSIGNED";s.assignmentFail=429;await page.clock.install();await page.goto("/moje-jazdy/"+id);await expect(page.getByText("Údaje o priradenom vozidle zatiaľ nie sú dostupné.")).toBeVisible();await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();
-  const before=s.assignments;await page.clock.runFor(59000);expect(s.assignments).toBe(before);await page.clock.runFor(11000);await expect.poll(()=>s.assignments).toBe(before+1);
+  // Jump instead of running: runFor also expires the 15 s timeouts of requests it starts before they can be answered,
+  // which drops the session and cancels the timer under test. A second, shorter interval would still fire in the jump.
+  const before=s.assignments;await page.clock.fastForward(59000);await expect(page.getByRole("button",{name:"Obnoviť stav",exact:true})).toBeEnabled();expect(s.assignments).toBe(before);await page.clock.fastForward(11000);await expect.poll(()=>s.assignments).toBe(before+1);
 });
 test("logout immediately erases a previously displayed reserved vehicle",async({page})=>{
   const s=await fixture(page);s.status="ASSIGNED";await page.goto("/moje-jazdy/"+id);await expect(page.getByText("TEST04D",{exact:true})).toBeVisible();

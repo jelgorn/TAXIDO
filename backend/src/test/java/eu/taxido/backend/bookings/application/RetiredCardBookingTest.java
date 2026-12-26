@@ -30,7 +30,8 @@ class RetiredCardBookingTest {
         verifyNoInteractions(customers,quotes,payments,earnings);
         when(repository.completed(eq(owner),any())).thenReturn(Optional.empty());
         assertThatThrownBy(()->service.createAuthorizedCard(quote,intent)).isInstanceOfSatisfying(BookingException.class,e->assertThat(e.code()).isEqualTo("GOPAY_CHECKOUT_DISABLED"));
-        verify(payments).cardEnabled();verify(payments).stagingSandboxEnabled();verify(intents,times(2)).lockOwnerForBooking(intent);
-        verifyNoMoreInteractions(payments,intents);verifyNoInteractions(customers,quotes,earnings);
+        // Refused before anything is written: no booking, no idempotency receipt, no quote or earning consumed.
+        verify(repository,never()).insert(any(),any());verify(repository,never()).complete(any(),any(),any(),any());
+        verifyNoInteractions(customers,quotes,earnings);
     }
 }

@@ -5,3 +5,4 @@ eu/taxido/backend/GoogleRoutingDemoIntegrationTest.java
 eu/taxido/backend/DriverArrivalIntegrationTest.java
 eu/taxido/backend/BookingReceiptIntegrityIntegrationTest.java
 eu/taxido/backend/SpatialGeographyIntegrationTest.java
+eu/taxido/backend/GoPayBReadinessIT.java

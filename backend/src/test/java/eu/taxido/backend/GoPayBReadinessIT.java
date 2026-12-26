@@ -2,10 +2,10 @@ package eu.taxido.backend;
 
 import java.net.*;
 import java.net.http.*;
-import java.nio.file.*;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import eu.taxido.backend.payments.application.*;
 import eu.taxido.backend.payments.infrastructure.*;
@@ -23,8 +23,7 @@ class GoPayBReadinessIT {
     static final AtomicLong ids=new AtomicLong(5000000000L);
     static volatile boolean loseCapture;
     Ad03TestEnvironment live;FullRideTestEnvironment env;GoPayLifecycle worker;
-    Path preparation;Process gps;
-    @org.junit.jupiter.api.io.TempDir static Path temporary;
+    ScheduledExecutorService gps;volatile Throwable gpsFailure;final AtomicInteger gpsUpdates=new AtomicInteger();
     @TestConfiguration(proxyBeanMethods=false) static class Configuration {
         @Bean @Primary GoPayConfiguration bConfiguration() {
             var c=mock(GoPayConfiguration.class);when(c.enabled()).thenReturn(true);when(c.checkoutEnabled()).thenReturn(true);
@@ -50,7 +49,9 @@ class GoPayBReadinessIT {
         live.b.client().call("PATCH","/drivers/me/presence",Map.of("online",false),200);
     }
     @AfterEach void stopGps() throws Exception {
-        if(gps!=null) {Files.writeString(preparation.resolve("driver-location.stop"),"STOP");assertThat(gps.waitFor(15,TimeUnit.SECONDS)).isTrue();assertThat(gps.exitValue()).isZero();gps=null;}
+        if(gps==null) return;
+        gps.shutdownNow();assertThat(gps.awaitTermination(15,TimeUnit.SECONDS)).isTrue();gps=null;
+        assertThat(gpsFailure).isNull();
     }
     @AfterAll void stop() {if(live!=null)live.close();}
     UUID intent() throws Exception {
@@ -73,10 +74,10 @@ class GoPayBReadinessIT {
         UUID id=intent();Thread.sleep(31000);UUID booking=authorize(id);Thread.sleep(1200);
         assertThat(live.offers(booking)).isZero();assertThat(operations(id,"CAPTURE")).isZero();cancel(id,booking);
     }
-    @Test @Order(2) void actualGpsHelperMaintainsHostedReadinessAndLostCompleteAndCaptureDoNotDuplicate() throws Exception {
+    @Test @Order(2) void driverHeartbeatKeepsHostedReadinessAndLostCompleteAndCaptureDoNotDuplicate() throws Exception {
         startGps();UUID id=intent();Thread.sleep(31000);
         assertThat(env.sql.queryForObject("SELECT observed_at>clock_timestamp()-interval '10 seconds' FROM taxido.driver_current_location WHERE driver_id=?",Boolean.class,live.a.id())).isTrue();
-        var heartbeat=env.mapper.readTree(Files.readString(preparation.resolve("driver-location-heartbeat.json")));assertThat(heartbeat.get("updates").asInt()).isGreaterThanOrEqualTo(5);
+        assertThat(gpsUpdates.get()).isGreaterThanOrEqualTo(5);assertThat(gpsFailure).isNull();
         UUID booking=authorize(id);UUID offer=offer(booking);live.a.client().call("POST","/drivers/me/offers/"+offer+"/accept",Map.of(),200);
         for(String action:List.of("arrive","start"))live.a.client().call("POST","/drivers/me/bookings/"+booking+"/"+action,ArrivalFixture.body(action,Map.of()),200);
         var gateway=env.app.getBean(GoPayPaymentGateway.class);clearInvocations(gateway);
@@ -101,24 +102,16 @@ class GoPayBReadinessIT {
         assertThat(operations(id,"CAPTURE")).isZero();cancel(id,booking);
     }
     UUID offer(UUID booking) throws Exception {await(10,()->live.offers(booking)==1);return env.sql.queryForObject("SELECT id FROM taxido.dispatch_offer WHERE booking_id=? AND automatic",UUID.class,booking);}
+    /** A stationary driver that keeps reporting over HTTP on its own session, like the app during the hosted payment page. */
     void startGps() throws Exception {
-        preparation=Path.of("C:/Temp/taxido-gopay05b-"+UUID.randomUUID().toString().replace("-",""));Files.createDirectory(preparation);
-        String sid=System.getenv("USERDOMAIN")+"\\"+System.getenv("USERNAME");
-        var acl=new ProcessBuilder("icacls",preparation.toString(),"/inheritance:r","/grant:r",sid+":(OI)(CI)F","*S-1-5-18:(OI)(CI)F").redirectErrorStream(true).redirectOutput(temporary.resolve("acl.log").toFile()).start();assertThat(acl.waitFor()).isZero();
-        Path identities=preparation.resolve("identities.json"),configuration=preparation.resolve("backend.env");
-        Files.writeString(identities,env.mapper.writeValueAsString(Map.of(live.a.email(),env.password)));
-        Files.writeString(configuration,"TAXIDO_GOPAY_ENVIRONMENT=SANDBOX\nTAXIDO_GOPAY_PRODUCTION_APPROVED=false\n");
-        UUID account=UUID.fromString(live.a.client().call("GET","/web/auth/me",null,200).get("accountId").asString());
-        var state=Map.ofEntries(Map.entry("scenario","B"),Map.entry("operatorOrigin",env.origin),Map.entry("driverId",live.a.id()),Map.entry("driverAccountId",account),Map.entry("vehicleId",live.a.vehicle()),
-                Map.entry("driverEmail",live.a.email()),Map.entry("identitiesFile",identities.toString()),Map.entry("backendEnvFile",configuration.toString()),
-                Map.entry("backendEnvSha256",java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(configuration)))),
-                Map.entry("driverLocationApprovalReference","ISOLATED_TEST_ONLY"),Map.entry("locationMode","APPROVED_SANDBOX_TEST_POSITION"),
-                Map.entry("locationOwner","GOPAY_05B_STATIONARY_HELPER"),
-                Map.entry("testPosition",Map.of("latitude",48.1486,"longitude",17.1112,"accuracyMeters",10)),Map.entry("driverHeartbeatFile",preparation.toString().replace('\\','/')+"/driver-location-heartbeat.json"));
-        Files.writeString(preparation.resolve("runtime.json"),env.mapper.writeValueAsString(state));
-        Path helper=Path.of(System.getProperty("taxido.test.ops-root","../ops/staging"),"Run-GoPay05BDriverLocation.ps1");
-        gps=new ProcessBuilder("pwsh","-NoProfile","-File",helper.toString(),"-RunDirectory",preparation.toString().replace('\\','/'),"-EnableLocationUpdates").redirectErrorStream(true).redirectOutput(temporary.resolve("gps-"+UUID.randomUUID()+".log").toFile()).start();
-        await(12,()->{if(!gps.isAlive())throw new AssertionError("Location helper stopped; inspect protected isolated test log");return Files.isRegularFile(preparation.resolve("driver-location-heartbeat.json"));});
+        var driver=env.new Client();driver.login(live.a.email());gpsUpdates.set(0);gpsFailure=null;
+        gps=Executors.newSingleThreadScheduledExecutor();
+        // The first sample waits: the previous one may be newer than the API's two-second minimum interval.
+        gps.scheduleWithFixedDelay(()->{try {
+            driver.call("PUT","/drivers/me/location",Map.of("latitude",48.1486,"longitude",17.1112,"accuracyMeters",10,"observedAt",Instant.now()),200);
+            gpsUpdates.incrementAndGet();
+        }catch(Throwable failure){gpsFailure=failure;}},5,5,TimeUnit.SECONDS);
+        await(12,()->{assertThat(gpsFailure).isNull();return gpsUpdates.get()>0;});
     }
     void await(int seconds,java.util.function.BooleanSupplier predicate) throws Exception {Instant deadline=Instant.now().plusSeconds(seconds);while(Instant.now().isBefore(deadline)){if(predicate.getAsBoolean())return;Thread.sleep(100);}throw new AssertionError("Bounded B readiness deadline exceeded");}
     static final class LostComplete implements AutoCloseable {

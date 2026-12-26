@@ -42,9 +42,10 @@ for (const width of [320, 390, 768, 1440]) for (const dark of [false, true]) {
     await action.click();
     const opening = page.getByRole("button", { name: "Otvárame platobnú bránu" });
     await expect(opening).toBeDisabled();
-    expect(await opening.evaluate(style)).toEqual(hovered);
+    // A new element replaces the button under the still pointer; Chrome applies :hover to it on a later frame.
+    await expect.poll(() => opening.evaluate(style)).toEqual(hovered);
     await page.mouse.move(0,0);
-    expect(await opening.evaluate(style)).toEqual(ready);
+    await expect.poll(() => opening.evaluate(style)).toEqual(ready);
     await expect(page.locator(".checkout-summary")).toHaveJSProperty("inert",true);
     await expect(page.locator(".checkout-summary button", { hasText: "Upraviť trasu" })).toBeDisabled();
     await expect(page.locator(".checkout-summary button", { hasText: "Zmeniť kategóriu" })).toBeDisabled();

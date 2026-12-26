@@ -33,12 +33,12 @@ class GoPayBProductionRuntimeIT {
             properties.putAll(Map.ofEntries(Map.entry("server.port",port),Map.entry("spring.profiles.active","local"),Map.entry("debug",true),
                     Map.entry("taxido.payments.gopay.enabled",false),Map.entry("taxido.payments.gopay.checkout-enabled",false),Map.entry("taxido.payments.gopay.worker-enabled",true),
                     Map.entry("taxido.dispatch.automatic.enabled",true),Map.entry("taxido.dispatch.automatic.worker-enabled",true),Map.entry("taxido.dispatch.automatic.provider","GOOGLE"),
-                    Map.entry("taxido.dispatch.automatic.isolated-test",false),Map.entry("taxido.dispatch.automatic.api-key",""),
+                    Map.entry("taxido.dispatch.automatic.isolated-test",false),Map.entry("taxido.dispatch.automatic.api-key","synthetic-matrix-key-never-sent"), // no booking, so no request
                     Map.entry("taxido.bookings.search.worker-enabled",true),Map.entry("taxido.dispatch.offers.worker-enabled",true),
                     Map.entry("taxido.pricing.routing.provider","DISABLED"),
                     Map.entry("taxido.pricing.google-routes.api-key",""),Map.entry("taxido.pricing.google-routes.isolated-test",false)));
             Path log=directory.resolve("packaged-backend.log");
-            var launch=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin/java.exe").toString(),"-jar",jar.toAbsolutePath().toString());
+            var launch=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin/java").toString(),"-jar",jar.toAbsolutePath().toString());
             launch.environment().keySet().removeIf(k->k.startsWith("TAXIDO_") || k.startsWith("SPRING_"));
             launch.environment().put("SPRING_APPLICATION_JSON",env.mapper.writeValueAsString(properties));
             Process child=launch.redirectErrorStream(true).redirectOutput(log.toFile()).start();

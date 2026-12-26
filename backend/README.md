@@ -421,13 +421,21 @@ Syntetický návrh Bratislavy sa automaticky neimportuje. Nový rozsah vyžaduje
 
 ```powershell
 .\mvnw.cmd -B -ntp verify
-$env:TAXIDO_GEO_BENCHMARK='yes'
-.\mvnw.cmd -B -ntp '-Dtest=GeographicDatabaseBenchmarkTest' test
-Remove-Item Env:TAXIDO_GEO_BENCHMARK
 ```
 
-Benchmark používa izolovanú DB a syntetické údaje. Zapisuje `target/postgis-only-benchmark.json`.
-Výsledky a rozsah overenia vlastní [STATUS](../docs/STATUS.md).
+Benchmarky sa nespúšťajú v CI a nie sú dôkazom kapacity produktu:
+
+| Účel | Trieda | Spustenie |
+|---|---|---|
+| Databázové čítanie polohy a zápis GPS (250 až 2 000 vodičov) | `GeographicDatabaseBenchmark` | `TAXIDO_GEO_BENCHMARK=yes`, `-Dtest=GeographicDatabaseBenchmark` |
+| Fronta čakajúcich jázd a dva dispatch workery | `AutomaticDispatchLoadBenchmark` (`main`) | `TAXIDO_AD03_BENCHMARK=yes` |
+| Malý workload smoke backendu | `PilotDispatchLoadTest` | `-Dtaxido.pilot.load=true` |
+| SSE | `RealtimeDeliveryIntegrationTest` | `-Dtaxido.rt02.load=true`, `-Dtaxido.rt02b.load=true` |
+| Výkon Android aplikácií | macrobenchmark moduly v `mobile/` | podľa príslušnej aplikácie |
+
+Vyššie populácie zapína iba výslovný parameter, napr. `-Dtaxido.geo.benchmark.populations=20000,100000`
+(overenie prechodu na priestorový index). Benchmarky používajú izolovanú DB a syntetické údaje; výsledky
+zapisujú do `target/`. Rozsah overenia vlastní [STATUS](../docs/STATUS.md).
 
 
 ## Google volania: spotreba a ochrana
