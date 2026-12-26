@@ -9,4 +9,3 @@ taxido.debug.google.enabled=false
 taxido.debug.google.key=
 taxido.release.google.enabled=false
 taxido.release.google.key=
-# The support mailbox is configured in gradle.properties (taxido.support.email).

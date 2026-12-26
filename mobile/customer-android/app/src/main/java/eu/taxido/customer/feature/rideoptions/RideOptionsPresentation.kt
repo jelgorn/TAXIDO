@@ -6,7 +6,7 @@ import java.time.Instant
 
 /* Pure presentation mapping (no Compose, no resources) so every state is JVM-testable. */
 
-/** Customer-facing names of the four server categories. */
+/** Customer-facing names of the four backend categories. */
 fun VehicleCategory.rideOptionName(): String = when (this) {
     VehicleCategory.ECONOMY -> "Economy"
     VehicleCategory.BUSINESS -> "Business"

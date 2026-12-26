@@ -85,7 +85,7 @@ class FullAppE2eFixtureProvenanceTest {
             default -> throw new IllegalArgumentException(cause);
         }
         if (cause.equals("FORGED"))
-            assertThat(sql.queryForObject("SELECT count(*) FROM taxido.flyway_schema_history WHERE success", Integer.class)).isEqualTo(76);
+            assertThat(sql.queryForObject("SELECT count(*) FROM taxido.flyway_schema_history WHERE success", Integer.class)).isEqualTo(77);
         assertThatThrownBy(() -> FullAppE2eFixture.verifiedIdentity(sql, POSTGRES.getContainerId(), DRIVER))
             .isInstanceOfAny(FlywayException.class, AssertionError.class);
     }

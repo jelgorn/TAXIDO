@@ -10,18 +10,6 @@
 
 ## 1. Rozsah a baseline
 
-### Customer push v DEMO-08-I
-
-`CustomerApplication` vlastní jeden Firebase Messaging adaptér a jednu registráciu viazanú na
-existujúci `AuthRepository`. Routing údaje sú v samostatnom no-backup súbore s Customer Keystore kľúčom.
-Keď sa zmení kontext účtu, aplikácia odstráni jeho systémové upozornenia a krátkodobé dedup značky.
-Nastavenia Upozornenia vysvetľujú povolenie Android 13+, zamietnutie a blokovanie kanála.
-
-Foreground hint používa rozpočet existujúceho `RideViewModel`. Tap počká na obnovenie relácie,
-overí čerstvé `/me` a načíta konkrétny booking cez jeho owner GET. Prijatie FCM signálu neposúva
-stav jazdy alebo platby. Firebase zostáva bez privátnej build konfigurácie vypnutý.
-[Kontrakt, eventy a aktivačný checklist](push.md).
-
 Oprava IME z 2026-11-24: MainActivity explicitne vypína decor fitting cez
 `WindowCompat.setDecorFitsSystemWindows(window, false)`. Compose safeDrawing/IME padding zostáva
 vlastníkom insets aj na starších Androidoch; systémový resize nesmie druhýkrát zmenšiť formulár.
@@ -216,7 +204,7 @@ označí ako výsledok čítania a nepotvrdí pôvodnú mutáciu. Samotné ulož
 - Nedostupná relácia (`UNAVAILABLE`) sa v popredí overuje sama s backoffom 2–30 s. Ak refresh požiadavka preukázateľne
   neodišla zo zariadenia, token ostáva `READY`; po odoslanej požiadavke bez odpovede platí `ROTATION_UNCERTAIN`.
 - Overenie pôvodnej objednávky sa po prechodnej chybe zopakuje najviac šesťkrát; ďalšie kolo spustí návrat do popredia.
-- Podpora je iba e-mail z build property `taxido.support.email` (nastavená v `gradle.properties`), dostupná aj na prihlasovacích obrazovkách. Priložiť sa dá len ID jazdy.
+- Podpora je iba e-mail z `taxido.support.email` v `gradle.properties` (rovnako v Driver appke). Bez adresy sa kontakt neponúka. Priložiť sa dá len ID jazdy.
 
 ## 6. Trasa, kategória a serverový quote
 
@@ -427,7 +415,7 @@ Predchádzajúce offline testy nepreukazujú live PSP, produkčnú PKI alebo fyz
 Aktuálny P3 testový rozsah dopĺňajú [PaymentIntentTest](../../mobile/customer-android/app/src/test/java/eu/taxido/customer/PaymentIntentTest.kt) a [BookingConfirmationDeviceTest](../../mobile/customer-android/app/src/androidTest/java/eu/taxido/customer/BookingConfirmationDeviceTest.kt); predchádzajúce výsledky a source identita sú v [STATUS](../STATUS.md).
 
 Debug/UAT prepínače, v release vždy vypnuté: `-Ptaxido.uat.customerSse=true`,
-`-Ptaxido.uat.customerTrackingSse=true`, `-Ptaxido.uat.rideTracking=true` a `-Ptaxido.uat.push=true`.
+`-Ptaxido.uat.customerTrackingSse=true` a `-Ptaxido.uat.rideTracking=true`.
 
 Hlavné hranice údržby sú bounded discovery pri neznámom ID, blokujúci poškodený zámer bez
 automatického cleanupu, zatiaľ nemapované rozšírené údaje RIDE-DETAIL-01 a vypnutá integrácia tracking renderera.

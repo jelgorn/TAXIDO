@@ -55,7 +55,7 @@ class OfflineRideLifecycleIntegrationTest {
             var owner=UUID.fromString(customer.call("GET","/web/auth/me",null,200).path("accountId").asString());
             GoPayTestConfiguration.admit(env,List.of(owner),1000,1,1,1000,"OFFLINE_RIDE_83A");
             assertThat(env.sql.queryForList("SELECT version::int FROM taxido.flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY version::int",Integer.class))
-                    .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1,77).filter(v->v!=76).boxed().toList());
+                    .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1,77).boxed().toList());
             var roadLatitude=new BigDecimal("48.12425");
             var pickup=point(manual ? roadLatitude.doubleValue() : 48.123456,17.123456);
             var labels=List.of(manual ? Map.of("source","PLACES") : Map.of("source","PLACES","placeId","fixture-pickup"),
@@ -214,8 +214,6 @@ class OfflineRideLifecycleIntegrationTest {
                 goPay+"native-admission-file="+admission,
                 "--taxido.earnings.sandbox.enabled=true","--taxido.earnings.sandbox.activation-at=2026-01-01T00:00:00Z",
                 "--taxido.earnings.sandbox.policy-version=2","--taxido.earnings.sandbox.activation-reference=OFFLINE_RIDE_83A",
-                "--taxido.notifications.push.enabled=false","--taxido.notifications.push.registration-enabled=false",
-                "--taxido.notifications.push.driver-updates-enabled=false","--taxido.notifications.push.customer-registration-enabled=false",
                 "--taxido.realtime.delivery.enabled=true","--taxido.realtime.cursor-key="+Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[32]),
                 "--taxido.realtime.delivery.reconnect-millis=100","--spring.datasource.hikari.maximum-pool-size=10",
                 "--taxido.tracking.grant.enabled=true","--taxido.dispatch.automatic.poll-delay=PT0.1S",

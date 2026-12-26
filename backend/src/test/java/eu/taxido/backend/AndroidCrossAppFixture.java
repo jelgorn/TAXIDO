@@ -16,7 +16,7 @@ import eu.taxido.backend.payments.infrastructure.GoPayPaymentGateway;
 /** I25-C: two real Android APKs; controls coordinate and read SQL, never alter business state. */
 final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
     @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods=false)
-    static class CardConfiguration extends D1ProviderConfiguration {
+    static class CardConfiguration {
         @org.springframework.context.annotation.Bean @org.springframework.context.annotation.Primary
         GoPayConfiguration nativeCardConfiguration() throws Exception {
             var file=Files.createTempDirectory("taxido-dual-card-").resolve("native-admission.json");
@@ -32,13 +32,11 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
         @org.springframework.context.annotation.Bean @org.springframework.context.annotation.Primary
         GoPayPaymentGateway nativeCardProvider() {return GoPayTestConfiguration.provider(GoPayPaymentGateway.State.CREATED);}
     }
-    final FcmHttpStub provider;
     final FullRideTestEnvironment.Client owner;
     final String customerEmail;
     final UUID customerAccount;
     final HttpServer customerRelay, driverRelay;
     final Set<String> observed = ConcurrentHashMap.newKeySet();
-    final Set<UUID> unownedPushReads = ConcurrentHashMap.newKeySet();
     final AtomicInteger creates = new AtomicInteger(), cancelStatus = new AtomicInteger(), acceptStatus = new AtomicInteger();
     final CountDownLatch raceBarrier = new CountDownLatch(2);
     final boolean tracking = "yes".equals(System.getenv("TAXIDO_DEMO03_TRACKING"));
@@ -47,7 +45,6 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
     final boolean customerDetail = "yes".equals(System.getenv("TAXIDO_DEMO05_DETAIL"));
     final boolean customerRoutes = "yes".equals(System.getenv("TAXIDO_DEMO06_ROUTES"));
     final boolean termination = "yes".equals(System.getenv("TAXIDO_DEMO07_TERMINATION"));
-    final boolean pushDemo = pushDemo();
     final boolean recovery = recoveryDemo();
     final AtomicInteger offlineMe = new AtomicInteger(), failedMe = new AtomicInteger();
     final AtomicBoolean paymentReplyDropped = new AtomicBoolean(), arriveReplyDropped = new AtomicBoolean();
@@ -85,9 +82,7 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
     volatile String verifiedOfferExit;
     String quoteSnapshot;
     private static boolean recoveryDemo() {return "yes".equals(System.getenv("TAXIDO_DEMO09_RECOVERY"));}
-    private static boolean pushDemo() {return recoveryDemo() || "yes".equals(System.getenv("TAXIDO_DEMO08_PUSH"));}
-    AndroidCrossAppFixture() throws Exception { this(new FcmHttpStub()); }
-    private AndroidCrossAppFixture(FcmHttpStub provider) throws Exception {
+    AndroidCrossAppFixture() throws Exception {
         super(18230,18131,"d1",CardConfiguration.class,
             "--taxido.test.gopay.fixture=false",
             "--taxido.pricing.public.enabled=true","--taxido.pricing.public.client-requests-per-minute=10",
@@ -95,18 +90,9 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
             "--spring.datasource.hikari.maximum-pool-size="+("yes".equals(System.getenv("TAXIDO_REALTIME_FIXTURE"))?"16":"10"),
             "--taxido.realtime.delivery.enabled="+"yes".equals(System.getenv("TAXIDO_REALTIME_FIXTURE")),
             "--taxido.realtime.cursor-key="+("yes".equals(System.getenv("TAXIDO_REALTIME_FIXTURE"))?Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[32]):""),
-            "--taxido.notifications.push.enabled=true","--taxido.notifications.push.registration-enabled=true",
-            "--taxido.notifications.push.project-id=md01-isolated","--taxido.notifications.push.poll-delay=PT0.1S",
-            "--taxido.notifications.push.encryption-key="+Base64.getEncoder().encodeToString(java.security.SecureRandom.getSeed(32)),
-            "--d1.provider.endpoint="+provider.endpoint(),
-            "--taxido.notifications.push.driver-updates-enabled="+pushDemo(),
-            "--taxido.notifications.push.customer-registration-enabled="+pushDemo(),
-            "--taxido.notifications.push.customer-project-id="+(pushDemo()?FcmHttpStub.CUSTOMER_PROJECT:""),
-            "--d1.provider.customer-endpoint="+(pushDemo()?provider.customerEndpoint():""),
             "--taxido.earnings.sandbox.enabled="+(series() || recoveryDemo() || "yes".equals(System.getenv("TAXIDO_DEMO04_EARNINGS"))),
             "--taxido.earnings.sandbox.activation-at=2026-01-01T00:00:00Z",
             "--taxido.earnings.sandbox.policy-version=1","--taxido.earnings.sandbox.activation-reference=CONTROLLED_DUAL_APK_ONLY");
-        this.provider=provider;
         // Delivery also has a database switch that is off by default.
         if("yes".equals(System.getenv("TAXIDO_REALTIME_FIXTURE")))env.sql.update("UPDATE taxido.realtime_policy SET enabled=true");
         // Rides are A to B only (no stops): one 2 km leg keeps the fixture fare, commission and earning figures the original two 1 km legs produced.
@@ -235,9 +221,6 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
                     firstReadAfterOnlineMillis=(System.nanoTime()-onlineAtNanos)/1_000_000;
                 if(ridePut && response.statusCode()==200)acceptedRidePuts.incrementAndGet();
                 if(dispatchPut && response.statusCode()==200)acceptedDispatchPuts.incrementAndGet();
-                if(pushDemo && port==18140 && method.equals("GET") && response.statusCode()==404 &&
-                        path.matches("/api/v1/bookings/[0-9a-f-]{36}"))
-                    unownedPushReads.add(UUID.fromString(path.substring("/api/v1/bookings/".length())));
                 if(cancel)cancelStatus.set(response.statusCode());if(accept)acceptStatus.set(response.statusCode());
                 for(String name:List.of("Content-Type","Cache-Control"))response.headers().firstValue(name).ifPresent(value->exchange.getResponseHeaders().set(name,value));
                 exchange.sendResponseHeaders(response.statusCode(),response.statusCode()==204?-1:response.body().length);
@@ -250,59 +233,6 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
         if(recovery && Set.of("/c/demo09/fail-me","/c/demo09/rate-limit-me").contains(path)) {
             require(offlineMe.compareAndSet(0,path.endsWith("/fail-me")?503:429));
             return Map.of("armed",true);
-        }
-        if(pushDemo && path.startsWith("/c/demo08/unowned-read/")) {
-            UUID id=UUID.fromString(path.substring("/c/demo08/unowned-read/".length()));
-            await(()->unownedPushReads.contains(id));
-            evidence.put("demo08UnownedOwnerGet404",true);
-            return Map.of("verified",true);
-        }
-        if(pushDemo && path.equals("/c/demo08/customer-ready")) {
-            await(()->count("mobile_device_registration","driver_id IS NULL AND application_id='eu.taxido.customer.debug' AND revoked_at IS NULL AND notifications_enabled AND account_id=?",customerAccount)==1);
-            evidence.put("demo08CustomerNativeRegistration",true);
-            return Map.of("registered",true);
-        }
-        if(pushDemo && path.equals("/c/demo08/binding")) {
-            var rows=env.sql.queryForList("""
-                    SELECT generation,account_id=? AS original,notifications_enabled
-                    FROM taxido.mobile_device_registration
-                    WHERE application_id='eu.taxido.customer.debug' AND revoked_at IS NULL
-                    """,customerAccount);
-            require(rows.size()<=1);
-            if(rows.isEmpty()) return Map.of("active",false);
-            var binding=rows.getFirst();
-            return Map.of("active",true,"generation",binding.get("generation"),"original",binding.get("original"),
-                    "allowed",binding.get("notifications_enabled"));
-        }
-        if(pushDemo && path.equals("/c/demo08/withdrawal")) {
-            require(raceBooking!=null);
-            UUID offer=env.sql.queryForObject("SELECT id FROM taxido.dispatch_offer WHERE booking_id=? AND driver_id=?",UUID.class,raceBooking,driver.id());
-            var before=awaitPushPayload("offerId",offer,"OFFER_AVAILABLE");
-            var withdrawn=awaitPushPayload("offerId",offer,"OFFER_UNAVAILABLE");
-            await(()->env.sql.queryForObject("""
-                    SELECT count(*) FROM taxido.push_delivery d JOIN taxido.push_event e ON e.id=d.event_id
-                    WHERE e.offer_id=? AND e.event_type='OFFER_UNAVAILABLE' AND d.status='ACCEPTED'
-                    """,Integer.class,offer)==1);
-            evidence.put("demo08ProviderAcceptedOFFER_UNAVAILABLE",true);
-            return Map.of("before",before,"withdrawn",withdrawn);
-        }
-        if(pushDemo && path.startsWith("/c/demo08/payload/")) {
-            var parts=path.substring("/c/demo08/payload/".length()).split("/");
-            var type=eu.taxido.backend.notifications.application.PushEventType.valueOf(parts[0]);
-            UUID booking=UUID.fromString(parts[1]);
-            require(booking.equals(first) || booking.equals(raceBooking));
-            if(type==eu.taxido.backend.notifications.application.PushEventType.VOIDED && booking.equals(raceBooking))
-                verifyPayment(booking,"VOIDED","VOID");
-            var app=type.customer()?"eu.taxido.customer.debug":"eu.taxido.mobile.debug";
-            var payload=awaitPushPayload("bookingId",booking,type.name());
-            require(payload.get("applicationId").asString().equals(app));
-            await(()->env.sql.queryForObject("""
-                    SELECT count(*) FROM taxido.push_delivery d JOIN taxido.push_event e ON e.id=d.event_id
-                    JOIN taxido.mobile_device_registration r ON r.id=d.registration_id
-                    WHERE e.booking_id=? AND e.event_type=? AND r.application_id=? AND d.status='ACCEPTED'
-                    """,Integer.class,booking,type.name(),app)==1);
-            evidence.put("demo08ProviderAccepted"+type.name(),true);
-            return Map.of("payload",payload);
         }
         if(series && path.startsWith("/c/series/"))return seriesOperation(path.substring("/c/series/".length()));
         if(termination && path.startsWith("/c/termination/"))return terminationOperation(path.substring("/c/termination/".length()));
@@ -348,8 +278,8 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
                 Map.entry("historyPending",historyPending),Map.entry("historyCaptured",historyCaptured),Map.entry("historySecond",historySecond),
                 Map.entry("offerExitVerified",verifiedOfferExit!=null));
             case "/c/ready" -> {
-                require(locationUploads.get()>0 && count("mobile_device_registration","driver_id=? AND revoked_at IS NULL AND notifications_enabled",driver.id())==1);
-                ready=true;evidence.put("realMd02GpsAndRegistration",true);yield Map.of("verified",true);
+                require(locationUploads.get()>0);
+                ready=true;evidence.put("realMd02Gps",true);yield Map.of("verified",true);
             }
             case "/c/gps/feed" -> Map.of("feed",gpsFeed);
             case "/c/gps/pause" -> {gpsFeed="HOLD";yield Map.of("paused",true);}
@@ -390,11 +320,9 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
                     "customerCancelled",true,"terminalExits",2,"reservations",0));
                 yield Map.of("verified",true);
             }
-            case "/c/push" -> {
+            case "/c/offer" -> {
                 UUID offer=offered(current);
-                await(()->provider.requests.stream().anyMatch(r->r.get("message").get("data").path("offerId").asString().equals(offer.toString())));
-                var payload=provider.requests.stream().filter(r->r.get("message").get("data").path("offerId").asString().equals(offer.toString())).findFirst().orElseThrow().get("message").get("data");
-                evidence.put("realAd03SystemOfferAndLocalFcmOutbox",true);yield Map.of("payload",payload,"bookingId",current);
+                evidence.put("realAd03SystemOffer",true);yield Map.of("offerId",offer,"bookingId",current);
             }
             case "/c/assert-main" -> {
                 require(observed.containsAll(List.of("SEARCHING","ASSIGNED","ARRIVED","IN_PROGRESS","COMPLETED")));
@@ -407,7 +335,6 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
                 for(String op:List.of("CREATE","ASSIGN","ARRIVE","START","COMPLETE"))require(count("booking_transition_audit","booking_id=? AND operation=?",first,op)==1);
                 require(quoteSnapshot.equals(env.sql.queryForObject("SELECT to_jsonb(q)::text FROM taxido.pricing_quote q JOIN taxido.booking b ON b.quote_id=q.id WHERE b.id=?",String.class,first)));
                 require(posted(first,"arrive")==1 && posted(first,"start")==1 && posted(first,"complete")==1 && offerPosts.get()==1);
-                require(env.sql.queryForObject("SELECT count(*) FROM taxido.push_delivery d JOIN taxido.push_event e ON e.id=d.event_id JOIN taxido.dispatch_offer o ON o.id=e.offer_id WHERE o.booking_id=? AND d.status='ACCEPTED'",Integer.class,first)==1);
                 evidence.put("mainSingleBookingReceiptSystemOfferAcceptedAuditAndReservationRelease",true);
                 evidence.put("customerObservedAllFiveServerStates",true);yield Map.of("verified",true);
             }
@@ -541,13 +468,6 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
             case "/c/main-booking" -> Map.of("bookingId",first);
             default -> super.operation(path);
         };
-    }
-    private tools.jackson.databind.JsonNode awaitPushPayload(String subject,UUID id,String type) throws Exception {
-        java.util.function.Supplier<Optional<tools.jackson.databind.JsonNode>> lookup=()->provider.requests.stream()
-                .map(r->r.get("message").get("data")).filter(data->type.equals(data.path("eventType").asString())
-                        && id.toString().equals(data.path(subject).asString())).findFirst();
-        await(()->lookup.get().isPresent());
-        return lookup.get().orElseThrow();
     }
     private Object terminationOperation(String step) throws Exception {
         if(step.startsWith("adopt/")) {
@@ -867,7 +787,7 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
         other.client().call("PUT","/drivers/me/location",Map.of("latitude",48.13,"longitude",17.13,
                 "accuracyMeters",10,"observedAt",Instant.now()),200);
     }
-    @Override public void close() {customerRelay.stop(0);driverRelay.stop(0);super.close();provider.close();}
+    @Override public void close() {customerRelay.stop(0);driverRelay.stop(0);super.close();}
     public static void main(String[] args) throws Exception {
         if(!"yes".equals(System.getenv("TAXIDO_I25_C_FIXTURE")) || !"yes".equals(System.getenv("TAXIDO_D1_TECH")))throw new IllegalStateException("Explicit isolated I25-C opt-in required");
         require(!("yes".equals(System.getenv("TAXIDO_I25_C_ACCEPT_FIRST")) && "yes".equals(System.getenv("TAXIDO_I25_C_CANCEL_FIRST"))));
@@ -883,7 +803,7 @@ final class AndroidCrossAppFixture extends AndroidActiveRideDeviceFixture {
             fixture.stop.await(90,TimeUnit.MINUTES);
             require(fixture.env.sql.queryForList(
                     "SELECT version::int FROM taxido.flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY version::int",
-                    Integer.class).equals(java.util.stream.IntStream.rangeClosed(1,77).filter(v->v!=76).boxed().toList()));
+                    Integer.class).equals(java.util.stream.IntStream.rangeClosed(1,77).boxed().toList()));
             fixture.evidence.put("runtimeTaxidoApp",true);fixture.evidence.put("flywayV1ThroughV77",true);fixture.evidence.put("liveProviderCalls",0);
             Files.writeString(folder.resolve("server-results.json"),fixture.env.mapper.writeValueAsString(fixture.evidence));
         } finally {Files.deleteIfExists(manifest);}

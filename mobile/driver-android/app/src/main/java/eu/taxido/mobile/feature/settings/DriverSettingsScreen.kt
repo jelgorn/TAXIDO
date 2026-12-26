@@ -39,7 +39,7 @@ fun DriverSettingsScreen(state: DriverState, location: LocationState, service: S
             onDisclosure?.let { DriverTextButton("Upraviť nastavenie zdieľania", it) }
             if (state.profile?.online == true && state.canChangePresence()) onOffline?.let { DriverTextButton("Prejsť OFFLINE", it) }
         }
-        DriverPanel { DriverHeading("Upozornenia na ponuky",18); notifications() }
+        DriverPanel { DriverHeading("Upozornenia",18); notifications() }
         DriverTextButton("Overiť prihlásenie",onRevalidate,Modifier.fillMaxWidth(),DriverStyle.accent)
     }
 }

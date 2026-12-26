@@ -75,7 +75,7 @@ ostať čitateľná. Sekcie dostávajú nameranú výšku panela ako spodný ods
 - Nástup je kruh s bodom, cieľ špendlík, medzi nimi prerušovaná neutrálna linka; rozlíšiteľné aj bez farby. Na mape
   je špendlík ukotvený hrotom. Porovnané varianty: A kruh + špendlík (použitý), B kruh + štvorec, C kruh + vlajka.
   Driver história a detail značky nemajú, lebo API nevracia adresy.
-- Názvy kategórií: Economy, Business, First Class, XXL. Serverové enumy sú `ECONOMY`, `BUSINESS`, `FIRST_CLASS`, `XXL`.
+- Názvy kategórií: Economy, Business, First Class, XXL. Server používa `ECONOMY`, `BUSINESS`, `FIRST_CLASS`, `XXL`; iné kategórie neexistujú.
 - Launcher: Customer biele auto na čiernej, Driver postavička so šiltovkou na žltej (dodané vlastníkom).
   Splash je jedno žmurknutie z dodaného videa na čiernom pozadí (Android 12+; staršie statický obrázok) a štart
   nezdržiava.

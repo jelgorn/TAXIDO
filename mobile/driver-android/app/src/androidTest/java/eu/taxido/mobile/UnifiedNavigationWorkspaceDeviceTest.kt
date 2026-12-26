@@ -59,7 +59,7 @@ class UnifiedNavigationWorkspaceDeviceTest {
             compose.activityRule.scenario.onActivity { activity ->
                 activity.setContent {
                     TaxidoTheme {
-                        DriverWorkspace(auth, api.identity, epoch, commands, engine, push = null) { modifier ->
+                        DriverWorkspace(auth, api.identity, epoch, commands, engine) { modifier ->
                             DriverText("Syntetický navigačný viewport", modifier = modifier)
                         }
                     }

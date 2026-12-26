@@ -37,7 +37,7 @@ FULL_SHA = re.compile(r"[a-f0-9]{40}")
 SHA256 = re.compile(r"[a-f0-9]{64}")
 VERSION = re.compile(r"[0-9]+(?:\.[0-9]+){0,3}(?:-SNAPSHOT)?")
 ANDROID_OFF_FLAGS = {
-    "customer": ("CUSTOMER_SSE_ENABLED", "CUSTOMER_TRACKING_SSE_ENABLED", "CONTROLLED_PUSH"),
+    "customer": ("CUSTOMER_SSE_ENABLED", "CUSTOMER_TRACKING_SSE_ENABLED"),
     "driver": ("DRIVER_SSE_ENABLED", "ADAPTIVE_GPS_ENABLED"),
 }
 HOSTED_CONTRACT_FILES = (
@@ -61,7 +61,6 @@ FLAGS = {
     "sandbox_earnings": "TAXIDO_EARNINGS_SANDBOX_ENABLED",
     "automatic_dispatch": "TAXIDO_DISPATCH_AUTOMATIC_ENABLED",
     "dispatch_worker": "TAXIDO_DISPATCH_WORKER_ENABLED",
-    "push_delivery": "TAXIDO_PUSH_ENABLED",
     "identity_delivery": "TAXIDO_IDENTITY_DELIVERY_ENABLED",
     "realtime_delivery": "TAXIDO_REALTIME_DELIVERY_ENABLED",
 }
@@ -315,7 +314,7 @@ def artifact_identity(component, archive_path, artifact, payload, expected_sourc
     if component == "backend":
         observed = jar_identity(payload)
         require(observed["migration_inventory"] == source_inventory(expected_source), "PACKAGED_FLYWAY_INVENTORY")
-        require(not origins or (len(observed["migration_inventory"]) == preflight.SCHEMA_VERSION
+        require(not origins or (len(observed["migration_inventory"]) == len(preflight.MIGRATIONS)
                                 and preflight.packaged_jar_valid(payload)),
                 "PACKAGED_FLYWAY_INVENTORY")
         pom = ElementTree.fromstring(source_file(expected_source, "backend/pom.xml"))
@@ -333,7 +332,7 @@ def artifact_identity(component, archive_path, artifact, payload, expected_sourc
             require(identity.get("api_origin") == origin, f"{code}_APK_ORIGIN")
             certificate = identity.get("signing_certificate_sha256", "")
             require(isinstance(certificate, str) and SHA256.fullmatch(certificate), f"{code}_APK_SIGNER")
-            expected.update(api_origin=origin, signing_certificate_sha256=certificate, fcm="OFF",
+            expected.update(api_origin=origin, signing_certificate_sha256=certificate,
                             google_sdk="OFF", gps="EXISTING_FGS" if component == "driver" else "DEVICE_LOCATION",
                             flags=dict.fromkeys(ANDROID_OFF_FLAGS[component], "OFF"))
             if component == "customer":
@@ -401,7 +400,7 @@ def closed_configuration(env_file, origins=None):
         "profile": PROFILE if env.get("SPRING_PROFILES_ACTIVE") == PROFILE else "INVALID",
         "provider_mode": "OFF" if all(flags[label] == "OFF" for label in (
             "payment_transport", "payment_worker", "checkout", "production_approval", "sandbox_earnings",
-            "push_delivery", "identity_delivery")) and statuses["GOPAY_SANDBOX_ONLY"] == "PASS" else "INVALID",
+            "identity_delivery")) and statuses["GOPAY_SANDBOX_ONLY"] == "PASS" else "INVALID",
         "provider_environment": env.get("TAXIDO_GOPAY_ENVIRONMENT") if env.get("TAXIDO_GOPAY_ENVIRONMENT")
         in {"SANDBOX", "PRODUCTION"} else "INVALID",
         "routing_mode": env.get("TAXIDO_ROUTING_PROVIDER") if env.get("TAXIDO_ROUTING_PROVIDER")

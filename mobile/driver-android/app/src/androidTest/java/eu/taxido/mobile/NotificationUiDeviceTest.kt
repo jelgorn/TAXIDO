@@ -1,5 +1,6 @@
 package eu.taxido.mobile
 
+import android.app.NotificationManager
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -10,7 +11,6 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
-import eu.taxido.mobile.app.TaxidoApplication
 import eu.taxido.mobile.core.ui.TaxidoTheme
 import eu.taxido.mobile.feature.notifications.NotificationSettings
 import org.junit.Rule
@@ -18,16 +18,16 @@ import org.junit.Test
 
 class NotificationUiDeviceTest {
     @get:Rule val compose = createComposeRule()
-    @Test fun darkModeAndLargeTextKeepPermissionPurposeAndUnavailableProviderTruthful() {
-        val push = (InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as TaxidoApplication).push!!
+    @Test fun darkModeAndLargeTextKeepPermissionPurposeTruthful() {
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
-                TaxidoTheme { Column(Modifier.verticalScroll(rememberScrollState())) { NotificationSettings(push) } }
+                TaxidoTheme { Column(Modifier.verticalScroll(rememberScrollState())) { NotificationSettings() } }
             }
         }
-        compose.onNodeWithText("Upozornenia na ponuky nie sú v tejto verzii dostupné.", substring = true).performScrollTo().assertIsDisplayed()
-        val permission = if (push.allowed()) "Systémové upozornenia sú povolené." else "Upozornenia sú v Androide vypnuté."
+        compose.onNodeWithText("Novú ponuku oznámi krátky zvuk", substring = true).performScrollTo().assertIsDisplayed()
+        val manager = InstrumentationRegistry.getInstrumentation().targetContext.getSystemService(NotificationManager::class.java)
+        val permission = if (manager.areNotificationsEnabled()) "Oznámenie o zdieľaní polohy je povolené." else "Oznámenie o zdieľaní polohy je v Androide vypnuté."
         compose.onNodeWithText(permission, substring = true).performScrollTo().assertIsDisplayed()
     }
 }

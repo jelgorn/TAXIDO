@@ -95,9 +95,6 @@ class AndroidActiveRideDeviceFixture implements AutoCloseable {
             if (path.endsWith("/location") && response.statusCode() == 200) locationUploads.incrementAndGet();
             if (method.equals("POST") && path.contains("/bookings/")) posts.computeIfAbsent(path, ignored -> new AtomicInteger()).incrementAndGet();
             String loss = drop.get();
-            if (loss.equals("device") && method.equals("DELETE") && path.contains("/devices/") && response.statusCode() == 200 && drop.compareAndSet(loss, "")) {
-                dropped.incrementAndGet(); exchange.close(); return;
-            }
             if (!loss.isEmpty() && method.equals("POST") && path.endsWith("/" + loss) && response.statusCode() == 200 && drop.compareAndSet(loss, "")) {
                 // The complete real Spring response has been received: its transaction has committed.
                 blockReads = !loss.equals("complete"); hideHistory = loss.equals("complete"); dropped.incrementAndGet(); exchange.close(); return;

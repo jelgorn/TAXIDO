@@ -40,18 +40,16 @@ public class DispatchService {
     private final eu.taxido.backend.dispatch.repository.AutomaticDispatchRepository coordination;
     private final AutomaticDispatchCoordination claims;
     private final AutomaticOrchestrationSettings orchestration;
-    private final eu.taxido.backend.notifications.application.PushEvents pushEvents;
     private final eu.taxido.backend.earnings.application.EarningsService earnings;
     private final GeographicDriverDiscovery geography;
     public DispatchService(DispatchRepository repository,BookingService bookings,DriverService drivers,VehicleService vehicles,
             IdentityAccountAccess accounts,DispatchPolicy policy,Clock clock,eu.taxido.backend.drivers.application.DriverLocationService locations,
             eu.taxido.backend.drivers.application.DriverLocationPolicy locationPolicy,AutomaticDispatchSettings automatic,io.micrometer.core.instrument.MeterRegistry metrics,
             eu.taxido.backend.dispatch.repository.AutomaticDispatchRepository coordination,AutomaticDispatchCoordination claims,AutomaticOrchestrationSettings orchestration,
-            eu.taxido.backend.notifications.application.PushEvents pushEvents,eu.taxido.backend.earnings.application.EarningsService earnings,GeographicDriverDiscovery geography) {
+            eu.taxido.backend.earnings.application.EarningsService earnings,GeographicDriverDiscovery geography) {
         this.repository=repository;this.bookings=bookings;this.drivers=drivers;this.vehicles=vehicles;this.accounts=accounts;this.policy=policy;this.clock=clock;
         this.locations=locations;this.locationPolicy=locationPolicy;this.automatic=automatic;this.metrics=metrics;
         this.coordination=coordination;this.claims=claims;this.orchestration=orchestration;
-        this.pushEvents=pushEvents;
         this.earnings=earnings;
         this.geography=geography;
     }
@@ -107,7 +105,6 @@ public class DispatchService {
         if(context.searchDeadline()==null || expiresAt.isAfter(context.searchDeadline())) throw conflict("BOOKING_NOT_READY","Insufficient response window.");
         var offer=new DispatchOffer(UUID.randomUUID(),bookingId,driverId,candidate.vehicleId(),candidate.assignmentId(),"OFFERED",now,expiresAt,null,null,null,context.vehicleCategory(),true);
         repository.insert(offer);
-        pushEvents.offerCreated(offer.id(),offer.driverId(),offer.expiresAt());
         repository.audit(offer,"OFFERED","OFFER_CREATED",now);
         if(!eta.current(now()) || !bookings.dispatchContext(bookingId).orElseThrow().ready()) throw stale();
         if(claim!=null) {
@@ -192,21 +189,6 @@ public class DispatchService {
     }
     public boolean ownsOffer(UUID id) {return repository.own(id,currentDriver()).isPresent();}
     public boolean ownsReadiness(UUID id) {return currentDriver().equals(id);}
-    /** Trusted send-time read. No locks, mutation, TTL extension or caller security impersonation. */
-    public boolean pushActionable(UUID offerId,UUID driverId,UUID accountId) {
-        if(!accounts.isActiveDriver(accountId)) return false;
-        var candidate=drivers.dispatchCandidate(driverId);
-        return accountId.equals(candidate.accountId()) && repository.own(offerId,driverId)
-                .filter(o->o.status().equals("OFFERED") && validity(o,offerNow(o),true)==null).isPresent();
-    }
-    public boolean pushUnavailable(UUID offer,UUID driver,UUID account) {
-        return account.equals(drivers.dispatchCandidate(driver).accountId()) && repository.own(offer,driver)
-                .filter(o->o.status().equals("REVOKED") || o.status().equals("EXPIRED")).isPresent();
-    }
-    public boolean pushReleased(UUID booking,UUID driver,UUID account,String status) {
-        return account.equals(drivers.dispatchCandidate(driver).accountId()) && repository.history(driver,booking)
-                .filter(r->("RIDE_"+status).equals(r.releaseReason()) && repository.acceptedReceipt(r)).isPresent();
-    }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public DriverBookingView activeBooking() {
         return activeBookingFor(currentDriver()).orElseThrow(() ->
@@ -268,7 +250,6 @@ public class DispatchService {
                 || !result.completedAt().equals(reservation.releasedAt()) || !repository.releaseConfirmed(reservation,actor,result.completedAt())) throw conflict("BOOKING_STATE_CONFLICT","Completion has no consistent release receipt.");
         if(!retry) {
             earnings.completed(id,driver,actor,reservation.vehicleId(),reservation.id(),reservation.acceptedOfferId());
-            pushEvents.driverRideReleased(id,driver,reservation.id(),true,result.completedAt());
         }
         return new CompletionView(id,"COMPLETED",result.arrivedAt(),result.startedAt(),result.completedAt(),driver,reservation.vehicleId(),true);
     }
@@ -336,7 +317,6 @@ public class DispatchService {
         if(!repository.releaseAborted(reservation,receipt.at())) throw conflict("CAPACITY_STATE_CONFLICT","Reservation could not be released.");
         repository.abortReleaseAudit(reservation,actor,receipt.at(),receipt.decision(),byDriver);
         coordination.terminal(reservation.bookingId(),"BOOKING_TERMINAL");
-        pushEvents.driverRideReleased(reservation.bookingId(),reservation.driverId(),reservation.id(),false,receipt.at());
     }
     private static byte[] sha256(String value) {
         try {return java.security.MessageDigest.getInstance("SHA-256").digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
@@ -461,7 +441,6 @@ public class DispatchService {
     private void close(DispatchOffer offer,String target,String reason,Instant now) {
         if(!offer.status().equals("OFFERED") || !repository.close(offer.id(),target,reason,now)) throw conflict("OFFER_STATE_CONFLICT","Offer state changed.");
         repository.audit(offer,target,reason,now);
-        if(target.equals("REVOKED") || target.equals("EXPIRED")) pushEvents.offerUnavailable(offer.id(),offer.driverId(),now);
     }
     private UUID currentDriver() {return drivers.me(accounts.requireAuthenticatedAccount()).driverId();}
     private String validity(DispatchOffer offer,Instant time,boolean requireFreshGps) {

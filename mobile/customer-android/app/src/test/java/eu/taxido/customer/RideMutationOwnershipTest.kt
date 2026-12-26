@@ -57,7 +57,7 @@ class RideMutationOwnershipTest {
             runCurrent()
 
             model.show(BookingScope.ACTIVE, c, true)
-            model.refreshFromPush(c)
+            model.refresh()
             runCurrent()
             assertEquals(c, model.state.value.id)
             assertNull(model.state.value.detail)
@@ -75,14 +75,14 @@ class RideMutationOwnershipTest {
         }
     } }
 
-    @Test fun foregroundAndPushBeforeReconciliationShareItsAuthoritativeSnapshot() = runTest { fixture {
+    @Test fun foregroundAndRefreshBeforeReconciliationShareItsAuthoritativeSnapshot() = runTest { fixture {
         val post = startCancel()
         val epoch = auth.state.value.epoch
         revalidateWhileHidden()
         repeat(3) {
             model.show(BookingScope.ACTIVE, a, false)
             model.show(BookingScope.ACTIVE, a, true)
-            model.refreshFromPush(a)
+            model.refresh()
         }
         runCurrent()
         assertEquals(calls(epoch, getA, cancelA), api.admissions)
@@ -93,13 +93,13 @@ class RideMutationOwnershipTest {
         assertEquals(BookingStatus.CANCELLED, model.state.value.detail?.status)
     } }
 
-    @Test fun pushesDuringReconciliationShareOneLaterRead() = runTest { fixture {
+    @Test fun refreshesDuringReconciliationShareOneLaterRead() = runTest { fixture {
         val reconciliation = CompletableDeferred<String>()
         val post = startCancel { if (api.admissions.count { it.request == getA } == 2) reconciliation.await() else detail(a, "CANCELLED") }
         val epoch = auth.state.value.epoch
         post.complete(detail(a, "CANCELLED"))
         runCurrent()
-        repeat(4) { model.refreshFromPush(a) }
+        repeat(4) { model.refresh() }
         runCurrent()
         assertEquals(calls(epoch, getA, cancelA, getA), api.admissions)
 
@@ -139,7 +139,7 @@ class RideMutationOwnershipTest {
         val reconciliation = CompletableDeferred<String>()
         val post = startCancel { reconciliation.await() }
         val epoch = auth.state.value.epoch
-        repeat(3) { model.refreshFromPush(a) }
+        repeat(3) { model.refresh() }
         post.complete(detail(a, "CANCELLED"))
         runCurrent()
         model.show(BookingScope.HISTORY, b, true)
@@ -162,7 +162,7 @@ class RideMutationOwnershipTest {
             detail(a, "CANCELLED")
         }
         val epoch = auth.state.value.epoch
-        model.refreshFromPush(a)
+        model.refresh()
         post.complete(detail(a, "CANCELLED"))
         runCurrent()
         val beforeBackoff = calls(epoch, getA, cancelA, getA, getA)
@@ -184,7 +184,7 @@ class RideMutationOwnershipTest {
         val epoch = auth.state.value.epoch
         model.show(BookingScope.HISTORY, b, true)
         model.show(BookingScope.ACTIVE, a, true)
-        model.refreshFromPush(a)
+        model.refresh()
         post.complete(detail(a, "CANCELLED"))
         runCurrent()
         assertEquals(calls(epoch, getA, cancelA, getA, getA), api.admissions)
@@ -200,7 +200,7 @@ class RideMutationOwnershipTest {
     @Test fun logoutBeforeCancelledCommandCleanupDiscardsQueuedRefresh() = runTest { fixture {
         val post = startCancel()
         val epoch = auth.state.value.epoch
-        model.refreshFromPush(a)
+        model.refresh()
         post.completeExceptionally(CancellationException("synthetic transport cancellation"))
         auth.logout()
         assertTrue(auth.state.value.epoch > epoch)
@@ -215,7 +215,7 @@ class RideMutationOwnershipTest {
         val epoch = auth.state.value.epoch
         post.complete(detail(a, "CANCELLED"))
         runCurrent()
-        model.refreshFromPush(a)
+        model.refresh()
         owner.clear()
         val cleared = model.state.value
         reconciliation.complete(detail(a, "CANCELLED"))
@@ -230,7 +230,7 @@ class RideMutationOwnershipTest {
         model.show(BookingScope.ACTIVE, a, true)
         val destroy = launch(UnconfinedTestDispatcher(testScheduler)) {
             model.state.first { it.cancelling }
-            model.refreshFromPush(a)
+            model.refresh()
             owner.clear()
         }
         model.cancel()

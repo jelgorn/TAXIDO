@@ -104,7 +104,7 @@ try {
         Adb @('shell','pm','clear','eu.taxido.mobile.debug') | Out-Null
     } else {
         $completed = Control '/evidence'
-        foreach ($key in @('lockedScreenNewHttpReceiptFreshSingleRecord','lockedSchedulerPushContractExplicitAccept','androidArriveStartCompleteNoAutoRestart','stopNoFurtherPutNaturalExpiryNoSystemOffer')) {
+        foreach ($key in @('lockedScreenNewHttpReceiptFreshSingleRecord','lockedSchedulerOfferExplicitAccept','androidArriveStartCompleteNoAutoRestart','stopNoFurtherPutNaturalExpiryNoSystemOffer')) {
             if ($completed.$key -ne 'PASS') { throw 'SystemStopsOnly requires the completed main gate on this same live fixture' }
         }
         Adb @('shell','am','force-stop','eu.taxido.mobile.debug') | Out-Null
@@ -177,10 +177,10 @@ try {
     Instrument 'afterActualProcessDeathNoGpsRestart' 'md02Recovery' 'device-revoke.log'
     $log = $mainLog + $beforeRebootLog + ((Adb @('logcat','-d')) -join "`n")
     if ($log.Contains($fixture.password) -or $log.Contains($fixture.controlKey) -or
-        $log -match '"(accessToken|refreshToken|firebaseInstallationId)"\s*:|Bearer\s+[A-Za-z0-9_-]{43}\b|Synthetic I22[AB]|\+42190000002[12]|(?<![\d.])(48\.1234|48\.1235|17\.1234|17\.1235)\d*') {
+        $log -match '"(accessToken|refreshToken)"\s*:|Bearer\s+[A-Za-z0-9_-]{43}\b|Synthetic I22[AB]|\+42190000002[12]|(?<![\d.])(48\.1234|48\.1235|17\.1234|17\.1235)\d*') {
         throw 'MD02 credentials/customer/GPS/routing log gate failed (content redacted)'
     }
-    @{status='PASS';mainTests=1;processDeath='PASS';taskManagerStop='PASS';abruptKill='PASS';reboot='PASS';permissionRevoke='PASS';logs='PASS';api=37;liveFirebase='NEOVERENE';physicalOEM='NEOVERENE'} |
+    @{status='PASS';mainTests=1;processDeath='PASS';taskManagerStop='PASS';abruptKill='PASS';reboot='PASS';permissionRevoke='PASS';logs='PASS';api=37;physicalOEM='NEOVERENE'} |
         ConvertTo-Json | Set-Content (Join-Path $output 'device-gate-results.json')
 } finally {
     if ($gpsJob) { Stop-Job $gpsJob; Remove-Job $gpsJob }

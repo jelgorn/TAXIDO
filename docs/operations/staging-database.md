@@ -61,7 +61,7 @@
    prežiť reštart s perzistentnými dátami. Priprav výlučne syntetický ADMIN, Customer a dvojicu
    Driver účtov, vozidiel a assignmentov. Heslá, tokeny ani raw diagnostika nepatria do evidencie.
 8. Pred booking admission nech #82 schváli EUR hodnoty, publikuje úplný verziovaný cenník
-   Economy/Business/First Class/XXL a zvolí sandbox commission policy 2 (5 %). Google aktivuj až po
+   Economy/Business/First Class/XXL a zvolí sandbox commission policy 1 (10 %). Google aktivuj až po
    #7/#69, schválení provenance. GoPay Sandbox aktivuj až po schválení
    merchant/v3, callback ingressu, finančných limitov, selectoru, okna a recovery podľa
    [GoPay runbooku](gopay-sandbox.md). Hostové, finančné a fyzické výsledky eviduj v #66/#83/#41.

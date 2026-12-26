@@ -22,12 +22,12 @@ fun endpoint(name: String, defaultValue: String = ""): String {
     require(value.none { it == '"' || it == '\\' || it.isISOControl() }) { "Invalid base URL" }
     return "\"$value\""
 }
-// Automated test tasks must never carry a live Navigation key; they run through test.ps1 with -Ptaxido.synthetic=true.
-val automatedTestRequested = gradle.startParameter.taskNames.any { Regex("(?i)unittest|androidtest|^connected").containsMatchIn(it) }
-// Support is e-mail only; an unset address hides the contact action instead of inventing one.
-val supportEmail = providers.gradleProperty("taxido.support.email").orNull.orEmpty().trim().also {
+// Support is e-mail only. The address is in gradle.properties; a build without one hides the contact action.
+val supportEmail = providers.gradleProperty("taxido.support.email").getOrElse("").trim().also {
     require(it.isEmpty() || it.matches(Regex("[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"))) { "Invalid support e-mail" }
 }
+// Automated test tasks must never carry a live Navigation key; they run through test.ps1 with -Ptaxido.synthetic=true.
+val automatedTestRequested = gradle.startParameter.taskNames.any { Regex("(?i)unittest|androidtest|^connected").containsMatchIn(it) }
 val driverMapResources = providers.gradleProperty("taxido.uat.driverMapResources").orNull?.takeUnless { synthetic }?.let { path ->
     file(path).also {
         require(it.resolve("raw/driver_demo_certificate.pem").isFile &&
@@ -42,10 +42,10 @@ android {
     buildToolsVersion = "36.0.0"
     defaultConfig {
         buildConfigField("boolean", "DRIVER_SSE_ENABLED", "false")
-        buildConfigField("String", "SUPPORT_EMAIL", "\"$supportEmail\"")
         // Synthetic test builds never call a geocoder.
         buildConfigField("boolean", "PLACE_NAMES", (!synthetic).toString())
         buildConfigField("boolean", "ADAPTIVE_GPS_ENABLED", "false")
+        buildConfigField("String", "SUPPORT_EMAIL", "\"$supportEmail\"")
         applicationId = "eu.taxido.mobile"
         minSdk = 26
         targetSdk = 37
@@ -73,8 +73,6 @@ android {
             manifestPlaceholders["navigationApiKey"] = if (synthetic || driverMapResources != null) "" else local.getProperty("taxido.debug.navigation.apiKey", "")
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.debug.baseUrl"))
             buildConfigField("String", "WEB_BASE_URL", endpoint("taxido.debug.webUrl"))
-            for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))
-                buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.debug.firebase.$key", if (key == "environment") "test" else ""))
         }
         release {
             buildConfigField("boolean", "LOCAL_MEASUREMENT", "false")
@@ -85,8 +83,6 @@ android {
             manifestPlaceholders["navigationApiKey"] = local.getProperty("taxido.release.navigation.apiKey", "")
             buildConfigField("String", "API_BASE_URL", endpoint("taxido.release.baseUrl"))
             buildConfigField("String", "WEB_BASE_URL", endpoint("taxido.release.webUrl"))
-            for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))
-                buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.release.firebase.$key"))
             // Unsigned output; signing material is supplied outside this repository.
             isMinifyEnabled = true
             isShrinkResources = true
@@ -148,7 +144,6 @@ dependencies {
     coreLibraryDesugaring(libs.desugar)
     implementation(libs.google.navigation)
     implementation(libs.play.services.location)
-    implementation(libs.firebase.messaging)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
     implementation(libs.activity.compose)

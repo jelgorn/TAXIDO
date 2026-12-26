@@ -172,7 +172,8 @@ class RideTrackingTest {
             h.advance(30); advanceTimeBy(29_000); runCurrent()
             h.active = false; h.failure = failure; h.emit(); runCurrent()
             assertFalse(shift.location.rideState.value.active); assertNull(shift.location.rideState.value.receipt)
-            assertTrue(h.paths.all { it.endsWith("/location") || it.endsWith("/readiness") }); shift.close()
+            // The ended ride makes the running shift wait for offers again.
+            assertTrue(h.paths.all { it.endsWith("/location") || it.endsWith("/readiness") || it.endsWith("/offers") }); shift.close()
         }
     }
     @Test fun forbiddenPermissionAndAccountChangeStop() = runTest {

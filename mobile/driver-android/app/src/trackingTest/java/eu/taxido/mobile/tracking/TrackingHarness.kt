@@ -82,6 +82,7 @@ class TrackingHarness(storageDispatcher: CoroutineDispatcher = Dispatchers.IO) {
                         """{"profile":$profile,"activeVehicle":$readinessVehicle,"activeBooking":${if (active) ride else "null"}}"""
                     }
                     path.endsWith("/active-booking") -> if (active) ride else throw AuthException(Failure.NOT_FOUND)
+                    path.endsWith("/offers") -> """{"items":[],"page":0,"size":20,"hasNext":false}"""
                     else -> profile
                 }
             }

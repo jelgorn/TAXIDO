@@ -58,7 +58,7 @@ class CandidateTest(unittest.TestCase):
             with zipfile.ZipFile(payload, "w") as archive:
                 archive.writestr("META-INF/MANIFEST.MF", "Start-Class: eu.taxido.backend.TaxidoApplication\r\n"
                                  f"Implementation-Version: {self.backend_version}\r\n")
-                for library in ("postgresql", "google-auth-library-oauth2-http", "spring-boot-mail"):
+                for library in ("postgresql", "spring-boot-mail"):
                     archive.writestr(f"BOOT-INF/lib/{library}-1.jar", b"fixture")
                 for name in ("TaxidoApplication", "payments/infrastructure/GoPayPaymentGateway",
                              "dispatch/infrastructure/GoogleRouteMatrixEtaProvider"):
@@ -71,7 +71,7 @@ class CandidateTest(unittest.TestCase):
                         "version_code": 1, "environment": "CLOSED_STAGING", "providers": "OFF"}
             if self.origins:
                 identity.update(environment=c.HOSTED_ENVIRONMENT, api_origin=self.origins["android"],
-                                signing_certificate_sha256="b" * 64, fcm="OFF", google_sdk="OFF",
+                                signing_certificate_sha256="b" * 64, google_sdk="OFF",
                                 gps="EXISTING_FGS" if component == "driver" else "DEVICE_LOCATION",
                                 flags=dict.fromkeys(c.ANDROID_OFF_FLAGS[component], "OFF"))
                 if component == "customer":
@@ -152,7 +152,7 @@ class CandidateTest(unittest.TestCase):
         self.assertEqual((2, c.HOSTED_RUNNER), (manifest["schema_version"], manifest["runner_contract"]))
         self.assertEqual(self.source, manifest["build_provenance"]["checkout_sha"])
         self.assertEqual("OFF", manifest["runtime_requirements"]["delivery"])
-        self.assertEqual(75, manifest["runtime_requirements"]["schema_version"])
+        self.assertEqual(77, manifest["runtime_requirements"]["schema_version"])
         self.assertIn("backend/pom.xml", manifest["runtime_requirements"]["configuration_files"])
         self.assertEqual(self.origins["android"], manifest["artifacts"]["driver"]["identity"]["api_origin"])
         self.assertEqual("b" * 64, manifest["artifacts"]["customer"]["identity"]["signing_certificate_sha256"])

@@ -188,7 +188,7 @@ class CustomerDispatchDriverHttpLifecycleIntegrationTest {
 
     /** Turns the finished XXL ride back into genuine pre-V77 XX7 rows and runs the V77 script over them. */
     private void renamesStoredXx7Rows(FullRideTestEnvironment env) throws Exception {
-        String rename=java.nio.file.Files.readString(java.nio.file.Path.of("src/main/resources/db/migration/V77__rename_vehicle_category_xx7_to_xxl.sql"));
+        String rename=java.nio.file.Files.readString(java.nio.file.Path.of("src/main/resources/db/migration/V77__rename_xxl_vehicle_category.sql"));
         String reverse=rename.replace("XX7","{old}").replace("XXL","XX7").replace("{old}","XXL");
         String snapshotCheck="ALTER TABLE taxido.dispatch_ride_snapshot DROP CONSTRAINT dispatch_ride_snapshot_category_check";
         var before=storedRows(env);

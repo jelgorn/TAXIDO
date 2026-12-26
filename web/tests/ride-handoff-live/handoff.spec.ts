@@ -31,7 +31,7 @@ async function calculate(page: Page) {
   await page.getByRole("button", { name: "Overiť aktuálnu cenu", exact: true }).dblclick(); const response = await reply;
   expect(response.status()).toBe(201); expect(response.headers()["cache-control"]).toContain("no-store");
   const headers = await response.request().allHeaders(); expect(headers.cookie).toContain("__Host-TAXIDO_SESSION"); expect(headers["x-xsrf-token"]).toBeTruthy(); expect(headers.authorization).toBeUndefined();
-  expect(response.request().postDataJSON()).toEqual({ pickup: { latitude: 48.1, longitude: 17.1 }, dropoff: { latitude: 48.2, longitude: 17.2 }, stops: [], serviceType: "TAXI", vehicleCategory: "ECONOMY", labels: [0,1].map(() => ({name:null,formattedAddress:null,placeId:null,source:"GPS"})) });
+  expect(response.request().postDataJSON()).toEqual({ pickup: { latitude: 48.1, longitude: 17.1 }, dropoff: { latitude: 48.2, longitude: 17.2 }, serviceType: "TAXI", vehicleCategory: "ECONOMY", labels: [0,1].map(() => ({name:null,formattedAddress:null,placeId:null,source:"GPS"})) });
   return response.json();
 }
 test.beforeEach(async ({ page }) => {

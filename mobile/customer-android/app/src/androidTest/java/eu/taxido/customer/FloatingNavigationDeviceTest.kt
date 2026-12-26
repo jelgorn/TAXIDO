@@ -102,7 +102,7 @@ class FloatingNavigationDeviceTest {
         val expected=mapOf(CustomerDestination.HOME to CustomerDestination.HOME,CustomerDestination.ACTIVE_BOOKINGS to rides,
             CustomerDestination.BOOKING_HISTORY to rides,CustomerDestination.ACCOUNT to CustomerDestination.ACCOUNT,
             CustomerDestination.PROFILE to null,CustomerDestination.SETTINGS to null,
-            CustomerDestination.SUPPORT to null,CustomerDestination.NOTIFICATIONS to null,
+            CustomerDestination.SUPPORT to null,
             CustomerDestination.ROUTE to null,CustomerDestination.BOOKING_CONFIRMATION to null,CustomerDestination.BOOKING_DETAIL to null)
         for(destination in CustomerDestination.entries) {
             assertTrue("$destination",destination in expected)
@@ -114,7 +114,7 @@ class FloatingNavigationDeviceTest {
     }
     @Test fun pillLeavesOnSubsectionsAndReturnsWithTheirSection() {
         open()
-        for(page in listOf(CustomerDestination.PROFILE,CustomerDestination.SETTINGS,CustomerDestination.NOTIFICATIONS,CustomerDestination.SUPPORT)) {
+        for(page in listOf(CustomerDestination.PROFILE,CustomerDestination.SETTINGS,CustomerDestination.SUPPORT)) {
             compose.runOnIdle { shell.open(page) };compose.onAllNodes(isSelectable()).assertCountEquals(0)
             compose.runOnIdle { assertTrue(shell.back()) };tab("Účet").assertIsDisplayed().assertIsSelected()
         }

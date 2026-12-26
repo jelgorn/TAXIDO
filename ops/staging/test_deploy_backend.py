@@ -46,7 +46,7 @@ class DeployBackendTest(unittest.TestCase):
     def write_fixture(self, path, label, last_sql='select 1;', version=deploy.SCHEMA_VERSION):
         with zipfile.ZipFile(path, 'w') as archive:
             archive.writestr('fixture-application', label)
-            for n in range(1, version + 1):
+            for n in (v for v in deploy.MIGRATIONS if v <= version):
                 archive.writestr(f'BOOT-INF/classes/db/migration/V{n}__fixture.sql', last_sql if n == version else 'select 1;')
             archive.writestr('BOOT-INF/classes/db/migration/../../outside.sql', 'skip')
 
@@ -66,7 +66,7 @@ class DeployBackendTest(unittest.TestCase):
                          ['drain', 'validate_database', 'run', 'drain', 'validate_database', 'run', 'healthy'])
         self.calls.drain.assert_called_with(stopped=True)
         migrations = self.work / 'src/main/resources/db/migration'
-        self.assertEqual(len(list(migrations.iterdir())), deploy.SCHEMA_VERSION)
+        self.assertEqual(len(list(migrations.iterdir())), len(deploy.MIGRATIONS))
         self.assertFalse((migrations.parent.parent / 'outside.sql').exists())
 
     def test_bad_approval_or_preflight_leaves_service_and_jar_in_place(self):

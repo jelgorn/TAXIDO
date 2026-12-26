@@ -844,22 +844,6 @@ class AuthRepositoryTest {
         assertEquals(SessionStatus.AUTHENTICATED, restarted.state.value.status)
     }
 
-    @Test fun failedDeviceRevocationCannotSkipRefreshLogoutOrMasqueradeAsItsRejection() = runTest {
-        for (failure in listOf(Failure.NETWORK, Failure.UNAUTHORIZED)) {
-            val api = Api()
-            val store = MemoryStore()
-            val auth = AuthRepository(api, store)
-            auth.login(identity.email, "test")
-            auth.revokeDevice = { _, _ -> throw AuthException(failure) }
-            auth.logout()
-            assertEquals(1, api.logoutCalls)
-            assertNull(store.value)
-            assertEquals(SessionStatus.LOGOUT_UNCONFIRMED, auth.state.value.status)
-            assertEquals(failure, auth.state.value.failure)
-            assertNull(auth.state.value.logoutResult)
-        }
-    }
-
     @Test fun logoutDuringInFlightRefreshRevokesTheOriginalFamilyWithoutRestoringIdentity() = runTest {
         val api = Api()
         val store = MemoryStore()
@@ -998,33 +982,30 @@ class AuthRepositoryTest {
     }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    @Test fun cancelledLogoutRemoteDeadlinesStillAttemptRefreshRevocation() = runTest {
-        for (deviceTimeout in listOf(false, true)) {
-            val fixture = EncryptedFixture()
-            val api = Api()
-            val auth = AuthRepository(api, fixture.store())
-            auth.login(identity.email, "test")
-            if (deviceTimeout) auth.revokeDevice = { _, _ -> awaitCancellation() }
-            else api.onLogout = { awaitCancellation() }
-            val owner = Job()
-            val logout = CoroutineScope(owner + StandardTestDispatcher(testScheduler)).launch { auth.logout() }
-            testScheduler.runCurrent()
-            owner.cancel()
-            testScheduler.advanceTimeBy(29_999)
-            assertFalse(logout.isCompleted)
-            testScheduler.advanceTimeBy(1)
-            testScheduler.runCurrent()
-            logout.join()
-            assertEquals(1, api.logoutCalls)
-            assertEquals(SessionStatus.LOGOUT_UNCONFIRMED, auth.state.value.status)
-            assertEquals(Failure.NETWORK, auth.state.value.failure)
-            assertNull(auth.state.value.logoutResult)
-            assertNull(auth.state.value.identity)
-            val restarted = AuthRepository(api, fixture.store())
-            restarted.bootstrap()
-            assertEquals(0, api.refreshes)
-            assertNull(restarted.state.value.identity)
-        }
+    @Test fun cancelledLogoutRemoteDeadlineStillAttemptsRefreshRevocation() = runTest {
+        val fixture = EncryptedFixture()
+        val api = Api()
+        val auth = AuthRepository(api, fixture.store())
+        auth.login(identity.email, "test")
+        api.onLogout = { awaitCancellation() }
+        val owner = Job()
+        val logout = CoroutineScope(owner + StandardTestDispatcher(testScheduler)).launch { auth.logout() }
+        testScheduler.runCurrent()
+        owner.cancel()
+        testScheduler.advanceTimeBy(29_999)
+        assertFalse(logout.isCompleted)
+        testScheduler.advanceTimeBy(1)
+        testScheduler.runCurrent()
+        logout.join()
+        assertEquals(1, api.logoutCalls)
+        assertEquals(SessionStatus.LOGOUT_UNCONFIRMED, auth.state.value.status)
+        assertEquals(Failure.NETWORK, auth.state.value.failure)
+        assertNull(auth.state.value.logoutResult)
+        assertNull(auth.state.value.identity)
+        val restarted = AuthRepository(api, fixture.store())
+        restarted.bootstrap()
+        assertEquals(0, api.refreshes)
+        assertNull(restarted.state.value.identity)
     }
 
     @Test fun cancelledLogoutFallbacksKeepAliasIsolationAndExplicitTotalFailureLimit() = runTest {
@@ -1096,15 +1077,5 @@ class AuthRepositoryTest {
             assertEquals(0, api.refreshes)
             assertEquals(SessionStatus.ANONYMOUS, restarted.state.value.status)
         } finally { models.clear(); Dispatchers.resetMain() }
-    }
-
-    @Test fun deviceRevocationRunsAfterDurableLogoutMarkerAndBeforeRefreshLogout() = runTest {
-        val api = Api(); val store = MemoryStore(); val repo = AuthRepository(api, store); repo.login(identity.email, "password")
-        var revoked = false
-        repo.revokeDevice = { access, epoch ->
-            assertEquals(Recovery.LOGOUT_PENDING, store.value!!.recovery); assertEquals(0, api.logoutCalls)
-            assertEquals(tokens().access, access); assertEquals(repo.state.value.epoch, epoch); revoked = true
-        }
-        repo.logout(); assertTrue(revoked); assertEquals(1, api.logoutCalls)
     }
 }

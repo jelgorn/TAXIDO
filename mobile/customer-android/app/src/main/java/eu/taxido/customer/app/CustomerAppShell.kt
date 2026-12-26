@@ -147,7 +147,7 @@ fun CustomerAppShell(
                         CustomerDestination.ROUTE -> route()
                         CustomerDestination.PROFILE -> profile()
                         CustomerDestination.ACCOUNT -> accountRoot()
-                        CustomerDestination.NOTIFICATIONS, CustomerDestination.SETTINGS, CustomerDestination.SUPPORT -> extra(visibleNavigation.destination)
+                        CustomerDestination.SETTINGS, CustomerDestination.SUPPORT -> extra(visibleNavigation.destination)
                         CustomerDestination.BOOKING_CONFIRMATION -> booking()
                         CustomerDestination.ACTIVE_BOOKINGS, CustomerDestination.BOOKING_HISTORY, CustomerDestination.BOOKING_DETAIL -> rides()
                     }

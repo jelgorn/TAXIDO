@@ -9,7 +9,6 @@ map "$request_method:$request_uri" $taxido_android_route {
     "~^GET:/api/v1/driver-registration$" 1;
     "~^PUT:/api/v1/driver-registration/(personal|vehicle)$" 1;
     "~^(GET|PUT):/api/v1/driver-registration/files/(PROFILE|LICENCE_FRONT|LICENCE_BACK|VEHICLE)$" 1;
-    "~^(PUT|DELETE):/api/v1/(customers|drivers)/me/devices/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$" 1;
     "~^POST:/api/v1/(quotes|payment-intents)$" 1;
     "~^GET:/api/v1/quotes/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$" 1;
     "~^GET:/api/v1/payments/methods$" 1;

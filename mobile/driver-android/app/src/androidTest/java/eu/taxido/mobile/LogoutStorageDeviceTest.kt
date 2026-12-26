@@ -35,7 +35,7 @@ class LogoutStorageDeviceTest {
             revoked = true
         }
         override suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long, query: OfferQuery?): String =
-            throw AssertionError("No feature/push request is authorized in this storage test")
+            throw AssertionError("No feature request is authorized in this storage test")
         override fun cancelBefore(epoch: Long) = Unit
     }
     private inner class Fixture : AutoCloseable {

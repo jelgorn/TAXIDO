@@ -78,7 +78,7 @@ class DispatchOffersIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("11").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(65);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(66);
         registry.add("taxido.dispatch.offers.enabled",()->true);registry.add("taxido.dispatch.automatic.enabled",()->true);registry.add("taxido.dispatch.automatic.provider",()->"DISABLED");registry.add("taxido.dispatch.offers.batch-size",()->2);
         registry.add("taxido.bookings.search.enabled",()->true);registry.add("taxido.bookings.search.timeout",()->"PT10M");
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
@@ -134,7 +134,7 @@ class DispatchOffersIntegrationTest {
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.booking_transition_audit",Integer.class)).isEqualTo(1);
     }
     @Test void creationIsDisabledWithoutApprovedPolicy() {
-        var disabled=new eu.taxido.backend.dispatch.application.DispatchService(offers,bookings,drivers,null,null,new eu.taxido.backend.dispatch.application.DispatchPolicy(false,2),clock,null,null,null,null,null,null,null,null,null,null);
+        var disabled=new eu.taxido.backend.dispatch.application.DispatchService(offers,bookings,drivers,null,null,new eu.taxido.backend.dispatch.application.DispatchPolicy(false,2),clock,null,null,null,null,null,null,null,null,null);
         assertThatThrownBy(()->disabled.createAutomaticOffer(null)).isInstanceOf(eu.taxido.backend.dispatch.application.DispatchException.class).hasMessage("Automatic evaluation is disabled.");assertOffers(0,0);
     }
     @ParameterizedTest @ValueSource(strings={"WAITING_PAYMENT","ASSIGNED","ARRIVED","IN_PROGRESS","COMPLETED","CANCELLED","EXPIRED","ABORTED"})

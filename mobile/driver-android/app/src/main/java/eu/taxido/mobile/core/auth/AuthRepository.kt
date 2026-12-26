@@ -51,8 +51,6 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
     private val requests = AtomicLong()
     val httpRequests get() = requests.get()
     private suspend fun <T> http(call: suspend () -> T): T { requests.incrementAndGet(); return call() }
-    // Installed by the Application; uses the captured bearer once, without refresh/replay.
-    var revokeDevice: (suspend (String, Long) -> Unit)? = null
     private class Active(val tokens: Tokens, val identity: Identity, val epoch: Long, val revision: Long)
     private val operations = Mutex()
     // Owned by operations, in case fallback deletion removed the disk token before a failed revocation.
@@ -420,7 +418,6 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
         }
         operations.withLock {
             var localFailure: Exception? = null
-            var deviceFailure: Exception? = null
             try {
                 var refreshToken = original?.tokens?.refresh ?: pendingRevocation
                 val saved = try { storage(expected, store::load) }
@@ -448,8 +445,6 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
                     return@withLock
                 }
                 pendingRevocation = token
-                try { if (original != null) withTimeout(30_000) { revokeDevice?.invoke(original.tokens.access, expected) } }
-                catch (error: Exception) { deviceFailure = error }
                 val result = try {
                     withTimeout(30_000) { http { api.logout(token, expected) } }
                     LogoutResult.CONFIRMED
@@ -458,14 +453,9 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
                     LogoutResult.CREDENTIAL_REJECTED
                 }
                 pendingRevocation = null
-                if (deviceFailure == null) finishLogout(expected, result)
-                else {
-                    storage(expected, store::clear)
-                    unconfirmed(expected, deviceFailure.failure())
-                }
+                finishLogout(expected, result)
             } catch (error: Exception) {
                 localFailure?.takeUnless { it === error }?.let { error.addSuppressed(it) }
-                deviceFailure?.takeUnless { it === error }?.let { error.addSuppressed(it) }
                 // If every local mechanism fails and revocation is uncertain, persisted READY can still restore.
                 unconfirmed(expected, if (localFailure != null) Failure.STORAGE else error.failure())
             }

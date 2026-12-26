@@ -8,7 +8,7 @@ s lokálnymi HTTP odpoveďami mimo produkčného JAR. [Runbook](sandbox-candidat
 <a id="aktuálny-android-baseline-v46"></a>
 ## Staging kandidát
 
-Aktuálna schéma je V75. Predchádzajúca verzia aplikácie na schéme V75 nebeží; návrat vyžaduje obnovu DB.
+Aktuálna schéma je V77. Predchádzajúca verzia aplikácie na schéme V77 nebeží; návrat vyžaduje obnovu DB.
 
 ### Google API
 
@@ -35,8 +35,8 @@ vyžadujú vlastný dôkaz pri schválenom nasadení. [STAGING-COMPAT-01](../STA
 | Prostredie | Konfigurácia a hranica |
 | --- | --- |
 | DEV | Lokálny Spring `local` alebo `test`, lokálny PostgreSQL/PostGIS alebo jednorazový Testcontainers, controlled provider adaptéry a fixture identities. Next lokálny controlled preview, debug APK s lokálnym originom. |
-| STAGING | Jeden Spring s čistým profilom `staging`, oddelená PostgreSQL 17/PostGIS V75 s TLS, vlastné účty a secrets, nginx HTTPS, dva debug staging buildy s rovnakým API originom. Po prvom provider-OFF nasadení majú GoPay Sandbox, Google a Firebase vlastné aktivačné brány. |
-| PROD | Samostatné dáta, host/config, credentials, signery a schválenia. Produkčný profil, merchant, Firebase, routing a účty zostávajú mimo staging runtime. |
+| STAGING | Jeden Spring s čistým profilom `staging`, oddelená PostgreSQL 17/PostGIS V77 s TLS, vlastné účty a secrets, nginx HTTPS, dva debug staging buildy s rovnakým API originom. Po prvom provider-OFF nasadení majú GoPay Sandbox a Google vlastné aktivačné brány. |
+| PROD | Samostatné dáta, host/config, credentials, signery a schválenia. Produkčný profil, merchant, routing a účty zostávajú mimo staging runtime. |
 
 **V43, V46 a V47.** Provider-OFF je štandardný staging aj CD. Samostatne autorizovaný čistý
 `staging` podporuje nevyplatiteľnú V43 policy a V46 natívny rozpočet s jednorazovým V47 súhlasom
@@ -56,7 +56,7 @@ artefaktom a schváleným merchantom. [Postup a dobeh](gopay-sandbox.md#isolated
 Mobilný ingress povoľuje presné metódy a raw cesty pre bearer auth vrátane refresh/logout,
 Customer profil a quote, owner booking/payment, Driver profil, vozidlo, presence/GPS upload,
 ponuky a výslovný lifecycle jazdy. Iné cesty vrátia 404, browser Origin 403 a cookie/CSRF hlavičky
-sa nepreposielajú. Customer aj Driver device registrácia majú presné `PUT` a `DELETE` cesty.
+sa nepreposielajú.
 Registrácia vodiča má presné cesty; iba upload fotografií prijme telo do 8 MiB.
 Driver GPS upload a Customer owner tracking majú presné cesty. Živé doručenie a fyzické meranie
 podliehajú samostatným bránam. Spring na loopbacku dôveruje len hlavičkám prepisovaným týmto priamo
@@ -66,7 +66,7 @@ URI, query, identitu a headers. Backend vlastní bearer/RBAC, ownership, idempot
 ### Príprava a overenie runtime
 
 1. DBA schváli nový cieľ DB, PostGIS, TLS CA a role. Flyway z adresára presne zhodného s JAR
-   spustiť účtom `taxido_migration` v poradí validate → migrate → validate pre všetky migrácie zabalené v JAR (aktuálne V1–V71; počet musí zodpovedať `SCHEMA_VERSION` v `ops/staging/preflight.py`).
+   spustiť účtom `taxido_migration` v poradí validate → migrate → validate pre všetky migrácie zabalené v JAR (aktuálne V1–V77; zoznam musí zodpovedať `MIGRATIONS` v `ops/staging/preflight.py`).
    Použiť `createSchemas=false`, `cleanDisabled=true`. Runtime používa iba `taxido_app`,
    `sslmode=verify-full`, CA read-only a `ddl-auto=validate`. Spring nespúšťa migrácie.
 2. Priradiť presný JAR, digest image/DB CA a súbory konfigurácie k checkoutu. Použiť
@@ -171,8 +171,8 @@ samostatnými overovacími krokmi.
 
 ## Izolácia prostredia
 
-Staging má samostatný neprodukčný Google/Firebase projekt s vlastnými serverovými, Android a webovými
-credentials. Produkčné účty, DB, Firebase apps, backups, doména, secret mounty a log storage sa nezdieľajú.
+Staging má samostatný neprodukčný Google projekt s vlastnými serverovými, Android a webovými
+credentials. Produkčné účty, DB, backups, doména, secret mounty a log storage sa nezdieľajú.
 Staging používa debug package `eu.taxido.mobile.debug` (release je `eu.taxido.mobile`); nevzniká nový build type
 ani premenovanie aplikácie. Release signing a Play ostávajú pilotná brána.
 
@@ -303,11 +303,11 @@ obmedzené restore práva a skutočný restore test pred live E2E. RPO24h/RTO4h 
 schválenie, nie dokázané SLA. Backups/WAL obsahujú osobné dáta aj ciphertext; kľúče majú vlastný custody.
 Žiadne produkčné dumpy do staging ani verejné Mailpit/DB/metrics porty.
 
-Základné alarmy: interný health/DB, disk/backup age/cert expiry, HTTP5xx/latencia, AD03 backlog/budget,
-MD01 expired/accepted/credential failures. Pôvodný JAR má iba health exposure, nie Prometheus endpoint.
+Základné alarmy: interný health/DB, disk/backup age/cert expiry, HTTP5xx/latencia, AD03 backlog/budget.
+Pôvodný JAR má iba health exposure, nie Prometheus endpoint.
 Metriky čítať schváleným interným mechanizmom alebo agregovanými SQL kontrolami z pôvodných runbookov;
 nepredstierať existujúci scraper/exporter. Log retention 7 dní a prístup iba ops/security; request body,
-query strings, GPS, kontakty, headers, FID a verification tokeny sa neexportujú. nginx error log môže
+query strings, GPS, kontakty, headers a verification tokeny sa neexportujú. nginx error log môže
 obsahovať request URI pri chybe: držať privátne, pred publikovaním sanitizovať; nemať secrets v URL.
 
 Pred každým provider krokom schváliť diff privátneho env, limit a rollback. Zastaviť service, zmeniť env,
