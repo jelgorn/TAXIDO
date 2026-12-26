@@ -13,8 +13,9 @@ import org.junit.Assert.*
 import org.junit.Test
 
 /**
- * DRIVER-COMPLETE-RECOVERY regression: an uncertain COMPLETE stays durable, is never replayed or cleared
- * automatically, and one explicit "retry original command" sends exactly one POST and settles the intent.
+ * DRIVER-COMPLETE-RECOVERY regression: an uncertain COMPLETE stays durable and is never replayed automatically.
+ * It clears by itself only when the booking's own history shows that it ended; until then one explicit "retry
+ * original command" sends exactly one POST and settles the intent.
  * Scheduling variants cover the dispatcher, storage, shift, realtime, section and tap-timing combinations
  * that could otherwise silently drop the explicit retry.
  */
@@ -195,5 +196,72 @@ class CompleteRecoveryRegressionTest {
             assertEquals(0, presenceChanges(api))
             m.foreground(false, false, false)
         } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
+    }
+
+    /** What the server's history returns once this booking has ended. */
+    private fun finished(status: String = "COMPLETED") = """{"ride":{"bookingId":"${f.booking}","status":"$status",
+        "createdAt":"${r.arrived}","arrivedAt":"${r.arrived}","startedAt":"${r.started}","endedAt":"${r.completed}",
+        "vehicleCategory":"ECONOMY","grossTotal":2.46,"currency":"EUR"},"vehicle":null,
+        "payment":{"status":"AUTHORIZED","mode":"GOPAY","environment":"SANDBOX","reconciliation":null}}"""
+
+    @Test fun lostReplyAfterServerCommitIsConfirmedFromHistoryWithoutAnotherPost() = runTest {
+        val (repo, api) = f.repository()
+        api.hasActive = true; api.activeBody = r.ride("IN_PROGRESS")
+        api.onMutation = { api.hasActive = false; api.historyBody = finished(); throw AuthException(Failure.NETWORK) }
+        val store = DriverFixtures.Store()
+        val result = DriverCommands(store).execute(repo, r.intent())
+        assertNull(result.pending); assertNull(store.value)
+        assertEquals(f.booking, result.completion?.bookingId)
+        assertEquals(1, api.calls.count { it.method == "POST" })
+    }
+
+    @Test fun restartWhileTheServerIsUnavailableKeepsCheckingAndClosesTheCommandByItself() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val models = mutableListOf<DriverViewModel>()
+        try {
+            val (repo, api) = f.repository()
+            api.hasActive = false; api.historyBody = finished()
+            var down = true
+            api.onRequest = { if (down && "/bookings/history/" in it.path) throw AuthException(Failure.UNAVAILABLE) }
+            val store = DriverFixtures.Store(); store.value = r.intent()
+            val m = DriverViewModel(repo, DriverCommands(store, Dispatchers.Main), source, clock(testScheduler)).also(models::add)
+            m.foreground(true, false, false); advanceTimeBy(20_000); runCurrent()
+            assertEquals(r.intent(), store.load()); assertNull(m.state.value.completion)
+            down = false
+            advanceTimeBy(70_000); runCurrent()
+            assertNull(store.load()); assertNull(m.state.value.pending)
+            assertEquals(f.booking, m.state.value.completion?.bookingId)
+            assertEquals(0, api.calls.count { it.method == "POST" })
+            assertEquals(0, presenceChanges(api))
+            m.foreground(false, false, false)
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
+    }
+
+    @Test fun lateConfirmationOfRideALeavesTheNewRideBUntouched() = runTest {
+        val (repo, api) = f.repository()
+        api.hasActive = true; api.activeBody = r.ride("ASSIGNED", r.nextBooking); api.historyBody = finished()
+        val store = DriverFixtures.Store(); store.value = r.intent()
+        val result = DriverCommands(store).restore(repo)
+        assertNull(store.value)
+        assertEquals(f.booking, result.completion?.bookingId)
+        assertEquals(r.nextBooking, result.ride?.bookingId)
+    }
+
+    @Test fun rideEndedEarlyClosesTheCommandWithoutClaimingCompletion() = runTest {
+        val (repo, api) = f.repository()
+        api.hasActive = false; api.historyBody = finished("ABORTED")
+        val store = DriverFixtures.Store(); store.value = r.intent()
+        val result = DriverCommands(store).restore(repo)
+        assertNull(store.value); assertNull(result.completion)
+        assertEquals(f.booking, result.terminalBookingId); assertEquals(Failure.CONFLICT, result.failure)
+    }
+
+    @Test fun logoutDuringTheHistoryReadKeepsTheCommand() = runTest {
+        val (repo, api) = f.repository()
+        api.hasActive = false; api.historyBody = finished()
+        api.onRequest = { if ("/bookings/history/" in it.path) repo.auth.logout() }
+        val store = DriverFixtures.Store(); store.value = r.intent()
+        try { DriverCommands(store).restore(repo); fail() } catch (e: AuthException) { assertEquals(Failure.STALE, e.failure) }
+        assertEquals(r.intent(), store.value)
     }
 }

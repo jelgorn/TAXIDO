@@ -14,7 +14,7 @@ import eu.taxido.mobile.R
 import eu.taxido.mobile.app.MainActivity
 import eu.taxido.mobile.app.TaxidoApplication
 
-/** No boot/push entry point, binder, credentials or persisted consent. */
+/** No boot entry point, binder, credentials or persisted consent. */
 class DriverLocationService : Service() {
     companion object {
         const val CHANNEL = "driver_shift_location_v1"
@@ -37,11 +37,11 @@ class DriverLocationService : Service() {
                 }
             } catch (_: SecurityException) { LocationStatus.DENIED }
         }
-        fun start(activity: MainActivity, shift: DriverShift, shareWithCustomer: Boolean = false) {
+        fun start(activity: androidx.activity.ComponentActivity, shift: DriverShift, shareWithCustomer: Boolean = false) {
             if (!shift.requestStart(activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED), shareWithCustomer)) return
             promote(activity, shift)
         }
-        suspend fun startRide(activity: MainActivity, shift: DriverShift, bookingId: java.util.UUID): Boolean {
+        suspend fun startRide(activity: androidx.activity.ComponentActivity, shift: DriverShift, bookingId: java.util.UUID): Boolean {
             if (problem(activity) != null) {
                 shift.stop(ShiftStatus.SERVICE_INTERRUPTED, "Poloha zariadenia nie je dostupná. Skontrolujte GPS a oprávnenie.")
                 return false
@@ -52,7 +52,7 @@ class DriverLocationService : Service() {
             }
             return shift.state.value.status != ShiftStatus.STARTING || promote(activity, shift)
         }
-        private fun promote(activity: MainActivity, shift: DriverShift): Boolean {
+        private fun promote(activity: androidx.activity.ComponentActivity, shift: DriverShift): Boolean {
             try {
                 activity.startForegroundService(Intent(activity, DriverLocationService::class.java).setAction(START))
                 return true

@@ -66,7 +66,6 @@ android {
             buildConfigField("boolean", "CUSTOMER_TRACKING_SSE_ENABLED", (trackingSse == "true").toString())
             buildConfigField("boolean", "CUSTOMER_SSE_ENABLED", (providers.gradleProperty("taxido.uat.customerSse").orNull == "true").toString())
             buildConfigField("boolean", "RIDE_TRACKING_ENABLED", (providers.gradleProperty("taxido.uat.rideTracking").orNull != "false").toString())
-            buildConfigField("boolean", "CONTROLLED_PUSH", (providers.gradleProperty("taxido.uat.push").orNull == "true").toString())
             if (synthetic) manifestPlaceholders["customerNetworkConfig"] = "@xml/synthetic_network_security_config"
             // Manual debug builds use the live Maps/Places key from ignored local.properties (taxido.debug.google.enabled=true).
             val debugGoogleKey = if (synthetic) "" else googleKey("debug")
@@ -75,8 +74,6 @@ android {
             }
             buildConfigField("String", "GOOGLE_KEY", "\"$debugGoogleKey\"")
             manifestPlaceholders["customerGoogleKey"] = debugGoogleKey
-            for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))
-                buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.debug.firebase.$key", if (key == "environment") "test" else ""))
         }
         release {
             buildConfigField("boolean", "LOCAL_MEASUREMENT", "false")
@@ -84,11 +81,8 @@ android {
             buildConfigField("boolean", "CUSTOMER_SSE_ENABLED", "false")
             buildConfigField("boolean", "CUSTOMER_TRACKING_SSE_ENABLED", "false")
             buildConfigField("boolean", "RIDE_TRACKING_ENABLED", "true")
-            buildConfigField("boolean", "CONTROLLED_PUSH", "false")
             buildConfigField("String", "GOOGLE_KEY", "\"${googleKey("release")}\"")
             manifestPlaceholders["customerGoogleKey"] = googleKey("release")
-            for (key in listOf("appId", "apiKey", "projectId", "senderId", "environment"))
-                buildConfigField("String", "PUSH_" + key.uppercase(), endpoint("taxido.release.firebase.$key"))
             // Unsigned: Customer production signing is configured independently outside Git.
             isMinifyEnabled = true
             isShrinkResources = true
@@ -137,7 +131,6 @@ dependencies {
     implementation(libs.maps.compose)
     implementation(libs.maps)
     implementation(libs.places)
-    implementation(libs.firebase.messaging)
     constraints {
         implementation("androidx.datastore:datastore-preferences:1.2.1")
     }

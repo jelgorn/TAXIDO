@@ -6,20 +6,14 @@ import java.util.concurrent.TimeUnit;
 
 /** Two real clients share one disposable server. Controls coordinate/assert; never create the main booking/offer. */
 final class D1IntegratedDeviceFixture extends AndroidActiveRideDeviceFixture {
-    final FcmHttpStub provider;
     final String customerEmail;
     volatile boolean driverReady, completed;
     String quoteSnapshot;
     int navigationUploads;
     D1IntegratedDeviceFixture() throws Exception {this(18130,18131);}
-    D1IntegratedDeviceFixture(int apiPort,int controlPort) throws Exception {this(apiPort,controlPort,new FcmHttpStub());}
-    private D1IntegratedDeviceFixture(int apiPort,int controlPort,FcmHttpStub provider) throws Exception {
-        super(apiPort,controlPort,"d1",D1ProviderConfiguration.class,
-            "--taxido.notifications.push.enabled=true","--taxido.notifications.push.registration-enabled=true",
-            "--taxido.notifications.push.project-id=md01-isolated","--taxido.notifications.push.poll-delay=PT0.1S",
-            "--taxido.notifications.push.encryption-key="+Base64.getEncoder().encodeToString(java.security.SecureRandom.getSeed(32)),
-            "--d1.provider.endpoint="+provider.endpoint());
-        this.provider=provider;customerEmail="d1-customer-"+env.suffix+"@example.test";
+    D1IntegratedDeviceFixture(int apiPort,int controlPort) throws Exception {
+        super(apiPort,controlPort,"d1",TaxidoApplication.class);
+        customerEmail="d1-customer-"+env.suffix+"@example.test";
         for(var container:List.of(env.postgres,env.mailpit)) for(int port:container.getExposedPorts())
             for(var binding:container.getContainerInfo().getNetworkSettings().getPorts().getBindings().get(new com.github.dockerjava.api.model.ExposedPort(port)))
                 require(binding.getHostIp().equals("127.0.0.1"));
@@ -48,17 +42,13 @@ final class D1IntegratedDeviceFixture extends AndroidActiveRideDeviceFixture {
             case "/d1/status" -> Map.of("driverReady",driverReady,"booked",first!=null,"completed",completed);
             case "/d1/ready" -> {
                 require(locationUploads.get()>0);
-                require(count("mobile_device_registration","driver_id=? AND revoked_at IS NULL AND notifications_enabled",driver.id())==1);
                 driverReady=true;yield Map.of("ready",true);
             }
             case "/d1/booking" -> {require(first!=null);yield Map.of("bookingId",first);}
-            case "/d1/push" -> {
+            case "/d1/offer" -> {
                 UUID offer=offered(first);
-                await(()->provider.requests.stream().anyMatch(r->r.get("message").get("data").get("offerId").asString().equals(offer.toString())));
-                require(count("push_event","offer_id=? AND driver_id=? AND event_type='OFFER_AVAILABLE'",offer,driver.id())==1);
                 require(count("dispatch_capacity_reservation","booking_id=?",first)==0);
-                var payload=provider.requests.stream().filter(r->r.get("message").get("data").get("offerId").asString().equals(offer.toString())).findFirst().orElseThrow().get("message").get("data");
-                evidence.put("realSchedulerSystemOfferDurableOutboxLocalFcm","PASS");yield Map.of("payload",payload);
+                evidence.put("realSchedulerSystemOffer","PASS");yield Map.of("offerId",offer);
             }
             case "/mn01/assigned" -> {
                 require(driver.client().call("GET","/drivers/me/active-booking",null,200).get("status").asString().equals("ASSIGNED"));
@@ -80,14 +70,12 @@ final class D1IntegratedDeviceFixture extends AndroidActiveRideDeviceFixture {
                 require(posted(first,"arrive")==1 && posted(first,"start")==1 && posted(first,"complete")==1);
                 require(locationUploads.get()==navigationUploads);
                 require(quoteSnapshot.equals(env.sql.queryForObject("SELECT to_jsonb(q)::text FROM taxido.pricing_quote q JOIN taxido.booking b ON b.quote_id=q.id WHERE b.id=?",String.class,first)));
-                require(env.sql.queryForObject("SELECT count(*) FROM taxido.push_delivery d JOIN taxido.push_event e ON e.id=d.event_id JOIN taxido.dispatch_offer o ON o.id=e.offer_id WHERE o.booking_id=? AND d.status='ACCEPTED'",Integer.class,first)==1);
-                evidence.put("singleBookingAcceptedOfferReservationReleaseImmutableQuoteTimestampsOutbox","PASS");
+                evidence.put("singleBookingAcceptedOfferReservationReleaseImmutableQuoteTimestamps","PASS");
                 completed=true;yield Map.of("verified",true);
             }
             default -> super.operation(path);
         };
     }
-    @Override public void close() {super.close();if(provider!=null) provider.close();}
     public static void main(String[] args) throws Exception {
         if(!"yes".equals(System.getenv("TAXIDO_D1_TECH"))) throw new IllegalStateException("D1-TECH explicit isolated opt-in required");
         Path ready=Path.of("../.cache/d1/device-fixture.json");

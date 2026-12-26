@@ -27,23 +27,9 @@ class ModuleBoundaryTest {
         try(var files=Files.walk(Path.of("src/main/java/eu/taxido/backend/dispatch"))) {
             for(var file:files.filter(p->p.toString().endsWith(".java")).toList()) {
                 String source=Files.readString(file);
-                for(String module:new String[]{"bookings","drivers","vehicles","identity","customers","pricing","notifications"}) {
+                for(String module:new String[]{"bookings","drivers","vehicles","identity","customers","pricing"}) {
                     for(String layer:new String[]{"domain","repository","api","infrastructure"}) assertThat(source).doesNotContain("eu.taxido.backend."+module+"."+layer);
                 }
-            }
-        }
-    }
-    @Test void notificationsUseForeignApplicationPortsAndOwnTheirSql() throws Exception {
-        try(var files=Files.walk(Path.of("src/main/java/eu/taxido/backend"))) {
-            for(var file:files.filter(p->p.toString().endsWith(".java")).toList()) {
-                String source=Files.readString(file),path=file.toString().replace('\\','/');
-                if(path.contains("/notifications/")) {
-                    assertThat(source).doesNotContain("eu.taxido.backend.dispatch");
-                    for(String module:new String[]{"identity","drivers","bookings","vehicles"})
-                        for(String layer:new String[]{"repository","domain","api","infrastructure"})
-                            assertThat(source).doesNotContain("eu.taxido.backend."+module+"."+layer);
-                }
-                if(!path.contains("/notifications/repository/")) assertThat(source).doesNotContain("taxido.mobile_device_registration","taxido.push_event","taxido.push_delivery","taxido.push_pacing");
             }
         }
     }

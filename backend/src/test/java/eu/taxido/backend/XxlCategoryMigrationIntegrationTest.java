@@ -14,7 +14,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.MountableFile;
 import static org.assertj.core.api.Assertions.*;
 
-/** V76 renames the stored XX7 category to XXL in columns and JSON snapshots, and changes nothing else. */
+/** V77 renames the stored XX7 category to XXL in columns and JSON snapshots, and changes nothing else. */
 @Testcontainers
 class XxlCategoryMigrationIntegrationTest {
     private static final String APP=UUID.randomUUID().toString(),MIGRATION=UUID.randomUUID().toString();
@@ -30,7 +30,7 @@ class XxlCategoryMigrationIntegrationTest {
     @Test void renamesEveryStoredCategoryAndKeepsTheGuards() {
         String url=POSTGRES.getJdbcUrl();
         var upgrade=Flyway.configure().dataSource(url,"taxido_migration",MIGRATION).defaultSchema("taxido").createSchemas(false);
-        upgrade.target("75").load().migrate();
+        upgrade.target("76").load().migrate();
         var owner=new JdbcTemplate(new DriverManagerDataSource(url,"taxido_migration",MIGRATION));
         seed(url,"XX7","AUDIT07");
         seed(url,"ECONOMY","AUDIT04");
@@ -38,7 +38,7 @@ class XxlCategoryMigrationIntegrationTest {
         assertThat(before).allSatisfy(rows->assertThat(rows).hasSize(2).anyMatch(row->row.contains("\"XX7\"")));
         var triggers=triggers(owner);
 
-        var latest=upgrade.target("76").load();
+        var latest=upgrade.target("77").load();
         assertThat(latest.migrate().migrationsExecuted).isOne();
         latest.validate();
 

@@ -230,7 +230,7 @@ bookingy, platby, ledger, volume a perzistentné Android userdata zostávajú za
 3. Doplňte `taxido.debug.navigation.apiKey` do existujúceho ignorovaného
    `mobile/driver-android/local.properties`; ostatné hodnoty zachovajte. Súbor necommitujte.
    Debug endpoint musí zostať `http://127.0.0.1:18130`. Kľúč sa porovná s BuildConfig aj
-   skutočným manifestom APK pred inštaláciou; Firebase aj ostatné gate kontroly zostávajú.
+   skutočným manifestom APK pred inštaláciou; ostatné gate kontroly zostávajú.
 4. V existujúcom ACL chránenom `C:/Temp/taxido-persistent-demo` vytvorte `google.json`:
 
    ```json
@@ -305,7 +305,7 @@ Pri bežnom štarte používajte príkaz bez tohto prepínača.
 TAXIDO-GOOGLE-DEMO-02 overil živý Google Web → existujúci Driver APK na `TAXIDO_API_37`
 v tej istej perzistentnej DB. Web-only launcher sám Android nespúšťa. Pri samostatnom spustení
 existujúceho APK zachovajte súkromné userdata a `adb reverse tcp:18130 tcp:18160`; APK musí
-mať prázdnu Navigation/Firebase konfiguráciu. Navigačné SDK sa tým neaktivuje. Existujúce
+mať prázdnu Navigation konfiguráciu. Navigačné SDK sa tým neaktivuje. Existujúce
 ACCEPT → ARRIVE → START → COMPLETE a Zárobky fungujú aj pri nedostupnej navigačnej trase.
 Nejde o overenie navádzania, ani fyzickej jazdy.
 
@@ -357,7 +357,7 @@ Z koreňa repozitára otvorte **Start-TAXIDO-GPS-Simulator.cmd** dvojklikom. Pot
 3.10+ s tkinter, Android SDK (`ANDROID_HOME`, predvolene `C:/Android/Sdk`), spustené perzistentné
 lokálne demo a existujúci `TAXIDO_API_37` API 37. Nástroj emulátor nespúšťa, neinštaluje APK
 a nemení userdata. Driver debug APK musí zodpovedať lokálnemu `app/build/outputs/apk/debug/app-debug.apk`
-a mať pôvodnú offline gate konfiguráciu: loopback API 18130, prázdne Navigation/Firebase keys,
+a mať pôvodnú offline gate konfiguráciu: loopback API 18130, prázdny Navigation key,
 ride tracking flag OFF. Predvolený explicitný serial je `emulator-5554`; iný lokálny serial možno
 zadať ako `--serial emulator-5556` v odkaze na launcher. Pre iný SDK použite `--sdk <cesta>`.
 Potrebné `adb reverse tcp:18130 tcp:18160` nastavuje existujúci demo launcher; web-only režim
@@ -456,7 +456,7 @@ Potrebujete Windows PowerShell 7, JDK 21, Docker s Linux kontajnermi, Python 3, 
 Node 24.15+ (<25), nainštalované závislosti z web lockfile, nginx, OpenSSL a Chrome pre automatický
 beh. Nastavte `ANDROID_HOME`, ak SDK nepoužíva existujúcu lokálnu cestu runnera.
 V Driver `local.properties` nastavte `taxido.debug.baseUrl=http://127.0.0.1:18130`.
-Testované APK nesmie obsahovať aktívne Navigation/Firebase konfigurácie. Nechajte voľné porty
+Testované APK nesmie obsahovať aktívnu Navigation konfiguráciu. Nechajte voľné porty
 3002, 8088, 8443, 18160, 18161 a serial zvoleného emulátora.
 
 Z koreňa repozitára spustite v samostatnom termináli:

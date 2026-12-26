@@ -1,12 +1,9 @@
 package eu.taxido.mobile.app
 
-import android.widget.Toast
-import eu.taxido.mobile.core.push.PushOpenInbox
 
 import eu.taxido.mobile.feature.session.*
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import android.os.Bundle
-import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -16,7 +13,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import eu.taxido.mobile.core.ui.*
 import eu.taxido.mobile.feature.driver.*
@@ -26,6 +22,14 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.mutableStateOf
@@ -45,11 +49,6 @@ import eu.taxido.mobile.feature.driver.DriverWorkspace
 import eu.taxido.mobile.feature.login.LoginScreen
 
 class MainActivity : ComponentActivity() {
-    private var pushIntent by mutableStateOf<Intent?>(null)
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        pushIntent = intent
-    }
     private var applyBars: () -> Unit = {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,7 +58,6 @@ class MainActivity : ComponentActivity() {
             provider.view.animate().alpha(0f).setDuration(200L)
                 .withEndAction { provider.remove(); applyBars() }.start()
         }
-        pushIntent = intent
         // Compose owns system-bar and IME insets, including on Android versions before enforced edge-to-edge.
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         val auth = (application as TaxidoApplication).auth
@@ -93,25 +91,10 @@ class MainActivity : ComponentActivity() {
                                 SessionStatusScreen("Pripojenie k službe nie je nastavené", "Obráťte sa na správcu aplikácie.")
                             } else {
                                 val state by model.state.collectAsStateWithLifecycle()
-                                (application as TaxidoApplication).push?.let { push ->
-                                    val pushStatus by push.state.collectAsStateWithLifecycle()
-                                    if (state.status != SessionStatus.AUTHENTICATED && pushStatus == eu.taxido.mobile.core.push.RegistrationStatus.REVOCATION_UNCONFIRMED)
-                                        DriverText("Vypnutie upozornení na tomto zariadení sa nepodarilo potvrdiť. Overíme ho pri ďalšom prihlásení.",14,color=DriverStyle.muted)
-                                }
-                                LaunchedEffect(pushIntent, state.status, state.epoch) {
-                                    if (state.status == SessionStatus.AUTHENTICATED && pushIntent?.action?.startsWith(eu.taxido.mobile.core.push.AndroidPush.TAP + ":") == true) {
-                                        if ((application as TaxidoApplication).push?.open(pushIntent) == PushOpenInbox.Admission.CAPACITY_FULL) {
-                                            Toast.makeText(this@MainActivity,
-                                                "Otváranie z upozornení je dočasne nedostupné. Ponuky nájdete v zozname.",
-                                                Toast.LENGTH_LONG).show()
-                                        }
-                                    }
-                                }
                                 DisposableEffect(model) {
                                     val observer = LifecycleEventObserver { _, event ->
                                         if (event == Lifecycle.Event.ON_RESUME) {
                                             model.revalidate()
-                                            (application as TaxidoApplication).push?.refresh()
                                         }
                                     }
                                     lifecycle.addObserver(observer)
@@ -131,7 +114,9 @@ class MainActivity : ComponentActivity() {
                                     val workspaceIdentity = if (authenticated) state.identity
                                         else verified[0].takeIf { presentation == DriverSessionPresentation.REFRESHING }
                                     if (workspaceIdentity != null) {
-                                        val refreshing = !authenticated
+                                        // During an outage the confirmed ride stays readable; nothing can be sent without a token.
+                                        val offline = !authenticated && state.failure != null
+                                        val refreshing = !authenticated && !offline
                                         Box(Modifier.fillMaxSize()) {
                                             Box(if (refreshing) Modifier.fillMaxSize().clearAndSetSemantics { } else Modifier.fillMaxSize()) {
                                                 DriverAccessGate(workspaceIdentity, model::logout, model::revalidate,
@@ -144,6 +129,11 @@ class MainActivity : ComponentActivity() {
                                                         onLogout = model::logout, onRevalidate = model::revalidate)
                                                 }
                                             }
+                                            if (offline) eu.taxido.mobile.core.ui.DriverText(
+                                                "Pripojenie prerušené. Automaticky obnovujeme spojenie.", 14,
+                                                modifier = Modifier.fillMaxWidth().background(eu.taxido.mobile.core.ui.DriverStyle.surface)
+                                                    .statusBarsPadding().padding(16.dp, 10.dp)
+                                                    .semantics { liveRegion = LiveRegionMode.Polite })
                                             if (refreshing) Box(Modifier.fillMaxSize().pointerInput(Unit) {
                                                 // Protected content stays hidden and unreachable until the refresh completes.
                                                 awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
@@ -154,7 +144,10 @@ class MainActivity : ComponentActivity() {
                                         }
                                     } else when (presentation) {
                                         DriverSessionPresentation.BOOTSTRAPPING, DriverSessionPresentation.REFRESHING, DriverSessionPresentation.LOGGING_OUT -> {
-                                            SessionStatusScreen(when (state.status) {
+                                            if (state.failure != null && state.status != SessionStatus.LOGGING_OUT) SessionStatusScreen(
+                                                "Pripojenie prerušené", "Automaticky obnovujeme spojenie. Prihlásenie ostáva uložené.",
+                                                "Odhlásiť sa", model::logout)
+                                            else SessionStatusScreen(when (state.status) {
                                                 SessionStatus.LOGGING_OUT -> "Odhlasovanie…"
                                                 SessionStatus.REFRESHING -> "Overujeme prihlásenie…"
                                                 else -> "Obnovujeme prihlásenie…"

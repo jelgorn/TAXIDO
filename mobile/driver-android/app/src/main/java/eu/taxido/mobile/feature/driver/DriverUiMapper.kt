@@ -128,6 +128,7 @@ fun DriverState.toDriverUiState(destination: DriverDestination, identity: Identi
             displayedRide == null -> null
             contactFailure != null -> "Kontakt je nedostupný."
             contactLoading -> "Načítava sa kontakt…"
+            visibleRideContact() != null && !hasVerifiedRide() -> "Posledný potvrdený kontakt"
             else -> null
         })
 }

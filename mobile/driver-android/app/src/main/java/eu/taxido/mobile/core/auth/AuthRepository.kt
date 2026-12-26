@@ -17,6 +17,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -49,8 +51,6 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
     private val requests = AtomicLong()
     val httpRequests get() = requests.get()
     private suspend fun <T> http(call: suspend () -> T): T { requests.incrementAndGet(); return call() }
-    // Installed by the Application; uses the captured bearer once, without refresh/replay.
-    var revokeDevice: (suspend (String, Long) -> Unit)? = null
     private class Active(val tokens: Tokens, val identity: Identity, val epoch: Long, val revision: Long)
     private val operations = Mutex()
     // Owned by operations, in case fallback deletion removed the disk token before a failed revocation.
@@ -63,10 +63,22 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
     val state = mutable.asStateFlow()
 
     private fun checkEpoch(expected: Long) { if (epoch != expected) throw AuthException(Failure.STALE) }
+    // A rotation that provably kept a usable stored token is retried; nobody is signed out for an outage.
+    private var waiting = false
+    private var interrupted: Active? = null
+    private fun await(expected: Long, old: Active?, failure: Failure): Unit = synchronized(guard) {
+        if (epoch != expected) return@synchronized // Logout or another account already took over.
+        active = null; waiting = true; interrupted = old
+        mutable.value = SessionState(if (old == null) SessionStatus.BOOTSTRAPPING else SessionStatus.REFRESHING,
+            epoch = epoch, failure = failure)
+    }
+    private fun Failure.temporary() = this == Failure.NETWORK || this == Failure.UNAVAILABLE || this == Failure.RATE_LIMITED
+
     private fun begin(status: SessionStatus, busy: Boolean = false): Long = synchronized(guard) {
         epoch++
         active = null
         api.cancelBefore(epoch)
+        waiting = false; interrupted = null
         mutable.value = SessionState(status, epoch = epoch, busy = busy)
         epoch
     }
@@ -93,7 +105,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
         }
     }
     private fun snapshot(): Active = synchronized(guard) {
-        active ?: throw AuthException(Failure.UNAUTHORIZED)
+        active ?: throw AuthException(if (waiting) Failure.NETWORK else Failure.UNAUTHORIZED)
     }
     private fun commit(tokens: Tokens, identity: Identity, expected: Long) = update(expected) {
         active = Active(tokens, identity, epoch, ++credentialRevision)
@@ -104,6 +116,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
         active = null
         epoch++
         api.cancelBefore(epoch)
+        waiting = false; interrupted = null
         mutable.value = SessionState(SessionStatus.SESSION_EXPIRED, epoch = epoch, failure = failure)
     }
     private fun Exception.failure() = when (this) {
@@ -135,7 +148,36 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
             } catch (cancelled: CancellationException) {
                 expire(expected, Failure.NETWORK)
                 throw cancelled
-            } catch (error: Exception) { expire(expected, error.failure()) }
+            } catch (error: Exception) { if (!synchronized(guard) { waiting }) expire(expected, error.failure()) }
+        }
+    }
+
+    /** One more attempt at an interrupted rotation, from the token that is known to be unused. */
+    suspend fun retryInterrupted() {
+        val expected = synchronized(guard) { if (!waiting) return; epoch }
+        operations.withLock {
+            if (synchronized(guard) { !waiting || epoch != expected }) return@withLock
+            withContext(NonCancellable) {
+                try {
+                    val saved = storage(expected, store::load)
+                    if (saved == null || saved.recovery != Recovery.READY || !saved.expiresAt.isAfter(Instant.now())) {
+                        expire(expected, Failure.UNAUTHORIZED)
+                    } else rotate(saved, expected, interrupted)
+                } catch (error: Exception) {
+                    if (synchronized(guard) { epoch == expected && !waiting }) expire(expected, error.failure())
+                }
+            }
+        }
+    }
+
+    /** Runs for the life of the process, so a locked phone on a ride recovers too. */
+    suspend fun recoverWhenUnavailable() {
+        var attempt = 0
+        while (true) {
+            state.first { it.failure != null && (it.status == SessionStatus.BOOTSTRAPPING || it.status == SessionStatus.REFRESHING) }
+            delay(minOf(30_000L, 1_000L shl minOf(attempt++, 5)))
+            retryInterrupted()
+            if (state.value.status == SessionStatus.AUTHENTICATED) attempt = 0
         }
     }
 
@@ -179,15 +221,31 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
     private suspend fun rotate(saved: StoredRefresh, expected: Long, old: Active?): Active {
         update(expected) {
             active = null
-            mutable.value = SessionState(SessionStatus.REFRESHING, epoch = epoch)
+            // A retry keeps the outage visible until it succeeds.
+            mutable.value = SessionState(SessionStatus.REFRESHING, epoch = epoch, failure = mutable.value.failure)
         }
         // This durable record MUST succeed before the one-use token is sent.
         storage(expected) { store.save(saved.withRecovery(Recovery.ROTATING)) }
-        val tokens = http { api.refresh(saved.token, expected) }
+        val tokens = try { http { api.refresh(saved.token, expected) } }
+        catch (error: AuthException) {
+            if (error.unsent) {
+                // The one-use token never left the device, so it stays usable.
+                storage(expected) { store.save(saved.withRecovery(Recovery.READY)) }
+                await(expected, old, error.failure)
+            }
+            // Otherwise it may be consumed: the caller ends the session and asks to sign in again.
+            throw error
+        }
         saveReady(tokens, expected)
-        val identity = http { api.me(tokens.access, expected) }
+        val identity = try { http { api.me(tokens.access, expected) } }
+        catch (error: AuthException) {
+            // The new token is stored and unused; only the profile read has to be repeated.
+            if (error.failure.temporary()) await(expected, old, error.failure)
+            throw error
+        }
         var nextEpoch = expected
         update(expected) {
+            waiting = false; interrupted = null
             if (old != null && old.identity != identity) {
                 epoch++ // Disposes feature state on account, role or email change.
                 nextEpoch = epoch
@@ -203,6 +261,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
     private suspend fun recover(original: Active): Active = operations.withLock {
         synchronized(guard) {
             checkEpoch(original.epoch)
+            if (waiting) throw AuthException(Failure.NETWORK)
             active?.takeIf { it.revision != original.revision }?.let { return@withLock it }
         }
         withContext(NonCancellable) {
@@ -213,7 +272,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
                 }
                 rotate(saved, original.epoch, original)
             } catch (error: Exception) {
-                expire(original.epoch, error.failure())
+                if (!synchronized(guard) { waiting }) expire(original.epoch, error.failure())
                 throw error
             }
         }
@@ -359,7 +418,6 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
         }
         operations.withLock {
             var localFailure: Exception? = null
-            var deviceFailure: Exception? = null
             try {
                 var refreshToken = original?.tokens?.refresh ?: pendingRevocation
                 val saved = try { storage(expected, store::load) }
@@ -387,8 +445,6 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
                     return@withLock
                 }
                 pendingRevocation = token
-                try { if (original != null) withTimeout(30_000) { revokeDevice?.invoke(original.tokens.access, expected) } }
-                catch (error: Exception) { deviceFailure = error }
                 val result = try {
                     withTimeout(30_000) { http { api.logout(token, expected) } }
                     LogoutResult.CONFIRMED
@@ -397,14 +453,9 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
                     LogoutResult.CREDENTIAL_REJECTED
                 }
                 pendingRevocation = null
-                if (deviceFailure == null) finishLogout(expected, result)
-                else {
-                    storage(expected, store::clear)
-                    unconfirmed(expected, deviceFailure.failure())
-                }
+                finishLogout(expected, result)
             } catch (error: Exception) {
                 localFailure?.takeUnless { it === error }?.let { error.addSuppressed(it) }
-                deviceFailure?.takeUnless { it === error }?.let { error.addSuppressed(it) }
                 // If every local mechanism fails and revocation is uncertain, persisted READY can still restore.
                 unconfirmed(expected, if (localFailure != null) Failure.STORAGE else error.failure())
             }

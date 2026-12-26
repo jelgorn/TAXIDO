@@ -1,5 +1,8 @@
 package eu.taxido.mobile.feature.driver
 
+import eu.taxido.mobile.core.location.LocationStatus
+import eu.taxido.mobile.core.location.ShiftStatus
+import kotlinx.coroutines.delay
 import eu.taxido.mobile.feature.ride.AbortReason
 import eu.taxido.mobile.feature.ride.ArrivalMode
 import eu.taxido.mobile.feature.ride.ArrivalOutcome
@@ -47,7 +50,8 @@ data class DriverUiState(val page: DriverPage, val name: String = "—", val ema
     val homeReadinessIssue: HomeReadinessIssue? = null, val confirmedEarningsToday: String? = null,
     val arrivedAtLabel: String? = null, val completedTripTime: String? = null,
     val arrivalLocationChecking: Boolean = false, val arrivalLocationResult: String? = null,
-    val locationRecoveryLabel: String = "Obnoviť polohu", val availabilityVerified: Boolean = true)
+    val locationRecoveryLabel: String = "Obnoviť polohu", val availabilityVerified: Boolean = true,
+    val homeLink: HomeLink? = null, val linkNotice: String? = null)
 data class DriverActions(val navigate: (DriverPage) -> Unit = {}, val back: () -> Unit = {}, val logout: () -> Unit = {},
     val presence: () -> Unit = {}, val accept: () -> Unit = {}, val decline: () -> Unit = {}, val arrive: (UUID, ArrivalMode) -> Unit = { _, _ -> },
     val start: () -> Unit = {}, val complete: () -> Unit = {}, val cancel: () -> Unit = {},
@@ -55,4 +59,44 @@ data class DriverActions(val navigate: (DriverPage) -> Unit = {}, val back: () -
     val retry: () -> Unit = {}, val settings: (() -> Unit)? = null,
     val offers: (() -> Unit)? = null, val abort: () -> Unit = {}, val confirmAbort: (AbortReason) -> Unit = {},
     val recheckArrivalLocation: (() -> Unit)? = null, val permissions: (() -> Unit)? = null,
-    val canLogout: Boolean = true)
+    val canLogout: Boolean = true, val linkNoticeShown: () -> Unit = {})
+
+/** Why the driver is not yet, or no longer, reachable although the app is recovering by itself. */
+enum class HomeLink(val title: String, val message: String) {
+    CONNECTING("Pripájame vás", "Získavame polohu a overujeme dostupnosť."),
+    WEAK_GPS("Slabý signál GPS", "Automaticky obnovujeme polohu."),
+    NETWORK("Pripojenie prerušené", "Automaticky obnovujeme spojenie.")
+}
+
+/** Online is the driver's intent; only a confirmed, unexpired position makes them reachable. */
+fun homeLink(online: Boolean, settingUp: Boolean, service: ShiftStatus, location: LocationStatus,
+    confirmed: Boolean, networkLost: Boolean): HomeLink? = when {
+    online && (networkLost || service == ShiftStatus.NETWORK || location == LocationStatus.NETWORK) -> HomeLink.NETWORK
+    settingUp -> HomeLink.CONNECTING
+    !online -> null
+    service != ShiftStatus.RUNNING -> HomeLink.CONNECTING
+    confirmed -> null
+    location in setOf(LocationStatus.INACCURATE, LocationStatus.STALE, LocationStatus.INVALID,
+        LocationStatus.UNAVAILABLE) -> HomeLink.WEAK_GPS
+    else -> HomeLink.CONNECTING
+}
+
+/**
+ * One confirmation per real outage. The caller restarts [observe] whenever the problem changes, so a flapping signal
+ * cancels the pending step: an outage counts after 3 s, its end after 2 s of calm, and never twice within 30 s.
+ */
+class LinkNotices(private val elapsedNanos: () -> Long) {
+    private var outage: HomeLink? = null
+    private var lastShown: Long? = null
+    suspend fun observe(problem: HomeLink?): String? {
+        if (problem == HomeLink.NETWORK || problem == HomeLink.WEAK_GPS) {
+            delay(3_000); outage = problem; return null
+        }
+        val ended = outage ?: return null
+        delay(2_000)
+        outage = null
+        if (lastShown?.let { elapsedNanos() - it < 30_000_000_000 } == true) return null
+        lastShown = elapsedNanos()
+        return if (ended == HomeLink.NETWORK) "Pripojenie obnovené." else "Poloha obnovená."
+    }
+}

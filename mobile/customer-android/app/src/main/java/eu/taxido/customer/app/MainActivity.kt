@@ -3,7 +3,6 @@ package eu.taxido.customer.app
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import android.os.Bundle
 import android.content.Intent
-import android.widget.Toast
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.*
 import eu.taxido.customer.BuildConfig
@@ -41,26 +40,15 @@ import eu.taxido.customer.feature.profile.ProfileViewModel
 import eu.taxido.customer.feature.profile.ProfileState
 import eu.taxido.customer.feature.route.RouteViewModel
 import eu.taxido.customer.feature.route.RouteScreen
-import eu.taxido.customer.R
 import eu.taxido.customer.core.auth.SessionStatus
 import eu.taxido.customer.core.network.BookingScope
 import eu.taxido.customer.core.network.transient
-import eu.taxido.customer.core.push.AndroidPush
 import eu.taxido.customer.core.ui.LocalContentShown
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 class MainActivity : ComponentActivity() {
     private var accountModel: AccountViewModel? = null
-    private var pushIntent by mutableStateOf<Intent?>(null)
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action?.startsWith(AndroidPush.TAP) == true) {
-            pushIntent = intent
-            return
-        }
         setIntent(intent)
         acceptResetLink()
     }
@@ -90,7 +78,6 @@ class MainActivity : ComponentActivity() {
         // The recents card never holds a picture of the app. Before Android 13 only the cover drawn on pause stands in.
         if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         val graph = application as CustomerApplication
-        if (intent.action?.startsWith(AndroidPush.TAP) == true) pushIntent = intent
         val auth = graph.auth
         val provider = if (auth == null) null else ViewModelProvider(this, object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
@@ -150,59 +137,10 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(auth) {
                         if (auth != null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { auth.recoverWhenUnavailable() }
                     }
-                    val push = graph.push
-                    LaunchedEffect(push, rides) {
-                        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                            push?.foreground?.collect(rides::refreshFromPush)
-                        }
-                    }
-                    LaunchedEffect(pushIntent, push, rides) {
-                        val incoming = pushIntent ?: return@LaunchedEffect
-                        if (auth == null || push == null) return@LaunchedEffect
-                        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                            if (pushIntent !== incoming) return@repeatOnLifecycle
-                            var checked = false
-                            val signal = push.tapSignal(incoming)
-                            val opened = if (signal == null) false else withTimeoutOrNull(
-                                java.time.Duration.between(java.time.Instant.now(), signal.expires).toMillis(),
-                            ) {
-                                fun eu.taxido.customer.core.auth.SessionState.checking() = status == SessionStatus.BOOTSTRAPPING || status.checking
-                                val before = auth.state.first { !it.checking() }
-                                if (!before.customerAccess() && before.status != SessionStatus.UNAVAILABLE) return@withTimeoutOrNull false
-                                val check = launch(start = CoroutineStart.UNDISPATCHED) { auth.revalidate() }
-                                checked = true
-                                uncover()
-                                check.join()
-                                val current = auth.state.first { it.epoch != before.epoch || (!it.checking() && it.status != SessionStatus.UNAVAILABLE) }
-                                val account = current.identity?.accountId ?: return@withTimeoutOrNull false
-                                if (current.epoch != before.epoch || !push.claimTap(signal, current.epoch, account)) return@withTimeoutOrNull false
-                                val detail = rides.verifyPushRide(signal.booking, current.epoch)
-                                if (detail != null && push.matches(signal, current.epoch, account) && pushIntent === incoming) {
-                                    shell.session(auth.state.value)
-                                    shell.rides(if (detail.status.active()) BookingScope.ACTIVE else BookingScope.HISTORY)
-                                    shell.detail(detail.id)
-                                    true
-                                } else false
-                            } == true
-                            if (pushIntent === incoming) {
-                                if (!opened) {
-                                    Toast.makeText(this@MainActivity, R.string.ride_push_unavailable, Toast.LENGTH_LONG).show()
-                                }
-                                incoming.action = null
-                                pushIntent = null
-                                // A tap that never reached its own check still gets the one every return owes.
-                                if (!checked) model.revalidate()
-                                uncover()
-                            }
-                        }
-                    }
                     DisposableEffect(model) {
                         val observer = LifecycleEventObserver { _, event ->
                             if (event == Lifecycle.Event.ON_PAUSE) away = true
-                            if (event == Lifecycle.Event.ON_RESUME) {
-                                push?.refresh()
-                                if (pushIntent == null) { model.revalidate(); uncover() }
-                            }
+                            if (event == Lifecycle.Event.ON_RESUME) { model.revalidate(); uncover() }
                         }
                         lifecycle.addObserver(observer)
                         onDispose { lifecycle.removeObserver(observer) }
@@ -259,9 +197,7 @@ class MainActivity : ComponentActivity() {
                         },
                         accountRoot = { AccountOverview(if (profile.epoch == state.epoch) profile else ProfileState(), shell::open, model::logout, refresh = profiles::reload) },
                         extra = { destination -> CustomerAccountPage(destination, { shell.back() },
-                            notificationControls = if (push != null) {
-                                { eu.taxido.customer.feature.profile.RideNotificationControls(push) }
-                            } else null, rideId = navigation.bookingId.takeIf { navigation.supportFromRide }) },
+                            rideId = navigation.bookingId.takeIf { navigation.supportFromRide }) },
                         route = {
                             // A covered screen waits: the shell ignores navigation until the session is confirmed again.
                             val shown = LocalContentShown.current

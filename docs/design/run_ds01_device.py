@@ -84,7 +84,7 @@ def run_gate(serial, product, capture_screenshots=False):
               "portraitDp": [360, 384], "portraitFontScale": [1, 2],
               "landscape": "real OS orientation with font_scale=2",
               "gates": results, "screenshots": screenshots,
-              "limits": ["not physical TalkBack", "not Google/Firebase live", "not real Spring E2E"]}
+              "limits": ["not physical TalkBack", "not Google live", "not real Spring E2E"]}
     (evidence / "results.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n")
     return result
 

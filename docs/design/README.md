@@ -23,7 +23,7 @@
 
 **Scope implementácie: plná náhrada prezentačnej vrstvy a používateľských ciest na všetkých troch produktoch**, podľa schválených 03M/03N/03O a 04A–04C podkladov, keď budú dodané. Zvolený C2/Lato/tokeny v tomto balíku sú smer, ale **bez referenčných HTML/PNG nie je možné preukázať vernosť konkrétnych screen layoutov**.
 
-**Čo sa má zachovať:** Spring Boot REST, vlastníctvo stavových automatov, dostupné funkcionality I20–I24, React/Android API adaptery, bezpečnosť session (cookie+CSRF/bearer/Keystore), booking idempotency/recovery, Driver command manager, FCM, foreground GPS service, Google SDK integration, testy a serverové audit invariants. Kód starých Composable, JSX a CSS je **dočasná testovacia prezentácia**, ktorej štruktúru možno prepísať alebo nahradiť podľa nového UI. Ak starý ViewModel kombinuje prezentáciu a doménové rozhodnutia, oddeliť ich testami; nevymeniť bezpečnostnú logiku bez dôkazu.
+**Čo sa má zachovať:** Spring Boot REST, vlastníctvo stavových automatov, dostupné funkcionality I20–I24, React/Android API adaptery, bezpečnosť session (cookie+CSRF/bearer/Keystore), booking idempotency/recovery, Driver command manager, foreground GPS service, Google SDK integration, testy a serverové audit invariants. Kód starých Composable, JSX a CSS je **dočasná testovacia prezentácia**, ktorej štruktúru možno prepísať alebo nahradiť podľa nového UI. Ak starý ViewModel kombinuje prezentáciu a doménové rozhodnutia, oddeliť ich testami; nevymeniť bezpečnostnú logiku bez dôkazu.
 
 **Revízia postupu:** DS-00 neslúži na hlasovanie, *ktoré staré obrazovky vizuálne zachovať*. Je to read-only inventár funkčných/API závislostí, serverových stavov, testov a všetkých obrazoviek, ktoré treba **nahradiť**. DS-01 poskytne design system, potom samostatné úplné screen-by-screen rebuild rezy pre Web, Customer Android a Driver Android. Každý rez obsahuje kompletné stavy/loading/error/recovery, nie iba natreté statické mocky. I25 sa implementuje až do nového Customer UI.
 
@@ -43,7 +43,7 @@ Priložený `design-tokens.reference.json` je snapshot **referenčného** C2 var
 
 1. **Najprv read-only audit DS-00** aktuálneho `origin/dev`: inventár funkčných API, dát, kontrolných stavov, security a testov; audit starých React/Compose obrazoviek len kvôli bezpečnému odpojeniu ich UI a mapovaniu nových screenov. Matica používa `FUNCTIONAL_LOGIC_REUSE / FULL_UI_REBUILD / API_GAP / UNKNOWN`. **Každá existujúca obrazovka má automaticky `FULL_UI_REBUILD`**, aj keby jej testy prešli; audit nesmie toto rozhodnutie znovu spochybniť.
 2. **DS-01** zaviesť kanonické sémantické tokeny (primitive → semantic → component) a nové web/Compose primitíva. Tokenový facelift starých obrazoviek **nie je** finálny produkt. Fonty použiť iba z legálne licencovaného zdroja; handoff neobsahuje font súbory.
-3. **WEB-01/02/03/04**, **CUST-01/02/03** a **DRV-01/02** sú **kompletná náhrada prezentačnej vrstvy screen-by-screen**, nie iba theme migration. Každý rez musí mať nové layouty, ovládanie a stavové varianty podľa schváleného návrhu; používame existujúce API/auth, Keystore, GPS owner, FCM, Google Navigation, booking/dispatch/recovery. Handoff task názvy „theme migration/primitives“ sú implementačné podkroky, nie povolenie ponechať pôvodné generické UI.
+3. **WEB-01/02/03/04**, **CUST-01/02/03** a **DRV-01/02** sú **kompletná náhrada prezentačnej vrstvy screen-by-screen**, nie iba theme migration. Každý rez musí mať nové layouty, ovládanie a stavové varianty podľa schváleného návrhu; používame existujúce API/auth, Keystore, GPS owner, Google Navigation, booking/dispatch/recovery. Handoff task názvy „theme migration/primitives“ sú implementačné podkroky, nie povolenie ponechať pôvodné generické UI.
 4. **I25 / CUST-03 je implementované**: po UI základe integruje `POST /api/v1/payment-intents` s jedným durable idempotency key, vlastným Keystore pending intentom, explicitným potvrdením platby kartou, ACTIVE/HISTORY, CANCEL a cross-app E2E. I24 nikdy nevytvorila booking.
 5. **QA-01** medzi web, Customer Android a Driver Android: svetlý/tmavý režim, 320–1440 web viewporty, 360/384 dp Android, 200 % font, dlhé adresy, IME, accessibility a screenshot pred/po.
 6. **R1 backend návrhy sú oddelené od UI refactoringu**: plánované jazdy, CARD/3DS/capture/refund, guest pricing, customer tracking/ETA a rozšírené fleet tvrdenia sú aktuálne **GAP**, nie funkčné API.
@@ -54,7 +54,7 @@ Priložený `design-tokens.reference.json` je snapshot **referenčného** C2 var
 
 Historický handoff vznikol pri práci priamo na `dev`. Aktuálny proces definuje krátke pracovné vetvy, PR do `main` a CI gate. Implementácie deliť na malé, jasne reviewovateľné commity. [Git workflow](../development/workflow.md).
 
-**D2B/D2-LIVE** zostáva BLOCKED až do skutočného Google/Firebase/SMTP/TLS/physical-device overenia. Visual design PASS nikdy nezmení live/provider/pilot verdikt.
+**D2B/D2-LIVE** zostáva BLOCKED až do skutočného Google/SMTP/TLS/physical-device overenia. Visual design PASS nikdy nezmení live/provider/pilot verdikt.
 
 ## Stav projektu pri prijatí dizajnu
 

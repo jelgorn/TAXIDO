@@ -1,7 +1,7 @@
 # DS-01-A — komponentové kontrakty
 
 Komponent je prezentácia. Nevykonáva HTTP, nepočíta cenu, nemení serverový stav,
-nepozná auth/session, nevlastní command queue, GPS, FGS, FCM ani navigáciu.
+nepozná auth/session, nevlastní command queue, GPS, FGS ani navigáciu.
 
 ## TaxidoButton
 
@@ -51,10 +51,9 @@ samostatný dev entry, bez router/AuthProvider/BookingProvider. Browser test
 odmieta API aj externý request. Produkčný build nemá tento HTML entry.
 
 Android `TaxidoComponentDeviceTest`: test ComponentActivity, bez MainActivity
-a bez repository/shift/navigation/push zapojenia. Používa iba syntetické texty.
+a bez repository/shift/navigation zapojenia. Používa iba syntetické texty.
 Emulátorový komponentový gate beží offline, bez provider credentials. Pôvodný
-Driver notification UI test potrebuje iba loopback API base na vytvorenie
-existujúceho push wrappera; živý server ani Firebase sa nepoužíva.
+Driver notification UI test nepoužíva živý server.
 Capture Compose root test hosta nemení FLAG_SECURE produkčnej Activity.
 
 ## Nasledujúci rez

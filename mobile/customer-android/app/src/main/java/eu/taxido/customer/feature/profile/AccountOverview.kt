@@ -35,7 +35,6 @@ fun AccountOverview(state: ProfileState, open: (CustomerDestination) -> Unit, lo
         if (state.failure != null) TaxidoButton("Skúsiť znova", refresh, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY,
             enabled = !state.busy && !state.refreshing)
         TaxidoMenuRow(TaxidoIcons.PersonalData, "Osobné údaje", "Meno a telefón") { open(CustomerDestination.PROFILE) }
-        TaxidoMenuRow(TaxidoIcons.Notifications, "Upozornenia") { open(CustomerDestination.NOTIFICATIONS) }
         TaxidoMenuRow(TaxidoIcons.Settings, "Nastavenia a súkromie") { open(CustomerDestination.SETTINGS) }
         TaxidoMenuRow(TaxidoIcons.Help, "Pomoc a podpora") { open(CustomerDestination.SUPPORT) }
         TextButton(logout, Modifier.fillMaxWidth().heightIn(min = TaxidoDimensions.touchMin)) {
@@ -47,11 +46,9 @@ fun AccountOverview(state: ProfileState, open: (CustomerDestination) -> Unit, lo
 }
 
 @Composable
-fun CustomerAccountPage(destination: CustomerDestination, back: () -> Unit,
-    notificationControls: (@Composable () -> Unit)? = null, rideId: java.util.UUID? = null) {
+fun CustomerAccountPage(destination: CustomerDestination, back: () -> Unit, rideId: java.util.UUID? = null) {
     val context = LocalContext.current
     val title = when (destination) {
-        CustomerDestination.NOTIFICATIONS -> "Upozornenia"
         CustomerDestination.SETTINGS -> "Nastavenia a súkromie"
         else -> "Pomoc a podpora"
     }
@@ -59,14 +56,6 @@ fun CustomerAccountPage(destination: CustomerDestination, back: () -> Unit,
         TaxidoTopBar(title, back)
         TaxidoFormLayout("", "", showBrand = false) {
             when (destination) {
-                CustomerDestination.NOTIFICATIONS -> {
-                    if (notificationControls != null) notificationControls()
-                    else TaxidoEmptyState("Upozornenia zatiaľ nie sú dostupné",
-                            "Stav jazdy nájdete v Mojich jazdách.", TaxidoIcons.NoNotifications)
-                    TaxidoMenuRow(TaxidoIcons.Notifications, "Systémové upozornenia", "Nastavenia Androidu") {
-                        context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-                    }
-                }
                 CustomerDestination.SETTINGS -> {
                     TaxidoMenuRow(TaxidoIcons.MyLocation, "Poloha a povolenia", "Spravovať v nastaveniach Androidu") {
                         context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}")))

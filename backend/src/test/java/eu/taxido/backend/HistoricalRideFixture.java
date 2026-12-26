@@ -24,7 +24,7 @@ final class HistoricalRideFixture {
             default -> "SELECT json_agg(t)::text FROM taxido."+table+" t";
         };
         String rows=source.queryForObject(sql,String.class);
-        // Schemas before V76 know the largest category as XX7.
+        // Schemas before V77 know the largest category as XX7.
         return rows==null?null:rows.replace("\"XXL\"","\"XX7\"");
     }
 

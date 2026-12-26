@@ -103,21 +103,4 @@ class DriverPresentationTest {
             state.copy(offers = OfferPage(listOf(offer.copy(actionable = false)), 0, 20, false))))
             assertNull(blocked.incomingOfferId(DriverDestination.HOME, f.time, 0))
     }
-    @Test fun delayedPushNeverTakesPriorityOverAnyActiveRideOrNewerSession() {
-        val epoch = 2L
-        val session = SessionState(SessionStatus.AUTHENTICATED, f.identity, epoch)
-        val idle = ready()
-        assertTrue(idle.canOpenOfferFromPush(session, f.identity, epoch))
-        for (status in listOf("ASSIGNED", "ARRIVED", "IN_PROGRESS")) {
-            val active = DriverJson.active(f.active, f.driver).copy(status = status)
-            assertFalse(idle.copy(active = active).canOpenOfferFromPush(session, f.identity, epoch))
-        }
-        assertFalse(idle.copy(fresh = false).canOpenOfferFromPush(session, f.identity, epoch))
-        assertFalse(idle.copy(refreshing = true).canOpenOfferFromPush(session, f.identity, epoch))
-        assertFalse(idle.copy(pending = f.intent()).canOpenOfferFromPush(session, f.identity, epoch))
-        assertFalse(idle.canOpenOfferFromPush(session.copy(epoch = epoch + 1), f.identity, epoch))
-        assertFalse(idle.canOpenOfferFromPush(session.copy(identity = f.identity.copy(accountId = f.vehicle)), f.identity, epoch))
-        for (status in SessionStatus.entries.filter { it != SessionStatus.AUTHENTICATED })
-            assertFalse(idle.canOpenOfferFromPush(session.copy(status = status), f.identity, epoch))
-    }
 }

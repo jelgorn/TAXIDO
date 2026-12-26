@@ -50,7 +50,7 @@ class DriverIdlePollingTest {
                 advanceTimeBy(8_000)
                 runCurrent()
                 assertEquals(3, api.calls.count { it.path.endsWith("/readiness") })
-                assertEquals(1, api.calls.count { it.path.endsWith("/offers") })
+                assertEquals(3, api.calls.count { it.path.endsWith("/offers") })
                 assertEquals(ShiftStatus.RUNNING, shift.state.value.status)
             } finally {
                 old.viewModelScope.cancel()
@@ -103,7 +103,7 @@ class DriverIdlePollingTest {
                 val root = "/api/v1/drivers/me"
                 val expected = buildMap {
                     if (foreground || service) put("$root/readiness", 360)
-                    if (foreground && online) put("$root/offers", 360)
+                    if ((foreground || service) && online) put("$root/offers", 360)
                 }
                 assertEquals(expected, reads)
             } finally {

@@ -4,8 +4,9 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 
-/** MD02 isolated V26 fixture. Reuses real HTTP provisioning, AD03 scheduler and local MD01 provider. */
-final class AndroidShiftDeviceFixture extends AndroidPushDeviceFixture {
+/** MD02 isolated fixture. Reuses real HTTP provisioning and the AD03 scheduler. */
+final class AndroidShiftDeviceFixture extends AndroidActiveRideDeviceFixture {
+    int readsBefore,postsBefore;
     volatile int markedUploads;
     volatile java.time.Instant markedAt=java.time.Instant.EPOCH;
     AndroidShiftDeviceFixture(int apiPort,int controlPort) throws Exception {super(apiPort,controlPort);}
@@ -36,6 +37,13 @@ final class AndroidShiftDeviceFixture extends AndroidPushDeviceFixture {
                 require(count("driver_current_location","driver_id=?",driver.id())==1);
                 evidence.put("lockedScreenNewHttpReceiptFreshSingleRecord","PASS");yield Map.of("verified",true,"uploads",locationUploads.get());
             }
+            case "/offer/book" -> {
+                readsBefore=offerReads.get();postsBefore=offerPosts.get();
+                current=book(customerA);UUID offer=offered(current);
+                require(count("dispatch_capacity_reservation","booking_id=?",current)==0);
+                yield Map.of("offerId",offer);
+            }
+            case "/offer/no-post" -> {require(offerPosts.get()==postsBefore);yield Map.of("noAutoAccept",true);}
             case "/shift/expired" -> {
                 require(locationUploads.get()==markedUploads && !fresh() && !matchable());
                 current=book(customerA);Thread.sleep(3500);
@@ -46,7 +54,7 @@ final class AndroidShiftDeviceFixture extends AndroidPushDeviceFixture {
             case "/shift/accepted" -> {
                 require(offerReads.get()>readsBefore && offerPosts.get()==postsBefore+1);
                 require(count("dispatch_capacity_reservation","booking_id=? AND status='ACTIVE'",current)==1 && !matchable());
-                evidence.put("lockedSchedulerPushContractExplicitAccept","PASS");yield Map.of("verified",true);
+                evidence.put("lockedSchedulerOfferExplicitAccept","PASS");yield Map.of("verified",true);
             }
             case "/shift/completed" -> {assertCompleted(current,customerA);evidence.put("androidArriveStartCompleteNoAutoRestart","PASS");yield Map.of("verified",true);}
             case "/shift/block-reads" -> {blockReads=true;yield Map.of("blocked",true);}

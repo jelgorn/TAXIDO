@@ -166,7 +166,8 @@ class DriverShiftTest {
             h.shift.observeActive(h.ready.profile, active); runCurrent()
         }
         assertEquals(reads + 4, api.calls.count { it.method == "GET" })
-        assertTrue(api.calls.filter { it.method == "GET" }.all { it.path.endsWith("/readiness") })
+        // Offers are read only while waiting for one, never during the ride.
+        assertTrue(api.calls.filter { it.method == "GET" }.drop(reads).all { it.path.endsWith("/readiness") })
         h.ui(h.ready.copy(active = active), visible = false)
         advanceTimeBy(15_001); runCurrent()
         assertTrue(api.calls.count { it.method == "GET" } > reads)

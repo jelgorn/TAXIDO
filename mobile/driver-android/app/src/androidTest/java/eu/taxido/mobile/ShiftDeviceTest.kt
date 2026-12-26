@@ -12,8 +12,6 @@ import eu.taxido.mobile.app.MainActivity
 import eu.taxido.mobile.app.TaxidoApplication
 import eu.taxido.mobile.core.auth.SessionStatus
 import eu.taxido.mobile.core.location.*
-import eu.taxido.mobile.core.push.*
-import eu.taxido.mobile.core.security.*
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -102,9 +100,6 @@ class ShiftDeviceTest {
             instrumentation.uiAutomation.grantRuntimePermission(context.packageName, permission)
         compose.activityRule.scenario.recreate(); text("DRIVER ·", true)
         activateTestShift(compose) { click("Prejsť online") }; text("Ste online")
-        val registration = PushRegistration(auth, EncryptedPushStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "push.v1")),
-            AndroidSecretKeyProvider("taxido.push.v1")), BuildConfig.APPLICATION_ID, "test")
-        registration.synchronize("d" + "m".repeat(21), true)
         privacy.stage = "md02-start-recreate"
         start(); val owner = shift.location
         val previousStop = manager.activeNotifications.single { it.id == DriverLocationService.NOTIFICATION }.notification.actions.single().actionIntent
@@ -116,18 +111,17 @@ class ShiftDeviceTest {
         assertTrue(context.getSystemService(KeyguardManager::class.java).isKeyguardLocked)
         control(c, "/shift/mark") // Fence only after the screen and keyguard assertions above.
         delay(12000); control(c, "/shift/locked-fresh")
-        privacy.stage = "md02-locked-ad03-provider-contract"
-        val json = control(c, "/push/book").getJSONObject("payload")
-        val data = json.keys().asSequence().associateWith { json.getString(it) }
-        app.push!!.receive(data); control(c, "/push/no-post")
-        assertTrue(manager.activeNotifications.any { it.tag == data.getValue("eventId") })
+        privacy.stage = "md02-locked-ad03-offer"
+        val offerId = control(c, "/offer/book").getString("offerId"); control(c, "/offer/no-post")
         shell("input keyevent 224"); shell("wm dismiss-keyguard")
-        privacy.stage = "md02-notification-open"
-        // Open the visible app before invoking the actual notification PendingIntent. The test
-        // does not grant a background-activity-start exemption to the production application.
+        privacy.stage = "md02-offer-open"
         shell("am start -n eu.taxido.mobile.debug/eu.taxido.mobile.app.MainActivity")
         text("DRIVER ·", true)
-        manager.activeNotifications.single { it.tag == data.getValue("eventId") }.notification.contentIntent.send()
+        if (compose.onAllNodesWithText("Prijať túto ponuku").fetchSemanticsNodes().isEmpty()) {
+            compose.openDriverOffersMenu()
+            compose.waitUntil(25000) { compose.onAllNodesWithTag("offer-open-$offerId").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("offer-open-$offerId").reveal().performClick()
+        }
         text("Prijať túto ponuku"); click("Prijať túto ponuku"); click("Áno, prijať ponuku", false)
         text("Server potvrdil ASSIGNED"); control(c, "/shift/accepted")
         assertTrue(shift.state.value.active); until { !shift.location.state.value.consent }
@@ -181,7 +175,7 @@ class ShiftDeviceTest {
         assertFalse(shift.location.state.value.consent)
         auth.login(c.getString("otherEmail"), c.getString("password")); text("DRIVER ·", true)
         assertFalse(shift.state.value.active); assertFalse(shift.location.state.value.consent)
-        File(context.noBackupFilesDir, "md02-device-results.json").writeText("""{"status":"PASS","api":37,"lockedNewReceipt":true,"backendFresh":true,"lockedAd03":true,"activeRidePrivacy":true,"naturalExpiry":true,"networkRecovery":true,"notificationStop":true,"activityRecreate":true,"backgroundStartRejected":true,"logoutAccountSwitch":true,"liveFirebase":false}""")
+        File(context.noBackupFilesDir, "md02-device-results.json").writeText("""{"status":"PASS","api":37,"lockedNewReceipt":true,"backendFresh":true,"lockedAd03":true,"activeRidePrivacy":true,"naturalExpiry":true,"networkRecovery":true,"notificationStop":true,"activityRecreate":true,"backgroundStartRejected":true,"logoutAccountSwitch":true}""")
     }
     @Test fun afterActualProcessDeathNoGpsRestart() = runBlocking<Unit> {
         val c = fixture()

@@ -10,13 +10,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import eu.taxido.mobile.core.location.*
-import eu.taxido.mobile.feature.driver.canStartShift
 
 /** Service controls reached from the driver account. */
 @Composable
 fun DriverSettingsScreen(state: DriverState, location: LocationState, service: ShiftState,
-    permission: Boolean, approximate: Boolean, serviceAvailable: Boolean,
-    onStart: () -> Unit, onStop: () -> Unit, onBack: () -> Unit, onRevalidate: () -> Unit,
+    approximate: Boolean,
+    onBack: () -> Unit, onRevalidate: () -> Unit,
     onDisclosure: (() -> Unit)? = null, onOffline: (() -> Unit)? = null, tracking: RideTrackingState = RideTrackingState(),
     onLocationSettings: (() -> Unit)? = null, notifications: @Composable () -> Unit = {}) {
     val automaticRideTracking = onLocationSettings != null
@@ -35,18 +34,12 @@ fun DriverSettingsScreen(state: DriverState, location: LocationState, service: S
             if (automaticRideTracking) {
                 DriverText("Počas potvrdenej jazdy sa poloha sprístupní pridelenému zákazníkovi. Dostupnosť môžete zmeniť po ukončení aktívnej jazdy.",14,color=DriverStyle.muted)
             } else DriverText("Počas služby online sa používa vaša presná poloha. Povolenie v Androide a nastavenie zdieľania platia aj pre ďalšie jazdy. Prihlásenie službu nespustí.",14,color=DriverStyle.muted)
-            if (service.active) {
-                if (!automaticRideTracking || state.active == null)
-                    DriverButton(if (automaticRideTracking) "Zastaviť GPS službu" else "Zastaviť zdieľanie",onStop,secondary=true)
-            } else DriverButton(if(permission && !approximate) "Začať ONLINE službu" else "Nastaviť presnú polohu",onStart,
-                enabled=serviceAvailable && !state.busy && (!permission || approximate || state.canChangePresence() || state.canStartShift()))
-            DriverText(if (automaticRideTracking) "Prístup k polohe ovládate v Androide. Android umožňuje zastaviť aj celú aplikáciu."
-                else "Zastavenie zdieľania ukončí zber aj odosielanie polohy. Posledná poloha platí do vypršania jej platnosti. Pre nové ponuky sa zneprístupníte prechodom offline.",14,color=DriverStyle.muted)
+            DriverText("Polohu zapne prechod ONLINE a vypne prechod OFFLINE. Prístup k nej ovládate v Androide.",14,color=DriverStyle.muted)
             onLocationSettings?.let { DriverTextButton("Povolenia aplikácie v Androide", it) }
             onDisclosure?.let { DriverTextButton("Upraviť nastavenie zdieľania", it) }
             if (state.profile?.online == true && state.canChangePresence()) onOffline?.let { DriverTextButton("Prejsť OFFLINE", it) }
         }
-        DriverPanel { DriverHeading("Upozornenia na ponuky",18); notifications() }
+        DriverPanel { DriverHeading("Upozornenia",18); notifications() }
         DriverTextButton("Overiť prihlásenie",onRevalidate,Modifier.fillMaxWidth(),DriverStyle.accent)
     }
 }

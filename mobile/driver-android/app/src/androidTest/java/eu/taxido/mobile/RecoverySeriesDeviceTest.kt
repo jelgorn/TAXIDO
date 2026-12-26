@@ -238,12 +238,10 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
         control(c, "/c/series/fault/lose-complete")
         privacy.stage = "series-8-complete"
         awaitSlider("complete-confirmation"); compose.confirmCompletion()
-        // This second store instance reads beside the app's writer; a torn read is not an answer yet.
-        awaitStored("COMPLETE")
-        absent("Jazda dokončená")
-        // Records the retry trace of every attempt; a second attempt only adds evidence, the test still fails.
-        val retriedOnce = retryStoredComplete(c, 8)
-        record(8, "resolvedByExplicitRetry", retriedOnce)
+        // No tap: the ride's history confirms the commit and the app closes the command by itself.
+        finish(c, 8)
+        assertNull(storedOperation())
+        record(8, "resolvedByItself", true)
 
         // Ride 9: a clean ride right after the recovery, before the process is replaced.
         record(9, "scenario", "cleanAfterFaults")
@@ -256,7 +254,6 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
         assertEquals(pid, android.os.Process.myPid())
         File(context.noBackupFilesDir, "series-replacement.json").writeText(
             JSONObject().put("pid", pid).put("bookingId", booking).put("rides", rides).toString())
-        assertTrue("The confirmed COMPLETE retry of ride 8 did not resolve at the first attempt", retriedOnce)
     }
 
     @Test fun restoresTheRideAfterProcessReplacementAndTakesTheNext() {
@@ -301,9 +298,13 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
      */
     private fun precondition(ride: Int) = when (ride % 3) { 1 -> "network"; 2 -> "gps"; else -> "none" }
 
-    /** Drives one booked ride to a stored COMPLETE whose outcome the app does not know. */
+    /**
+     * Drives one booked ride into a COMPLETE fault. A lost reply must resolve by itself; a request that never
+     * reached Spring stays stored for the driver's retry.
+     */
     private fun completeWithUnknownOutcome(c: JSONObject, ride: Int, fault: String, history: String = "none") {
         record(ride, "scenario", "$history+$fault")
+        privacy.stage = "focused-$ride-prepare-$history"
         when (history) {
             "network" -> {
                 waitText("Ste online")
@@ -320,8 +321,12 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
                 control(c, "/c/series/fault/online")
             }
             "gps" -> {
-                waitText("Ste online"); awaitLocation()
+                privacy.stage = "focused-$ride-gps-online"
+                waitText("Ste online")
+                privacy.stage = "focused-$ride-gps-position"
+                awaitLocation()
                 control(c, "/c/gps/pause")
+                privacy.stage = "focused-$ride-gps-expiry"
                 compose.waitUntil(60_000) { app.currentShift!!.location.state.value.receipt == null }
                 control(c, "/c/gps/resume")
                 waiting(c, ride); control(c, "/c/series/book"); accept(c, ride, holdGps = true); drive(ride)
@@ -333,6 +338,7 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
         // After a relay-only outage the action returns when the read backoff expires.
         record(ride, "completeEnabledAfterMillis", awaitSlider("complete-confirmation"))
         compose.confirmCompletion()
+        if (fault == "lose-complete") return
         awaitStored("COMPLETE")
         absent("Jazda dokončená")
     }
@@ -389,7 +395,7 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
         record(ride, "retryAttempts", attempts)
         assertTrue("Stored COMPLETE was not resolved by two explicit retries", resolved)
         click("Zobraziť aktívnu jazdu")
-        control(c, "/c/series/verify/$ride"); record(ride, "serverVerified", true)
+        finish(c, ride) // The confirmed completion stays on screen until the driver returns to the map.
         return attempts == 1
     }
 
@@ -409,11 +415,13 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
         val pid = android.os.Process.myPid()
         val firstAttempt = mutableListOf<Boolean>()
         for (ride in 1..count) {
-            completeWithUnknownOutcome(c, ride, completeFault(ride), precondition(ride))
-            firstAttempt += retryStoredComplete(c, ride, expireAccess = ride % 3 == 0)
+            val fault = completeFault(ride)
+            completeWithUnknownOutcome(c, ride, fault, precondition(ride))
+            if (fault == "lose-complete") { finish(c, ride); assertNull(storedOperation()) }
+            else firstAttempt += retryStoredComplete(c, ride, expireAccess = ride % 3 == 0)
         }
-        // The next lost reply stays stored: the runner replaces this process.
-        completeWithUnknownOutcome(c, count + 1, "lose-complete")
+        // The next undelivered request stays stored: the runner replaces this process.
+        completeWithUnknownOutcome(c, count + 1, "drop-complete-request")
         assertEquals(pid, android.os.Process.myPid())
         File(context.noBackupFilesDir, "complete-recovery-replacement.json").writeText(JSONObject().put("pid", pid)
             .put("completePosts", control(c, "/c/series/state").getString("completePosts")).put("rides", rides).toString())
@@ -438,11 +446,10 @@ class RecoverySeriesDeviceTest : ActiveRideDeviceSupport() {
         // Restoring read the state only: no COMPLETE was replayed before the driver confirmed the retry.
         assertEquals(saved.getString("completePosts"), control(c, "/c/series/state").getString("completePosts"))
         val first = retryStoredComplete(c, ride)
-        // Location sharing is not restored silently after a process death.
+        // After a process death the visible app resumes location sharing by itself, without any tap.
         privacy.stage = "focused-${ride + 1}-resume"
-        val resumedAutomatically = app.currentShift?.state?.value?.active == true
-        record(ride + 1, "shiftResumedByItself", resumedAutomatically)
-        if (!resumedAutomatically) consent()
+        compose.waitUntil(30_000) { app.currentShift?.state?.value?.status == eu.taxido.mobile.core.location.ShiftStatus.RUNNING }
+        record(ride + 1, "shiftResumedByItself", true)
         record(ride + 1, "scenario", "cleanAfterReplacement")
         waiting(c, ride + 1); control(c, "/c/series/book"); accept(c, ride + 1); drive(ride + 1); complete(c, ride + 1)
         File(context.noBackupFilesDir, "complete-recovery-results.json").writeText(

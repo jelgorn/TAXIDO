@@ -17,15 +17,13 @@ import org.junit.Test
 
 class ShiftUiDeviceTest {
     @get:Rule val compose=createComposeRule()
-    @Test fun staleStateCanAlwaysStopTheExistingServiceWithoutStartingAnother() {
-        var stopped=0;var starts=0
+    @Test fun thereIsNoManualSharingSwitchEvenWhileTheStateIsStale() {
         compose.setContent {CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density,2f)) {
-            TaxidoTheme {DriverSettingsScreen(DriverState(busy=true),LocationState(),ShiftState(ShiftStatus.RUNNING),false,false,true,{starts++},{stopped++},{},{})}
+            TaxidoTheme {DriverSettingsScreen(DriverState(busy=true),LocationState(),ShiftState(ShiftStatus.RUNNING),false,{},{})}
         }}
-        compose.onNodeWithText("Zastaviť zdieľanie").performScrollTo().assertIsEnabled().performClick()
-        assertEquals(1,stopped);assertEquals(0,starts)
-        compose.onNodeWithText("Zastavenie zdieľania ukončí zber aj odosielanie polohy", substring = true)
-            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Polohu zapne prechod ONLINE", substring = true).performScrollTo().assertIsDisplayed()
+        for (label in listOf("Zastaviť zdieľanie", "Zastaviť GPS službu", "Začať ONLINE službu", "Nastaviť presnú polohu"))
+            compose.onNodeWithText(label).assertDoesNotExist()
     }
 
     @Test fun automaticRideHidesAvailabilityAndStopButKeepsAndroidPermissionControl() {
@@ -35,12 +33,11 @@ class ShiftUiDeviceTest {
             profile = DriverView(driver, UUID.randomUUID(), Approval.APPROVED, true, now, now, now)))
         var automatic by mutableStateOf(false)
         var offline = 0
-        var gpsStop = 0
         var permissionSettings = 0
         compose.setContent {
             TaxidoTheme {
-                DriverSettingsScreen(state, LocationState(), ShiftState(ShiftStatus.RUNNING), true, false, true,
-                    {}, { gpsStop++ }, {}, {}, onOffline = { offline++ },
+                DriverSettingsScreen(state, LocationState(), ShiftState(ShiftStatus.RUNNING), false,
+                    {}, {}, onOffline = { offline++ },
                     onLocationSettings = if (automatic) ({ permissionSettings++ }) else null)
             }
         }
@@ -50,7 +47,7 @@ class ShiftUiDeviceTest {
                 state = state.copy(active = ActiveBooking(UUID.randomUUID(), phase, null, null, driver, UUID.randomUUID()))
             }
             compose.onNodeWithText("Prejsť OFFLINE").assertDoesNotExist()
-            compose.onNodeWithText("Zastaviť zdieľanie").performScrollTo().assertIsEnabled()
+            compose.onNodeWithText("Zastaviť zdieľanie").assertDoesNotExist()
         }
         compose.runOnIdle { automatic = true }
         compose.onNodeWithText("Prejsť OFFLINE").assertDoesNotExist()
@@ -58,10 +55,8 @@ class ShiftUiDeviceTest {
         compose.onNodeWithText("Zastaviť GPS službu").assertDoesNotExist()
         compose.onNodeWithText("Povolenia aplikácie v Androide").performScrollTo().performClick()
         assertEquals(1, permissionSettings)
-        assertEquals(0, gpsStop)
         compose.runOnIdle { state = state.copy(active = null) }
-        compose.onNodeWithText("Zastaviť GPS službu").performScrollTo().performClick()
-        assertEquals(1, gpsStop)
+        compose.onNodeWithText("Zastaviť GPS službu").assertDoesNotExist()
         compose.onNodeWithText("Prejsť OFFLINE").performScrollTo().performClick()
         assertEquals(1, offline)
     }

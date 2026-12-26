@@ -94,7 +94,7 @@ class DriverRegistrationIntegrationTest {
 
     @BeforeEach void clean() {
         migration=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD));
-        migration.execute("TRUNCATE taxido.push_event, taxido.identity_account CASCADE");
+        migration.execute("TRUNCATE taxido.identity_account CASCADE");
         migration.execute("TRUNCATE taxido.identity_rate_limit");
         doReturn("123456").when(codes).generate();
         doReturn(new jakarta.mail.internet.MimeMessage((jakarta.mail.Session)null)).when(mail).createMimeMessage();

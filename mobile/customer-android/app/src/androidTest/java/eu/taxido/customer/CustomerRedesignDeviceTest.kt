@@ -91,15 +91,10 @@ class CustomerRedesignDeviceTest {
         compose.setContent { Host { CustomerAccountPage(page.value, { back++ }) } }
         for (isDark in listOf(false, true)) {
             compose.runOnIdle { dark.value = isDark; font.floatValue = if (isDark) 2f else 1f }
-            for (destination in listOf(CustomerDestination.SETTINGS, CustomerDestination.NOTIFICATIONS, CustomerDestination.SUPPORT)) {
+            for (destination in listOf(CustomerDestination.SETTINGS, CustomerDestination.SUPPORT)) {
                 compose.runOnIdle { page.value = destination }
                 capture("${destination.name.lowercase()}-${if (isDark) "dark-font200" else "light-font100"}")
                 compose.onNodeWithContentDescription("Späť").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-                if (destination == CustomerDestination.NOTIFICATIONS) {
-                    compose.onNodeWithText("Systémové upozornenia").performScrollTo().assertHasClickAction()
-                    compose.onNodeWithText("Otvoriť moje jazdy").assertDoesNotExist()
-                    compose.onNodeWithText("Označiť všetky ako prečítané").assertDoesNotExist()
-                }
             }
         }
         compose.onNodeWithContentDescription("Späť").performClick()

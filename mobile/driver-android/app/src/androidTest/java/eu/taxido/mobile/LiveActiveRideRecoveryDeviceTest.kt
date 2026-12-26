@@ -65,7 +65,12 @@ class LiveActiveRideRecoveryDeviceTest : ActiveRideDeviceSupport() {
         action("Začať jazdu", "Potvrdiť"); current(next, "IN_PROGRESS")
         action("Dokončiť jazdu", "Potvrdiť dokončenie"); waitText("Jazda dokončená")
         noActive(); absent("Synthetic I22B"); control(c, "/assert-next-completed")
-        privacy.stage = "fresh_contact_ownership"; afterCompletion(); consent()
+        privacy.stage = "fresh_contact_ownership"
+        // Location is always on: once permitted, an online driver's tracking resumes without a tap.
+        for (permission in listOf(android.Manifest.permission.ACCESS_COARSE_LOCATION, android.Manifest.permission.ACCESS_FINE_LOCATION))
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(context.packageName, permission)
+        afterCompletion()
+        compose.waitUntil(25000) { (context.applicationContext as TaxidoApplication).currentShift?.state?.value?.active == true }
         val contactRide = accept(c, "/book-contact")
         privacy.stage = "fresh_contact_visible"
         waitText("Synthetic I22A"); control(c, "/check-ownership")

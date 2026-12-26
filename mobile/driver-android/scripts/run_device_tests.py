@@ -62,7 +62,7 @@ def main(serial, capture_screenshots=False):
                 if re.fullmatch(r'(?:driver-ui-|drv02c-)[a-zA-Z0-9._-]+\.png', name):
                     (images / name.removeprefix('driver-ui-')).write_bytes(adb('exec-out', 'run-as', PACKAGE, 'cat', 'no_backup/' + name))
         (CACHE / 'results.json').write_text(json.dumps({'gates': results, 'apkSha256': hashes,
-            'realAndroidBackendE2e': 'NOT_RUN', 'physicalGps': 'NOT_RUN', 'realFcm': 'NOT_RUN',
+            'realAndroidBackendE2e': 'NOT_RUN', 'physicalGps': 'NOT_RUN',
             'liveGoogleNavigation': 'NOT_RUN'}, indent=2) + '\n', encoding='utf-8')
     finally:
         adb('shell', 'wm', 'size', original_size[1] if original_size else 'reset')

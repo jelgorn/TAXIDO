@@ -31,7 +31,6 @@ class CrossAppE2eDeviceTest {
     private val earnings get() = InstrumentationRegistry.getArguments().getString("demo04Earnings") == "yes"
     private val customerDetail get() = InstrumentationRegistry.getArguments().getString("demo05Detail") == "yes"
     private val customerRoutes get() = InstrumentationRegistry.getArguments().getString("demo06Routes") == "yes"
-    private val pushDemo get() = InstrumentationRegistry.getArguments().getString("demo08Push") == "yes"
     private var lastRouteQuote = ""
     private val rides get() = ViewModelProvider(compose.activity)[RideViewModel::class.java]
     private fun waitHome() { compose.waitUntil(30000) { compose.onAllNodesWithTag("customer-home-search").fetchSemanticsNodes().isNotEmpty() } }
@@ -47,69 +46,6 @@ class CrossAppE2eDeviceTest {
         } finally { call.disconnect() }
     }
     private val customerApp get() = context.applicationContext as CustomerApplication
-    private val notifications get() = context.getSystemService(android.app.NotificationManager::class.java)
-    private fun pushPayload(type: String, booking: String): Map<String, String> {
-        val payload = control("/c/demo08/payload/$type/$booking").getJSONObject("payload")
-        return payload.keys().asSequence().associateWith(payload::getString)
-    }
-    private fun rideNotification(booking: String): android.app.Notification =
-        notifications.activeNotifications.single { it.tag == booking &&
-            it.notification.channelId == eu.taxido.customer.core.push.AndroidPush.CHANNEL }.notification
-    private suspend fun injectRidePush(payload: Map<String, String>) {
-        val booking = payload.getValue("bookingId")
-        requireNotNull(customerApp.push).receive(payload)
-        withTimeout(10_000) { while (notifications.activeNotifications.none { it.tag == booking }) delay(25) }
-        val notification = rideNotification(booking)
-        assertEquals("Aktualizácia jazdy", notification.extras.getString(android.app.Notification.EXTRA_TITLE))
-        assertEquals(android.app.Notification.VISIBILITY_PRIVATE, notification.visibility)
-        assertTrue(notification.actions.isNullOrEmpty())
-    }
-    private suspend fun pushBinding(available: (JSONObject) -> Boolean): JSONObject {
-        return withTimeout(15_000) {
-            var current = control("/c/demo08/binding")
-            while (!available(current)) { delay(50); current = control("/c/demo08/binding") }
-            current
-        }
-    }
-    private suspend fun verifyPushIsolation(first: String, race: String, cancelled: Boolean) {
-        val appPush = requireNotNull(customerApp.push)
-        val auth = requireNotNull(customerApp.auth)
-        if (cancelled) {
-            privacy.stage = "demo08-cancelled-notification"
-            injectRidePush(pushPayload("CANCELLED", race))
-            privacy.stage = "demo08-voided-notification"
-            injectRidePush(pushPayload("VOIDED", race))
-        }
-        val delayed = pushPayload("CAPTURED", first) + mapOf("bookingId" to java.util.UUID.randomUUID().toString(),
-            "eventId" to java.util.UUID.randomUUID().toString())
-        privacy.stage = "demo08-rotation"
-        val before = pushBinding { it.optBoolean("allowed") }.getLong("generation")
-        val fid = "d" + "p".repeat(21)
-        appPush.registered(fid)
-        pushBinding { it.optLong("generation") > before && it.optBoolean("allowed") }
-        appPush.receive(delayed)
-        assertTrue(notifications.activeNotifications.none { it.tag == delayed.getValue("bookingId") })
-        privacy.stage = "demo08-account-switch"
-        withContext(Dispatchers.IO) { auth.logout() }
-        pushBinding { !it.optBoolean("active") }
-        assertTrue(notifications.activeNotifications.none { it.notification.channelId == eu.taxido.customer.core.push.AndroidPush.CHANNEL })
-        withContext(Dispatchers.IO) { auth.login(config().getString("foreignCustomerEmail"), config().getString("password")) }
-        waitHome()
-        appPush.registered(fid)
-        pushBinding { it.optBoolean("allowed") && !it.optBoolean("original", true) }
-        withTimeout(10_000) { appPush.state.first { it == eu.taxido.customer.core.push.PushRegistration.REGISTERED } }
-        appPush.receive(delayed)
-        assertTrue(notifications.activeNotifications.none { it.tag == delayed.getValue("bookingId") })
-        privacy.stage = "demo08-blocked-channel"
-        val channel = eu.taxido.customer.core.push.AndroidPush.CHANNEL
-        notifications.createNotificationChannel(android.app.NotificationChannel(channel, "Aktualizácie jázd",
-            android.app.NotificationManager.IMPORTANCE_NONE))
-        appPush.refresh()
-        assertEquals(eu.taxido.customer.core.push.PushPermission.CHANNEL_BLOCKED, appPush.permission.value)
-        pushBinding { it.optBoolean("active") && !it.optBoolean("allowed", true) }
-        click("Účet"); click("Upozornenia")
-        waitText("Kanál Aktualizácie jázd je vypnutý")
-    }
     private suspend fun awaitState(predicate: (JSONObject) -> Boolean) {
         withTimeout(180000) { while (!predicate(control("/c/state"))) delay(200) }
     }
@@ -278,21 +214,6 @@ class CrossAppE2eDeviceTest {
     @Test fun customerCreatesCardAndObservesEveryDriverAndroidTransition() = runBlocking<Unit> {
         val c = config(); waitText("Prihlásenie"); fill("E-mail", c.getString("customerEmail")); fill("Heslo", c.getString("password"))
         click("Prihlásiť sa"); waitHome()
-        if (pushDemo || recovery) {
-            assertTrue(BuildConfig.CONTROLLED_PUSH)
-            click("Účet"); click("Upozornenia")
-            waitText("Android vyžaduje povolenie")
-            privacy.stage = "demo08-grant-permission"
-            InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(
-                context.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
-            val push = requireNotNull(customerApp.push)
-            push.refresh()
-            privacy.stage = "demo08-native-device-registration"
-            push.registered("c" + "p".repeat(21))
-            control("/c/demo08/customer-ready")
-            click("Späť"); click("Domov")
-            waitHome()
-        }
         // The Driver first lets its GPS expire and recover, then signals ready.
         if (InstrumentationRegistry.getArguments().getString("taxidoGpsOutage") == "yes") awaitState { it.getBoolean("ready") }
         val id = create(); control("/c/adopt/$id"); control("/c/observed/SEARCHING")
@@ -328,7 +249,6 @@ class CrossAppE2eDeviceTest {
             saveProcess(id)
             return@runBlocking
         }
-        var older: Map<String, String>? = null
         for ((status, text) in listOf("ASSIGNED" to "Vodič prijal jazdu.", "ARRIVED" to "Vodič dorazil.", "IN_PROGRESS" to "Jazda prebieha.", "COMPLETED" to "Jazda dokončená")) {
             waitText(text)
             if (status != "COMPLETED") waitVehicle("I22TESTA")
@@ -342,23 +262,6 @@ class CrossAppE2eDeviceTest {
                 // The Driver's automatic tracking keeps a fresh, server-confirmed point through the whole ride.
                 privacy.stage = "demo05-active-tracking-$status"
                 waitPoint(id, 48.1235)
-            }
-            if (pushDemo) {
-                privacy.stage = "demo08-customer-$status"
-                val payload = pushPayload(status, id)
-                if (status == "ASSIGNED") {
-                    click("Späť"); click("Domov")
-                    compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
-                    injectRidePush(payload)
-                    rideNotification(id).contentIntent.send()
-                    waitText(text)
-                    assertEquals(id, rides.state.value.detail?.id.toString())
-                } else injectRidePush(payload)
-                val current = rideNotification(id).contentIntent
-                requireNotNull(customerApp.push).receive(payload)
-                older?.let { requireNotNull(customerApp.push).receive(it + ("eventId" to java.util.UUID.randomUUID().toString())) }
-                assertEquals(current, rideNotification(id).contentIntent)
-                older = payload
             }
             control("/c/observed/$status")
         }
@@ -388,12 +291,6 @@ class CrossAppE2eDeviceTest {
         click("Načítať aktuálny stav"); waitText("Platba bola potvrdená.")
         compose.onNodeWithText("GoPay Sandbox · testovací platobný stav").assertExists()
         saveProcess(id)
-        if (pushDemo) {
-            val capture = pushPayload("CAPTURED", id)
-            privacy.stage = "demo08-capture-notification"
-            injectRidePush(capture)
-            File(context.noBackupFilesDir, "demo08-tap.json").writeText(JSONObject(capture).toString())
-        }
     }
     /** One Customer process per ride of the paired --series run. */
     @Test fun booksOneRideOfTheDriverSeries() = runBlocking<Unit> {
@@ -441,11 +338,6 @@ class CrossAppE2eDeviceTest {
             auth.login(c.getString("customerEmail"), c.getString("password"))
         }
         waitHome(); assertNull(rides.driverLocation.value.point)
-        if (recovery) {
-            privacy.stage = "demo09-register-original-owner-again"
-            requireNotNull(customerApp.push).registered("c" + "p".repeat(21))
-            pushBinding { it.optBoolean("active") && it.optBoolean("allowed") }
-        }
         openRide(id); waitPoint(id, 48.1280); control("/c/tracking/SWITCHED")
         finishFirstRide(); saveProcess(id)
     }
@@ -454,34 +346,13 @@ class CrossAppE2eDeviceTest {
         assertNotEquals(before.getInt("pid"), android.os.Process.myPid())
         val first = before.getString("bookingId")
         waitHome()
-        if (pushDemo) {
-            val unknown = pushPayload("CAPTURED", first) + mapOf("bookingId" to java.util.UUID.randomUUID().toString(),
-                "eventId" to java.util.UUID.randomUUID().toString())
-            privacy.stage = "demo08-post-unowned-ride-notification"
-            injectRidePush(unknown)
-            val navigation = ViewModelProvider(compose.activity)[eu.taxido.customer.app.CustomerShellViewModel::class.java]
-            privacy.stage = "demo08-unowned-ride-tap"
-            compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
-            rideNotification(unknown.getValue("bookingId")).contentIntent.send()
-            val ownerRead = async(Dispatchers.IO) {
-                runCatching { control("/c/demo08/unowned-read/${unknown.getValue("bookingId")}") }
-            }
-            compose.waitUntil(20_000) { ownerRead.isCompleted }
-            ownerRead.await().getOrThrow()
-            waitHome()
-            assertEquals(eu.taxido.customer.app.CustomerDestination.HOME, navigation.navigation.value.destination)
-        }
         click("Moje jazdy"); waitText("Dokončená"); waitRideList()
         compose.listedRide(hasTestTag("booking-$first")).performScrollTo().performClick(); waitText("Jazda dokončená"); control("/c/history")
         if (recovery) {
-            click("Späť"); click("Domov") // a receipt has one way out: back to the list
-            privacy.stage = "demo09-captured-payload"
-            val payload = pushPayload("CAPTURED", first)
-            injectRidePush(payload)
-            privacy.stage = "demo09-offline-tap"
+            privacy.stage = "demo09-offline-return"
             compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
             control("/c/demo09/fail-me")
-            rideNotification(first).contentIntent.send()
+            compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
             waitText("Služba je dočasne nedostupná")
             compose.onNodeWithText("Jazda dokončená").assertDoesNotExist()
             click("Skúsiť znova")
@@ -545,12 +416,10 @@ class CrossAppE2eDeviceTest {
         val assigned = outcome.getString("status") == "ASSIGNED"
         waitText(if (assigned) "Vodič prijal jazdu." else "Jazda zrušená")
         compose.onNodeWithText("Zrušiť jazdu").assertDoesNotExist(); control("/c/assert-race"); control("/c/race-observed")
-        if (pushDemo) verifyPushIsolation(first, race, !assigned)
         File(context.noBackupFilesDir, "i25-c-customer-results.json").writeText(JSONObject()
             .put("status", "PASS").put("controlledCardBooking", true).put("controlledCapturedReceiptObserved", true)
             .put("observedSearchingAssignedArrivedInProgressCompleted", true).put("historyAfterProcessDeath", true)
-            .put("nextIndependentCheckout", true).put("realAndroidCancelAcceptRace", true).put("liveProviderCalls", 0)
-            .apply { if (pushDemo) put("controlledPushRotationLogoutAccountSwitchAndChannelBlock", true) }.toString())
+            .put("nextIndependentCheckout", true).put("realAndroidCancelAcceptRace", true).put("liveProviderCalls", 0).toString())
     }
     @Test fun customerCancelsAndObservesBothDriverAborts() = runBlocking<Unit> {
         val c = config()

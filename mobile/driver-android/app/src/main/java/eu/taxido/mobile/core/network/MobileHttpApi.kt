@@ -35,6 +35,9 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
     private val client = OkHttpClient.Builder()
         .cookieJar(CookieJar.NO_COOKIES)
         .retryOnConnectionFailure(false)
+        .eventListener(object : okhttp3.EventListener() {
+            override fun requestHeadersStart(call: Call) { call.request().tag(Sent::class.java)?.started = true }
+        })
         // Drop idle connections before servers and proxies do (30 s and up). OkHttp does not health-check
         // a pooled connection for a GET, so a socket closed by the peer fails the read.
         .connectionPool(ConnectionPool(5, idleConnectionMillis, TimeUnit.MILLISECONDS))
@@ -201,11 +204,13 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
         // The coroutine deadline also covers a cancelled call whose callback is still waiting on DNS.
         suspend fun execute(): T =
             suspendCancellableCoroutine<T> { continuation ->
-                val call = transport.newCall(request.build())
+                val sent = Sent()
+                val call = transport.newCall(request.tag(Sent::class.java, sent).build())
                 continuation.invokeOnCancellation { call.cancel() }
                 val callback = object : Callback {
                     override fun onFailure(call: Call, e: IOException) {
-                        continuation.resumeWithException(AuthException(if (isStale()) Failure.STALE else Failure.NETWORK))
+                        continuation.resumeWithException(if (isStale()) AuthException(Failure.STALE)
+                            else AuthException(Failure.NETWORK, unsent = !sent.started))
                     }
 
                     override fun onResponse(call: Call, response: Response) {
@@ -315,4 +320,5 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
         if (response.body.contentLength() > limit || source.request(limit + 1)) throw AuthException(Failure.PROTOCOL)
         return source.readByteArray()
     }
+    private class Sent { @Volatile var started = false }
 }

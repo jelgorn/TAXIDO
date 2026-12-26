@@ -6,10 +6,10 @@ $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $output = Join-Path $repo '.cache/d1'
 New-Item -ItemType Directory -Force $output | Out-Null
 # Refuse inherited provider/DB configuration before starting any application.
-if (Get-ChildItem Env: | Where-Object { $_.Name -match '^(TAXIDO_|SPRING_|GOOGLE_APPLICATION_CREDENTIALS$)' -and $_.Value }) { throw 'Use a clean process without inherited application/provider configuration' }
+if (Get-ChildItem Env: | Where-Object { $_.Name -match '^(TAXIDO_|SPRING_)' -and $_.Value }) { throw 'Use a clean process without inherited application/provider configuration' }
 $properties = Get-Content (Join-Path $repo 'mobile/driver-android/local.properties')
 if (!($properties -contains 'taxido.debug.baseUrl=http://127.0.0.1:18130')) { throw 'Exact D1 loopback debug origin required' }
-if ($properties | Where-Object { $_ -match '^\s*taxido\.(debug|release)\.(navigation\.apiKey|firebase\.(appId|apiKey|projectId|senderId))\s*=\s*\S' }) { throw 'D1-TECH requires empty live Android provider configuration' }
+if ($properties | Where-Object { $_ -match '^\s*taxido\.(debug|release)\.navigation\.apiKey\s*=\s*\S' }) { throw 'D1-TECH requires empty live Android provider configuration' }
 if ((& node --version) -notmatch '^v24\.') { throw 'Use the locked Node 24 runtime on PATH' }
 & docker info --format '{{.ServerVersion}}' *> (Join-Path $output 'docker-version.txt')
 if ($LASTEXITCODE) { throw 'Docker Linux engine required' }

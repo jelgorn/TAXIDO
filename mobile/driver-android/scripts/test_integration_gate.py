@@ -13,9 +13,9 @@ class IntegrationGateTest(unittest.TestCase):
         fixture = dict(email='a@example.test', otherEmail='b@example.test', password='test-only', controlKey='test-only',
                        driverId='00000000-0000-0000-0000-000000000001', backend='http://127.0.0.1:18160',
                        control='http://127.0.0.1:18161', controlledCard='TEST_CLASSPATH_ONLY_NO_HOSTED_CHECKOUT',
-                       identity=dict(migration=76, driverId='00000000-0000-0000-0000-000000000001', springPid=1, database='taxido_ad03_test'))
+                       identity=dict(migration=77, driverId='00000000-0000-0000-0000-000000000001', springPid=1, database='taxido_ad03_test'))
         validate_full_app_fixture(fixture)
-        for migration in (41, 42, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, None, '76', 76.0, True):
+        for migration in (41, 42, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, None, '77', 77.0, True):
             with self.subTest(migration=migration), self.assertRaises(RuntimeError):
                 validate_full_app_fixture(dict(fixture, identity=dict(fixture['identity'], migration=migration)))
 
@@ -23,7 +23,7 @@ class IntegrationGateTest(unittest.TestCase):
         fixture = dict(email='a@example.test', otherEmail='b@example.test', password='test-only', controlKey='test-only',
                        driverId='00000000-0000-0000-0000-000000000001', backend='http://127.0.0.1:18160',
                        control='http://127.0.0.1:18161', controlledCard='TEST_CLASSPATH_ONLY_NO_HOSTED_CHECKOUT',
-                       identity=dict(migration=76, driverId='00000000-0000-0000-0000-000000000001', springPid=1, database='taxido_ad03_test'))
+                       identity=dict(migration=77, driverId='00000000-0000-0000-0000-000000000001', springPid=1, database='taxido_ad03_test'))
         validate_full_app_fixture(fixture)
         route = [dict(latitude=49.074748, longitude=19.308005), dict(latitude=49.073861, longitude=19.307856)]
         validate_full_app_fixture(dict(fixture, route=route, simulationOnly=True))
@@ -48,7 +48,7 @@ class IntegrationGateTest(unittest.TestCase):
     def test_missing_fixture_fails_before_contacting_a_device(self):
         with tempfile.TemporaryDirectory() as temporary:
             result = subprocess.run([sys.executable, '-B', str(pathlib.Path(__file__).with_name('run_integration_gate.py')),
-                                     '--gate', 'md01', '--serial', 'emulator-9998', '--fixture-file',
+                                     '--gate', 'i21', '--serial', 'emulator-9998', '--fixture-file',
                                      str(pathlib.Path(temporary) / 'missing.json')], capture_output=True, timeout=10)
         self.assertNotEqual(0, result.returncode)
         self.assertIn(b'Required fixture file is missing', result.stdout)
@@ -103,10 +103,9 @@ import run_integration_gate as gate
 
 CONFIG = dict(DEBUG=True, APPLICATION_ID=gate.APP, BUILD_TYPE='debug', VERSION_CODE=1,
               VERSION_NAME='0.1.0', API_BASE_URL='http://127.0.0.1:18130', NAVIGATION_API_KEY='',
-              PUSH_APIKEY='', PUSH_APPID='', PUSH_ENVIRONMENT='test', PUSH_PROJECTID='',
-              PUSH_SENDERID='', RIDE_TRACKING_ENABLED=False, DRIVER_SSE_ENABLED=False,
+              RIDE_TRACKING_ENABLED=False, DRIVER_SSE_ENABLED=False,
               ADAPTIVE_GPS_ENABLED=False, TRACKING_GRANT_ENABLED=False, PLACE_NAMES=False,
-              LOCAL_MEASUREMENT=True)
+              LOCAL_MEASUREMENT=True, WEB_BASE_URL='')
 
 
 def java_config(values):
@@ -134,7 +133,7 @@ def dex_config(values):
 
 
 def manifest(package, debug=True, target=None, google_key=''):
-    body = f'<application android:debuggable="{str(debug).lower()}"><meta-data android:name="com.google.android.geo.API_KEY" android:value="{google_key}"/><meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false"/><meta-data android:name="firebase_analytics_collection_enabled" android:value="false"/></application>'
+    body = f'<application android:debuggable="{str(debug).lower()}"><meta-data android:name="com.google.android.geo.API_KEY" android:value="{google_key}"/></application>'
     if target: body += f'<instrumentation android:name="androidx.test.runner.AndroidJUnitRunner" android:targetPackage="{target}"/>'
     return (f'<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{package}" android:versionCode="1" android:versionName="0.1.0">' + body + '</manifest>').encode()
 
@@ -165,9 +164,8 @@ class GateHost:
         self.root = pathlib.Path(self.temporary.name)
         self.android = self.root / 'mobile/driver-android'; self.android.mkdir(parents=True)
         self.sdk = self.root / 'sdk'
-        for relative in ('cmdline-tools/latest/bin/apkanalyzer.bat' if os.name == 'nt' else 'cmdline-tools/latest/bin/apkanalyzer',
-                         'build-tools/36.0.0/aapt2.exe' if os.name == 'nt' else 'build-tools/36.0.0/aapt2'):
-            tool = self.sdk / relative; tool.parent.mkdir(parents=True, exist_ok=True); tool.touch()
+        tool = self.sdk / 'cmdline-tools/latest/bin' / ('apkanalyzer.bat' if os.name == 'nt' else 'apkanalyzer')
+        tool.parent.mkdir(parents=True); tool.touch()
         (self.root / 'backend').mkdir()
         self.props = 'taxido.debug.baseUrl=http://127.0.0.1:18130\n'
         self.source = CONFIG.copy(); self.dex = CONFIG.copy()
@@ -175,7 +173,7 @@ class GateHost:
         self.fail_transfer = None; self.fail_test = None; self.fail_cleanup = False
         self.stale_source = False; self.missing_source = False; self.stale_apk = False
         self.wrong_variant = False; self.test_target = gate.APP; self.google_key = ''
-        self.resource_app_id = False; self.swap_apk = False; self.swap_before_install = False
+        self.swap_apk = False; self.swap_before_install = False
         self.bad_installed_hash = False; self.terminated = False; self.killed = False
         self.occupied_serial = False; self.preexisting_package = None; self.lose_ownership = False
         self.avd_name = 'TAXIDO_API_37'
@@ -185,10 +183,8 @@ class GateHost:
         self.installed_bytes = {}; self.uninstalls = []
         self.commands = []; self.installs = []; self.clears = 0; self.transfers = 0
         self.instrumented = False; self.spawned = False; self.controls = []
-        self.pid = '1231'; self.dead = False; self.tapped = False; self.clock = 0
-        self.memory = {'push.v1': b'ciphertext', 'push-open.v1': b'ledger-v2',
-                       'md01-recovery.json': json.dumps({'eventId':'event-test','phaseAPid':1231}).encode(),
-                       'md01-recovered-pid': b'1232', 'driver-command.v1': b'\x01' + b'host-ciphertext' * 24}
+        self.pid = '1231'; self.dead = False; self.clock = 0
+        self.memory = {'driver-command.v1': b'\x01' + b'host-ciphertext' * 24}
         self.args = types.SimpleNamespace(gate=gate_name, serial='emulator-5554', fixture_file=None,
                                          test_class=None if default else 'host.Unit', recover_lost_accept=False, operation=None)
         self.__dict__.update(faults)
@@ -245,7 +241,6 @@ class GateHost:
             elif 'manifest' in a:
                 out=manifest(gate.APP+'.test',target=self.test_target) if 'androidTest' in a[-1] else manifest(gate.APP,google_key=self.google_key)
                 if self.swap_apk: pathlib.Path(a[-1]).write_bytes(b'swapped-during-inspection')
-        elif 'aapt2' in a[0]: out=b'resource string/google_app_id' if self.resource_app_id else b'no provider resource'
         elif a[0]=='adb':
             if a[1:]==['devices']: out=b'emulator-5554\tdevice\n' if self.occupied_serial else b''
             elif '/proc/sys/kernel/random/boot_id' in a:
@@ -298,11 +293,9 @@ class GateHost:
             elif 'pm' in a and 'revoke' in a:self.dead=True
             elif 'kill' in a: self.dead=True
             elif 'test' in a and '-d' in a: code=1 if self.dead or a[-1] != '/proc/'+self.pid else 0
-            elif 'notification' in a and 'list' in a:out=b'' if self.tapped else b'0|eu.taxido.mobile.debug|1|event-test|10000\n'
-            elif 'input' in a and 'tap' in a:self.tapped=True;self.pid='1232'
             elif 'uiautomator' in a:pass
             elif 'cat' in a and a[-1]=='/sdcard/taxido-gate-window.xml':
-                out='<hierarchy><node package="eu.taxido.mobile.debug" text="Ste online"/><node package="eu.taxido.mobile.debug" resource-id="driver-pending-command"/><node text="MD01 &#183; opakovan&#253; event" bounds="[0,0][10,10]"/></hierarchy>'.encode()
+                out='<hierarchy><node package="eu.taxido.mobile.debug" text="Ste online"/><node package="eu.taxido.mobile.debug" resource-id="driver-pending-command"/></hierarchy>'.encode()
             elif 'cat' in a and a[-1].startswith('no_backup/'):out=self.memory[a[-1].split('/')[-1]]
         return subprocess.CompletedProcess(a,code,out,b'')
     def execute(self, cli=False):
@@ -385,11 +378,10 @@ class SecureGateRegressionTest(unittest.TestCase):
         h.run=mismatch
         with self.assertRaises(RuntimeError): h.execute()
         self.assertEqual('historical-process-death',h.result()['errors'][0]['phase'])
-    def test_default_i21_and_md01_selection_is_preserved(self):
-        for name,expected in (('i21',21),('md01',8)):
-            h=self.host(gate_name=name,default=True);h.execute()
-            self.assertEqual('PASS',h.result()['status'])
-            self.assertEqual(expected,sum(s.get('tests',0) for s in h.result()['scenarios']))
+    def test_default_i21_selection_is_preserved(self):
+        h=self.host(gate_name='i21',default=True);h.execute()
+        self.assertEqual('PASS',h.result()['status'])
+        self.assertEqual(23,sum(s.get('tests',0) for s in h.result()['scenarios']))
     def test_fixture_scenario_is_forwarded_from_explicit_gate_selection(self):
         for name,operation,recover,expected in (('i21',None,False,'I21'),
                 ('drv02c','ACCEPT',False,'ACCEPT_RECOVERY'), ('drv02c','DECLINE',False,'DECLINE_RECOVERY'),
@@ -423,10 +415,9 @@ class SecureGateRegressionTest(unittest.TestCase):
         cases=[('valid','taxido.debug.baseUrl=http://127.0.0.1:18130\n',{},True),
           ('allowed-then-forbidden','taxido.debug.baseUrl=http://127.0.0.1:18130\ntaxido.debug.baseUrl=https://production.invalid\n',{'API_BASE_URL':'https://production.invalid'},False),
           ('forbidden-then-allowed','taxido.debug.baseUrl=https://production.invalid\ntaxido.debug.baseUrl=http://127.0.0.1:18130\n',{},True),
-          ('duplicate-provider','taxido.debug.baseUrl=http://127.0.0.1:18130\ntaxido.debug.firebase.apiKey=\ntaxido.debug.firebase.apiKey=host-test\n',{'PUSH_APIKEY':'host-test'},False),
-          ('whitespace-provider','taxido.debug.baseUrl=http://127.0.0.1:18130\n taxido.debug.firebase.apiKey = host-test\n',{'PUSH_APIKEY':'host-test'},False),
+          ('duplicate-provider','taxido.debug.baseUrl=http://127.0.0.1:18130\ntaxido.debug.navigation.apiKey=\ntaxido.debug.navigation.apiKey=host-test\n',{'NAVIGATION_API_KEY':'host-test'},False),
+          ('whitespace-provider','taxido.debug.baseUrl=http://127.0.0.1:18130\n taxido.debug.navigation.apiKey = host-test\n',{'NAVIGATION_API_KEY':'host-test'},False),
           ('google','taxido.debug.baseUrl=http://127.0.0.1:18130\ntaxido.debug.navigation.apiKey=host-test\n',{'NAVIGATION_API_KEY':'host-test'},False),
-          ('firebase','taxido.debug.baseUrl=http://127.0.0.1:18130\ntaxido.debug.firebase.appId=host-test\n',{'PUSH_APPID':'host-test'},False),
           ('empty-providers','taxido.debug.baseUrl=http://127.0.0.1:18130\n taxido.debug.navigation.apiKey = \n',{},True),
           ('comment-only','# taxido.debug.baseUrl=http://127.0.0.1:18130\n',{'API_BASE_URL':''},False),
           ('escaped',' taxido.debug.baseUrl = http\\://127.0.0.1\\:18130\n',{},True),
@@ -441,14 +432,13 @@ class SecureGateRegressionTest(unittest.TestCase):
                     self.assertEqual([], h.controls)
     def test_generated_and_packaged_configuration_must_agree(self):
         for change in ({'API_BASE_URL':'https://production.invalid'},{'NAVIGATION_API_KEY':'host-test'},
-                       {'PUSH_SENDERID':'host-test'},{'PUSH_ENVIRONMENT':'production'},
                        {'RIDE_TRACKING_ENABLED':True},{'DRIVER_SSE_ENABLED':True},{'ADAPTIVE_GPS_ENABLED':True},
                        {'TRACKING_GRANT_ENABLED':True},{'UNEXPECTED_PROVIDER':'host-test'}):
             with self.subTest(change=next(iter(change))):
                 h=self.host();h.dex.update(change);self.rejected(h)
         h=self.host();h.source['API_BASE_URL']='https://production.invalid';self.rejected(h)
     def test_wrong_variant_or_manifest_provider_fails_before_install(self):
-        for fault in ({'wrong_variant':True},{'test_target':'other.package'},{'google_key':'host-test'},{'resource_app_id':True}):
+        for fault in ({'wrong_variant':True},{'test_target':'other.package'},{'google_key':'host-test'}):
             with self.subTest(fault=fault): self.rejected(self.host(**fault))
     def test_missing_or_stale_generated_output_and_apk_fail(self):
         for fault in ({'missing_source':True},{'stale_source':True},{'stale_apk':True}):
@@ -491,18 +481,17 @@ class SecureGateRegressionTest(unittest.TestCase):
                 self.assertIsNotNone(h.result(), 'Failure result JSON missing')
                 self.assertEqual('FAIL',h.result()['status'])
     def test_partial_transfers_always_cleanup_the_intended_app(self):
-        for name,transfer in [('i21',1),('i21',2),('md01',1),('md01',2)]:
+        for name,transfer in [('i21',1),('i21',2),('earn02',1)]:
             with self.subTest(gate=name,transfer=transfer):
-                h=self.host(gate_name=name,default=name=='md01',fail_transfer=transfer)
+                h=self.host(gate_name=name,default=name=='earn02',fail_transfer=transfer)
                 with self.assertRaises(RuntimeError):h.execute()
                 self.assertGreaterEqual(h.clears,2)
                 clears=[a for a in h.commands if 'pm' in a and 'clear' in a]
                 self.assertTrue(all(a[:3]==['adb','-s','emulator-5554'] and a[-1]==gate.APP for a in clears))
     def test_cleanup_after_android_and_both_process_phase_failures(self):
-        for selector in ['isolatedSchedulerPushPermissionTapExpiryAndAccountSwitch',
-                         'prepareNotificationForActualProcessDeath','afterActualProcessDeathContextRemainsBoundToCurrentOwner']:
+        for selector in ['prepareLostDecision','verifyOriginalReceiptAfterHostProcessDeath']:
             with self.subTest(selector=selector):
-                h=self.host(gate_name='md01',default=True,fail_test=selector)
+                h=self.host(gate_name='drv02c',default=True,fail_test=selector);h.args.operation='DECLINE'
                 with self.assertRaises(RuntimeError):h.execute()
                 self.assertGreaterEqual(h.clears,2)
                 self.assertIsNotNone(h.result(), 'Failure result JSON missing')
@@ -512,8 +501,8 @@ class SecureGateRegressionTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):h.execute()
         j=h.result();self.assertIsNotNone(j, 'Failure result JSON missing');self.assertEqual('FAIL',j['status'])
         self.assertTrue(j['errors']);self.assertTrue(j['cleanupErrors'])
-    def test_successful_md01_contract_cleans_only_after_recovery(self):
-        h=self.host(gate_name='md01',default=True);h.execute()
+    def test_successful_recovery_contract_cleans_only_after_recovery(self):
+        h=self.host(gate_name='drv02c',default=True);h.args.operation='DECLINE';h.execute()
         self.assertEqual('PASS',h.result()['status']);self.assertGreaterEqual(h.clears,2)
         last_instrument=max(i for i,a in enumerate(h.commands) if 'instrument' in a)
         last_clear=max(i for i,a in enumerate(h.commands) if 'pm' in a and 'clear' in a)

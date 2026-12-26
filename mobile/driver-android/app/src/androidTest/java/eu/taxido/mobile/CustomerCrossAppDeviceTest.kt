@@ -5,9 +5,6 @@ import android.app.NotificationManager
 import androidx.compose.ui.test.*
 import androidx.test.platform.app.InstrumentationRegistry
 import eu.taxido.mobile.app.TaxidoApplication
-import eu.taxido.mobile.core.push.EncryptedPushStore
-import eu.taxido.mobile.core.push.PushRegistration
-import eu.taxido.mobile.core.security.*
 import eu.taxido.mobile.core.location.LocationStatus
 import eu.taxido.mobile.core.location.DriverLocationService
 import eu.taxido.mobile.core.location.TrackingPurpose
@@ -56,21 +53,10 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
                 manager.activeNotifications.count { it.id == DriverLocationService.NOTIFICATION } == 1
         }
     }
-    private suspend fun offer(c: JSONObject, notification: Boolean = true): String {
-        val info = control(c, "/c/push"); val data = info.getJSONObject("payload").let { json -> json.keys().asSequence().associateWith { json.getString(it) } }
-        if (!notification) {
-            val offerId = data.getValue("offerId")
-            if (compose.onAllNodesWithText("Nová ponuka jazdy").fetchSemanticsNodes().isEmpty()) compose.openDriverOffersMenu()
-            openOffer(offerId); waitText("Prijať jazdu")
-            return info.getString("bookingId")
-        }
-        val app = context.applicationContext as TaxidoApplication
-        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
-        app.push!!.receive(data)
-        val manager = context.getSystemService(NotificationManager::class.java)
-        withTimeout(10000) { while (manager.activeNotifications.none { it.tag == data.getValue("eventId") }) delay(20) }
-        val notification = manager.activeNotifications.single { it.tag == data.getValue("eventId") }
-        notification.notification.contentIntent.send(); waitText("Prijať jazdu")
+    private suspend fun offer(c: JSONObject): String {
+        val info = control(c, "/c/offer")
+        if (compose.onAllNodesWithText("Nová ponuka jazdy").fetchSemanticsNodes().isEmpty()) compose.openDriverOffersMenu()
+        openOffer(info.getString("offerId")); waitText("Prijať jazdu")
         return info.getString("bookingId")
     }
     private fun confirmRideAction(action: String, dialog: String, confirmation: String = "Potvrdiť") {
@@ -233,10 +219,6 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         for (permission in listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS))
             instrumentation.uiAutomation.grantRuntimePermission(context.packageName, permission)
         compose.activityRule.scenario.recreate(); waitText("Ste offline")
-        // Register before GPS makes the driver eligible: the worker snapshots push targets at offer creation.
-        val registry = PushRegistration(auth, EncryptedPushStore(AndroidAtomicBlob(File(context.noBackupFilesDir, "push.v1")),
-            AndroidSecretKeyProvider("taxido.push.v1")), BuildConfig.APPLICATION_ID, "test")
-        registry.synchronize("c" + "d".repeat(21), true)
         if (tracking) assertTrue(BuildConfig.RIDE_TRACKING_ENABLED)
         consent(shareWithCustomer = tracking || customerDetail); waitText("Ste online"); awaitFreshLocation()
         var gpsExpiredAfterMillis = 0L
@@ -315,15 +297,6 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         if (tracking) tracked(c, "SWITCHED")
         privacy.stage = "i25-c-driver-complete"
         compose.confirmCompletion(); waitText("Jazda dokončená"); observed(c, "COMPLETED")
-        if (InstrumentationRegistry.getArguments().getString("demo08Push") == "yes") {
-            val payload = control(c, "/c/demo08/payload/DRIVER_RIDE_COMPLETED/$booking").getJSONObject("payload")
-            val manager = context.getSystemService(NotificationManager::class.java)
-            val pushAlerts = manager.activeNotifications.count { it.notification.channelId == eu.taxido.mobile.core.push.AndroidPush.CHANNEL }
-            val activations = app.currentShift!!.location.counters.activations
-            app.push!!.receive(payload.keys().asSequence().associateWith(payload::getString))
-            assertEquals(pushAlerts, manager.activeNotifications.count { it.notification.channelId == eu.taxido.mobile.core.push.AndroidPush.CHANNEL })
-            assertEquals(activations, app.currentShift!!.location.counters.activations)
-        }
         if (rideHistory) {
             if (earnings) {
                 compose.waitUntil(15_000) { compose.onAllNodesWithTag("completion-earning").fetchSemanticsNodes().isNotEmpty() }
@@ -356,7 +329,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         control(c, "/c/race-shift-ready"); awaitState(c) { it.getBoolean("raceBooked") }
         privacy.stage = "i25-c-driver-race-accept"
         if (tracking) {
-            val second = offer(c, notification = false)
+            val second = offer(c)
             click("Prijať jazdu", false); currentPhase(second, "ASSIGNED")
             tracked(c, "SECOND"); assertSingleTrackingOwner(TrackingPurpose.ACTIVE_RIDE)
             compose.confirmArrival(); currentPhase(second, "ARRIVED")
@@ -383,7 +356,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
             File(context.noBackupFilesDir, "i25-c-driver-results.json").writeText(results.toString())
             return@runBlocking
         }
-        val raceBooking = offer(c, notification = false); control(c, "/c/race-driver-ready")
+        val raceBooking = offer(c); control(c, "/c/race-driver-ready")
         awaitState(c) { it.getBoolean("raceCustomerReady") }; click("Prijať jazdu", false)
         var outcome: JSONObject
         withTimeout(45000) { do { delay(200); outcome = control(c, "/c/race-result") } while (!outcome.getBoolean("done")) }
@@ -396,17 +369,8 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
             compose.confirmArrival(); current(raceBooking, "ARRIVED")
             compose.confirmStart(); current(raceBooking, "IN_PROGRESS")
             compose.confirmCompletion(); waitText("Jazda dokončená")
-        } else if (InstrumentationRegistry.getArguments().getString("demo08Push") == "yes") {
-            privacy.stage = "demo08-driver-withdrawal"
-            val event = control(c, "/c/demo08/withdrawal")
-            val withdrawn = event.getJSONObject("withdrawn")
-            val before = event.getJSONObject("before")
-            val manager = context.getSystemService(NotificationManager::class.java)
-            app.push!!.receive(withdrawn.keys().asSequence().associateWith(withdrawn::getString))
-            app.push!!.receive(before.keys().asSequence().associateWith(before::getString))
-            assertTrue(manager.activeNotifications.none { it.tag == before.getString("eventId") })
         }
-        File(context.noBackupFilesDir, "i25-c-driver-results.json").writeText("{\"status\":\"PASS\",\"realDriverUiAcceptArriveStartComplete\":true,\"realMd02Gps\":true,\"localPushContract\":true,\"realAndroidCancelAcceptRace\":true,\"googleInitialized\":false,\"gpsOutage\":$gpsOutage,\"gpsExpiredAfterMillis\":$gpsExpiredAfterMillis}")
+        File(context.noBackupFilesDir, "i25-c-driver-results.json").writeText("{\"status\":\"PASS\",\"realDriverUiAcceptArriveStartComplete\":true,\"realMd02Gps\":true,\"realAndroidCancelAcceptRace\":true,\"googleInitialized\":false,\"gpsOutage\":$gpsOutage,\"gpsExpiredAfterMillis\":$gpsExpiredAfterMillis}")
     }
     @Test fun historySurvivesDriverProcessDeathAndShowsTheSecondRide() = runBlocking<Unit> {
         org.junit.Assume.assumeTrue(rideHistory)
@@ -442,7 +406,7 @@ class CustomerCrossAppDeviceTest : ActiveRideDeviceSupport() {
         consent(); waitText("Ste online"); awaitFreshLocation()
         control(c, "/c/race-shift-ready"); awaitState(c) { it.getBoolean("raceBooked") }
         privacy.stage = "demo04-second-driver-ride"
-        val second = offer(c, notification = false); click("Prijať jazdu", false)
+        val second = offer(c); click("Prijať jazdu", false)
         currentPhase(second, "ASSIGNED")
         compose.confirmArrival(); currentPhase(second, "ARRIVED")
         compose.confirmStart(); currentPhase(second, "IN_PROGRESS")

@@ -5,7 +5,6 @@ map "$request_method:$request_uri" $taxido_android_route {
     "~^POST:/api/v1/auth/(login|register|verify-email|refresh|logout|verification/(resend|change-email)|password-reset/(request|confirm))$" 1;
     "~^GET:/api/v1/auth/me$" 1;
     "~^(GET|POST|PATCH):/api/v1/customers/me$" 1;
-    "~^(PUT|DELETE):/api/v1/(customers|drivers)/me/devices/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$" 1;
     "~^POST:/api/v1/(quotes|payment-intents)$" 1;
     "~^GET:/api/v1/quotes/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$" 1;
     "~^GET:/api/v1/payments/methods$" 1;

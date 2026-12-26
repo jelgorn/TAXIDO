@@ -215,8 +215,23 @@ class DriverCommands(private val storeFor: (UUID) -> PendingCommandStore,
                     }
                 }
                 DriverOperation.COMPLETE -> {
-                    readCurrentRide(profile.driverId)
-                    CommandResult(pending = intent, profile = profile)
+                    val ride = try { readCurrentRide(profile.driverId) }
+                    catch (error: AuthException) {
+                        if (error.failure != Failure.NOT_FOUND) throw error
+                        null // The history read stands on its own even if the active read gave an opaque 404.
+                    }
+                    val booking = requireNotNull(intent.bookingId)
+                    // A missing active ride proves nothing; only this booking's own finished history does.
+                    val ended = if (ride?.bookingId == booking) null else repository.finishedRide(booking)
+                    when (ended?.status) {
+                        "COMPLETED" -> CommandResult(profile = profile, completion = CompletionView(booking, ended.status,
+                            ended.arrivedAt ?: throw AuthException(Failure.PROTOCOL),
+                            ended.startedAt ?: throw AuthException(Failure.PROTOCOL),
+                            ended.endedAt, intent.driverId, requireNotNull(intent.vehicleId), true))
+                        // Ended early instead: this command did not commit and never will.
+                        "ABORTED" -> CommandResult(profile = profile, terminalBookingId = booking, failure = Failure.CONFLICT)
+                        else -> CommandResult(pending = intent, profile = profile)
+                    }
                 }
                 DriverOperation.ABORT -> {
                     val receipt = repository.abortReceipt(intent)

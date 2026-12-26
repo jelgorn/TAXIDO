@@ -5,7 +5,6 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import eu.taxido.backend.dispatch.application.AutomaticDispatchSettings;
 import eu.taxido.backend.dispatch.application.AutomaticOrchestrationSettings;
-import eu.taxido.backend.notifications.application.PushSettings;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
@@ -31,12 +30,11 @@ class StagingConfigurationContractTest {
         return env;
     }
 
-    @Test void canonicalEnvironmentNamesBindReviewedDispatchAndPushLimits() throws Exception {
+    @Test void canonicalEnvironmentNamesBindReviewedDispatchLimits() throws Exception {
         var env = environment();
         var binder = Binder.get(env);
         var automatic = binder.bind("taxido.dispatch.automatic", AutomaticDispatchSettings.class).get();
         var worker = binder.bind("taxido.dispatch.automatic", AutomaticOrchestrationSettings.class).get();
-        // TAXIDO_PUSH_* aliases resolve through application.yaml, not relaxed binding.
         assertThat(automatic.enabled()).isFalse();
         assertThat(automatic.apiKey()).isEmpty();
         assertThat(automatic.candidates()).isEqualTo(5);
@@ -45,15 +43,10 @@ class StagingConfigurationContractTest {
         assertThat(worker.maxBookingAttempts()).isEqualTo(2);
         assertThat(worker.maxBookingsPerBatch()).isEqualTo(1);
         assertThat(worker.responseWindow()).isEqualTo(java.time.Duration.ofSeconds(15));
-        var push = binder.bind("taxido.notifications.push", PushSettings.class).get();
-        assertThat(push.batchSize()).isEqualTo(1);
-        assertThat(push.maxAttempts()).isEqualTo(1);
-        assertThat(push.sendInterval()).isEqualTo(java.time.Duration.ofSeconds(1));
     }
 
     @Test void valuePlaceholdersUseTheActualSpringEnvironmentNames() throws Exception {
         var env = environment();
         assertThat(env.resolveRequiredPlaceholders("${taxido.dispatch.automatic.worker-enabled:false}")).isEqualTo("false");
-        assertThat(env.resolveRequiredPlaceholders("${TAXIDO_PUSH_ENVIRONMENT:test}")).isEqualTo("staging");
     }
 }

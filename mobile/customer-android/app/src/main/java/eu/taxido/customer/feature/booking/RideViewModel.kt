@@ -76,7 +76,6 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
     private var imageRead: Job? = null
     private var imageAttempt: UUID? = null
     private var generation = 0L
-    private var pushReading = false
     private val cursors = mutableSetOf<String>()
     private var restRetryAt = 0L
     private var detailRevision = 0L
@@ -187,34 +186,13 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
             deferredRefresh = RefreshRequest(session.epoch, selection)
             return
         }
-        if (!allowed(session) || pushReading) return
+        if (!allowed(session)) return
         if (realtime != null && mutable.value.id != null && read?.isActive == true) return
         deferredRefresh = null
         tracking.unavailable(TrackingStatus.WAITING)
         generation++; read?.cancel()
         if (mutable.value.photo == null) clearImage()
         load(false)
-    }
-    fun refreshFromPush(booking: UUID) {
-        // A read loop that only waits for its next turn does not count as a read in flight.
-        if ((mutation != null || read?.isActive != true || mutable.value.id == null && !mutable.value.loading) &&
-            (mutable.value.id == null || mutable.value.id == booking)) reload()
-    }
-    /** A tap owns one read on the same network/epoch boundary as the visible ride. */
-    suspend fun verifyPushRide(id: UUID, epoch: Long): BookingView? {
-        val session = auth.state.value
-        invalidateMutation(session)
-        if (!viewModelScope.isActive || !session.authorizes(epoch, session.revision) || pushReading || mutation != null) return null
-        pushReading = true
-        generation++
-        return try {
-            read?.cancelAndJoin()
-            withTimeoutOrNull(15_000) { withContext(io) { commands.detail(id, epoch) } }
-        } catch (_: AuthException) { null }
-        finally {
-            pushReading = false
-            if (visible) reload()
-        }
     }
     fun more() {
         if (allowed() && mutation == null && !mutable.value.loading && mutable.value.id == null &&

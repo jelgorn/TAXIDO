@@ -100,12 +100,5 @@ AND NOT has_column_privilege('taxido.pricing_tariff_version','status','INSERT')
 AND NOT has_function_privilege('taxido.guard_tariff_lifecycle()','EXECUTE')
 AND NOT has_function_privilege('taxido.check_published_tariff_set()','EXECUTE')
 AND has_table_privilege('taxido.automatic_dispatch_state','SELECT')
-AND has_table_privilege('taxido.mobile_device_registration','SELECT')
-AND has_table_privilege('taxido.push_event','SELECT')
-AND has_table_privilege('taxido.push_delivery','SELECT')
-AND has_column_privilege('taxido.push_event','recipient_account_id','INSERT')
-AND NOT has_column_privilege('taxido.push_event','recipient_account_id','UPDATE')
-AND has_column_privilege('taxido.push_delivery','status','UPDATE')
-AND NOT has_column_privilege('taxido.push_delivery','id','UPDATE')
 AND NOT has_column_privilege('taxido.dispatch_offer_audit','occurred_at','UPDATE');
 ROLLBACK;
