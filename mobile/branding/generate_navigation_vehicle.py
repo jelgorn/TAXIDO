@@ -6,7 +6,7 @@ from PIL import Image
 MOBILE = Path(__file__).resolve().parents[1]
 SOURCE = Path(__file__).parent / "source" / "navigation-vehicle" / "taxido_navigation_sedan_00deg.png"
 # Length of the car on the map in dp. The driver looks at a phone in a holder, so it is larger there.
-LENGTH_DP = {"customer": 44, "driver": 52}
+LENGTH_DP = {"customer": 44, "driver": 48}
 DENSITIES = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
 
 

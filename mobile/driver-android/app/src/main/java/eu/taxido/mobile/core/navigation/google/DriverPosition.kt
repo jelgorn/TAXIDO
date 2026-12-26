@@ -29,14 +29,18 @@ internal fun heading(previous: Float?, hasBearing: Boolean, bearing: Float, spee
     return if (hasBearing && bearing.isFinite() && speedMetersPerSecond >= needed) bearing else previous
 }
 
+/** Further than this between two fixes is a new place, not a movement: nothing glides there and nothing points there. */
+internal const val JUMP_METERS = 200f
+
 /**
  * A fix without a speed still shows which way the car drives, once it moved clearly further than both fixes may be off.
- * A fix that does say the car stands is believed, so jitter never turns it.
+ * A fix that does say the car stands is believed, so jitter never turns it. Satellite and network fixes are off by
+ * different amounts, so the way from one to the other says nothing, and neither does a jump.
  */
-internal fun showsDirection(hasSpeed: Boolean, movedMeters: Float, accuracyMeters: Float): Boolean =
-    !hasSpeed && movedMeters >= maxOf(5f, accuracyMeters)
+internal fun showsDirection(hasSpeed: Boolean, sameSource: Boolean, movedMeters: Float, accuracyMeters: Float): Boolean =
+    !hasSpeed && sameSource && movedMeters >= maxOf(5f, accuracyMeters) && movedMeters <= JUMP_METERS
 
-/** Without positions for a while the car may have turned unseen, unless it still stands in the same place. */
+/** Without positions for a while, or after a jump, the car may have turned unseen, unless it still stands in the same place. */
 internal fun sameDirectionAfterGap(movedMeters: Float, accuracyMeters: Float): Boolean =
     movedMeters < maxOf(10f, accuracyMeters)
 
@@ -145,9 +149,10 @@ internal class DriverPosition(private val activity: ComponentActivity) : Locatio
             val between = location.elapsedRealtimeNanos - previous.elapsedRealtimeNanos
             val accuracy = maxOf(previous.accuracy, location.accuracy)
             glide = glideMillis(between)
-            if (positionAge(between) != PositionAge.CURRENT) {
+            if (positionAge(between) != PositionAge.CURRENT || moved > JUMP_METERS) {
                 if (!sameDirectionAfterGap(moved, accuracy)) bearing = null
-            } else if (showsDirection(location.hasSpeed(), moved, accuracy)) bearing = (previous.bearingTo(location) + 360f) % 360f
+            } else if (showsDirection(location.hasSpeed(), location.provider == previous.provider, moved, accuracy))
+                bearing = (previous.bearingTo(location) + 360f) % 360f
         }
         bearing = heading(bearing, location.hasBearing(), location.bearing, location.speed)
         draw(location)
@@ -205,7 +210,7 @@ internal class DriverPosition(private val activity: ComponentActivity) : Locatio
         val rotation = heading ?: 0f
         val distance = FloatArray(1).also { Location.distanceBetween(from.latitude, from.longitude, position.latitude, position.longitude, it) }[0]
         // A long jump is a new place, not a movement; a dot has nothing to turn.
-        if (distance > 200f || distance == 0f && fromRotation == rotation || !ValueAnimator.areAnimatorsEnabled()) {
+        if (distance > JUMP_METERS || distance == 0f && fromRotation == rotation || !ValueAnimator.areAnimatorsEnabled()) {
             shown.position = position
             shown.rotation = rotation
         } else moving = ValueAnimator.ofFloat(0f, 1f).setDuration(glide.coerceAtLeast(300L)).apply {

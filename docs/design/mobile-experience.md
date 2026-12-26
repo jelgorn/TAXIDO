@@ -32,7 +32,7 @@ a nesignalizuje úspech na serveri.
   plynulo posunú. Ak používateľ mapu medzitým posunie, kamera mu ju neprevezme. Bez polohy: Bratislava, zoom 12.
   Zoom: Customer 16 (približná poloha 12), Driver 15.
 - Obe appky kreslia rovnaké vozidlo TAXIDO: Customer priradeného vodiča (44 dp), Driver vlastnú polohu v prehliadacej
-  mape (52 dp) namiesto modrej bodky SDK. Je to render zhora ako `flat` marker so stredom v strede vozidla, takže ho
+  mape (48 dp) namiesto modrej bodky SDK. Je to render zhora ako `flat` marker so stredom v strede vozidla, takže ho
   mapa sama otáča a nakláňa s vozovkou. Naklonené rendery sa nepoužívajú: sú len pre jeden smer jazdy voči kamere a
   na `flat` markeri by sa perspektíva zdvojila. Zdroje a postup: `mobile/branding/generate_navigation_vehicle.py`.
 - Vozidlo sa ukáže len pri známom smere (Driver od 2 m/s), inak neutrálna bodka (Driver) alebo odznak (Customer).

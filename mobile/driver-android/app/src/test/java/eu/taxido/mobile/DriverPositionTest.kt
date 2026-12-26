@@ -49,10 +49,16 @@ class DriverPositionTest {
     }
 
     @Test fun jitterOfAStandingCarIsNotADirection() {
-        assertFalse(showsDirection(hasSpeed = true, movedMeters = 12f, accuracyMeters = 4f))
-        assertFalse(showsDirection(hasSpeed = false, movedMeters = 12f, accuracyMeters = 20f))
-        assertFalse(showsDirection(hasSpeed = false, movedMeters = 4f, accuracyMeters = 3f))
-        assertTrue(showsDirection(hasSpeed = false, movedMeters = 12f, accuracyMeters = 4f))
+        assertFalse(showsDirection(hasSpeed = true, sameSource = true, movedMeters = 12f, accuracyMeters = 4f))
+        assertFalse(showsDirection(hasSpeed = false, sameSource = true, movedMeters = 12f, accuracyMeters = 20f))
+        assertFalse(showsDirection(hasSpeed = false, sameSource = true, movedMeters = 4f, accuracyMeters = 3f))
+        assertTrue(showsDirection(hasSpeed = false, sameSource = true, movedMeters = 12f, accuracyMeters = 4f))
+    }
+
+    @Test fun aJumpOrAChangeOfSourceIsNotADirection() {
+        assertFalse(showsDirection(hasSpeed = false, sameSource = true, movedMeters = 960f, accuracyMeters = 4f))
+        assertFalse(showsDirection(hasSpeed = false, sameSource = false, movedMeters = 80f, accuracyMeters = 20f))
+        assertFalse(sameDirectionAfterGap(movedMeters = 960f, accuracyMeters = 20f))
     }
 
     @Test fun aGapForgetsTheDirectionOnlyOfACarThatMoved() {
