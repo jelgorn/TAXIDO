@@ -770,6 +770,7 @@ Bod, na ktorý sa od predchádzajúceho nedalo dostať, sa ako dôkaz nepočíta
   do logu ako `RIDE_PAYMENT_HELD`. Worker musí bežať, inak rezerváciu uvoľní až GoPay.
 - **Operations:** `GET /api/v1/admin/operations/holds?state=OPEN|DECIDED|ALL&page=` (po 50) a akcie `CAPTURE_HELD` /
   `RELEASE_HELD` volajú tú istú službu ako `payment-decision`, navyše s `Idempotency-Key` a `operations_audit`.
+  Služba odmietne CAPTURE zrušenej či vypršanej rezervácie (`409 PAYMENT_AUTHORIZATION_INVALID`).
   Prehľad počíta nevyriešené zadržania a zaseknuté uvoľnenia (termín prešiel o 5 min, alebo rozhodnuté uvoľnenie
   nie je potvrdené do 15 min či jeho operácia zlyhala). Zaseknuté loguje aj watcher ako `RIDE_HOLD_RELEASE_OVERDUE`.
 

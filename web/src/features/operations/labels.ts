@@ -21,4 +21,5 @@ export const errors: Record<string, string> = { AUTHENTICATION_REQUIRED: "Prihl�
   BOOKING_STATE_CONFLICT: "Stav jazdy sa medzitým zmenil.", INCIDENT_SETTLEMENT_UNAVAILABLE: "Finančné vyrovnanie tejto jazdy zatiaľ nie je podporené.",
   NETWORK_UNAVAILABLE: "Server nie je dostupný.",
   PAYMENT_HOLD_DECIDED: "O platbe už bolo rozhodnuté. Načítajte jazdu znova.", PAYMENT_HOLD_EXPIRED: "Lehota na strhnutie uplynula. Rezerváciu možno už iba uvoľniť.",
-  PAYMENT_NOT_HELD: "Táto jazda nemá zadržanú platbu." };
+  PAYMENT_NOT_HELD: "Táto jazda nemá zadržanú platbu.",
+  PAYMENT_AUTHORIZATION_INVALID: "Rezervácia na karte už neplatí, sumu nemožno strhnúť." };

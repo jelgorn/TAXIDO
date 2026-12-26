@@ -296,6 +296,9 @@ class RideRecoveryIntegrationTest {
         assertThat(codes).containsExactlyInAnyOrder(200,409);
         assertThat(operations(id,"CAPTURE")+operations(id,"VOID")).isOne();
         assertThat(count(id,"sandbox_driver_earning")).isEqualTo(operations(id,"CAPTURE"));
+        // Neither side is blocked by a held or decided payment: the same two can ride again.
+        UUID next=booking();assign(next,driver);
+        assertThat(booking(next,"status")).isEqualTo("ASSIGNED");
     }
 
     @ParameterizedTest @ValueSource(strings={"CAPTURE_HELD","RELEASE_HELD"})
