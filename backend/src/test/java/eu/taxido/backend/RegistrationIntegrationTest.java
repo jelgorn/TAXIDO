@@ -396,9 +396,7 @@ class RegistrationIntegrationTest {
         assertThat(refused.headers().firstValue("retry-after").map(Long::parseLong).orElseThrow()).isBetween(3400L, 3601L);
         assertThat(count("identity_rate_limit")).isEqualTo(rows);
         // One scheduled run sends a batch, so an honest code does not wait behind the whole flood.
-        org.springframework.test.util.ReflectionTestUtils.setField(dispatcher, "enabled", true);
-        try { dispatcher.dispatchScheduled(); }
-        finally { org.springframework.test.util.ReflectionTestUtils.setField(dispatcher, "enabled", false); }
+        dispatcher.deliverBatch();
         int sent = tree(mailbox("GET", "/api/v1/messages")).get("total").asInt() - 1;
         assertThat(sent).isEqualTo(Math.min(10, MAILS_PER_HOUR - 1));
         while (dispatcher.deliverNext()) sent++;
