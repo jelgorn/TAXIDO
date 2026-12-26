@@ -66,9 +66,6 @@ class GoogleRoutingDemoIntegrationTest {
             assertThat(env.sql.queryForList("""
                     SELECT kind || ':' || source FROM taxido.booking_stop WHERE booking_id=? ORDER BY position
                     """,String.class,booking)).containsExactly("PICKUP:MAP","DROPOFF:GPS");
-            // Exercise the retention trigger with a Places-origin stop in the controlled lifecycle.
-            assertThat(env.sql.update("UPDATE taxido.booking_stop SET source='PLACES' WHERE booking_id=? AND position=0",booking)).isOne();
-
             var offer=await().atMost(Duration.ofSeconds(15)).until(() -> {
                 for(var candidate:driver.call("GET","/drivers/me/offers",null,200).path("items")) {
                     if(booking.toString().equals(candidate.path("bookingId").asString()) && candidate.path("actionable").asBoolean()) return candidate;
@@ -82,6 +79,10 @@ class GoogleRoutingDemoIntegrationTest {
                     SELECT actor_type FROM taxido.dispatch_offer_audit WHERE offer_id=? AND reason_code='OFFER_CREATED'
                     """,String.class,offerId)).containsExactly("SYSTEM");
             assertThat(driver.call("POST","/drivers/me/offers/"+offerId+"/accept",null,200).path("status").asString()).isEqualTo("ASSIGNED");
+            // Exercise the retention trigger with a Places-origin stop in the controlled lifecycle. Only after dispatch:
+            // the source is part of the dispatched pickup, so changing it while the worker evaluates discards the Matrix
+            // answer as stale and buys a second one.
+            assertThat(env.sql.update("UPDATE taxido.booking_stop SET source='PLACES' WHERE booking_id=? AND position=0",booking)).isOne();
             var stops=driver.call("GET","/drivers/me/active-booking",null,200).path("stops");
             var latitudes=new ArrayList<String>();
             stops.forEach(stop->latitudes.add(stop.path("latitude").decimalValue().stripTrailingZeros().toPlainString()));
