@@ -149,9 +149,12 @@ Bežná cesta je api controller/DTO → application služba → vlastná reposit
 Infrastructure obsahuje adaptéry, konfiguráciu a workery; nie každý modul má všetky vrstvy.
 Domain pravidlá existujú aj priamo v službách, SQL a triggeroch; nepredpokladá sa úplná hexagonálna izolácia.
 
-[ModuleBoundaryTest](../../backend/src/test/java/eu/taxido/backend/ModuleBoundaryTest.java) kontroluje vybrané zakázané odkazy v zdrojovom texte
-a vlastníctvo SQL. Napríklad Dispatch nemá importovať cudzie repository/domain/API vrstvy a ostatné moduly
-nemajú priamo závisieť od Dispatch. Nie je to úplný formálny ani runtime dependency checker.
+[ModuleBoundaryTest](../../backend/src/test/java/eu/taxido/backend/ModuleBoundaryTest.java) kontroluje cez
+ArchUnit povolené závislosti medzi modulmi, použitie iba cudzích application vrstiev, nové cykly a smer
+vrstiev, a v zdrojovom texte vlastníctvo SQL. Povolené hrany sú zapísané priamo v teste; nová hrana je
+architektonické rozhodnutie. Známe výnimky, ktoré test nerozširuje: cyklus Bookings ↔ Payments/Earnings,
+Realtime používa Identity API a domain, Dispatch číta záznam z `drivers.repository` a PaymentController
+volá repository priamo.
 Globálna security konfigurácia zámerne skladá Identity filter/repository aj Pricing verejný filter.
 
 ## 4. Mapa zodpovedností

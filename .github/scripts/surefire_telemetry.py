@@ -22,8 +22,8 @@ SHA = r"[0-9a-f]{40}"
 STATUSES = ("passed", "failed", "error", "skipped")
 XML_STATUSES = {"failure": "failed", "error": "error", "skipped": "skipped"}
 SUREFIRE_VERSION = "3.5.6"
-SUREFIRE_SETTINGS = [("argLine", "-Djava.security.manager=allow")]
-VERIFY_ARGS = ["--batch-mode", "--no-transfer-progress", "verify"]
+SUREFIRE_SETTINGS = [("argLine", "@{jacocoArgLine} -Djava.security.manager=allow")]
+VERIFY_ARGS = ["--batch-mode", "--no-transfer-progress", "-Pcoverage", "verify"]
 MAVEN_LOGGING_FLAGS = {"-B", "--batch-mode", "-ntp", "--no-transfer-progress"}
 
 

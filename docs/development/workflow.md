@@ -85,15 +85,23 @@ Pri premenovaní sa posudzujú obe cesty. Pri kombinácii zmien sa vybrané lane
 | Zmena | Vybrané joby popri scope a CI gate |
 | --- | --- |
 | Backend README, bežný Markdown v docs, koreňový README a AGENTS | Žiadny |
-| Backendový Java test a jeho nastavenia | Backend (sériový verify) |
+| Backendový Java test a jeho nastavenia | Backend |
 | Web, Customer Android alebo Driver Android | Dotknutý klient |
 | Vybrané staging ingress konfigurácie, staging testy, deployment workflow | Infra a policy |
 | Staging preflight importovaný pri balení JAR | Backend a infra |
 | Produkčný backend, migrácie, contracts a shared fixtures, executable docs, CI a neznáma cesta | Všetkých päť |
 | Manuálny dispatch | Všetkých päť |
 
+Popri výbere beží na každom PR job **Quality guard** ([skript](../../.github/scripts/quality_guard.py)).
+Čítá diff a blokuje vypnutý test (`@Disabled`, `@Ignore`, `test.skip/fixme/only`), preskočenie alebo
+skrytie testov pri builde, vypnutú lint/typecheck/CI kontrolu a zmenu či zlé číslo existujúcej Flyway
+migrácie. Ostatné rizikové zmeny (podmienený skip, retry a timeouty, zmazaný testovací súbor, menej
+testov, zmeny CI) iba vypíše do súhrnu behu. Odôvodnenú výnimku zapíš do commit message v PR ako
+`CI-Exception: <pravidlo> <dôvod>`. Guard sa spúšťa vo verzii z base vetvy, no nie je to bezpečnostná
+hranica: PR, ktorý zmení workflow, ho vie obísť, preto pri zmenách `.github/` čítaj diff.
+
 Infra job spúšťa actionlint, CI policy a staging testy vrátane kontrolovaného HTTPS a GoPay ingressu.
-**CI gate** vyžaduje úspešný scope a pre každú lane presnú dvojicu výber/výsledok
+**CI gate** vyžaduje úspešný scope, Quality guard a pre každú lane presnú dvojicu výber/výsledok
 `true:success` alebo `false:skipped`. Pre konzervatívny rollback cez PR nahraď telo
 `select(paths)` príkazom `return set(CHECKS)` a prispôsob očakávania výberu v golden testoch.
 Infra job a prísna gate zostávajú súčasťou plnej validácie.
@@ -134,6 +142,12 @@ Workflow [Backend CI](../../.github/workflows/backend-ci.yml) má job na zostave
 a päť paralelných testovacích jobov, každý na vlastnom runneri s vlastnými kontajnermi. Shardy `1` až `4`
 spúšťajú triedy zo zoznamov v [`.github/test-shards/`](../../.github/test-shards/), shard `rest` všetky
 ostatné. Nová trieda teda beží bez úpravy CI. Zoznam upravuj len na vyrovnanie časov.
+
+Každý shard zaznamená aj JaCoCo coverage (Maven profil `coverage`). Job `Backend results and coverage`
+vyžaduje úspech všetkých backendových jobov, výsledky všetkých piatich shardov z rovnakého commitu
+a report každej testovacej triedy. Až potom coverage zlúči a uloží ako artefakt
+`backend-coverage-<sha>-<run_id>-<run_attempt>` na 14 dní. Minimálny percentuálny prah zatiaľ nie je.
+Coverage nezahŕňa beh zabaleného JAR v jobe `Backend package`.
 
 Každý shard publikuje `telemetry.json` ako
 `backend-test-telemetry-v1-<run_id>-<run_attempt>-shard-<shard>` na 7 dní. Pri zlyhaní Maven verify
@@ -176,18 +190,15 @@ failure sanitizer a Maven verify a balenie JAR používajú rovnaké vstupy.
 
 Repo je public s default vetvou `main`. Historicky v GITHUB-FLOW-01 boli v **Settings → General → Pull Requests**
 overené squash merge ako jediná povolená metóda a automatické odstránenie pracovných vetiev po merge.
-API pre ochranu `main` a rulesets odpovedalo 403 s požiadavkou na vyšší plán alebo public repo.
-Zoznam Environments je prázdny. Aktuálny plán ponechávame.
+Zoznam Environments je prázdny.
 
-1. Každú zmenu do `main` integruj cez PR. Pred squash merge manuálne over úspešný `CI gate`
-   a príslušné joby na aktuálnom PR head. Do `main` nepushuj priamo a nepoužívaj force push.
-2. Ak sa ochrana sprístupní, podľa samostatného súhlasu nastav v **Settings →
-   Branches → Add branch protection rule** pravidlo `main`. Zapni **Require a pull request
-   before merging** s nulou povinných schválení, **Require status checks to pass before merging**
-   a vyber skutočne vykázaný check **CI gate** z GitHub Actions. Zapni aktuálnosť vetvy pred
-   merge a vynútenie pravidla pre administrátorov, ak je dostupné. Force push a mazanie
-   `main` nechaj zakázané. Kým ochrana chýba, pred squash merge vývojár ručne overí úspech
-   checku na aktuálnom PR a nevykoná priamy push do `main`. [Branch protection](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches).
+1. Každú zmenu do `main` integruj cez PR. Do `main` nepushuj priamo a nepoužívaj force push.
+2. Ochranu `main` popisuje [ruleset-main.json](../../.github/ruleset-main.json): PR bez povinných
+   schválení, povinný `CI gate` z GitHub Actions na aktuálnej vetve, zákaz force push a zmazania, bez
+   výnimiek. Vlastník ju zapne raz z koreňa repozitára príkazom
+   `gh api repos/jelgorn/TAXIDO/rulesets --method POST --input .github/ruleset-main.json`
+   a overí v **Settings → Rules → Rulesets**. Kým ochrana chýba, pred squash merge ručne over
+   úspešný `CI gate` na aktuálnom PR head.
 3. V **Settings → Environments → New environment** vytvor `staging` so zvolenou deployment
    branch `main`. Pridaj environment secrets podľa runbooku. `STAGING_CD_ENABLED` nastav na `true`
    až pre schválené okno. Ak plán aj vlastnícky model podporuje reviewers, povol manuálne

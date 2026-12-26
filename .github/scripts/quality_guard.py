@@ -34,7 +34,8 @@ LINE_RULES = (
     ("conditional-skip", False, JVM_TEST, r"@(Enabled|Disabled)If|\bassume(True|False|That)\s*\(", "conditional test skip"),
     ("conditional-skip", False, WEB_TEST, r"\b(test|it)\.(skip|fixme)\s*\(\s*[^'\"`\s)]", "conditional test skip"),
     ("retry-timeout", False, BUILD + "|" + JVM_TEST + "|" + WEB_TEST,
-     r"(?i)timeout|\bretries\b|\bretry\b|@RepeatedTest", "retry or timeout changed"),
+     r"@(Timeout|RepeatedTest)\b|timeout-minutes|--(test-)?timeout|--retries|\b(retries|timeout)\s*:\s*\d"
+     r"|\btest\.(setTimeout|slow)\b|forkedProcessTimeout", "retry or timeout changed"),
     ("suppression", False, r"\.(java|kt|[cm]?[jt]sx?)$", r"eslint-disable|@ts-(ignore|expect-error)|@SuppressLint",
      "warning suppressed"),
 )

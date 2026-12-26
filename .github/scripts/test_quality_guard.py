@@ -54,7 +54,7 @@ class GuardTest(unittest.TestCase):
     def test_product_and_documentation_changes_are_silent(self):
         for path, line in (("docs/STATUS.md", "-DskipTests and @Disabled are forbidden"),
                            ("backend/src/main/java/A.java", "// @Disabled account"),
-                           (JAVA, '@DisabledIfSystemProperty(named="a", matches="b")'),
+                           (JAVA, "state = State.TIMEOUTED; // a late retry"),
                            ("web/src/page.tsx", "const skip = 1;")):
             with self.subTest(line=line):
                 self.assertEqual(rules(added(path, line)), set())
