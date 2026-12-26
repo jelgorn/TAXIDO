@@ -1,5 +1,7 @@
 package eu.taxido.customer.feature.booking
 
+import eu.taxido.customer.core.network.RideAction
+import eu.taxido.customer.core.network.ProblemCategory
 import eu.taxido.customer.feature.route.Coordinates
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -66,11 +68,32 @@ fun RideScreen(state: RideState, scope: BookingScope, id: UUID?, model: RideView
     } else {
         var cancel by remember(id, state.epoch, state.detail?.status) { mutableStateOf(false) }
         // A dialog is its own window above any cover, so a covered screen has none; the choice is kept.
-        if (cancel && LocalContentShown.current) CancelConfirmationDialog({ cancel = false }, { cancel = false; model.cancel() })
+        if (cancel && LocalContentShown.current) CancelConfirmationDialog({ cancel = false }, { cancel = false; model.cancel() },
+            assigned = state.detail?.status?.assigned() == true)
+        var asking by remember(id, state.epoch, state.detail?.status) { mutableStateOf<RideAction?>(null) }
+        if (LocalContentShown.current) when (asking) {
+            RideAction.END_REQUEST -> AlertDialog(onDismissRequest = { asking = null }, title = { Text("Ukončiť jazdu predčasne?") },
+                text = { Text("Požiadame vodiča, aby bezpečne zastavil a jazdu ukončil. Cena jazdy sa tým automaticky nemení.") },
+                confirmButton = { TaxidoButton("Požiadať o ukončenie", { asking = null; model.request(RideAction.END_REQUEST) }) },
+                dismissButton = { TaxidoButton("Pokračovať v jazde", { asking = null }, variant = TaxidoButtonVariant.TEXT) })
+            RideAction.PROBLEM -> AlertDialog(onDismissRequest = { asking = null }, title = { Text("Čoho sa týka problém?") },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        ProblemCategory.entries.forEach { category ->
+                            TaxidoButton(category.label, { asking = null; model.request(RideAction.PROBLEM, category) },
+                                Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT)
+                        }
+                        Text("V bezprostrednom ohrození volajte 112.")
+                    }
+                },
+                confirmButton = {}, dismissButton = { TaxidoButton("Späť", { asking = null }, variant = TaxidoButtonVariant.TEXT) })
+            else -> Unit
+        }
         ActiveBookingScreen(state.takeIf { it.id == id } ?: RideState(), map, { cancel = true }, model::refresh, { list(scope) }, home,
             driverLocation.takeIf { scope == BookingScope.ACTIVE && state.id == id && state.detail?.id == id &&
                 it.bookingId == id && it.epoch == state.epoch && model.currentLocation(it) } ?: TrackingReading(), model::rate, help,
-            receipt = scope == BookingScope.HISTORY, retry = retry)
+            receipt = scope == BookingScope.HISTORY, retry = retry,
+            action = { if (it == RideAction.REPLACEMENT) model.request(it) else asking = it })
     }
 }
 
@@ -82,7 +105,7 @@ fun RideScreen(state: RideState, scope: BookingScope, id: UUID?, model: RideView
 fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () -> Unit, refresh: () -> Unit,
     back: () -> Unit, home: () -> Unit, tracking: TrackingReading = TrackingReading(),
     rate: (Int) -> Unit = {}, help: (() -> Unit)? = null, receipt: Boolean = false,
-    retry: () -> Unit = home) {
+    retry: () -> Unit = home, action: (RideAction) -> Unit = {}) {
     val detail = state.detail
     if (receipt && detail == null && state.failure == null) {
         Column(Modifier.fillMaxSize()) {
@@ -125,7 +148,7 @@ fun ActiveBookingScreen(state: RideState, map: CustomerMapAdapter, cancel: () ->
                 }
                 ActiveRidePanel(panel, cancel, refresh, Modifier.align(Alignment.BottomCenter).heightIn(max = panelMax)
                     .onSizeChanged { panelHeight = with(density) { it.height.toDp() } },
-                    onSupport = help, onRetry = retry.takeIf { !receipt }, driverPhoto = state.photo.takeIf { state.fresh })
+                    onSupport = help, onRetry = retry.takeIf { !receipt }, driverPhoto = state.photo.takeIf { state.fresh }, onAction = action)
             }
         }
         return
@@ -241,7 +264,7 @@ fun BookingStatusPanel(state: RideState, cancel: () -> Unit, refresh: () -> Unit
                 if (detail.status.assigned()) {
                     BookingIdentity(state)
                 }
-                if (detail.status == BookingStatus.SEARCHING) TaxidoButton("Zrušiť jazdu", cancel, Modifier.fillMaxWidth(), TaxidoButtonVariant.DESTRUCTIVE,
+                if (detail.cancellable()) TaxidoButton("Zrušiť jazdu", cancel, Modifier.fillMaxWidth(), TaxidoButtonVariant.DESTRUCTIVE,
                     enabled = state.fresh && !state.cancelling && !state.loading)
             }
             TaxidoButton("Načítať aktuálny stav", refresh, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY, enabled = !state.cancelling && !state.loading)
@@ -267,12 +290,13 @@ private fun BookingIdentity(state: RideState) {
 }
 
 @Composable
-fun CancelConfirmationDialog(dismiss: () -> Unit, confirm: () -> Unit) {
+fun CancelConfirmationDialog(dismiss: () -> Unit, confirm: () -> Unit, assigned: Boolean = false) {
     val view = androidx.compose.ui.platform.LocalView.current
-    AlertDialog(onDismissRequest = dismiss, title = { Text("Zrušiť hľadanie vodiča?") },
-        text = { Text("Ak už vodič jazdu prijal, zrušenie nemusí byť dostupné. Výsledok potvrdí služba TAXIDO.") },
+    AlertDialog(onDismissRequest = dismiss, title = { Text(if (assigned) "Zrušiť jazdu?" else "Zrušiť hľadanie vodiča?") },
+        text = { Text(if (assigned) "Vodiča uvoľníme a rezerváciu platby zrušíme. Storno poplatok sa neúčtuje."
+            else "Ak už vodič jazdu prijal, zrušíme aj jeho priradenie. Výsledok potvrdí služba TAXIDO.") },
         confirmButton = { TaxidoButton("Potvrdiť zrušenie", { ViewCompat.performHapticFeedback(view, HapticFeedbackConstantsCompat.CONFIRM); confirm() }, variant = TaxidoButtonVariant.DESTRUCTIVE) },
-        dismissButton = { TaxidoButton("Pokračovať v hľadaní", dismiss, variant = TaxidoButtonVariant.TEXT) })
+        dismissButton = { TaxidoButton(if (assigned) "Ponechať jazdu" else "Pokračovať v hľadaní", dismiss, variant = TaxidoButtonVariant.TEXT) })
 }
 
 /** The place this leg of the ride leads to: the pickup until boarding, then the destination. */

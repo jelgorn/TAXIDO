@@ -1,5 +1,7 @@
 package eu.taxido.customer
 
+import eu.taxido.customer.core.network.RideAction
+import eu.taxido.customer.feature.booking.BookingRecovery
 import eu.taxido.customer.core.network.Failure
 import eu.taxido.customer.feature.booking.*
 import eu.taxido.customer.feature.route.Coordinates
@@ -60,11 +62,12 @@ class ActiveRidePresentationTest {
         assertFalse(requireNotNull(activeRidePanelModel(RideState(id = id))).showLoadingSkeleton)
     }
 
-    @Test fun cancelIsOfferedOnlyWhileSearchingAndEnabledOnlyForAFreshIdleRide() {
+    @Test fun cancelIsOfferedUntilTheRideStartsAndEnabledOnlyForAFreshIdleRide() {
+        val open = setOf(BookingStatus.SEARCHING, BookingStatus.ASSIGNED, BookingStatus.ARRIVED)
         for (status in BookingStatus.entries.filter { it.active() || it == BookingStatus.EXPIRED }) {
             val model = requireNotNull(activeRidePanelModel(ride(status)))
-            assertEquals(status.name, status == BookingStatus.SEARCHING, model.cancelOffered)
-            assertEquals(status.name, status == BookingStatus.SEARCHING, model.cancelEnabled)
+            assertEquals(status.name, status in open, model.cancelOffered)
+            assertEquals(status.name, status in open, model.cancelEnabled)
         }
         assertFalse(activeRidePanelModel(ride(BookingStatus.SEARCHING, fresh = false))!!.cancelEnabled)
         assertTrue(activeRidePanelModel(ride(BookingStatus.SEARCHING, fresh = false))!!.cancelOffered)
@@ -72,6 +75,17 @@ class ActiveRidePresentationTest {
         val cancelling = activeRidePanelModel(ride(BookingStatus.SEARCHING).copy(cancelling = true, fresh = false))!!
         assertFalse(cancelling.cancelEnabled); assertFalse(cancelling.refreshEnabled)
         assertEquals(listOf(ActiveRideNoticeKind.CANCELLING), cancelling.notices.map { it.kind })
+    }
+
+    @Test fun aRideNeedingADecisionOrCutShortOffersItsSelfServiceSteps() {
+        val waiting = ride(BookingStatus.SEARCHING).let { it.copy(detail = it.detail!!.copy(
+            recovery = BookingRecovery(replacementPending = true, releaseReason = "VEHICLE_BREAKDOWN"))) }
+        val pending = activeRidePanelModel(waiting)!!
+        assertEquals("Vodič nie je k dispozícii", pending.title)
+        assertEquals(listOf(RideAction.REPLACEMENT), pending.actions)
+        assertTrue(pending.cancelEnabled)
+        assertEquals(listOf(RideAction.END_REQUEST, RideAction.PROBLEM), activeRidePanelModel(ride(BookingStatus.IN_PROGRESS))!!.actions)
+        assertEquals(emptyList<RideAction>(), activeRidePanelModel(ride(BookingStatus.ASSIGNED))!!.actions)
     }
 
     @Test fun assignedRideShowsVerifiedVehiclePlateAndDriverButNoEtaOrInventedPhoto() {

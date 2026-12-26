@@ -107,6 +107,20 @@ class BookingCommands(private val auth: AuthRepository, private val store: Pendi
         catch (error: AuthException) { owner(epoch); BookingResult(failure = error.failure, code = error.code) }
     }
 
+    /** One explicit request; the following GET shows what the server actually did. */
+    internal suspend fun command(request: BookingRequest.Command, epoch: Long,
+        reconcile: suspend (suspend () -> BookingView) -> BookingView): BookingResult = locked {
+        owner(epoch)
+        var failure: AuthException? = null
+        try {
+            if (BookingJson.view(response(request, epoch)).id != request.id) throw AuthException(Failure.PROTOCOL)
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (error: AuthException) { failure = error }
+        try { BookingResult(booking = reconcile { detail(request.id, epoch) }, failure = failure?.failure, code = failure?.code) }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (error: AuthException) { owner(epoch); BookingResult(failure = error.failure, code = error.code) }
+    }
+
     suspend fun restore(epoch: Long): BookingResult = locked {
         val account = owner(epoch)
         val pending = store.load(account) ?: return@locked try { BookingResult(cardAvailable = readCardMethod(epoch)) }

@@ -21,10 +21,16 @@ data class BookingView(val id: UUID, val customerId: UUID, val quoteId: UUID, va
     val contact: BookingContact, val price: BookingPrice, val stops: List<BookingStop>, val arrivedAt: Instant? = null,
     val startedAt: Instant? = null, val completedAt: Instant? = null, val abortedAt: Instant? = null, val payment: BookingPayment? = null,
     val driver: BookingDriver? = null, val vehicle: BookingVehicle? = null, val rating: Int? = null,
-    val abortedByDriver: Boolean = false, val routeGeometry: BookingRouteGeometry? = null) {
+    val abortedByDriver: Boolean = false, val routeGeometry: BookingRouteGeometry? = null,
+    val recovery: BookingRecovery? = null) {
     override fun toString() = "BookingView[redacted]"
     fun canRate() = status == BookingStatus.COMPLETED && driver != null && rating == null
 }
+/** Server-owned reasons why an unfinished ride needs a decision or attention. */
+data class BookingRecovery(val replacementPending: Boolean = false, val releaseReason: String? = null,
+    val decisionDeadline: Instant? = null, val driverUnreachable: Boolean = false, val endRequested: Boolean = false,
+    val underReview: Boolean = false)
+fun BookingView.cancellable() = status == BookingStatus.SEARCHING || status == BookingStatus.ASSIGNED || status == BookingStatus.ARRIVED
 data class BookingRouteGeometry(val provider: String, val road: List<Coordinates>) {
     override fun toString() = "BookingRouteGeometry[redacted]"
 }
@@ -172,7 +178,13 @@ object BookingJson {
         } ?: false
         BookingView(id, root.uuid("customerId"), root.uuid("quoteId"), status, created,
             BookingContact(name, phone), money, stops, arrived, started, completed, aborted, payment, driver, vehicle, rating,
-            abortedByDriver, geometry)
+            abortedByDriver, geometry, root.present("recovery")?.jsonObject?.let { recovery(it) })
+    }
+    private fun recovery(item: JsonObject): BookingRecovery {
+        fun flag(key: String) = item.getValue(key).jsonPrimitive.also { require(!it.isString) }.boolean
+        return BookingRecovery(flag("replacementPending"),
+            item.present("releaseReason")?.let { item.text("releaseReason").also { code -> require(code.matches(Regex("[A-Z_]{1,40}"))) } },
+            item.optionalInstant("decisionDeadline"), flag("driverUnreachable"), flag("endRequested"), flag("underReview"))
     }
     fun page(body: String): BookingPage = parsed {
         val root = Json.parseToJsonElement(body).jsonObject
