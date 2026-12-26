@@ -91,9 +91,10 @@ Párové scenáre s Customer spúšťa `mobile/customer-android/scripts/run_cust
 Rovnaké ID ponuky zo SSE aj z REST zaznie iba raz. V tichom režime, v režime Nerušiť, OFFLINE a po
 expirácii alebo zrušení ponuky je ticho. Appka neposiela systémovú notifikáciu ponuky ani push.
 
-Na pozadí zvuk funguje, len kým appka ponuky prijíma: so zapnutým Driver SSE a bežiacou službou polohy.
-V predvolenom builde je SSE vypnuté a ponuky sa čítajú iba v popredí. Po reštarte procesu môže stále
-otvorená ponuka zaznieť ešte raz.
+Na pozadí zvuk funguje, kým je vodič ONLINE bez jazdy a beží služba polohy. Appka vtedy číta ponuky cez
+REST rovnako ako v popredí (každých 5 s), alebo ich dostáva cez Driver SSE, ak je zapnuté. Bez bežiacej
+služby polohy a po násilnom ukončení appky zvuk nezaznie. Po reštarte procesu môže stále otvorená ponuka
+zaznieť ešte raz.
 
 ## Driver realtime a lokálny kontrakt RT-03
 

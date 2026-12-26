@@ -42,6 +42,7 @@ class OfferSoundTest {
             return this
         }
         fun polls(count: Int = 1) = repeat(count) { test.advanceTimeBy(5_000); test.runCurrent() }
+        fun background() { shift.coordinator.foreground(this, false, null); test.runCurrent() }
         fun offerReads() = api.calls.count { it.path.endsWith("/offers") }
     }
     private fun session(test: suspend TestScope.(Session) -> Unit) = runTest {
@@ -90,6 +91,33 @@ class OfferSoundTest {
         s.polls(20)
         assertTrue(s.offerReads() > reads)
         assertEquals(1, s.sounds)
+    }
+
+    @Test fun backgroundOfferIsHeardOnceWhileTheShiftServiceRuns() = session { s ->
+        s.shift.coordinator.service(true)
+        s.background()
+        s.offers = page(f.offer(expires = f.time.plusSeconds(60))); s.polls(3)
+        assertEquals(1, s.sounds)
+        s.shift.coordinator.foreground(s, true, 0); runCurrent(); s.polls(2)
+        assertEquals(1, s.sounds)
+    }
+
+    @Test fun backgroundWithoutTheShiftServiceReadsNoOffers() = session { s ->
+        s.background()
+        val reads = s.offerReads()
+        s.offers = page(f.offer(expires = f.time.plusSeconds(60))); s.polls(3)
+        assertEquals(reads, s.offerReads())
+        assertEquals(0, s.sounds)
+    }
+
+    @Test fun backgroundRideReadsNoOffers() = session { s ->
+        s.shift.coordinator.service(true)
+        s.background()
+        s.api.hasActive = true; s.polls(2)
+        val reads = s.offerReads()
+        s.offers = page(f.offer(expires = f.time.plusSeconds(60))); s.polls(3)
+        assertEquals(reads, s.offerReads())
+        assertEquals(0, s.sounds)
     }
 
     @Test fun closedSessionIsSilent() = session { s ->

@@ -105,7 +105,7 @@ class DriverSessionCoordinatorTest {
         assertTrue(cancelled.isCancelled)
         assertSame(remaining.await(), coordinator.authority())
         assertEquals(1, api.calls.count { it.path == readinessPath })
-        assertEquals(0, api.calls.count { it.path == offersPath })
+        assertEquals(1, api.calls.count { it.path == offersPath })
     }
 
     @Test fun forcedReadStartsAfterAnOlderInFlightRead() = runTest {

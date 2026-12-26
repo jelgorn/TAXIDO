@@ -19,7 +19,7 @@ class DriverRt03RestParityTest {
             Profile("offline-fg", true, false, false, false, 362, 0, 1),
             Profile("offline-bg", false, false, false, false, 0, 0, 0),
             Profile("online-fg", true, false, true, false, 361, 362, 1),
-            Profile("online-bg", false, true, true, false, 362, 0, 1),
+            Profile("online-bg", false, true, true, false, 361, 362, 1),
             Profile("healthy", true, true, true, false, 361, 362, 1),
             Profile("sse-unavailable", true, false, true, false, 361, 362, 1),
             Profile("network-unavailable", true, false, true, true, 32, 0, 0),

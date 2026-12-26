@@ -21,6 +21,6 @@ Komponenty: **BE** backend, **DB** migrácie, **WEB** Next.js, **CA** Customer A
 | Realtime: outbox, SSE, snapshot, polling fallback | BE, DB, WEB, CA, DA | Zber a SSE OFF; release klienti false |
 | Poloha vodiča, ride tracking a jeho zobrazenie zákazníkovi | BE, DB, WEB, CA, DA | Opt-in; Customer/Web tracking OFF predvolene |
 | Google Routes/Matrix/Maps/Places/Navigation | BE, WEB, CA, DA | OFF bez kľúča |
-| Krátky zvuk novej ponuky (raz na ponuku, bez systémovej notifikácie; push nie je) | DA | Zapnuté; na pozadí iba s Driver SSE, ktoré je v release OFF |
+| Krátky zvuk novej ponuky (raz na ponuku, bez systémovej notifikácie; push nie je) | DA | Zapnuté; na pozadí, kým beží služba polohy |
 | Výplaty, peňaženka, promo, chat, notification inbox, plánované rezervácie | — | Nie sú |
 | KMP / iOS | — | Plánované, ON HOLD |

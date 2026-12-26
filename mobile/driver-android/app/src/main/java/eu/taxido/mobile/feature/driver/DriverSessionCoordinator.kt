@@ -187,8 +187,9 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
             }
         }
         scope.launch {
+            // The running shift service keeps reading offers off screen, so a new one can be announced there.
             combine(foreground, service, state, mutation) { ui, fgs, read, command ->
-                (ui?.offerPage ?: 0.takeIf { realtimeEnabled && fgs })?.takeIf { command == null && (!realtimeEnabled || read.transport == DriverTransport.REST_FALLBACK) &&
+                (ui?.offerPage ?: 0.takeIf { fgs })?.takeIf { command == null && (!realtimeEnabled || read.transport == DriverTransport.REST_FALLBACK) &&
                     read.verified?.let { allowed(it) && it.snapshot.offerEligible } == true }
             }.distinctUntilChanged().collectLatest { page ->
                 if (!realtimeEnabled) mutable.update { it.copy(offers = null, offerFailure = null) }
@@ -219,7 +220,7 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
                             currentCoroutineContext().ensureActive()
                             val session = repository.auth.state.value
                             if (error.failure == Failure.STALE && credential != session.revision) return@collectLatest
-                            if (revision == generation && (foreground.value?.offerPage ?: 0.takeIf { realtimeEnabled && service.value }) == page &&
+                            if (revision == generation && (foreground.value?.offerPage ?: 0.takeIf { service.value }) == page &&
                                 credential == session.revision && isCurrentOfferRead(offerRead) &&
                                 (!realtimeEnabled || state.value.transport == DriverTransport.REST_FALLBACK &&
                                     session.authorizes(repository.epoch, credential) && session.identity == repository.identity)) {
@@ -239,7 +240,7 @@ class DriverSessionCoordinator(private val repository: DriverRepository, private
                             return@withOfferRead FallbackOutcome.FAILURE
                         }
                         currentCoroutineContext().ensureActive()
-                        if (mutation.value == null && revision == generation && (foreground.value?.offerPage ?: 0.takeIf { realtimeEnabled && service.value }) == page &&
+                        if (mutation.value == null && revision == generation && (foreground.value?.offerPage ?: 0.takeIf { service.value }) == page &&
                             credential == repository.auth.state.value.revision &&
                             isCurrentOfferRead(offerRead) && (!realtimeEnabled || state.value.transport == DriverTransport.REST_FALLBACK) &&
                             authority()?.snapshot?.offerEligible == true) {

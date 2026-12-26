@@ -24,7 +24,7 @@ nie FAIL za chýbajúci opt-in. Aktuálny readiness eviduje ownerov a blockery.
 | L-ROUTES | Staging Cloud projekt, povolené Routes API/billing, serverové IP/API restrictions, secret mimo klientov, schválená slovenská coverage | Skutočná trasa/ETA pre pickup/VIA/dropoff, provider outage, kvóty/alerts a billing export podľa SKU | BLOCKED: bez schválenej konfigurácie a opt-in |
 | L-MATRIX | Staging server identity, Matrix TRAFFIC_AWARE, počet origins×destinations, Pricing rezerva | Reálne dve ETA a sekvenčné decline→B; project quota a AD03 persistent budget sa merajú oddelene | BLOCKED: bez schváleného projektu/credentials |
 | L-NAV | Samostatný Android key; package + signing SHA-1, Navigation SDK povolené, billing a Terms | Terms súhlas/odmietnutie, init, route OK, natívna mapa, turn-by-turn/audio, VIA/cleanup a billing usage | BLOCKED: keys prázdne, bez opt-in |
-| L-SOUND | Podpísaná Driver APK, zapnuté Driver SSE, bežiaca služba polohy | Jeden zvuk na novú ponuku v popredí, na pozadí aj pri zamknutom displeji; ticho v tichom režime a DND | NEOVERENÉ na zariadení |
+| L-SOUND | Podpísaná Driver APK, bežiaca služba polohy | Jeden zvuk na novú ponuku v popredí, na pozadí aj pri zamknutom displeji; ticho v tichom režime a DND | NEOVERENÉ na zariadení |
 | L-PHYSICAL | Schválený telefón a testovacia trasa; testujúci spolujazdec alebo bezpečný stojaci test | Nižšie uvedená fyzická/OEM matica so skutočnými časmi a výsledkami | NEOVERENÉ: pripojený je iba API37 emulator |
 | L-DELIVERY | Schválený staging SMTP a doručovanie/recovery | Prijatý verification email, retry/outage, bez PII v logoch | BLOCKED: iba Mailpit |
 
