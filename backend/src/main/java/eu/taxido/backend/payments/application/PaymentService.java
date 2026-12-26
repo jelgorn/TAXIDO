@@ -42,6 +42,12 @@ public class PaymentService {
         var bound=repository.boundIntent(booking);if(bound.isEmpty())return;
         var p=operations.provider(bound.get(),true);
         if(p.authorized()==null || p.captured()!=null || p.voided()!=null)return;
+        var lost=operations.lostObservation(p.intent());
+        if(lost.isPresent()) {
+            // Nothing is left to capture or release. An unfinished ride closes as released; a completed one stays an incident.
+            if(java.util.Set.of("CANCELLED","EXPIRED","ABORTED").contains(status)) releaseLost(booking,b.owner(),p.intent(),lost.get());
+            return;
+        }
         String kind=status.equals("COMPLETED")?"CAPTURE":java.util.Set.of("CANCELLED","EXPIRED","ABORTED").contains(status)?"VOID":null;
         if(kind==null)return;
         if(kind.equals("VOID") && ("PAID".equals(p.state()) || operations.capturePending(p.intent()))) {
@@ -50,6 +56,15 @@ public class PaymentService {
         }
         operations.disposition(p.intent(),kind.equals("CAPTURE")?"CAPTURE_REQUIRED":"VOID_REQUIRED");
         operations.enqueue(p.intent(),kind,p.cents(),null,GoPayLifecycle.hash(kind+":"+p.intent()),null);
+    }
+    private void releaseLost(UUID booking,UUID owner,UUID intent,UUID observation) {
+        var at=java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        operations.releaseLost(intent,at);
+        repository.financial(repository.find(booking,true).orElseThrow(),"VOIDED",owner,observation,at);
+    }
+    /** The authorization behind this ride no longer exists. */
+    public boolean reservationLost(UUID booking) {
+        return repository.boundIntent(booking).flatMap(operations::lostObservation).isPresent();
     }
     public record Refund(UUID operationId,UUID bookingId,String status,long amountCents,String currency) { }
     public record Backlog(java.util.List<eu.taxido.backend.payments.repository.GoPayOperationRepository.Backlog> operations,long expiringHolds) { }
@@ -74,7 +89,7 @@ public class PaymentService {
     @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public PaymentView own(UUID booking) {
         UUID owner=accounts.requireAuthenticatedAccount();accounts.requireActiveCustomer(owner);bookings.read(booking,owner,false);
-        return repository.find(booking,false).map(payment->"GOPAY".equals(payment.mode())?payment.withReconciliation(reconciliation(booking)):payment)
+        return repository.find(booking,false).map(payment->"GOPAY".equals(payment.mode())?payment.withRecovery(reconciliation(booking),reservationLost(booking)):payment)
                 .orElseThrow();
     }
     /** Trusted Dispatch read after historical driver attribution. No provider operation or payment identifiers. */

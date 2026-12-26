@@ -116,7 +116,11 @@ public class GoPayOperationRepository {
                   AND (o.state='REVIEW' AND o.next_attempt_at<=clock_timestamp()-least(interval '1 hour',
                         greatest(interval '15 seconds',(clock_timestamp()-i.created_at)/10))
                     OR o.state='FINISHED' AND p.captured_at IS NOT NULL AND p.refunded_cents=0
-                        AND o.next_attempt_at<=clock_timestamp()-interval '1 day')
+                        AND o.next_attempt_at<=clock_timestamp()-interval '1 day'
+                    OR o.state='FINISHED' AND i.booking_id IS NOT NULL AND p.authorized_at IS NOT NULL
+                        AND p.captured_at IS NULL AND p.voided_at IS NULL
+                        AND NOT EXISTS(SELECT 1 FROM taxido.lost_reservation l WHERE l.intent_id=p.intent_id)
+                        AND o.next_attempt_at<=clock_timestamp()-interval '5 minutes')
                 ORDER BY o.next_attempt_at,o.id LIMIT ?
                 """,(r,n)->new Candidate(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getObject(3,UUID.class)),environment,merchant,limit);
     }
@@ -206,6 +210,22 @@ public class GoPayOperationRepository {
     public UUID observe(Operation op,Provider p,GoPayPaymentGateway.Payment payment,Instant at) {
         UUID observation=UUID.randomUUID();
         jdbc.update("INSERT INTO taxido.gopay_observation(id,intent_id,operation_id,lease_token,environment,merchant_goid,provider_payment_id,order_reference,amount_cents,currency,provider_state,observed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",observation,p.intent(),op.id(),op.lease(),p.environment(),p.merchant(),Long.parseLong(payment.id()),payment.order(),payment.amountCents(),payment.currency(),payment.state().name(),Timestamp.from(at));return observation;
+    }
+    /** GoPay ended the hold on its own. Recorded once, from the observation that proved it. */
+    public void lose(UUID intent,UUID observation,String bookingStatus,Instant at) {
+        jdbc.update("INSERT INTO taxido.lost_reservation(intent_id,observation_id,booking_status,detected_at) VALUES (?,?,?,?) ON CONFLICT(intent_id) DO NOTHING",
+                intent,observation,bookingStatus,Timestamp.from(at));
+    }
+    public Optional<UUID> lostObservation(UUID intent) {
+        return jdbc.queryForList("SELECT observation_id FROM taxido.lost_reservation WHERE intent_id=?",UUID.class,intent).stream().findFirst();
+    }
+    /** Only for a ride that will never be charged: a lost hold then reads as released. */
+    public void releaseLost(UUID intent,Instant at) {
+        jdbc.update("UPDATE taxido.gopay_payment SET voided_at=?,disposition='OPEN',revision=revision+1 WHERE intent_id=? AND voided_at IS NULL",Timestamp.from(at),intent);
+    }
+    /** Lost holds whose booking still has to be ended: a started or completed ride has its receipt moved to reconciliation. */
+    public List<UUID> unfundedBookings(int limit) {
+        return jdbc.queryForList("SELECT p.booking_id FROM taxido.lost_reservation l JOIN taxido.payment_record p ON p.intent_id=l.intent_id WHERE p.status='AUTHORIZED' ORDER BY l.detected_at,p.booking_id LIMIT ?",UUID.class,limit);
     }
     public void verified(Provider p,GoPayPaymentGateway.Payment payment,UUID observation,Instant at,Instant authorized,Instant captured,Instant voided,long refunded,String disposition) {
         jdbc.update("UPDATE taxido.gopay_payment SET provider_payment_id=?,provider_state=?,checkout_url=?,last_observation_id=?,last_verified_at=?,authorized_at=?,captured_at=?,voided_at=?,refunded_cents=?,disposition=?,revision=revision+1 WHERE intent_id=?",Long.parseLong(payment.id()),payment.state().name(),authorized!=null?null:payment.checkoutUrl()==null?null:payment.checkoutUrl().toString(),observation,Timestamp.from(at),stamp(authorized),stamp(captured),stamp(voided),refunded,disposition,p.intent());

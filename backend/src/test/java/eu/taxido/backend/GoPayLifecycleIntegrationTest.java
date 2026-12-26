@@ -1101,6 +1101,114 @@ class GoPayLifecycleIntegrationTest {
         assertThat(captureOperations(booking)).isZero();
         assertThat(earnings(booking)).isZero();
     }
+    // PAYMENT-INTEGRITY-01: GoPay ends an authorization on its own (QA scenarios S16-S18, BUG-002).
+    @ParameterizedTest @ValueSource(strings={"SEARCHING","ASSIGNED","ARRIVED"})
+    void reservationCancelledByTheProviderEndsAnUnstartedRide(String phase) throws Exception {
+        UUID booking=authorizedBooking();var driver=phase.equals("SEARCHING")?null:acceptAsDriver(booking);
+        if(phase.equals("ARRIVED")) {position(booking,PICKUP,10,CLOCK.time);command(driver,booking,"arrive",Map.of("mode","STANDARD"),200);}
+        state=GoPayPaymentGateway.State.CANCELED;
+        callback(providerPayment(booking));callback(providerPayment(booking));
+        worker.runBatch();worker.runBatch();worker.runBatch();
+        assertEndedWithoutMoney(booking);
+        if(driver!=null) {
+            command(driver,booking,"start",null,404);
+            assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.dispatch_capacity_reservation WHERE booking_id=? AND status='ACTIVE'",Integer.class,booking)).isZero();
+        }
+        // The customer may order again; nothing was reserved without them.
+        assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.payment_intent",Integer.class)).isOne();
+        state=GoPayPaymentGateway.State.AUTHORIZED;
+        assertThat(authorizedBooking()).isNotEqualTo(booking);
+    }
+    @Test void expiredAuthorizationEndsTheSearchAndSurvivesARestartOfTheWorker() throws Exception {
+        UUID booking=authorizedBooking();
+        state=GoPayPaymentGateway.State.TIMEOUTED;callback(providerPayment(booking));
+        restartApplication();
+        worker.runBatch();worker.runBatch();worker.runBatch();
+        assertEndedWithoutMoney(booking);
+    }
+    @Test void reservationCancelledDuringTheRideLetsTheDriverFinishButNeverPaysOrCaptures() throws Exception {
+        UUID booking=authorizedBooking();var driver=startAsDriver(booking);
+        state=GoPayPaymentGateway.State.CANCELED;callback(providerPayment(booking));
+        worker.runBatch();worker.runBatch();
+        assertThat(bookingStatus(booking)).isEqualTo("IN_PROGRESS");
+        assertThat(recordStatus(booking)).isEqualTo("RECONCILIATION_REQUIRED");
+        command(driver,booking,"complete",null,200);command(driver,booking,"complete",null,200);
+        worker.runBatch();worker.runBatch();
+        assertIncident(booking,driver);
+        assertThat(captureOperations(booking)).isZero();
+        verify(env.app.getBean(GoPayPaymentGateway.class),never()).capture(anyString());
+        verify(env.app.getBean(GoPayPaymentGateway.class),never()).voidAuthorization(anyString());
+        // Even a manual insert cannot capture what no longer exists.
+        UUID intent=boundIntent(booking);
+        var operations=env.app.getBean(eu.taxido.backend.payments.repository.GoPayOperationRepository.class);
+        long cents=env.sql.queryForObject("SELECT amount_cents FROM taxido.gopay_payment WHERE intent_id=?",Long.class,intent);
+        assertThatThrownBy(()->operations.enqueue(intent,"CAPTURE",cents,null,new byte[32],null))
+                .rootCause().hasMessageContaining("lost reservation");
+    }
+    @Test void cancellationNobodyAnnouncedIsFoundByTheCaptureCheckWithoutACaptureRequest() throws Exception {
+        UUID booking=authorizedBooking();var driver=completeAsDriver(booking);
+        state=GoPayPaymentGateway.State.CANCELED;
+        worker.runBatch();worker.runBatch();
+        assertIncident(booking,driver);
+        assertThat(env.sql.queryForObject("SELECT state FROM taxido.gopay_operation WHERE intent_id=? AND kind='CAPTURE'",String.class,boundIntent(booking))).isEqualTo("FAILED");
+        verify(env.app.getBean(GoPayPaymentGateway.class),never()).capture(anyString());
+    }
+    @Test void heldRideWhoseReservationVanishedCannotBeCapturedByAnAdministrator() throws Exception {
+        UUID booking=authorizedBooking();var driver=acceptAsDriver(booking);position(booking,PICKUP,10,CLOCK.time);
+        command(driver,booking,"arrive",Map.of("mode","STANDARD"),200);command(driver,booking,"start",null,200);
+        command(driver,booking,"complete",null,200);
+        state=GoPayPaymentGateway.State.CANCELED;callback(providerPayment(booking));
+        worker.runBatch();worker.runBatch();
+        String path="/admin/bookings/"+booking+"/payment-decision";
+        assertThat(admin.call("POST",path,Map.of("decision","CAPTURE","note","Customer confirmed the ride"),409).get("code").asString())
+                .isEqualTo("PAYMENT_RESERVATION_LOST");
+        admin.call("POST",path,Map.of("decision","RELEASE","note","Reservation is gone"),200);
+        worker.runBatch();worker.runBatch();
+        assertThat(captureOperations(booking)).isZero();assertThat(recordStatus(booking)).isEqualTo("RECONCILIATION_REQUIRED");
+    }
+    @Test void startRacingTheCancellationLeavesExactlyOneConsistentOutcome() throws Exception {
+        UUID booking=authorizedBooking();var driver=acceptAsDriver(booking);position(booking,PICKUP,10,CLOCK.time);
+        command(driver,booking,"arrive",Map.of("mode","STANDARD"),200);
+        state=GoPayPaymentGateway.State.CANCELED;callback(providerPayment(booking));
+        try(var tasks=Executors.newFixedThreadPool(2)) {
+            var start=tasks.submit(()->driver.send("POST","/drivers/me/bookings/"+booking+"/start",null,null,false).statusCode());
+            var recovery=tasks.submit(()->{worker.runBatch();worker.runBatch();return 0;});
+            start.get(30,TimeUnit.SECONDS);recovery.get(30,TimeUnit.SECONDS);
+        }
+        worker.runBatch();worker.runBatch();
+        if(bookingStatus(booking).equals("IN_PROGRESS")) assertThat(recordStatus(booking)).isEqualTo("RECONCILIATION_REQUIRED");
+        else assertEndedWithoutMoney(booking);
+        assertThat(captureOperations(booking)).isZero();
+    }
+    @Test void unreachableProviderIsNotTreatedAsACancellation() throws Exception {
+        UUID booking=authorizedBooking();var gateway=env.app.getBean(GoPayPaymentGateway.class);
+        doThrow(new PaymentException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,"GOPAY_OUTCOME_UNKNOWN","Controlled outage"))
+                .when(gateway).status(anyString(),any(),anyLong());
+        callback(providerPayment(booking));worker.runBatch();worker.runBatch();
+        assertThat(bookingStatus(booking)).isEqualTo("SEARCHING");assertThat(recordStatus(booking)).isEqualTo("AUTHORIZED");
+        assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.lost_reservation",Integer.class)).isZero();
+    }
+    private long providerPayment(UUID booking) {
+        return env.sql.queryForObject("SELECT provider_payment_id FROM taxido.gopay_payment WHERE intent_id=?",Long.class,boundIntent(booking));
+    }
+    private String recordStatus(UUID booking) {return env.sql.queryForObject("SELECT status FROM taxido.payment_record WHERE booking_id=?",String.class,booking);}
+    private void assertEndedWithoutMoney(UUID booking) throws Exception {
+        assertThat(bookingStatus(booking)).isEqualTo("CANCELLED");
+        assertThat(recordStatus(booking)).isEqualTo("VOIDED");
+        var payment=customer.call("GET","/bookings/"+booking+"/payment",null,200);
+        assertThat(payment.get("reservationLost").asBoolean()).isTrue();assertThat(payment.has("reconciliation")).isFalse();
+        assertThat(env.sql.queryForObject("SELECT count(*) FROM taxido.booking_transition_audit WHERE booking_id=? AND reason_code='PAYMENT_RESERVATION_LOST' AND operation='CANCEL'",Integer.class,booking)).isOne();
+        assertThat(captureOperations(booking)).isZero();assertThat(earnings(booking)).isZero();
+    }
+    private void assertIncident(UUID booking,FullRideTestEnvironment.Client driver) throws Exception {
+        assertThat(bookingStatus(booking)).isEqualTo("COMPLETED");
+        assertThat(recordStatus(booking)).isEqualTo("RECONCILIATION_REQUIRED");
+        assertThat(env.sql.queryForObject("SELECT captured_at IS NULL AND disposition='REVIEW' FROM taxido.gopay_payment WHERE intent_id=?",Boolean.class,boundIntent(booking))).isTrue();
+        assertThat(earnings(booking)).isOne();
+        assertThat(driver.call("GET","/drivers/me/earnings/sandbox/"+booking,null,200).get("status").asString()).isEqualTo("REVIEW");
+        assertThat(driver.call("GET","/drivers/me/earnings/sandbox/summary",null,200).get("allTime").get("confirmedEarnings").decimalValue()).isZero();
+    }
+
     void restartApplication() {
         env.app.close();
         env.app=new org.springframework.boot.builder.SpringApplicationBuilder(TaxidoApplication.class).sources(Configuration.class).profiles("local","test").run(env.runtimeArguments);
