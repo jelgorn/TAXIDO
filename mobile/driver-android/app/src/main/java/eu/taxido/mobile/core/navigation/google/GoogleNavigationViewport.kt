@@ -158,7 +158,8 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
         if (browsing && locationAllowed) view.getMapAsync { if (!disposed) position.centre(animate = recenterToken > 0) }
         onDispose { disposed = true }
     }
-    AndroidView(factory = { view }, modifier = modifier)
+    // Browsing and guidance each have their own map view; without the key the destroyed one would stay on screen, black.
+    key(view) { AndroidView(factory = { view }, modifier = modifier) }
 }
 
 // TAXIDO black and yellow instead of the provider's green and blue header.
