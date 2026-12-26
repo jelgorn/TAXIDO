@@ -167,7 +167,7 @@ async function directBooking(page:Page) {
   const quoteId = await page.evaluate(async()=>{
     const meta=await(await fetch("/api/v1/web/auth/csrf")).json(),csrf=decodeURIComponent(document.cookie.split("; ").find(c=>c.startsWith(meta.cookieName+"="))!.split("=").slice(1).join("="));
     const headers={"Content-Type":"application/json","X-XSRF-TOKEN":csrf};
-    const q=await fetch("/api/v1/quotes",{method:"POST",headers,body:JSON.stringify({pickup:{latitude:48.1,longitude:17.1},dropoff:{latitude:48.2,longitude:17.2},stops:[],serviceType:"TAXI",vehicleCategory:"ECONOMY"})});
+    const q=await fetch("/api/v1/quotes",{method:"POST",headers,body:JSON.stringify({pickup:{latitude:48.1,longitude:17.1},dropoff:{latitude:48.2,longitude:17.2},serviceType:"TAXI",vehicleCategory:"ECONOMY"})});
     if(q.status!==201)throw new Error("Lifecycle fixture quote failed");const quote=await q.json();
     return quote.quoteId as string;
   });

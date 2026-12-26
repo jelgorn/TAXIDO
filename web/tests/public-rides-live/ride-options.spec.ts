@@ -12,7 +12,7 @@ async function control(action = "state"): Promise<State> {
   return response.json() as Promise<State>;
 }
 const path = "/api/v1/public/ride-options";
-const body = { pickup: { latitude: 48.1, longitude: 17.1 }, dropoff: { latitude: 48.2, longitude: 17.2 }, stops: [] };
+const body = { pickup: { latitude: 48.1, longitude: 17.1 }, dropoff: { latitude: 48.2, longitude: 17.2 } };
 const counts = (state: State) => Object.fromEntries(["pricing_quote", "booking", "dispatch_offer", "dispatch_capacity_reservation", "customer_profile", "identity_account"].map(key => [key, state[key]]));
 async function entry(page: Page, pickup = "48.1", beforePoints?: () => Promise<void>) {
   const state = await control();
