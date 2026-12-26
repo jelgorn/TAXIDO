@@ -16,9 +16,9 @@ type View = typeof views[number][0];
 const text = (value: unknown) => value === null || value === undefined || value === "" ? "—" : String(value);
 const when = (value: unknown) => typeof value === "string" ? new Date(value).toLocaleString("sk-SK") : "—";
 const short = (value: unknown) => typeof value === "string" ? value.slice(0, 8) : "—";
-const money = (row: Row) => new Intl.NumberFormat("sk-SK", { style: "currency", currency: text(row.currency) === "—" ? "EUR" : String(row.currency) }).format(Number(row.gross_total));
+const money = (row: Row) => new Intl.NumberFormat("sk-SK", { style: "currency", currency: text(row.currency) === "—" ? "EUR" : String(row.currency) }).format(Number(row.grossTotal));
 const message = (error: unknown) => error instanceof ApiError ? errors[error.code] ?? `Operácia zlyhala (${error.code}).` : "Operácia zlyhala.";
-const payment = (row: Row) => row.voided_at ? "Uvoľnená" : Number(row.refunded_cents) > 0 ? "Refundovaná" : row.captured_at ? "Stiahnutá" : row.authorized_at ? "Autorizovaná" : text(row.provider_state);
+const payment = (row: Row) => row.voidedAt ? "Uvoľnená" : Number(row.refundedCents) > 0 ? "Refundovaná" : row.capturedAt ? "Stiahnutá" : row.authorizedAt ? "Autorizovaná" : text(row.providerState);
 
 /** Reads through the same HttpOnly session as the rest of the web; one retry after the access token expired. */
 async function read(path: string, signal: AbortSignal) {
@@ -48,8 +48,8 @@ function Table({ columns, rows, empty, open }: { columns: [string, (row: Row) =>
   if (!rows.length) return <p className={styles.empty}>{empty}</p>;
   return <div className={styles.scroll}><table className={styles.table}>
     <thead><tr>{columns.map(([name]) => <th key={name} scope="col">{name}</th>)}{open && <th scope="col"><span className="sr-only">Detail</span></th>}</tr></thead>
-    <tbody>{rows.map((row, index) => <tr key={text(row.id ?? row.booking_id) + index}>{columns.map(([name, cell]) => <td key={name}>{cell(row)}</td>)}
-      {open && <td><button className={styles.link} onClick={() => open(row)} aria-label={"Detail jazdy " + text(row.booking_id)}>Detail</button></td>}</tr>)}</tbody>
+    <tbody>{rows.map((row, index) => <tr key={text(row.id ?? row.bookingId) + index}>{columns.map(([name, cell]) => <td key={name}>{cell(row)}</td>)}
+      {open && <td><button className={styles.link} onClick={() => open(row)} aria-label={"Detail jazdy " + text(row.bookingId)}>Detail</button></td>}</tr>)}</tbody>
   </table></div>;
 }
 const Badge = ({ children, alert = false }: { children: ReactNode; alert?: boolean }) => <span className={alert ? styles.badgeAlert : styles.badge}>{children}</span>;
@@ -60,7 +60,7 @@ export function OperationsPanel() {
   const [ride, setRide] = useState<string | null>(null);
   const admin = authSession.status === "authenticated" && !!authSession.identity?.roles.includes("ADMIN");
   if (!admin) return <SignIn />;
-  const open = (row: Row) => setRide(String(row.booking_id));
+  const open = (row: Row) => setRide(String(row.bookingId));
   return <div className={styles.shell}>
     <header className={styles.header}>
       <strong className={styles.brand}><span>TAXIDO</span> Operations</strong>
@@ -152,10 +152,10 @@ function Rides({ open }: { open: (row: Row) => void }) {
     </form></Heading>
     <Status loading={list.loading} error={list.error} />
     {!list.loading && <Table rows={list.rows} empty="Žiadne jazdy pre tento filter." open={open} columns={[
-      ["Jazda", row => <code>{short(row.booking_id)}</code>], ["Vytvorená", row => when(row.created_at)],
-      ["Stav", row => <Badge>{rideStatus[String(row.status)] ?? text(row.status)}</Badge>], ["Zákazník", row => text(row.customer_name)],
-      ["Vodič", row => text(row.driver_name)], ["Vozidlo", row => text(row.registration_number)], ["Cena", money], ["Platba", payment],
-      ["Incidenty", row => Number(row.open_incidents) ? <Badge alert>{text(row.open_incidents)}</Badge> : "—"]]} />}
+      ["Jazda", row => <code>{short(row.bookingId)}</code>], ["Vytvorená", row => when(row.createdAt)],
+      ["Stav", row => <Badge>{rideStatus[String(row.status)] ?? text(row.status)}</Badge>], ["Zákazník", row => text(row.customerName)],
+      ["Vodič", row => text(row.driverName)], ["Vozidlo", row => text(row.registrationNumber)], ["Cena", money], ["Platba", payment],
+      ["Incidenty", row => Number(row.openIncidents) ? <Badge alert>{text(row.openIncidents)}</Badge> : "—"]]} />}
     <Pager page={page} count={list.rows.length} set={setPage} /></>;
 }
 
@@ -168,9 +168,9 @@ function Incidents({ open }: { open: (row: Row) => void }) {
       <option value="0">Nevyriešené</option><option value="1">Uzavreté</option></select></div></Heading>
     <Status loading={list.loading} error={list.error} />
     {!list.loading && <Table rows={list.rows} empty="Žiadne incidenty." open={open} columns={[
-      ["Zistené", row => when(row.detected_at)], ["Problém", row => <Badge alert={row.status !== "RESOLVED"}>{incidentKind[String(row.kind)] ?? text(row.kind)}</Badge>],
-      ["Stav", row => incidentStatus[String(row.status)] ?? text(row.status)], ["Jazda", row => <code>{short(row.booking_id)}</code>],
-      ["Stav jazdy", row => rideStatus[String(row.booking_status)] ?? text(row.booking_status)], ["Zdroj", row => text(row.source)], ["Poznámka", row => text(row.detail)]]} />}
+      ["Zistené", row => when(row.detectedAt)], ["Problém", row => <Badge alert={row.status !== "RESOLVED"}>{incidentKind[String(row.kind)] ?? text(row.kind)}</Badge>],
+      ["Stav", row => incidentStatus[String(row.status)] ?? text(row.status)], ["Jazda", row => <code>{short(row.bookingId)}</code>],
+      ["Stav jazdy", row => rideStatus[String(row.bookingStatus)] ?? text(row.bookingStatus)], ["Zdroj", row => text(row.source)], ["Poznámka", row => text(row.detail)]]} />}
     <Pager page={page} count={list.rows.length} set={setPage} /></>;
 }
 
@@ -184,17 +184,17 @@ function Payments({ open }: { open: (row: Row) => void }) {
     <p className={styles.note}>Iba na čítanie. Nejasné výsledky spracuje existujúce overovanie u poskytovateľa.</p>
     <Status loading={list.loading} error={list.error} />
     {!list.loading && <Table rows={list.rows} empty="Žiadne platby pre tento filter." open={open} columns={[
-      ["Jazda", row => <code>{short(row.booking_id)}</code>], ["Stav jazdy", row => rideStatus[String(row.status)] ?? text(row.status)], ["Suma", money],
-      ["Platba", payment], ["Poskytovateľ", row => text(row.provider_state)], ["Spracovanie", row => text(row.payment_disposition)],
-      ["Čakajúca operácia", row => row.open_payment_operation ? <Badge alert>{text(row.open_payment_operation)}</Badge> : "—"], ["Prostredie", row => text(row.payment_environment)]]} />}
+      ["Jazda", row => <code>{short(row.bookingId)}</code>], ["Stav jazdy", row => rideStatus[String(row.status)] ?? text(row.status)], ["Suma", money],
+      ["Platba", payment], ["Poskytovateľ", row => text(row.providerState)], ["Spracovanie", row => text(row.paymentDisposition)],
+      ["Čakajúca operácia", row => row.openPaymentOperation ? <Badge alert>{text(row.openPaymentOperation)}</Badge> : "—"], ["Prostredie", row => text(row.paymentEnvironment)]]} />}
     <Pager page={page} count={list.rows.length} set={setPage} /></>;
 }
 
 const auditColumns: [string, (row: Row) => ReactNode][] = [
-  ["Čas", row => when(row.occurred_at)], ["Administrátor", row => text(row.actor_email)], ["Operácia", row => actionLabel[String(row.action)] ?? text(row.action)],
-  ["Jazda", row => <code>{short(row.booking_id)}</code>], ["Zmena", row => `${text(row.previous_state)} → ${text(row.result_state)}`], ["Dôvod", row => text(row.reason)],
-  ["Výsledok", row => row.outcome === "SUCCESS" ? <Badge>Vykonané</Badge> : <Badge alert>Odmietnuté · {text(row.error_code)}</Badge>],
-  ["Correlation ID", row => <code className={styles.id}>{text(row.correlation_id)}</code>]];
+  ["Čas", row => when(row.occurredAt)], ["Administrátor", row => text(row.actorEmail)], ["Operácia", row => actionLabel[String(row.action)] ?? text(row.action)],
+  ["Jazda", row => <code>{short(row.bookingId)}</code>], ["Zmena", row => `${text(row.previousState)} → ${text(row.resultState)}`], ["Dôvod", row => text(row.reason)],
+  ["Výsledok", row => row.outcome === "SUCCESS" ? <Badge>Vykonané</Badge> : <Badge alert>Odmietnuté · {text(row.errorCode)}</Badge>],
+  ["Correlation ID", row => <code className={styles.id}>{text(row.correlationId)}</code>]];
 function Audit({ open }: { open: (row: Row) => void }) {
   const [page, setPage] = useState(0);
   const list = useList("/audit?page=" + page);
@@ -219,7 +219,7 @@ function Ride({ id, back }: { id: string; back: () => void }) {
   // Offered actions only mirror the server rules; the server validates each one again.
   const actions = !ride ? [] : [
     ...(status === "SEARCHING" || unstarted ? ["CANCEL"] : []), ...(unstarted ? ["RELEASE_ASSIGNMENT"] : []),
-    ...(status === "SEARCHING" && ride.replacement_pending ? ["RESUME_SEARCH"] : []),
+    ...(status === "SEARCHING" && ride.replacementPending ? ["RESUME_SEARCH"] : []),
     ...(status === "IN_PROGRESS" && openIncidents.length ? ["END_STUCK_RIDE"] : []), "MARK_REVIEW"];
   const ask = (action: string, incidentId?: string) => { setReason(""); setResult(null); setPending({ action, incidentId, key: crypto.randomUUID() }); };
   async function confirm(event: FormEvent) {
@@ -238,31 +238,31 @@ function Ride({ id, back }: { id: string; back: () => void }) {
     <dl>{rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl></section>;
   return <>
     <button className={styles.link} onClick={back}><ArrowLeft size={16} aria-hidden="true" /> Späť</button>
-    <Heading title={ride ? `Jazda ${short(ride.booking_id)}` : "Jazda"} reload={list.reload}>{ride && <Badge>{rideStatus[status] ?? status}</Badge>}</Heading>
+    <Heading title={ride ? `Jazda ${short(ride.bookingId)}` : "Jazda"} reload={list.reload}>{ride && <Badge>{rideStatus[status] ?? status}</Badge>}</Heading>
     <Status loading={list.loading} error={list.error} />
     {result && <p role={result.ok ? "status" : "alert"} className={result.ok ? styles.success : styles.error}>{result.text}</p>}
     {ride && data && <>
       <div className={styles.actions}>{actions.map(action => <button key={action} className={action === "MARK_REVIEW" ? styles.secondary : styles.primary} onClick={() => ask(action)}>{actionLabel[action]}</button>)}</div>
       <div className={styles.cards}>
-        {facts("Objednávka", [["ID", <code key="id">{text(ride.booking_id)}</code>], ["Kategória", text(ride.vehicle_category)], ["Cena", money(ride)],
-          ["Vytvorená", when(ride.created_at)], ["Priradená", when(ride.assigned_at)], ["Vodič na mieste", when(ride.arrived_at)], ["Začiatok", when(ride.started_at)],
-          ["Koniec", when(ride.completed_at ?? ride.aborted_at)], ["Pokus o priradenie", text(ride.assignment_attempt)], ["Čaká na rozhodnutie zákazníka", ride.replacement_pending ? "Áno" : "Nie"]])}
-        {facts("Zákazník", [["Meno", text(ride.customer_name)], ["Telefón", text(ride.customer_phone)], ["Stav účtu", text(ride.customer_account_state)], ["ID", <code key="c">{text(ride.customer_id)}</code>]])}
-        {facts("Vodič", [["Meno", text(ride.driver_name)], ["Vozidlo", text(ride.registration_number)], ["Schválenie", text(ride.driver_approval)],
-          ["Online", ride.driver_id ? ride.driver_online ? "Áno" : "Nie" : "—"], ["Posledný signál", when(ride.driver_seen_at)], ["ID", <code key="d">{text(ride.driver_id)}</code>]])}
-        {facts("Platba", [["Stav", payment(ride)], ["Poskytovateľ", text(ride.provider_state)], ["Spracovanie", text(ride.payment_disposition)], ["Čakajúca operácia", text(ride.open_payment_operation)],
-          ["Autorizovaná", when(ride.authorized_at)], ["Stiahnutá", when(ride.captured_at)], ["Uvoľnená", when(ride.voided_at)], ["Prostredie", text(ride.payment_environment)]])}
+        {facts("Objednávka", [["ID", <code key="id">{text(ride.bookingId)}</code>], ["Kategória", text(ride.vehicleCategory)], ["Cena", money(ride)],
+          ["Vytvorená", when(ride.createdAt)], ["Priradená", when(ride.assignedAt)], ["Vodič na mieste", when(ride.arrivedAt)], ["Začiatok", when(ride.startedAt)],
+          ["Koniec", when(ride.completedAt ?? ride.abortedAt)], ["Pokus o priradenie", text(ride.assignmentAttempt)], ["Čaká na rozhodnutie zákazníka", ride.replacementPending ? "Áno" : "Nie"]])}
+        {facts("Zákazník", [["Meno", text(ride.customerName)], ["Telefón", text(ride.customerPhone)], ["Stav účtu", text(ride.customerAccountState)], ["ID", <code key="c">{text(ride.customerId)}</code>]])}
+        {facts("Vodič", [["Meno", text(ride.driverName)], ["Vozidlo", text(ride.registrationNumber)], ["Schválenie", text(ride.driverApproval)],
+          ["Online", ride.driverId ? ride.driverOnline ? "Áno" : "Nie" : "—"], ["Posledný signál", when(ride.driverSeenAt)], ["ID", <code key="d">{text(ride.driverId)}</code>]])}
+        {facts("Platba", [["Stav", payment(ride)], ["Poskytovateľ", text(ride.providerState)], ["Spracovanie", text(ride.paymentDisposition)], ["Čakajúca operácia", text(ride.openPaymentOperation)],
+          ["Autorizovaná", when(ride.authorizedAt)], ["Stiahnutá", when(ride.capturedAt)], ["Uvoľnená", when(ride.voidedAt)], ["Prostredie", text(ride.paymentEnvironment)]])}
       </div>
       <h2>Incidenty</h2>
       <Table rows={data.incidents} empty="Žiadne incidenty." columns={[
-        ["Zistené", row => when(row.detected_at)], ["Problém", row => incidentKind[String(row.kind)] ?? text(row.kind)], ["Stav", row => incidentStatus[String(row.status)] ?? text(row.status)],
+        ["Zistené", row => when(row.detectedAt)], ["Problém", row => incidentKind[String(row.kind)] ?? text(row.kind)], ["Stav", row => incidentStatus[String(row.status)] ?? text(row.status)],
         ["Poznámka", row => text(row.detail)], ["Zásah", row => row.status === "RESOLVED" ? "—" : <span className={styles.actions}>
           {row.status === "OPEN" && <button className={styles.link} onClick={() => ask("MARK_REVIEW", String(row.id))}>Preveriť</button>}
           <button className={styles.link} onClick={() => ask("RESOLVE_INCIDENT", String(row.id))}>Uzavrieť</button></span>]]} />
       <h2>História udalostí</h2>
       <Table rows={data.timeline} empty="Bez záznamov." columns={[
-        ["Čas", row => when(row.occurred_at)], ["Udalosť", row => text(row.event)], ["Prechod", row => `${text(row.previous_state)} → ${text(row.new_state)}`],
-        ["Aktér", row => text(row.actor_type)], ["Dôvod", row => text(row.reason_code)], ["Pokus", row => text(row.attempt)]]} />
+        ["Čas", row => when(row.occurredAt)], ["Udalosť", row => text(row.event)], ["Prechod", row => `${text(row.previousState)} → ${text(row.newState)}`],
+        ["Aktér", row => text(row.actorType)], ["Dôvod", row => text(row.reasonCode)], ["Pokus", row => text(row.attempt)]]} />
       <h2>Zásahy administrátorov</h2>
       <Table rows={data.audit} empty="Žiadne zásahy." columns={auditColumns} />
     </>}
