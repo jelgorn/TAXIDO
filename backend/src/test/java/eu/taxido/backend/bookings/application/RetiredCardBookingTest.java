@@ -20,7 +20,7 @@ class RetiredCardBookingTest {
     void historicalCardReceiptCanBeReplayedWithoutEnablingNewCardBookings() throws Exception {
         var repository=mock(BookingRepository.class);var customers=mock(CustomerService.class);var quotes=mock(QuoteService.class);
         var payments=mock(PaymentService.class);var intents=mock(AuthorizedIntentAccess.class);var earnings=mock(EarningsService.class);
-        var service=new BookingService(org.mockito.Mockito.mock(eu.taxido.backend.bookings.application.BookingRideData.class),repository,customers,quotes,Clock.systemUTC(),mock(BookingSearchPolicy.class),mock(IdentityAccountAccess.class),payments,intents,earnings);
+        var service=new BookingService(org.mockito.Mockito.mock(eu.taxido.backend.bookings.application.BookingRideData.class),repository,customers,quotes,Clock.systemUTC(),mock(BookingSearchPolicy.class),mock(IdentityAccountAccess.class),payments,intents,earnings,mock(RecoverySettings.class));
         UUID owner=UUID.randomUUID(),quote=UUID.randomUUID(),intent=UUID.randomUUID();
         when(intents.lockOwnerForBooking(intent)).thenReturn(owner);
         var response=mock(BookingView.class);

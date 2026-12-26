@@ -215,7 +215,7 @@ class BookingStateIntegrationTest {
     }
     @Test void disabledPolicyDoesNotExpirePreviouslyStampedDeadline() throws Exception {
         String id=created();clock.now=deadline(id);
-        var disabled=new BookingService(org.mockito.Mockito.mock(eu.taxido.backend.bookings.application.BookingRideData.class),repository,customerService,null,clock,new eu.taxido.backend.bookings.application.BookingSearchPolicy(false,"",2),null,null,null,null);
+        var disabled=new BookingService(org.mockito.Mockito.mock(eu.taxido.backend.bookings.application.BookingRideData.class),repository,customerService,null,clock,new eu.taxido.backend.bookings.application.BookingSearchPolicy(false,"",2),null,null,null,null,null);
         assertThat(disabled.expireDueBatch()).isZero();assertThat(state(id)).isEqualTo("SEARCHING");
     }
     @Test void parallelCancellationRequestsProduceOneTransition() throws Exception {

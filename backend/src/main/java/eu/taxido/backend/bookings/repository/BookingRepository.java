@@ -247,6 +247,52 @@ public class BookingRepository {
     public boolean transition(UUID id,BookingStatus target) {
         return jdbc.update("UPDATE taxido.booking SET status=? WHERE id=? AND status='SEARCHING'",target.name(),id)==1;
     }
+    public void operatorCancelAudit(UUID id,UUID actor,Instant now) {
+        jdbc.update("INSERT INTO taxido.booking_transition_audit(id,booking_id,operation,previous_state,new_state,actor_account_id,occurred_at,actor_type,reason_code) "
+                +"VALUES (?,?,'CANCEL','SEARCHING','CANCELLED',?,?,'ADMIN','OPERATOR_CANCELLED')",UUID.randomUUID(),id,actor,Timestamp.from(now));
+    }
+    /** Written before the booking leaves its phase, so the receipt carries the attempt being ended. */
+    public void releaseAudit(UUID id,String previous,UUID actor,String actorType,UUID driver,UUID reservation,Instant now,String reason) {
+        jdbc.update("INSERT INTO taxido.booking_transition_audit(id,booking_id,operation,previous_state,new_state,actor_account_id,actor_driver_id,reservation_id,occurred_at,actor_type,reason_code) "
+                +"VALUES (?,?,'RELEASE',?,'SEARCHING',?,?,?,?,?,?)",UUID.randomUUID(),id,previous,actor,driver,reservation,Timestamp.from(now),actorType,reason);
+    }
+    public boolean releaseAssignment(UUID id,UUID reservation,Instant decisionDeadline) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT taxido.release_assignment(?,?,?)",Boolean.class,id,reservation,Timestamp.from(decisionDeadline)));
+    }
+    public boolean resumeSearch(UUID id,Instant deadline) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT taxido.resume_replacement_search(?,?)",Boolean.class,id,Timestamp.from(deadline)));
+    }
+    public void resumeAudit(UUID id,UUID actor,String actorType,Instant now) {
+        jdbc.update("INSERT INTO taxido.booking_transition_audit(id,booking_id,operation,previous_state,new_state,actor_account_id,occurred_at,actor_type,reason_code) "
+                +"VALUES (?,?,'RESUME',NULL,'SEARCHING',?,?,?,'REPLACEMENT_REQUESTED') ON CONFLICT(booking_id,operation,attempt) DO NOTHING",
+                UUID.randomUUID(),id,actor,Timestamp.from(now),actorType);
+    }
+    public record Replacement(int attempt,boolean pending,String releaseReason,Instant searchDeadline) { }
+    public Replacement replacement(UUID id) {
+        return jdbc.queryForObject("""
+                SELECT b.assignment_attempt,b.replacement_pending,b.search_deadline,
+                  (SELECT a.reason_code FROM taxido.booking_transition_audit a WHERE a.booking_id=b.id AND a.operation='RELEASE'
+                    AND a.attempt=b.assignment_attempt-1) AS release_reason
+                FROM taxido.booking b WHERE b.id=?
+                """,(rs,row)->new Replacement(rs.getInt(1),rs.getBoolean(2),rs.getString("release_reason"),optionalTime(rs,"search_deadline")),id);
+    }
+    /** Open problems a client shows beside the booking state. */
+    public List<String> openIncidentKinds(UUID id) {
+        return jdbc.queryForList("SELECT kind FROM taxido.ride_incident WHERE booking_id=? AND status<>'RESOLVED' "
+                +"AND attempt=(SELECT assignment_attempt FROM taxido.booking WHERE id=?) ORDER BY kind",String.class,id,id);
+    }
+    public record Release(Instant at,String reason,String actorType,boolean arrived,UUID actor) { }
+    /** The receipt of one released assignment. */
+    public Optional<Release> release(UUID id,UUID driver,UUID reservation) {
+        return jdbc.query("""
+                SELECT r.occurred_at,r.reason_code,r.actor_type,r.actor_account_id,
+                  EXISTS (SELECT 1 FROM taxido.booking_transition_audit a WHERE a.booking_id=r.booking_id AND a.operation='ARRIVE'
+                    AND a.reservation_id=r.reservation_id) AS arrived
+                FROM taxido.booking_transition_audit r
+                WHERE r.booking_id=? AND r.operation='RELEASE' AND r.actor_driver_id=? AND r.reservation_id=?
+                """,(rs,row)->new Release(rs.getTimestamp("occurred_at").toInstant(),rs.getString("reason_code"),rs.getString("actor_type"),
+                        rs.getBoolean("arrived"),rs.getObject("actor_account_id",UUID.class)),id,driver,reservation).stream().findFirst();
+    }
     public void transitionAudit(UUID id,BookingStatus target,UUID actor,Instant now) {
         boolean cancel=target==BookingStatus.CANCELLED;
         jdbc.update("INSERT INTO taxido.booking_transition_audit(id,booking_id,operation,previous_state,new_state,actor_account_id,occurred_at,actor_type,reason_code) "

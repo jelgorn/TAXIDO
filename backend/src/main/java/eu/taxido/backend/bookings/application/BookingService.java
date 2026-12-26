@@ -38,8 +38,9 @@ public class BookingService {
     private final eu.taxido.backend.payments.application.PaymentService payments;
     private final eu.taxido.backend.payments.application.AuthorizedIntentAccess intents;
     private final eu.taxido.backend.earnings.application.EarningsService earnings;
-    public BookingService(BookingRideData rideData,BookingRepository repository,CustomerService customers,QuoteService quotes,Clock clock,BookingSearchPolicy search,IdentityAccountAccess accounts,eu.taxido.backend.payments.application.PaymentService payments,eu.taxido.backend.payments.application.AuthorizedIntentAccess intents,eu.taxido.backend.earnings.application.EarningsService earnings) {
-        this.rideData=rideData;this.repository=repository;this.customers=customers;this.quotes=quotes;this.clock=clock;this.search=search;this.accounts=accounts;this.payments=payments;this.intents=intents;this.earnings=earnings;
+    private final RecoverySettings recovery;
+    public BookingService(BookingRideData rideData,BookingRepository repository,CustomerService customers,QuoteService quotes,Clock clock,BookingSearchPolicy search,IdentityAccountAccess accounts,eu.taxido.backend.payments.application.PaymentService payments,eu.taxido.backend.payments.application.AuthorizedIntentAccess intents,eu.taxido.backend.earnings.application.EarningsService earnings,RecoverySettings recovery) {
+        this.recovery=recovery;this.rideData=rideData;this.repository=repository;this.customers=customers;this.quotes=quotes;this.clock=clock;this.search=search;this.accounts=accounts;this.payments=payments;this.intents=intents;this.earnings=earnings;
     }
     /** The only way a booking is created: the payment lifecycle binds one authorized intent, whose ID is the idempotency key. */
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
@@ -83,7 +84,7 @@ public class BookingService {
     }
     /** Realtime operational fields. The authorized REST detail supplies presentation and ratings on demand. */
     public java.util.List<BookingView> realtimeBookings(java.util.List<UUID> ids) {
-        return repository.realtimeBookings(customers.currentAccountId(),ids);
+        return repository.realtimeBookings(customers.currentAccountId(),ids).stream().map(this::withRecovery).toList();
     }
     public java.util.List<UUID> realtimeActiveIds(int limit) {
         return repository.realtimeActiveIds(customers.currentAccountId(),limit);
@@ -96,6 +97,7 @@ public class BookingService {
         var last=items.isEmpty()?null:items.getLast();
         return new BookingListPage(items,more?new BookingListQuery.Cursor(last.createdAt(),last.bookingId()).encode():null);
     }
+    /** A booking nobody is assigned to. Assigned rides are released first by Dispatch. */
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public BookingView cancel(UUID id) {
         UUID owner=customers.lockCurrentAccountForBooking();
@@ -104,6 +106,59 @@ public class BookingService {
         if(booking.status()!=BookingStatus.CANCELLED) transition(booking,BookingStatus.CANCELLED,owner);
         return repository.own(id,owner).map(this::detail).orElseThrow();
     }
+    public enum ReleaseReason { CUSTOMER_CANCELLED, CUSTOMER_REPLACEMENT, CUSTOMER_NO_SHOW, VEHICLE_BREAKDOWN, PICKUP_UNREACHABLE,
+        SAFETY_INCIDENT, DRIVER_UNAVAILABLE, OTHER, OPERATOR_CANCELLED, OPERATOR_RELEASED, DRIVER_CONNECTION_LOST, DRIVER_SUSPENDED }
+    public enum ReleaseActor { CUSTOMER, DRIVER, ADMIN, SYSTEM }
+    /** Ends one assignment before the ride starts. Dispatch holds Account(s) -> Booking -> Driver -> Vehicle -> Reservation
+     * and has already released that reservation in this transaction. The card hold is untouched. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void releaseAssignment(UUID id,UUID driver,UUID reservation,java.time.Instant acceptedAt,UUID actor,
+            ReleaseActor actorType,ReleaseReason reason,java.time.Instant at) {
+        var booking=repository.lockForDispatch(id).orElseThrow(this::missingDriverBooking);
+        if(!confirmedAssignment(id,driver,reservation,acceptedAt)
+                || booking.status()!=BookingStatus.ASSIGNED && booking.status()!=BookingStatus.ARRIVED)
+            throw conflict("BOOKING_STATE_CONFLICT","The ride can no longer be released.");
+        repository.releaseAudit(id,booking.status().name(),actor,actorType.name(),driver,reservation,at,reason.name());
+        if(!repository.releaseAssignment(id,reservation,at.plus(recovery.replacementDecisionTimeout())))
+            throw conflict("BOOKING_STATE_CONFLICT","The ride can no longer be released.");
+    }
+    /** A replacement search the customer (or an operator for them) asked for. Same booking, same card hold. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void resumeSearch(UUID id,UUID actor,ReleaseActor actorType) {
+        var booking=repository.lockForDispatch(id).orElseThrow(this::missingDriverBooking);
+        var replacement=repository.replacement(id);
+        var now=clock.instant().truncatedTo(ChronoUnit.MICROS);
+        if(booking.status()==BookingStatus.SEARCHING && !replacement.pending() && replacement.attempt()>1) return;
+        if(booking.status()!=BookingStatus.SEARCHING || !replacement.pending()
+                || booking.searchDeadline()!=null && !now.isBefore(booking.searchDeadline()))
+            throw conflict("BOOKING_STATE_CONFLICT","A replacement search is not available for this booking.");
+        if(!payments.dispatchAuthorized(id))
+            throw conflict("PAYMENT_NOT_AUTHORIZED","The card authorization is no longer valid.");
+        var deadline=search.enabled()?search.deadline(now):now.plus(recovery.replacementDecisionTimeout());
+        if(!repository.resumeSearch(id,deadline)) throw conflict("BOOKING_STATE_CONFLICT","A replacement search is not available for this booking.");
+        repository.resumeAudit(id,actor,actorType.name(),now);
+    }
+    /** Operator cancellation of a booking nobody is assigned to. The caller holds the owner's Account. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void cancelByOperator(UUID id,UUID operator) {
+        var booking=repository.lockForDispatch(id).orElseThrow(this::missingDriverBooking);
+        if(booking.status()!=BookingStatus.SEARCHING || !repository.transition(id,BookingStatus.CANCELLED))
+            throw conflict("BOOKING_STATE_CONFLICT","Booking does not allow this operation in its current state.");
+        repository.operatorCancelAudit(id,operator,clock.instant().truncatedTo(ChronoUnit.MICROS));
+        payments.lifecycle(id,"CANCELLED");
+    }
+    /** Lock-free facts used to decide which locks a recovery operation needs. */
+    public Optional<RecoveryFacts> recoveryFacts(UUID id) {
+        return repository.forDispatch(id).map(b->{var r=repository.replacement(id);
+            return new RecoveryFacts(id,b.ownerAccountId(),b.status().name(),r.pending(),r.attempt(),repository.openIncidentKinds(id));});
+    }
+    public record RecoveryFacts(UUID bookingId,UUID ownerAccountId,String status,boolean replacementPending,int attempt,List<String> incidents) { }
+    public record ReleaseReceipt(java.time.Instant at,ReleaseReason reason,ReleaseActor actorType,boolean arrivalConfirmed,UUID actor) { }
+    public Optional<ReleaseReceipt> releaseReceipt(UUID id,UUID driver,UUID reservation) {
+        return repository.release(id,driver,reservation).map(r->new ReleaseReceipt(r.at(),ReleaseReason.valueOf(r.reason()),
+                ReleaseActor.valueOf(r.actorType()),r.arrived(),r.actor()));
+    }
+    public List<String> openIncidentKinds(UUID id) {return repository.openIncidentKinds(id);}
     /** Trusted internal bounded operation, not an HTTP expiration endpoint. */
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public int expireDueBatch() {
@@ -261,7 +316,7 @@ public class BookingService {
         return new CompletionContext(id,"COMPLETED",arrived,started,now);
     }
     public record CompletionContext(UUID bookingId,String status,java.time.Instant arrivedAt,java.time.Instant startedAt,java.time.Instant completedAt) { }
-    public enum AbortReason { DRIVER_UNAVAILABLE, VEHICLE_BREAKDOWN, SAFETY_INCIDENT, OPERATIONAL_FAILURE, OTHER }
+    public enum AbortReason { DRIVER_UNAVAILABLE, VEHICLE_BREAKDOWN, SAFETY_INCIDENT, OPERATIONAL_FAILURE, OTHER, CUSTOMER_NO_SHOW, PICKUP_UNREACHABLE }
     public record AbortReceipt(UUID decision,java.time.Instant at,AbortReason reason) { }
     /** Same accepted-capacity lock boundary as completion. Dispatch writes the linked release.
      * A started ride ends only when the Driver explicitly confirmed an incident: a queued pre-start
@@ -391,8 +446,10 @@ public class BookingService {
     private DispatchBookingSnapshot paymentRead(DispatchBookingSnapshot b) {return new DispatchBookingSnapshot(b.bookingId(),b.status(),b.createdAt(),b.searchDeadline(),b.vehicleCategory(),b.activeCustomer(),payments.dispatchAuthorized(b.bookingId()));}
     private DispatchContext dispatchContext(Booking b) {
         var stops=stopViews(b);
+        // A released ride waits for the customer's decision; nothing may be offered or accepted until then.
+        boolean waiting=b.status()==BookingStatus.SEARCHING && repository.replacement(b.id()).pending();
         return new DispatchContext(b.id(),b.ownerAccountId(),b.status().name(),b.price().vehicleCategory(),stops,b.searchDeadline(),
-                !stops.isEmpty() && stops.stream().allMatch(s->s.latitude()!=null) && DispatchBookingSnapshot.unavailableReason(b.status().name(),b.searchDeadline(),customers.isActive(b.ownerAccountId()),clock.instant(),payments.dispatchAuthorized(b.id()))==null);
+                !waiting && !stops.isEmpty() && stops.stream().allMatch(s->s.latitude()!=null) && DispatchBookingSnapshot.unavailableReason(b.status().name(),b.searchDeadline(),customers.isActive(b.ownerAccountId()),clock.instant(),payments.dispatchAuthorized(b.id()))==null);
     }
     public static void validateContact(BookingCustomerDetails c,UUID owner) {
         if(c==null || c.customerId()==null || !owner.equals(c.accountId()) || !name(c.firstName()) || !name(c.lastName()) || c.phoneNumber()==null || !c.phoneNumber().matches("\\+[1-9][0-9]{6,14}")) {
@@ -417,9 +474,26 @@ public class BookingService {
         var v=view(b);var snapshot=ride(b).orElse(null);
         var ratings=snapshot==null?null:repository.ratingSummary(snapshot.driverId());
         var driver=snapshot==null?null:new BookingView.Driver(snapshot.driverId(),snapshot.displayName(),snapshot.imageId()==null?null:"/api/v1/bookings/"+b.id()+"/driver-image",ratings.average(),ratings.count());
-        return new BookingView(v.bookingId(),v.customerId(),v.quoteId(),v.status(),v.createdAt(),v.arrivedAt(),v.startedAt(),v.completedAt(),v.abortedAt(),v.contact(),v.price(),v.stops(),driver,snapshot==null?null:snapshot.vehicle(),payments.own(b.id()),repository.rating(b.id()),
+        return withRecovery(new BookingView(v.bookingId(),v.customerId(),v.quoteId(),v.status(),v.createdAt(),v.arrivedAt(),v.startedAt(),v.completedAt(),v.abortedAt(),v.contact(),v.price(),v.stops(),driver,snapshot==null?null:snapshot.vehicle(),payments.own(b.id()),repository.rating(b.id()),
                 b.status()==BookingStatus.ABORTED && v.startedAt()==null && repository.abortedByDriver(b.id())?Boolean.TRUE:null,
-                b.status()==BookingStatus.COMPLETED?repository.routeGeometry(b.quoteId()):null);
+                b.status()==BookingStatus.COMPLETED?repository.routeGeometry(b.quoteId()):null));
+    }
+    /** Why the customer is searching again, or what is currently wrong with an unfinished ride. */
+    private BookingView withRecovery(BookingView v) {
+        switch(v.status()) {
+            case "SEARCHING","EXPIRED" -> {
+                var r=repository.replacement(v.bookingId());
+                return r.attempt()==1?v:v.recovery(new BookingView.Recovery("SEARCHING".equals(v.status()) && r.pending(),r.releaseReason(),
+                        "SEARCHING".equals(v.status()) && r.pending()?r.searchDeadline():null,false,false,false));
+            }
+            case "ASSIGNED","ARRIVED","IN_PROGRESS" -> {
+                var kinds=repository.openIncidentKinds(v.bookingId());
+                boolean unreachable=kinds.contains("DRIVER_UNREACHABLE") || kinds.contains("DRIVER_SIGNAL_LOST") || kinds.contains("DRIVER_SUSPENDED");
+                boolean ending=kinds.contains("CUSTOMER_END_REQUESTED"),review=kinds.contains("MANUAL_REVIEW") || kinds.contains("RIDE_OVERDUE");
+                return !unreachable && !ending && !review?v:v.recovery(new BookingView.Recovery(false,null,null,unreachable,ending,review));
+            }
+            default -> {return v;}
+        }
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public BookingView rate(UUID id,int stars){

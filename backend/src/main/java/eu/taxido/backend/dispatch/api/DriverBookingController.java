@@ -51,6 +51,6 @@ class DriverBookingController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(dispatch.abortReceipt(bookingId));
     }
     record AbortRequest(@NotNull UUID driverId,@NotNull UUID vehicleId,
-            @NotNull @Pattern(regexp="DRIVER_UNAVAILABLE|VEHICLE_BREAKDOWN|SAFETY_INCIDENT") String reason,
+            @NotNull @Pattern(regexp="DRIVER_UNAVAILABLE|VEHICLE_BREAKDOWN|SAFETY_INCIDENT|CUSTOMER_NO_SHOW|PICKUP_UNREACHABLE|OTHER") String reason,
             Boolean confirmIncident) { }
 }

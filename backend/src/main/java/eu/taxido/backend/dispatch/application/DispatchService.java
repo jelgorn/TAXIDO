@@ -267,6 +267,11 @@ public class DispatchService {
         var reservation=repository.lockOwnReservation(id,driver).orElseThrow(this::missingAssignedBooking);
         if(!reservation.vehicleId().equals(expectedVehicle) || !repository.acceptedReceipt(reservation))
             throw conflict("BOOKING_STATE_CONFLICT","Abort requires the original accepted reservation.");
+        if("ASSIGNMENT_RELEASED".equals(reservation.releaseReason())) {
+            var view=releasedByDriver(reservation,actor);
+            if(view.reason()!=reason) throw conflict("BOOKING_STATE_CONFLICT","Abort reason differs from the original command.");
+            return view;
+        }
         if(booking.status().equals("ABORTED")) {
             // Ended by an operator: this command did not commit and never will.
             if(bookings.operatorAbortReceipt(id).isPresent()) throw conflict("BOOKING_STATE_CONFLICT","The ride was already ended by support.");
@@ -276,6 +281,16 @@ public class DispatchService {
         }
         if(!reservation.status().equals("ACTIVE")) throw conflict("BOOKING_STATE_CONFLICT","Abort requires an active reservation.");
         boolean started=booking.status().equals("IN_PROGRESS");
+        if(!started) {
+            if(reason==BookingService.AbortReason.OPERATIONAL_FAILURE) throw conflict("BOOKING_STATE_CONFLICT","This reason is reserved for operators.");
+            var at=now().truncatedTo(ChronoUnit.MICROS);
+            releaseAssignment(reservation,actor,BookingService.ReleaseActor.DRIVER,BookingService.ReleaseReason.valueOf(reason.name()),at);
+            if(reason==BookingService.AbortReason.VEHICLE_BREAKDOWN || reason==BookingService.AbortReason.SAFETY_INCIDENT
+                    || reason==BookingService.AbortReason.DRIVER_UNAVAILABLE) drivers.takeOfflineAfterIncident(driver,actor);
+            return releasedByDriver(repository.ownReservation(id,driver).orElseThrow(this::missingAssignedBooking),actor);
+        }
+        if(reason!=BookingService.AbortReason.DRIVER_UNAVAILABLE && reason!=BookingService.AbortReason.VEHICLE_BREAKDOWN
+                && reason!=BookingService.AbortReason.SAFETY_INCIDENT) throw conflict("BOOKING_STATE_CONFLICT","This reason applies only before the ride starts.");
         var receipt=bookings.abortAssigned(id,actor,driver,reservation.id(),reservation.createdAt(),reason,confirmIncident);
         release(reservation,actor,receipt,true);
         if(started) drivers.takeOfflineAfterIncident(driver,actor);
@@ -313,6 +328,20 @@ public class DispatchService {
         drivers.takeOfflineAfterIncident(driver,operator);
         return new AbortView(id,"ABORTED",driver,reservation.vehicleId(),receipt.reason(),receipt.at());
     }
+    /** Shared by every pre-start release. The caller holds Account(s) -> Booking -> Driver -> Vehicle -> Reservation. */
+    void releaseAssignment(DispatchRepository.Reservation reservation,UUID actor,BookingService.ReleaseActor actorType,
+            BookingService.ReleaseReason reason,Instant at) {
+        if(!reservation.status().equals("ACTIVE") || !repository.releaseAssignment(reservation,at))
+            throw conflict("BOOKING_STATE_CONFLICT","The ride can no longer be released.");
+        bookings.releaseAssignment(reservation.bookingId(),reservation.driverId(),reservation.id(),reservation.createdAt(),actor,actorType,reason,at);
+    }
+    private AbortView releasedByDriver(DispatchRepository.Reservation reservation,UUID actor) {
+        var receipt=bookings.releaseReceipt(reservation.bookingId(),reservation.driverId(),reservation.id())
+                .filter(r->r.actorType()==BookingService.ReleaseActor.DRIVER && actor.equals(r.actor()))
+                .orElseThrow(()->conflict("BOOKING_STATE_CONFLICT","This assignment has already ended."));
+        return new AbortView(reservation.bookingId(),"ABORTED",reservation.driverId(),reservation.vehicleId(),
+                BookingService.AbortReason.valueOf(receipt.reason().name()),receipt.at());
+    }
     private void release(DispatchRepository.Reservation reservation,UUID actor,BookingService.AbortReceipt receipt,boolean byDriver) {
         if(!repository.releaseAborted(reservation,receipt.at())) throw conflict("CAPACITY_STATE_CONFLICT","Reservation could not be released.");
         repository.abortReleaseAudit(reservation,actor,receipt.at(),receipt.decision(),byDriver);
@@ -327,20 +356,26 @@ public class DispatchService {
         UUID actor=accounts.requireAuthenticatedAccount(),driver=currentDriver();
         accounts.requireActiveDriver(actor);
         var reservation=repository.ownReservation(id,driver).filter(repository::acceptedReceipt).orElseThrow(this::missingAssignedBooking);
-        return verifiedAbort(reservation,actor);
+        return "ASSIGNMENT_RELEASED".equals(reservation.releaseReason())?releasedByDriver(reservation,actor):verifiedAbort(reservation,actor);
     }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public TerminalArrivalStartStatus terminalArrivalStartStatus(UUID id) {
         UUID actor=accounts.requireAuthenticatedAccount(),driver=drivers.me(actor).driverId();
+        var released=repository.ownReservation(id,driver).filter(r->"ASSIGNMENT_RELEASED".equals(r.releaseReason()) && repository.acceptedReceipt(r));
+        if(released.isPresent()) {
+            var receipt=bookings.releaseReceipt(id,driver,released.get().id()).orElseThrow(this::missingAssignedBooking);
+            return new TerminalArrivalStartStatus(id,driver,released.get().vehicleId(),"ABORTED",receipt.arrivalConfirmed(),false,receipt.actorType().name());
+        }
         var reservation=repository.history(driver,id).filter(repository::acceptedReceipt).orElseThrow(this::missingAssignedBooking);
         String status=reservation.releaseReason().equals("RIDE_COMPLETED")?"COMPLETED":"ABORTED";
         var evidence=bookings.terminalArrivalStart(id,actor,driver,reservation.id(),reservation.createdAt(),status,
                 reservation.releasedAt()).orElseThrow(this::missingAssignedBooking);
         return new TerminalArrivalStartStatus(id,driver,reservation.vehicleId(),status,
-                evidence.arrivalConfirmed(),evidence.startConfirmed());
+                evidence.arrivalConfirmed(),evidence.startConfirmed(),null);
     }
     public record TerminalArrivalStartStatus(UUID bookingId,UUID driverId,UUID vehicleId,String status,
-            boolean arrivalConfirmed,boolean startConfirmed) { }
+            boolean arrivalConfirmed,boolean startConfirmed,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String releasedBy) { }
     private AbortView verifiedAbort(DispatchRepository.Reservation reservation,UUID actor) {
         var receipt=bookings.driverAbortReceipt(reservation.bookingId(),actor,reservation.driverId(),reservation.id(),reservation.createdAt())
                 .orElseThrow(this::missingAssignedBooking);
@@ -361,7 +396,8 @@ public class DispatchService {
     }
     private DriverBookingView driverBookingView(DispatchRepository.Reservation reservation,BookingService.DriverBookingContext booking) {
         return new DriverBookingView(booking.bookingId(),booking.status(),booking.arrivedAt(),booking.startedAt(),reservation.driverId(),reservation.vehicleId(),
-                booking.stops(),booking.trip(),"ASSIGNED".equals(booking.status())?geography.arrival(reservation,booking.stops()):null);
+                booking.stops(),booking.trip(),"ASSIGNED".equals(booking.status())?geography.arrival(reservation,booking.stops()):null,
+                bookings.openIncidentKinds(booking.bookingId()).contains("CUSTOMER_END_REQUESTED")?Boolean.TRUE:null);
     }
     private DispatchException missingAssignedBooking() {return new DispatchException(HttpStatus.NOT_FOUND,"BOOKING_NOT_FOUND","Assigned booking was not found.");}
     @Transactional(isolation=Isolation.READ_COMMITTED)
@@ -374,6 +410,8 @@ public class DispatchService {
         var current=repository.own(id,driver).orElseThrow(this::missing);
         if(current.status().equals("ACCEPTED")) {
             if(context.status().equals("ABORTED")) throw conflict("OFFER_NOT_ACTIONABLE","The accepted booking was aborted.");
+            if(repository.ownReservation(current.bookingId(),driver).filter(r->"ASSIGNMENT_RELEASED".equals(r.releaseReason())).isPresent())
+                throw conflict("OFFER_NOT_ACTIONABLE","This assignment has already ended.");
             return repository.accepted(id,driver).orElseThrow(()->new IllegalStateException("Accepted offer has no reservation"));
         }
         if(!current.automatic() || !current.status().equals("OFFERED") || !context.ready() || !offerNow(current).isBefore(current.expiresAt())) throw conflict("OFFER_NOT_ACTIONABLE","Offer can no longer be accepted.");
