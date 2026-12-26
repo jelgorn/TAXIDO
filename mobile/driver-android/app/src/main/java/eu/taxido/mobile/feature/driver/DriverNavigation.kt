@@ -52,7 +52,11 @@ fun DriverState.canChangePresence(): Boolean = fresh && !busy && pending == null
 
 fun DriverState.vehicleReady(): Boolean = vehicle?.let { it.active && it.approvalStatus == Approval.APPROVED } == true
 
-fun DriverState.canStartShift(): Boolean = fresh && !busy && pending == null &&
+/** An unconfirmed command of the current ride keeps sharing its position; any other unresolved change does not. */
+internal fun DriverState.pendingBlocksLocation(): Boolean =
+    pending != null && !(pending.operation.isLifecycle && active != null)
+
+fun DriverState.canStartShift(): Boolean = fresh && !busy && !pendingBlocksLocation() &&
     profile?.online == true && profile.approvalStatus == Approval.APPROVED && vehicleReady()
 
 /** Presentation interruption only; acceptance still belongs to DriverCommands. */
@@ -75,7 +79,7 @@ internal fun DriverState.needsLocationResume(serviceAvailable: Boolean, service:
 
 /** An explicit start is dropped by an unresolved change, a failed read, or a ride that leaves the driver offline. */
 internal fun DriverState.abandonsLocationStart(): Boolean =
-    !busy && (pending != null || failure != null || active != null && profile?.online != true)
+    !busy && (pendingBlocksLocation() || failure != null || active != null && profile?.online != true)
 
 /** The app resumes it itself, once the driver has started it here before and has not stopped it on purpose. */
 internal fun DriverState.canAutoResumeLocation(acknowledged: Boolean, stoppedByDriver: Boolean, service: ShiftState): Boolean =

@@ -126,7 +126,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         val value = mutable.value
         snapshot ?: return null
         return snapshot.ride?.takeIf {
-            visible && coordinator.ownsForeground(this) && value.section == DriverSection.ACTIVE && value.pending == null &&
+            visible && coordinator.ownsForeground(this) && value.section == DriverSection.ACTIVE && value.pending?.operation?.isLifecycle != false &&
                 snapshot.profile.approvalStatus == Approval.APPROVED && snapshot.profile.driverId == it.driverId &&
                 value.ride?.scope == it.scope
         }

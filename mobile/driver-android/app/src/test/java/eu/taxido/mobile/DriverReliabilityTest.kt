@@ -184,7 +184,8 @@ class DriverReliabilityTest {
             assertFalse(online.copy(profile = online.profile?.copy(online = false)).needsLocationResume(true, shift))
         }
         assertFalse(online.abandonsLocationStart()) // A ride does not drop the explicit start.
-        assertTrue(online.copy(pending = r.intent()).abandonsLocationStart())
+        assertFalse(online.copy(pending = r.intent()).abandonsLocationStart()) // Nor does that ride's own unconfirmed command.
+        assertTrue(online.copy(pending = f.intent()).abandonsLocationStart())
         assertTrue(online.copy(failure = Failure.NETWORK).abandonsLocationStart())
         assertTrue(online.copy(profile = online.profile?.copy(online = false)).abandonsLocationStart())
         assertFalse(online.copy(busy = true, failure = Failure.NETWORK).abandonsLocationStart())

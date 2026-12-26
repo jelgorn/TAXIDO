@@ -351,7 +351,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             pendingStart = false
             return@LaunchedEffect
         }
-        if (pendingStart && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && state.fresh && !state.busy && state.pending == null) {
+        if (pendingStart && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && state.fresh && !state.busy && !state.pendingBlocksLocation()) {
             val permission = permissions()
             if (!permission.first || permission.second || DriverLocationService.problem(context) != null) {
                 pendingStart = false; setupError = "Presná poloha nie je dostupná. Overte povolenie a zapnuté GPS."

@@ -97,7 +97,8 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
 
     private fun uiDriver(allowActive: Boolean = false): UUID? {
         val p = ui.profile
-        return p?.driverId?.takeIf { ui.fresh && !ui.busy && ui.pending == null && (allowActive || ui.active == null) &&
+        return p?.driverId?.takeIf { ui.fresh && !ui.busy && (ui.pending == null || allowActive && !ui.pendingBlocksLocation()) &&
+            (allowActive || ui.active == null) &&
             p.approvalStatus == Approval.APPROVED && p.online && ui.vehicleReady() }
     }
 
@@ -334,18 +335,20 @@ class DriverShift(val repository: DriverRepository, source: ForegroundLocationSo
                 return
             }
         if (coordinator.gpsAuthority() !== read || !serviceStarted) return
-        // The command store is busy with recovery. Unknown is not a reason to restart the provider.
-        if (pending == null) { if (!keepProviderWarm()) unavailable(); return }
         val activeService = active != null && active.driverId == profile.driverId
-        if (profile.approvalStatus != Approval.APPROVED || pending && !rideCommand ||
+        // The command store is busy with recovery. Unknown is not a reason to restart the provider, nor to stop
+        // sharing a ride the server reports: the screen rechecks an unconfirmed command on every read.
+        if (pending == null && !activeService) { if (!keepProviderWarm()) unavailable(); return }
+        if (profile.approvalStatus != Approval.APPROVED || pending == true && !rideCommand ||
             boundDriver?.let { it != profile.driverId } == true ||
             continuousShift && active == null && !snapshot.dispatchReady ||
             !continuousShift && (active == null || active.bookingId != boundBooking || active.driverId != boundDriver)) {
             stop(ShiftStatus.SERVICE_INTERRUPTED, "Podmienky služby sa nepodarilo overiť. Skúste to znova.")
             return
         }
-        // An unconfirmed ride command blocks uploads, but must not end the shift the driver already started.
-        if (rideCommand) { unavailable(); return }
+        // An unconfirmed ride command keeps sharing the ride the server still reports. Without that ride it blocks
+        // uploads, but must not end the shift the driver already started.
+        if (rideCommand && !activeService) { unavailable(); return }
         // A warm provider may deliver a fix acquired during the gap after authority returns.
         if (snapshot.dispatchReady && (checked?.let { it.credentialRevision != read.credentialRevision } == true ||
                 adaptiveGpsEnabled && (state.value.status != ShiftStatus.RUNNING || !keepProviderWarm() ||

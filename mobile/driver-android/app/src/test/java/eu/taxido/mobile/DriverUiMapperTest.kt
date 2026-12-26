@@ -57,6 +57,11 @@ class DriverUiMapperTest {
         assertFalse(s.copy(busy=true).shouldOpenActiveRide(DriverDestination.HOME))
         assertFalse(s.copy(pending=f.intent()).shouldOpenActiveRide(DriverDestination.HOME))
     }
+    @Test fun unconfirmedRideCommandStillOpensTheRideButNotOverItsOwnCheck() {
+        val s=state().copy(active=DriverJson.active(f.active,f.driver),pending=RideFixtures.intent())
+        assertTrue(s.shouldOpenActiveRide(DriverDestination.HOME))
+        assertFalse(s.shouldOpenActiveRide(DriverDestination.RECOVERY))
+    }
     @Test fun completionIsCorrelatedToTheDisplayedBookingAndNeverReplacesNewActiveB() {
         val completed=ActiveRideJson.completion(RideFixtures.completion(),RideFixtures.intent())
         val s=state().copy(ride=null,active=null,completion=completed)
