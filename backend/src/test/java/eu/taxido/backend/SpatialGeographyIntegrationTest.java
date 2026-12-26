@@ -50,7 +50,7 @@ class SpatialGeographyIntegrationTest {
         core(POSTGRES.getJdbcUrl(),"32").migrate();
         owner=migrationJdbc(POSTGRES.getJdbcUrl());seed(200);originalSamples=samples(owner);
         command("pg_dump","-U","bootstrap","-d",POSTGRES.getDatabaseName(),"-Fc","-f","/tmp/before-postgis.dump");
-        assertThat(core(POSTGRES.getJdbcUrl(),null).migrate().migrationsExecuted).isEqualTo(48);
+        assertThat(core(POSTGRES.getJdbcUrl(),null).migrate().migrationsExecuted).isEqualTo(49);
         assertThat(samples(owner)).isEqualTo(originalSamples);
         var config=new HikariConfig();config.setJdbcUrl(POSTGRES.getJdbcUrl());config.setUsername("taxido_app");config.setPassword(APP);
         config.setSchema("taxido");config.setMaximumPoolSize(8);pool=new HikariDataSource(config);runtime=new JdbcTemplate(pool);
@@ -89,7 +89,7 @@ class SpatialGeographyIntegrationTest {
             String before=samples(db);
             assertThat(before).isEqualTo(originalSamples);
             String history=db.queryForObject("SELECT md5(string_agg(version||':'||checksum,',' ORDER BY installed_rank)) FROM taxido.flyway_schema_history",String.class);
-            int expected=variant.equals("core32")?48:47;
+            int expected=variant.equals("core32")?49:48;
             assertThat(core(url,null).migrate().migrationsExecuted).isEqualTo(expected);
             assertThat(samples(db)).isEqualTo(before);
             assertThat(core(url,null).validateWithResult().validationSuccessful).isTrue();

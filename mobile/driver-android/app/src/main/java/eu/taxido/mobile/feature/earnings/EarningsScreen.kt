@@ -501,8 +501,8 @@ private fun earningStatus(status: EarningsStatus) = when (status) {
     EarningsStatus.PAYMENT_CONFIRMED_DEMO -> "Potvrdené"
     EarningsStatus.EARNING_RECORDED, EarningsStatus.PENDING -> "Čaká na potvrdenie"
     EarningsStatus.CONFIRMED -> "Potvrdené"
-    EarningsStatus.UNKNOWN -> "Výsledok platby zatiaľ nepotvrdený"
-    EarningsStatus.REVIEW -> "Čaká na kontrolu platby"
+    EarningsStatus.UNKNOWN -> "Zárobok sa preveruje"
+    EarningsStatus.REVIEW -> "Platobný incident · zárobok nepotvrdený"
     EarningsStatus.VOIDED -> "Autorizácia uvoľnená"
     EarningsStatus.REFUNDED -> "Platba vrátená"
 }

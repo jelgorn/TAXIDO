@@ -31,9 +31,10 @@ public class GoPayLifecycle {
     private final IdentityAccountAccess accounts;private final GoPayPaymentGateway gateway;private final GoPayConfiguration config;
     private final PaymentHolds holds;private final BookingService bookings;private final eu.taxido.backend.bookings.application.BookingPaymentAccess bookingReads;private final PaymentRepository records;private final TransactionTemplate transactions;private final Clock clock;
     private volatile boolean stopping;
+    private final org.springframework.beans.factory.ObjectProvider<UnfundedRides> unfundedRides;
     public GoPayLifecycle(PaymentIntentRepository intents,GoPayOperationRepository operations,IdentityAccountAccess accounts,
-            GoPayPaymentGateway gateway,GoPayConfiguration config,BookingService bookings,eu.taxido.backend.bookings.application.BookingPaymentAccess bookingReads,PaymentRepository records,TransactionTemplate transactions,Clock clock,PaymentHolds holds) {
-        this.holds=holds;
+            GoPayPaymentGateway gateway,GoPayConfiguration config,BookingService bookings,eu.taxido.backend.bookings.application.BookingPaymentAccess bookingReads,PaymentRepository records,TransactionTemplate transactions,Clock clock,PaymentHolds holds,org.springframework.beans.factory.ObjectProvider<UnfundedRides> unfundedRides) {
+        this.holds=holds;this.unfundedRides=unfundedRides;
         this.intents=intents;this.operations=operations;this.accounts=accounts;this.gateway=gateway;this.config=config;this.bookings=bookings;this.bookingReads=bookingReads;this.records=records;this.transactions=transactions;this.clock=clock;
     }
     private record Work(Intent intent,Provider provider,Operation operation,String email,ReviewRequest review) {
@@ -100,6 +101,12 @@ public class GoPayLifecycle {
         }
         if(pollingStopped())return 0;
         int count=0;RuntimeException failed=null;
+        // Ending a ride takes Driver locks, so it runs in Dispatch's own transaction, never inside a payment one.
+        for(UUID booking:operations.unfundedBookings(16)) {
+            if(pollingStopped())return 0;
+            try {unfundedRides.getObject().end(booking);}
+            catch(RuntimeException failure) {failed=failure;}
+        }
         for(var candidate:operations.candidates(16)) {
             if(pollingStopped())break;
             Work work=transactions.execute(tx->{
@@ -123,6 +130,9 @@ public class GoPayLifecycle {
                 }
                 // Verified evidence, such as a refund made in the GoPay portal, can overtake the queued mutation.
                 if(confirmed(p,op.kind())) {operations.finish(op,"FINISHED");return null;}
+                if(java.util.Set.of("CAPTURE","VOID").contains(op.kind()) && operations.lostObservation(i.id()).isPresent()) {
+                    operations.failNotSent(op,null);return null;
+                }
                 if(!java.util.Set.of("CREATE","STATUS").contains(op.kind()) && !eligible(i,p,op)) {
                     operations.review(op,"INELIGIBLE",true);return null;
                 }
@@ -391,6 +401,11 @@ public class GoPayLifecycle {
             default -> null;
         };
         UUID mutation=kind==null?null:kind.equals(op.kind())?op.id():operations.unresolvedOperation(i.id(),kind).orElse(null);
+        // A hold GoPay cancelled or expired without our release request: final, and nothing was charged.
+        if((result.state()==GoPayPaymentGateway.State.CANCELED && mutation==null || result.state()==GoPayPaymentGateway.State.TIMEOUTED)
+                && receipt!=null && p.authorized()!=null && captured==null && voided==null) {
+            lost(work,i,p,receipt,result,observation,at);return;
+        }
         if(mutation!=null && !confirmed(p,kind)) {
             if(kind.equals("CAPTURE") && receipt!=null && bookingReads.read(i.booking(),null,false).status().equals("COMPLETED")) {
                 captured=at;record="CAPTURED";
@@ -414,6 +429,24 @@ public class GoPayLifecycle {
                 throw new IllegalStateException("Verified GoPay effect cannot advance receipt");
         } else restoreCapture(i,p,receipt,at);
         finishFinancialWork(work,i,p,record!=null || kind!=null && confirmed(p,kind)?kind:null);
+    }
+    private void lost(Work work,Intent i,Provider p,PaymentView receipt,GoPayPaymentGateway.Payment result,UUID observation,Instant at) {
+        var op=work.operation();
+        String ride=bookingReads.read(i.booking(),null,false).status();
+        operations.verified(p,result,observation,at,p.authorized(),null,null,0,"REVIEW");
+        operations.lose(i.id(),observation,ride,at);
+        LOG.warn("GOPAY_RESERVATION_LOST booking={} ride={} providerState={}",i.booking(),ride,result.state());
+        if(java.util.Set.of("CANCELLED","EXPIRED","ABORTED").contains(ride)) {
+            operations.releaseLost(i.id(),at);
+            records.financial(receipt,"VOIDED",i.owner(),observation,at);
+        } else if(java.util.Set.of("IN_PROGRESS","COMPLETED").contains(ride)) {
+            records.financial(receipt,"RECONCILIATION_REQUIRED",i.owner(),observation,at);
+        }
+        // Earlier uncertain mutations are answered: a cancelled or expired authorization was never captured.
+        operations.resolved(i.id(),"CAPTURE","FINISHED");
+        operations.resolved(i.id(),"VOID","FINISHED");
+        if(op.kind().equals("STATUS"))operations.finishStatus(op,false);
+        else operations.finish(op,"FAILED");
     }
     private void finishFinancialWork(Work work,Intent i,Provider p,String confirmedKind) {
         var op=work.operation();

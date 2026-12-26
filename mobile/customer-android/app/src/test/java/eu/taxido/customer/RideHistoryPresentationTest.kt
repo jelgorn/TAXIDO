@@ -10,7 +10,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RideHistoryPresentationTest {
-    private fun cardRide(status: String = "COMPLETED", paymentStatus: String, mode: String = "GOPAY", reconciliation: String? = null, review: String? = null): BookingView {
+    private fun cardRide(status: String = "COMPLETED", paymentStatus: String, mode: String = "GOPAY", reconciliation: String? = null, lost: Boolean = false, review: String? = null): BookingView {
         val base = Json.parseToJsonElement(customerDetailBody(status)).jsonObject
         val payment = buildJsonObject {
             put("bookingId", base.getValue("bookingId")); put("amount", JsonPrimitive("2.46".toBigDecimal())); put("currency", "EUR")
@@ -18,6 +18,7 @@ class RideHistoryPresentationTest {
             if (mode == "GOPAY") put("environment", "SANDBOX")
             if (paymentStatus in setOf("CAPTURED")) { put("authorizedAt", "2026-10-29T12:02:00Z"); put("settledAt", "2026-10-29T12:04:00Z") }
             if (reconciliation != null) put("reconciliation", reconciliation)
+            if (lost) put("reservationLost", true)
             if (review != null) put("review", review)
         }
         return BookingJson.view(JsonObject(base + mapOf("payment" to payment)).toString())
@@ -71,6 +72,16 @@ class RideHistoryPresentationTest {
         assertEquals(PaymentResultKind.UNCONFIRMED, kind(BookingJson.view(withoutReceipt.toString())))
         val all = PaymentResultKind.entries.map { it }.toSet()
         assertTrue(all.contains(PaymentResultKind.PAID))
+    }
+
+    @Test fun reservationEndedByTheGatewayIsAFinalAnswer() {
+        val cancelled = cardRide(status = "CANCELLED", paymentStatus = "VOIDED", lost = true)
+        assertEquals("Rezervácia zrušená", cancelled.paymentResult(true).headline)
+        val unpaid = cardRide(paymentStatus = "RECONCILIATION_REQUIRED", reconciliation = "REVIEW", lost = true)
+        assertEquals(PaymentResultKind.FAILED, kind(unpaid))
+        assertEquals("Platba neúspešná", unpaid.paymentResult(true).headline)
+        // Nothing left to wait for: the finished ride never keeps the customer on a loading state.
+        assertFalse(unpaid.awaitsPaymentOutcome())
     }
 
     @Test fun paymentArtworkNeverClaimsMoreThanTheKnownOutcome() {
