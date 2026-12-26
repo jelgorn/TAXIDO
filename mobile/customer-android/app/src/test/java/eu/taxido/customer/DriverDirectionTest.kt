@@ -2,12 +2,12 @@ package eu.taxido.customer
 
 import eu.taxido.customer.core.maps.DriverTrack
 import eu.taxido.customer.core.maps.driverTrack
-import eu.taxido.customer.core.maps.glideStepMillis
-import eu.taxido.customer.core.maps.turnFraction
 import eu.taxido.customer.core.maps.turned
 import eu.taxido.customer.feature.booking.DriverLocationSnapshot
 import java.time.Instant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -67,36 +67,17 @@ class DriverDirectionTest {
     @Test fun aCarStandingInTheSamePlaceKeepsItsDirectionThroughAGap() {
         val parked = driverTrack(drive(at(0.0, 0.0, 0), at(50.0, 0.0, 15)), at(53.0, 2.0, 300))
         assertDirection(0f, parked)
-        assertEquals(0, parked.glideMillis)
+        assertFalse(parked.glides)
     }
 
-    @Test fun theMarkerGlidesForTheTimeBetweenPointsAndJumpsToANewPlace() {
+    @Test fun theMarkerGlidesToANearbyPointAndJumpsToANewPlace() {
         val first = drive(at(0.0, 0.0, 0))
-        assertEquals(0, first.glideMillis)
+        assertFalse(first.glides)
         val moving = driverTrack(first, at(50.0, 0.0, 8))
-        assertEquals(8_000, moving.glideMillis)
-        assertEquals(10_000, driverTrack(moving, at(200.0, 0.0, 30)).glideMillis)
-        assertEquals(1_000, driverTrack(moving, at(52.0, 0.0, 8)).glideMillis)
-        assertEquals(0, driverTrack(moving, at(5_000.0, 0.0, 16)).glideMillis)
-        assertEquals(0, driverTrack(moving, at(200.0, 0.0, 60)).glideMillis)
-    }
-
-    @Test fun theCarFinishesItsTurnEarlyOnTheWay() {
-        assertEquals(.5f, turnFraction(.05f, 8_000), .001f)
-        assertEquals(1f, turnFraction(.1f, 8_000), .001f)
-        assertEquals(1f, turnFraction(1f, 8_000), .001f)
-        assertEquals(0f, turnFraction(0f, 8_000), .001f)
-        assertEquals(.5f, turnFraction(.5f, 500), .001f)
-    }
-
-    @Test fun theCarIsRedrawnOnlyAsOftenAsItVisiblyMoves() {
-        // 80 m in 8 s at zoom 16 and this latitude is about 50 dp: a dp every 160 ms, capped at 100.
-        assertEquals(100f, glideStepMillis(80f, 48.1, 16f, 8_000, turning = false), .001f)
-        // Zoomed in two levels the same way is four times as many dp.
-        assertEquals(40f, glideStepMillis(80f, 48.1, 18f, 8_000, turning = false), 3f)
-        assertEquals(32f, glideStepMillis(80f, 48.1, 20f, 8_000, turning = false), .001f)
-        assertEquals(100f, glideStepMillis(0f, 48.1, 16f, 8_000, turning = false), .001f)
-        assertEquals(32f, glideStepMillis(0f, 48.1, 10f, 8_000, turning = true), .001f)
+        assertTrue(moving.glides)
+        assertTrue(driverTrack(moving, at(52.0, 0.0, 16)).glides)
+        assertFalse(driverTrack(moving, at(5_000.0, 0.0, 16)).glides)
+        assertFalse(driverTrack(moving, at(200.0, 0.0, 60)).glides)
     }
 
     @Test fun theSameOrAnOlderReadingChangesNothing() {

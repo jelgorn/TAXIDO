@@ -372,7 +372,8 @@ s pridelením vodiča. Produktový kontrakt #45.
 - **Marker vodiča.** Mapa kreslí potvrdený bod ako vozidlo TAXIDO zhora otočené podľa smeru medzi dvoma
   potvrdenými bodmi; server smer neposiela a kompas sa nepoužíva. Kým smer nie je známy (aj po skoku
   nad 1 km alebo keď sa vozidlo počas medzery dlhšej než 45 s pohlo), ukáže neutrálny vzpriamený odznak s autom.
-  K novému bodu ide rovnomerne toľko, koľko delilo posledné dva body (1 až 10 s), a na ňom zastane. Státie a
+  K novému bodu prejde za 1,5 s a počká na ďalší; plynulý posun počas celého intervalu na S9 (2026-12-26)
+  zvýšil podiel trhaných snímok z približne 2 % na tretinu. Státie a
   chvenie GPS smer nemenia
   ([DriverDirection](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/maps/DriverDirection.kt)).
   Pohyb medzi bodmi je iba prezentácia a starší bod je priehľadný; expiráciu, tracking ani server
