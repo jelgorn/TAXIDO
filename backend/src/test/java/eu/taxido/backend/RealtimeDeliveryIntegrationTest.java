@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -151,6 +152,95 @@ class RealtimeDeliveryIntegrationTest {
                 }
             }
         }
+    }
+
+    /** Two unrelated customers with interleaved activity: neither may ever learn the other's events or object ids. */
+    @Test
+    void twoCustomersNeverReceiveEachOthersEventsLiveOnReconnectOrOnResync() throws Exception {
+        try (var env=environment("--taxido.realtime.delivery.heartbeat-millis=1000")) {
+            env.sql.update("UPDATE taxido.realtime_policy SET enabled=true");
+            var first=rider(env,"first");
+            var second=rider(env,"second");
+            Ride firstRide,secondRide;
+            List<JsonNode> firstLive,secondLive;
+            try(var firstStream=stream(env,CUSTOMER,cookie(first.client()),first.cursor());
+                var secondStream=stream(env,CUSTOMER,cookie(second.client()),second.cursor())) {
+                secondRide=ride(env,second.client());
+                firstRide=ride(env,first.client());
+                second.client().call("POST","/bookings/"+secondRide.booking()+"/cancel",null,200);
+                first.client().call("POST","/bookings/"+firstRide.booking()+"/cancel",null,200);
+                firstLive=read(firstStream,history(env,first).size());
+                secondLive=read(secondStream,history(env,second).size());
+            }
+            assertOwnEventsOnly(env,first,firstRide,secondRide,firstLive);
+            assertOwnEventsOnly(env,second,secondRide,firstRide,secondLive);
+
+            // Reconnect replays the stored history, from the start and from the middle.
+            awaitReleasedStreams(env);
+            try(var again=stream(env,CUSTOMER,cookie(first.client()),first.cursor())) {
+                assertOwnEventsOnly(env,first,firstRide,secondRide,read(again,firstLive.size()));
+            }
+            awaitReleasedStreams(env);
+            try(var resumed=stream(env,CUSTOMER,cookie(first.client()),firstLive.getFirst().get("cursor").asString())) {
+                assertThat(read(resumed,firstLive.size()-1)).extracting(event->event.get("eventId").asString())
+                        .containsExactlyElementsOf(firstLive.stream().skip(1).map(event->event.get("eventId").asString()).toList());
+            }
+
+            // The other customer's cursor and event are useless, and the resync snapshot holds nothing of theirs.
+            var theirs=secondLive.getLast();
+            awaitReleasedStreams(env);
+            status(env,CUSTOMER+"/stream",cookie(first.client()),"Last-Event-ID",theirs.get("cursor").asString(),409);
+            for(String cursor:List.of(theirs.get("cursor").asString(),firstLive.getLast().get("cursor").asString())) {
+                var refused=status(env,CUSTOMER+"/events/"+theirs.get("eventId").asString(),cookie(first.client()),"X-Realtime-Cursor",cursor,409);
+                assertThat(refused.body()).doesNotContain(secondRide.booking().toString(),secondRide.intent().toString());
+            }
+            assertThat(snapshot(env,CUSTOMER,cookie(first.client())).toString())
+                    .doesNotContain(secondRide.booking().toString(),secondRide.intent().toString());
+        }
+    }
+
+    /** A closed stream keeps its per-session slot until the server notices it, at the latest on the next heartbeat. */
+    private static void awaitReleasedStreams(FullRideTestEnvironment env) throws InterruptedException {
+        var open=env.app.getBean(io.micrometer.core.instrument.MeterRegistry.class).get("taxido.realtime.connections").gauge();
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(30);
+        Thread.sleep(200); // past the 100 ms reconnect delay of this environment
+        while(open.value()>0 && System.nanoTime()<deadline) Thread.sleep(100);
+        assertThat(open.value()).as("streams still counted as open").isZero();
+    }
+
+    private record Rider(FullRideTestEnvironment.Client client,UUID account,String cursor) { }
+    private record Ride(UUID booking,UUID intent) { }
+
+    private static Rider rider(FullRideTestEnvironment env,String name) throws Exception {
+        var client=env.client();
+        UUID account=client.register("rt-isolation-"+name+"-"+env.suffix+"@example.test");
+        client.call("POST","/customers/me",Map.of("firstName","Synthetic","lastName",name,"phoneNumber","+421900000000"),201);
+        return new Rider(client,account,snapshot(env,CUSTOMER,cookie(client)).get("watermark").asString());
+    }
+
+    private static Ride ride(FullRideTestEnvironment env,FullRideTestEnvironment.Client client) throws Exception {
+        UUID booking=UUID.fromString(client.cardBooking(quote(client,"ECONOMY").get("quoteId").asString(),UUID.randomUUID().toString())
+                .get("bookingId").asString());
+        return new Ride(booking,env.sql.queryForObject("SELECT id FROM taxido.payment_intent WHERE booking_id=?",UUID.class,booking));
+    }
+
+    private static List<String> history(FullRideTestEnvironment env,Rider rider) {
+        return env.sql.queryForList("SELECT event_id::text FROM taxido.realtime_event WHERE account_id=? AND recipient_role='CUSTOMER' ORDER BY position",
+                String.class,rider.account());
+    }
+
+    private static List<JsonNode> read(Stream stream,int count) throws Exception {
+        var events=new ArrayList<JsonNode>();
+        while(events.size()<count) events.add(stream.event());
+        return events;
+    }
+
+    private static void assertOwnEventsOnly(FullRideTestEnvironment env,Rider rider,Ride own,Ride other,List<JsonNode> events) {
+        assertThat(events).extracting(event->event.get("eventType").asString()).contains("booking.changed","payment-intent.changed");
+        assertThat(events).extracting(event->event.get("eventId").asString())
+                .containsExactlyElementsOf(history(env,rider).subList(0,events.size()));
+        assertThat(events.toString()).contains(own.booking().toString())
+                .doesNotContain(other.booking().toString(),other.intent().toString());
     }
 
     @Test
@@ -1514,11 +1604,13 @@ class RealtimeDeliveryIntegrationTest {
         return env.mapper.readTree(response.body());
     }
 
-    private static FullRideTestEnvironment environment() {
+    private static FullRideTestEnvironment environment(String... extra) {
         String key=Base64.getUrlEncoder().withoutPadding().encodeToString(new byte[32]);
-        return new FullRideTestEnvironment("i19","--taxido.realtime.delivery.enabled=true",
+        var arguments=new ArrayList<>(List.of("--taxido.realtime.delivery.enabled=true",
                 "--taxido.realtime.cursor-key="+key,"--taxido.realtime.delivery.reconnect-millis=100",
-                "--spring.datasource.hikari.maximum-pool-size=10");
+                "--spring.datasource.hikari.maximum-pool-size=10"));
+        Collections.addAll(arguments,extra);
+        return new FullRideTestEnvironment("i19",arguments.toArray(String[]::new));
     }
 
     static String cookie(FullRideTestEnvironment.Client client) {
@@ -1559,9 +1651,14 @@ class RealtimeDeliveryIntegrationTest {
     private static Stream streamAt(FullRideTestEnvironment env,String path,String credentials,String cursor) throws Exception {
         var response=env.http.send(request(env,path,credentials).header("Accept","text/event-stream")
                 .header("Last-Event-ID",cursor).GET().build(),HttpResponse.BodyHandlers.ofInputStream());
-        assertThat(response.statusCode()).as("stream status").isEqualTo(200);
-        assertThat(response.headers().firstValue("Content-Type").orElseThrow()).startsWith("text/event-stream");
-        assertThat(response.headers().firstValue("X-Accel-Buffering")).contains("no");
+        try {
+            assertThat(response.statusCode()).as("stream status").isEqualTo(200);
+            assertThat(response.headers().firstValue("Content-Type").orElseThrow()).startsWith("text/event-stream");
+            assertThat(response.headers().firstValue("X-Accel-Buffering")).contains("no");
+        } catch (AssertionError refused) {
+            response.body().close(); // an unread body would keep HttpClient.close() waiting and hide the failure
+            throw refused;
+        }
         return new Stream(env,response.body());
     }
 

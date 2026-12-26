@@ -91,27 +91,17 @@ jobs:
       - name: Browser preview tests
         run: npm run test:browser
 
-      - name: Production smoke, accessibility and critical visual checks
-        run: |
-          export PLAYWRIGHT_JSON_OUTPUT_FILE="$RUNNER_TEMP/web-ui-report.json"
-          npx --no-install playwright test --config=playwright.spring.config.ts \
-            --reporter=list,json --grep 'route metrics attribution|@visual-critical|production public pages.*1440'
-
       - name: Extended visual audit and portable gallery
         if: github.event_name == 'workflow_dispatch' && inputs.capture_visual_gallery
         run: |
           python3 scripts/visual-gallery.py capture "$RUNNER_TEMP/web-visual-capture" "$RUNNER_TEMP/web-visual-gallery"
 
-      - name: Upload web UI failure evidence
-        if: failure()
+      - name: Upload gallery failure evidence
+        if: failure() && github.event_name == 'workflow_dispatch' && inputs.capture_visual_gallery
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-ui-failure-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
-            ${{ runner.temp }}/web-ui-report.json
-            web/test-results/visual-critical*/**/*-actual.png
-            web/test-results/visual-critical*/**/*-expected.png
-            web/test-results/visual-critical*/**/*-diff.png
             ${{ runner.temp }}/web-visual-capture/playwright.json
             ${{ runner.temp }}/web-visual-capture/captures/**/*-actual.png
             ${{ runner.temp }}/web-visual-capture/captures/**/*-expected.png
@@ -126,4 +116,60 @@ jobs:
           name: web-visual-gallery-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/web-visual-gallery.zip
           if-no-files-found: error
+          retention-days: 14
+
+  # Every contract test against a production build. Spring is stubbed in the browser: these are not live E2E tests.
+  web-contract:
+    name: Web contract tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    defaults:
+      run:
+        shell: bash
+        working-directory: web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node 24 and npm dependency cache
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.15.0'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Production build for the loopback contract fixtures
+        env:
+          NEXT_PUBLIC_BACKEND_ENABLED: 'true'
+          NEXT_PUBLIC_CUSTOMER_SSE_ENABLED: 'false'
+          NEXT_PUBLIC_CUSTOMER_TRACKING_SSE_ENABLED: 'false'
+          TAXIDO_WEB_PREVIEW: 'false'
+          TAXIDO_BACKEND_ORIGIN: 'http://127.0.0.1:8081'
+        run: npm run build
+
+      - name: Ensure Chrome
+        run: command -v google-chrome || npx --no-install playwright install chrome
+
+      - name: Contract, accessibility and layout tests
+        run: |
+          export PLAYWRIGHT_JSON_OUTPUT_FILE="$RUNNER_TEMP/web-ui-report.json"
+          npx --no-install playwright test --config=playwright.spring.config.ts --workers=2 --forbid-only --reporter=list,json
+
+      - name: Upload contract failure evidence
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-contract-failure-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/web-ui-report.json
+            web/test-results/**/error-context.md
+            web/test-results/**/*-actual.png
+          if-no-files-found: ignore
           retention-days: 14
