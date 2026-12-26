@@ -203,7 +203,7 @@ class SurefireTelemetryTest(unittest.TestCase):
           </plugin></plugins></build>
         </project>'''
         reruns = "<surefire.rerunFailingTestsCount>1</surefire.rerunFailingTestsCount>"
-        reviewed = "<argLine>-Djava.security.manager=allow</argLine>"
+        reviewed = "<argLine>@{jacocoArgLine} -Djava.security.manager=allow</argLine>"
         for override, settings, args, expected in (
                 ("", reviewed, "", True), ("", reviewed, "-ntp", True), (reruns, reviewed, "-ntp", False),
                 ("", reviewed, "-ntp -DskipTests", False), ("", reviewed + "<forkCount>2</forkCount>", "", False)):

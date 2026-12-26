@@ -41,6 +41,26 @@ jobs:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: python3 -B .github/scripts/ci_scope.py
 
+  guard:
+    name: Quality guard
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Look for weakened tests and checks
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # The guard of the base branch judges the PR, so editing it in the same PR does not silence it.
+          guard=.github/scripts/quality_guard.py
+          if [[ -n "$PR_BASE_SHA" ]] && git show "$PR_BASE_SHA:$guard" > "$RUNNER_TEMP/quality_guard.py" 2>/dev/null; then
+            guard="$RUNNER_TEMP/quality_guard.py"
+          fi
+          python3 -B "$guard"
+
   backend:
     needs: scope
     if: needs.scope.outputs.backend == 'true'
@@ -107,12 +127,13 @@ jobs:
   gate:
     name: CI gate
     if: ${{ always() }}
-    needs: [scope, backend, web, customer, driver, infra]
+    needs: [scope, guard, backend, web, customer, driver, infra]
     runs-on: ubuntu-24.04
     steps:
       - name: Verify all selected checks
         env:
           SCOPE: ${{ needs.scope.result }}
+          GUARD: ${{ needs.guard.result }}
           BACKEND: ${{ needs.scope.outputs.backend }}:${{ needs.backend.result }}
           WEB: ${{ needs.scope.outputs.web }}:${{ needs.web.result }}
           CUSTOMER: ${{ needs.scope.outputs.customer }}:${{ needs.customer.result }}
@@ -120,6 +141,7 @@ jobs:
           DRIVER: ${{ needs.scope.outputs.driver }}:${{ needs.driver.result }}
         run: |
           test "$SCOPE" = success
+          test "$GUARD" = success
           for result in "$BACKEND" "$WEB" "$CUSTOMER" "$DRIVER" "$INFRA"; do
             case "$result" in
               true:success|false:skipped) ;;
