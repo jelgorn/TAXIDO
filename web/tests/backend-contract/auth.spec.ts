@@ -78,7 +78,7 @@ test("registration whose right to finish ran out returns to the code, an existin
   await page.getByRole("button", { name: "Začať registráciu" }).click();
   await page.getByRole("textbox", { name: "Emailová adresa" }).fill("fixture@example.test");
   await page.getByRole("button", { name: "Poslať overovací kód" }).click();
-  for (const next of ["Vyžiadajte si nový kód", "už máte účet"]) {
+  for (const next of ["Inak si vyžiadajte nový kód.", "už máte účet"]) {
     await page.getByRole("textbox", { name: "Overovací kód" }).fill("123456");
     await page.getByRole("button", { name: "Overiť email" }).click();
     await page.getByRole("textbox", { name: "Heslo", exact: true }).fill("ValidPassword123!");
