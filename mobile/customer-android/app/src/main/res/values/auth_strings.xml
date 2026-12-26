@@ -44,7 +44,7 @@
     <string name="auth_invalid_link">Odkaz je neplatný, použitý alebo expirovaný. Vyžiadajte si nový.</string>
     <string name="auth_invalid_code">Kód je nesprávny, expirovaný alebo už použitý. Skontrolujte poslednú správu alebo požiadajte o nový kód. Po vyčerpaní pokusov počkajte na obnovenie limitu.</string>
     <string name="auth_registration_expired">Registrácia vypršala. Zadajte e-mail znova. Ak ste účet už vytvorili, prihláste sa.</string>
-    <string name="auth_finish_expired">Čas na nastavenie hesla vypršal. Vyžiadajte si nový kód. Ak ste účet už vytvorili, prihláste sa.</string>
+    <string name="auth_finish_expired">Heslo sa už nedá nastaviť. Ak ste účet práve vytvorili, prihláste sa. Inak si vyžiadajte nový kód.</string>
     <string name="auth_already_registered">S touto adresou už máte účet. Prihláste sa.</string>
     <string name="auth_registration_sent">Ak je registrácia dostupná, odošleme overovací e-mail.</string>
     <string name="auth_network_error">Pripojenie nie je dostupné. Skontrolujte internet a skúste to znova.</string>

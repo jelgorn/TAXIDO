@@ -185,7 +185,7 @@ export function AuthPanel({
         if (finishing && registration && error instanceof ApiError && error.code === "INVALID_REGISTRATION") {
           // The right to finish has run out; the same registration can still prove the address again.
           pendingRegistration.save({ ...registration, completionToken: undefined });
-          setNotice({ kind: "error", message: "Čas na nastavenie hesla vypršal. Vyžiadajte si nový kód. Ak ste účet už vytvorili, prihláste sa." });
+          setNotice({ kind: "error", message: "Heslo sa už nedá nastaviť. Ak ste účet práve vytvorili, prihláste sa. Inak si vyžiadajte nový kód." });
         }
       } finally {
         setPending(false);

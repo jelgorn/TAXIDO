@@ -59,7 +59,7 @@ class RegistrationAccount(private val post: AnonymousPost = { _, _ -> "" },
             // The address belongs to an existing account; the sign-in screen says so.
             null, Failure.CONFLICT -> forget()
             Failure.BAD_REQUEST -> {
-                notice = "Čas na nastavenie hesla vypršal. Vyžiadajte si nový kód. Ak ste účet už vytvorili, prihláste sa."
+                notice = "Heslo sa už nedá nastaviť. Ak ste účet práve vytvorili, prihláste sa. Inak si vyžiadajte nový kód."
                 remember(started.copy(completionToken = null))
             }
             else -> Unit
