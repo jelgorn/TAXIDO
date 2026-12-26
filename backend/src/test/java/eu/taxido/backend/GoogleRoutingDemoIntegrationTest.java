@@ -96,7 +96,9 @@ class GoogleRoutingDemoIntegrationTest {
             driver.call("GET","/drivers/me/bookings/history/"+booking,null,200);
             customer.call("GET","/bookings/"+booking,null,200);
             assertThat(env.routing.calls.get()).isEqualTo(2);
-            assertThat(fixture.matrix.requestLines).containsExactly("POST HTTP/1.1");
+            assertThat(fixture.matrix.requestLines)
+                    .as("dispatch state: %s", env.sql.queryForList("SELECT evaluations,eta_requests,eta_elements,last_outcome FROM taxido.automatic_dispatch_state WHERE booking_id=?",booking))
+                    .containsExactly("POST HTTP/1.1");
             var request=fixture.matrix.requests.getFirst();
             assertThat(request.path("origins")).hasSize(2);
             assertThat(request.path("destinations")).hasSize(1);
