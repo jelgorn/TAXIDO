@@ -143,8 +143,16 @@ public class DispatchService {
         if(pending.isPresent()) {var offer=pending.get();coordination.waiting(claim.bookingId(),offer.id(),offer.expiresAt(),orchestration.pollDelay());return false;}
         if(state.activeOfferId()!=null) reconciled.stream().filter(o->o.id().equals(state.activeOfferId()) && !o.status().equals("OFFERED"))
                 .findFirst().ifPresent(o->claims.count(o.status().equals("DECLINED")?"DRIVER_DECLINED":o.status().equals("EXPIRED")?"OFFER_EXPIRED":"OFFER_REVOKED",1));
-        if(state.evaluations()>=orchestration.maxBookingAttempts() || !coordination.now().isBefore(state.createdAt().plus(orchestration.maxSearchAge()))
-                || coordination.now().plus(orchestration.responseWindow()).isAfter(booking.searchDeadline())) {
+        // No further offer fits: the search deadline alone ends the Booking, never this workflow before it.
+        Instant time=coordination.now();
+        if(time.plus(orchestration.responseWindow()).isAfter(booking.searchDeadline())) {
+            coordination.finish(claim,"AWAITING_DEADLINE",java.time.Duration.between(time,booking.searchDeadline()));return false;
+        }
+        // Only offers and Matrix rounds spend the budget, not searches without a candidate. A spent budget ends the
+        // Booking itself, so it never stays SEARCHING with nobody left to offer it to.
+        if(state.offeredCount()>=orchestration.maxBookingAttempts() || state.etaRounds()>=orchestration.maxBookingAttempts()
+                || !time.isBefore(state.createdAt().plus(orchestration.maxSearchAge()))) {
+            bookings.expireSearch(claim.bookingId());
             coordination.terminal(claim.bookingId(),"ATTEMPTS_EXHAUSTED");claims.count("ATTEMPTS_EXHAUSTED",1);return false;
         }
         coordination.started(claim.bookingId());claims.count("EVALUATION_STARTED",1);return true;
