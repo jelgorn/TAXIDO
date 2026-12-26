@@ -53,7 +53,8 @@ public class EarningsService {
             repository.accrueSandbox(booking,driver,reservation,snapshot.completedAt(),terms.get());
         }
         if(!policy.enabled()) return;
-        if(!accounts.requireAuthenticatedAccount().equals(owner)) throw new IllegalStateException("Completion owner changed");
+        // The Driver completing the ride, or an administrator confirming a held one.
+        if(!accounts.requireAuthenticatedAccount().equals(owner)) accounts.requireAdministrator();
         var snapshot=bookings.read(booking,null,false);
         if(!snapshot.status().equals("COMPLETED") || snapshot.completedAt()==null) throw new IllegalStateException("Earnings require completed booking");
         repository.accrue(snapshot,driver,owner,vehicle,reservation,offer,policy,clock.instant().truncatedTo(ChronoUnit.MICROS));

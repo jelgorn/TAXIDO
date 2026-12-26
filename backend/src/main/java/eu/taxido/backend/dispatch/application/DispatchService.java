@@ -42,11 +42,14 @@ public class DispatchService {
     private final AutomaticOrchestrationSettings orchestration;
     private final eu.taxido.backend.earnings.application.EarningsService earnings;
     private final GeographicDriverDiscovery geography;
+    private final RideIntegrity integrity;
     public DispatchService(DispatchRepository repository,BookingService bookings,DriverService drivers,VehicleService vehicles,
             IdentityAccountAccess accounts,DispatchPolicy policy,Clock clock,eu.taxido.backend.drivers.application.DriverLocationService locations,
             eu.taxido.backend.drivers.application.DriverLocationPolicy locationPolicy,AutomaticDispatchSettings automatic,io.micrometer.core.instrument.MeterRegistry metrics,
             eu.taxido.backend.dispatch.repository.AutomaticDispatchRepository coordination,AutomaticDispatchCoordination claims,AutomaticOrchestrationSettings orchestration,
-            eu.taxido.backend.earnings.application.EarningsService earnings,GeographicDriverDiscovery geography) {
+            eu.taxido.backend.earnings.application.EarningsService earnings,GeographicDriverDiscovery geography,
+            RideIntegrity integrity) {
+        this.integrity=integrity;
         this.repository=repository;this.bookings=bookings;this.drivers=drivers;this.vehicles=vehicles;this.accounts=accounts;this.policy=policy;this.clock=clock;
         this.locations=locations;this.locationPolicy=locationPolicy;this.automatic=automatic;this.metrics=metrics;
         this.coordination=coordination;this.claims=claims;this.orchestration=orchestration;
@@ -220,12 +223,17 @@ public class DispatchService {
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public DriverBookingView arrive(UUID id,ArrivalCheck.Mode mode) {
         var reservation=lockAssignedBooking(id);
-        return driverBookingView(reservation,bookings.arrive(id,accounts.requireAuthenticatedAccount(),reservation.driverId(),reservation.id(),
-                mode,stops->geography.arrival(reservation,stops)));
+        var context=bookings.arrive(id,accounts.requireAuthenticatedAccount(),reservation.driverId(),reservation.id(),mode,stops->{
+            if(mode==ArrivalCheck.Mode.MANUAL) integrity.requireNearEnough(id,geography.latestFix(reservation));
+            return geography.arrival(reservation,stops);
+        });
+        integrity.observe(id,geography.latestFix(reservation));
+        return driverBookingView(reservation,context);
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public DriverBookingView startRide(UUID id) {
         var reservation=lockAssignedBooking(id);
+        integrity.observe(id,geography.latestFix(reservation));
         return driverBookingView(reservation,bookings.startRide(id,accounts.requireAuthenticatedAccount(),reservation.driverId(),reservation.id()));
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
@@ -240,7 +248,9 @@ public class DispatchService {
         if(!repository.acceptedReceipt(reservation)) throw conflict("BOOKING_STATE_CONFLICT","Reservation has no accepted offer receipt.");
         boolean retry=booking.status().equals("COMPLETED");
         if(!(retry && reservation.status().equals("RELEASED")) && !(booking.status().equals("IN_PROGRESS") && reservation.status().equals("ACTIVE"))) throw conflict("BOOKING_STATE_CONFLICT","Booking and reservation do not allow completion.");
-        var result=bookings.completeRide(id,actor,driver,reservation.id(),reservation.createdAt());
+        var active=reservation;
+        var result=bookings.completeRide(id,actor,driver,reservation.id(),reservation.createdAt(),
+                ()->integrity.holdReason(id,geography.latestFix(active)));
         if(!retry) {
             if(!repository.release(reservation,result.completedAt())) throw conflict("CAPACITY_STATE_CONFLICT","Reservation could not be released.");
             repository.releaseAudit(reservation,actor,result.completedAt());
@@ -248,11 +258,24 @@ public class DispatchService {
         }
         if(!reservation.status().equals("RELEASED") || !"RIDE_COMPLETED".equals(reservation.releaseReason())
                 || !result.completedAt().equals(reservation.releasedAt()) || !repository.releaseConfirmed(reservation,actor,result.completedAt())) throw conflict("BOOKING_STATE_CONFLICT","Completion has no consistent release receipt.");
-        if(!retry) {
+        if(!retry && !result.paymentHeld()) {
             earnings.completed(id,driver,actor,reservation.vehicleId(),reservation.id(),reservation.acceptedOfferId());
         }
         return new CompletionView(id,"COMPLETED",result.arrivedAt(),result.startedAt(),result.completedAt(),driver,reservation.vehicleId(),true);
     }
+    /** Resolves a held capture: CAPTURE charges the customer and records the Driver's earning, RELEASE frees the hold. */
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public PaymentDecision decideHeldRide(UUID id,boolean capture,String note) {
+        UUID operator=accounts.requireAdministrator();
+        var preliminary=repository.bookingReservation(id).orElseThrow(this::missingAssignedBooking);
+        UUID driver=preliminary.driverId(),driverAccount=drivers.accountOf(driver);
+        accounts.lockExistingAccountForDispatch(driverAccount);
+        boolean changed=bookings.decideHeldPayment(id,capture,operator,note.strip());
+        accounts.requireAdministrator();
+        if(changed && capture) earnings.completed(id,driver,driverAccount,preliminary.vehicleId(),preliminary.id(),preliminary.acceptedOfferId());
+        return new PaymentDecision(id,capture?"CAPTURE":"RELEASE");
+    }
+    public record PaymentDecision(UUID bookingId,String decision) { }
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public AbortView abortAssignedRide(UUID id,UUID expectedDriver,UUID expectedVehicle,BookingService.AbortReason reason,boolean confirmIncident) {
         UUID actor=accounts.requireAuthenticatedAccount(),driver=currentDriver();

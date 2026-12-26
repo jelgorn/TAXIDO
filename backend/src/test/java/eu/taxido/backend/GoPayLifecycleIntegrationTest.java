@@ -960,6 +960,13 @@ class GoPayLifecycleIntegrationTest {
         return driver;
     }
     private FullRideTestEnvironment.Client startAsDriver(UUID booking) throws Exception {
+        var driver=acceptAsDriver(booking);
+        for(String step:new String[]{"arrive","start"}) {CLOCK.time=Instant.now();driver.call("POST","/drivers/me/bookings/"+booking+"/"+step,ArrivalFixture.body(step,null),200);}
+        CLOCK.time=Instant.now();
+        RideDriveFixture.toDestination(env.sql,booking);
+        return driver;
+    }
+    private FullRideTestEnvironment.Client acceptAsDriver(UUID booking) throws Exception {
         var driver=env.client();UUID account=driver.register("gopay-driver-"+UUID.randomUUID()+"@example.test");
         UUID driverId=UUID.fromString(admin.call("POST","/admin/drivers",Map.of("accountId",account),201).get("driverId").asString());
         admin.call("POST","/admin/drivers/"+driverId+"/approve",null,200);
@@ -968,9 +975,131 @@ class GoPayLifecycleIntegrationTest {
         admin.call("POST","/admin/drivers/"+driverId+"/vehicle-assignments",Map.of("vehicleId",vehicle),201);driver.call("PATCH","/drivers/me/presence",Map.of("online",true),200);
         UUID offer=eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(env.app,booking,driverId).offerId();
         driver.call("POST","/drivers/me/offers/"+offer+"/accept",Map.of(),200);
-        for(String step:new String[]{"arrive","start"}) {CLOCK.time=Instant.now();driver.call("POST","/drivers/me/bookings/"+booking+"/"+step,ArrivalFixture.body(step,null),200);}
         CLOCK.time=Instant.now();
         return driver;
+    }
+    // Ride integrity (RIDE-INTEGRITY-01). The ordered ride goes from PICKUP to DROPOFF, about 36 km.
+    private static final double[] PICKUP={48.123456,17.123456},DROPOFF={48.4,17.4},FAR={49.1,18.0},NEARBY={48.126156,17.123456};
+
+    @Test void manualArrivalFromHundredKilometresIsRefusedEvenWhenTheFarPositionIsMinutesOld() throws Exception {
+        UUID booking=authorizedBooking();var driver=acceptAsDriver(booking);
+        position(booking,FAR,10,CLOCK.time);
+        for(int attempt=0;attempt<3;attempt++)
+            assertThat(command(driver,booking,"arrive",Map.of("mode","MANUAL"),409).get("code").asString()).isEqualTo("ARRIVAL_TOO_FAR");
+        command(driver,booking,"arrive",Map.of("mode","STANDARD"),409);
+        position(booking,FAR,10,CLOCK.time.minusSeconds(240));
+        assertThat(command(driver,booking,"arrive",Map.of("mode","MANUAL"),409).get("code").asString()).isEqualTo("ARRIVAL_TOO_FAR");
+        command(driver,booking,"start",null,409);command(driver,booking,"complete",null,409);
+        assertThat(bookingStatus(booking)).isEqualTo("ASSIGNED");
+        assertThat(captureOperations(booking)).isZero();
+    }
+
+    @Test void manualArrivalNearbyWithImpreciseGpsAndAnEarlyExitIsChargedNormally() throws Exception {
+        UUID booking=authorizedBooking();var driver=acceptAsDriver(booking);
+        position(booking,NEARBY,100,CLOCK.time);
+        command(driver,booking,"arrive",Map.of("mode","MANUAL"),200);command(driver,booking,"start",null,200);
+        // The customer gets out after about one kilometre.
+        CLOCK.time=CLOCK.time.plusSeconds(120);position(booking,new double[]{48.133,17.123456},10,CLOCK.time);
+        command(driver,booking,"complete",null,200);
+        assertCharged(booking);
+    }
+
+    @Test void standardArrivalAndAVeryShortOrderedRideAreChargedWithoutAnyMinimum() throws Exception {
+        UUID quote=UUID.fromString(customer.call("POST","/quotes",Map.of("serviceType","TAXI","vehicleCategory","ECONOMY",
+                "pickup",Map.of("latitude",PICKUP[0],"longitude",PICKUP[1]),"dropoff",Map.of("latitude",48.1245,"longitude",17.123456)),201).get("quoteId").asString());
+        UUID intent=create(quote,UUID.randomUUID().toString());worker.runBatch();worker.runBatch();
+        UUID booking=env.sql.queryForObject("SELECT booking_id FROM taxido.payment_intent WHERE id=?",UUID.class,intent);
+        var driver=acceptAsDriver(booking);position(booking,PICKUP,10,CLOCK.time);
+        command(driver,booking,"arrive",Map.of("mode","STANDARD"),200);command(driver,booking,"start",null,200);
+        command(driver,booking,"complete",null,200);
+        assertCharged(booking);
+    }
+
+    @Test void gpsAndInternetOutageForTheWholeRideIsChargedOnceTheTripWasPhysicallyPossibleAcrossARestart() throws Exception {
+        UUID booking=authorizedBooking();var driver=acceptAsDriver(booking);position(booking,PICKUP,10,CLOCK.time);
+        command(driver,booking,"arrive",Map.of("mode","STANDARD"),200);command(driver,booking,"start",null,200);
+        restartApplication();
+        CLOCK.time=CLOCK.time.plusSeconds(700);
+        command(driver,booking,"complete",null,200);command(driver,booking,"complete",null,200);
+        assertCharged(booking);
+    }
+
+    @Test void instantStartAndCompleteWithoutMovementHoldsTheReservationAndOnlyAnAdministratorCanChargeItOnce() throws Exception {
+        UUID booking=authorizedBooking();var driver=acceptAsDriver(booking);position(booking,PICKUP,10,CLOCK.time);
+        command(driver,booking,"arrive",Map.of("mode","STANDARD"),200);command(driver,booking,"start",null,200);
+        var second=env.client();second.cookies.putAll(driver.cookies);
+        try(var tasks=Executors.newFixedThreadPool(2)) {
+            var one=tasks.submit(()->command(driver,booking,"complete",null,200));
+            var two=tasks.submit(()->command(second,booking,"complete",null,200));
+            assertThat(one.get(20,TimeUnit.SECONDS)).isEqualTo(two.get(20,TimeUnit.SECONDS));
+        }
+        worker.runBatch();worker.runBatch();
+        assertHeld(booking,"NO_MOVEMENT");
+        assertThat(customer.call("GET","/bookings/"+booking+"/payment",null,200).get("reconciliation").asString()).isEqualTo("REVIEW");
+        // The database itself refuses a capture of a held ride.
+        UUID intent=boundIntent(booking);
+        long cents=env.sql.queryForObject("SELECT amount_cents FROM taxido.gopay_payment WHERE intent_id=?",Long.class,intent);
+        var operations=env.app.getBean(eu.taxido.backend.payments.repository.GoPayOperationRepository.class);
+        assertThatThrownBy(()->operations.enqueue(intent,"CAPTURE",cents,null,new byte[32],null))
+                .rootCause().hasMessageContaining("held ride payment");
+        String path="/admin/bookings/"+booking+"/payment-decision";
+        var capture=Map.of("decision","CAPTURE","note","Customer confirmed the ride");
+        driver.call("POST",path,capture,403);customer.call("POST",path,capture,403);
+        admin.call("POST",path,capture,200);admin.call("POST",path,capture,200);
+        assertThat(admin.call("POST",path,Map.of("decision","RELEASE","note","Changed mind"),409).get("code").asString()).isEqualTo("PAYMENT_HOLD_DECIDED");
+        worker.runBatch();worker.runBatch();
+        assertCharged(booking);
+    }
+
+    @Test void unverifiedRideIsNeverCapturedAndItsReservationIsReleasedWhenTheReviewWindowEnds() throws Exception {
+        UUID booking=authorizedBooking();var driver=acceptAsDriver(booking);
+        // Direct API use with no position at all: arrival is possible, charging is not.
+        env.sql.update("DELETE FROM taxido.driver_current_location");
+        command(driver,booking,"arrive",Map.of("mode","MANUAL"),200);command(driver,booking,"start",null,200);
+        CLOCK.time=CLOCK.time.plusSeconds(700);
+        command(driver,booking,"complete",null,200);
+        worker.runBatch();
+        assertHeld(booking,"PICKUP_NOT_CONFIRMED");
+        CLOCK.time=CLOCK.time.plus(Duration.ofHours(73));
+        worker.runBatch();worker.runBatch();worker.runBatch();
+        assertThat(env.sql.queryForObject("SELECT status FROM taxido.payment_record WHERE booking_id=?",String.class,booking)).isEqualTo("VOIDED");
+        assertThat(env.sql.queryForObject("SELECT decision FROM taxido.payment_hold WHERE booking_id=?",String.class,booking)).isEqualTo("RELEASE");
+        assertThat(captureOperations(booking)).isZero();
+        assertThat(earnings(booking)).isZero();
+        var gateway=env.app.getBean(GoPayPaymentGateway.class);
+        verify(gateway,never()).capture(anyString());
+    }
+
+    /** The Driver's newest server-side position, as the upload endpoint would have stored it. */
+    private void position(UUID booking,double[] at,double accuracy,Instant when) {
+        env.sql.update("DELETE FROM taxido.driver_current_location WHERE driver_id IN (SELECT driver_id FROM taxido.dispatch_capacity_reservation WHERE booking_id=?)",booking);
+        env.sql.update("""
+                INSERT INTO taxido.driver_current_location(driver_id,latitude,longitude,accuracy_meters,observed_at,received_at)
+                SELECT driver_id,?,?,?,?,? FROM taxido.dispatch_capacity_reservation WHERE booking_id=?
+                """,at[0],at[1],accuracy,Timestamp.from(when),Timestamp.from(when),booking);
+    }
+    private tools.jackson.databind.JsonNode command(FullRideTestEnvironment.Client driver,UUID booking,String action,Object body,int expected) throws Exception {
+        return driver.call("POST","/drivers/me/bookings/"+booking+"/"+action,body,expected);
+    }
+    private String bookingStatus(UUID booking) {return env.sql.queryForObject("SELECT status FROM taxido.booking WHERE id=?",String.class,booking);}
+    private int captureOperations(UUID booking) {
+        return env.sql.queryForObject("SELECT count(*) FROM taxido.gopay_operation WHERE intent_id=? AND kind='CAPTURE'",Integer.class,boundIntent(booking));
+    }
+    private int earnings(UUID booking) {return env.sql.queryForObject("SELECT count(*) FROM taxido.sandbox_driver_earning WHERE booking_id=?",Integer.class,booking);}
+    private void assertCharged(UUID booking) throws Exception {
+        worker.runBatch();worker.runBatch();
+        assertThat(bookingStatus(booking)).isEqualTo("COMPLETED");
+        assertThat(env.sql.queryForObject("SELECT status FROM taxido.payment_record WHERE booking_id=?",String.class,booking)).isEqualTo("CAPTURED");
+        assertThat(captureOperations(booking)).isOne();
+        assertThat(earnings(booking)).isOne();
+    }
+    private void assertHeld(UUID booking,String reason) {
+        assertThat(bookingStatus(booking)).isEqualTo("COMPLETED");
+        assertThat(env.sql.queryForObject("SELECT reason FROM taxido.payment_hold WHERE booking_id=?",String.class,booking)).isEqualTo(reason);
+        assertThat(env.sql.queryForObject("SELECT status FROM taxido.payment_record WHERE booking_id=?",String.class,booking)).isEqualTo("AUTHORIZED");
+        assertThat(env.sql.queryForObject("SELECT status FROM taxido.dispatch_capacity_reservation WHERE booking_id=?",String.class,booking)).isEqualTo("RELEASED");
+        assertThat(captureOperations(booking)).isZero();
+        assertThat(earnings(booking)).isZero();
     }
     void restartApplication() {
         env.app.close();

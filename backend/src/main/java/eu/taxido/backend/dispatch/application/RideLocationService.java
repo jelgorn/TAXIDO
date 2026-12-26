@@ -27,10 +27,12 @@ public class RideLocationService {
     private final RideLocationPolicy policy;
     private final TrackingAuthorityRepository authority;
     private final TrackingGrantPolicy grants;
+    private final RideIntegrity integrity;
 
     public RideLocationService(BookingService bookings,DriverService drivers,IdentityAccountAccess accounts,DispatchRepository dispatch,
                                RideLocationRepository locations,RideLocationPolicy policy,TrackingAuthorityRepository authority,
-                               TrackingGrantPolicy grants) {
+                               TrackingGrantPolicy grants,RideIntegrity integrity) {
+        this.integrity=integrity;
         this.bookings=bookings;this.drivers=drivers;this.accounts=accounts;this.dispatch=dispatch;this.locations=locations;
         this.policy=policy;this.authority=authority;this.grants=grants;
     }
@@ -173,7 +175,11 @@ public class RideLocationService {
         // Check the database clock after the statement's locks and writes, while rollback can still discard the point.
         if (generation!=0) requireUnexpired(source,grant,locations.now());
         if (!written) throw new DispatchException(HttpStatus.CONFLICT,"LOCATION_OUT_OF_ORDER","Location ordering conflict.");
+        integrity.observeUpload(booking,previous.map(RideLocationService::fix),fix(sample));
         return receipt(sample);
+    }
+    private static RideIntegrityPolicy.Fix fix(RideLocationRepository.Sample s) {
+        return new RideIntegrityPolicy.Fix(s.latitude(),s.longitude(),s.accuracyMeters(),s.observedAt(),s.receivedAt());
     }
 
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)

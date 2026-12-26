@@ -36,6 +36,7 @@ public class DriverLocationService {
         if(!locations.upsert(sample)) throw new DriverException(HttpStatus.CONFLICT,"LOCATION_OUT_OF_ORDER","Location ordering conflict.");
         return receipt(sample);
     }
+    public java.util.Optional<DriverLocationRepository.Sample> current(UUID driver) {return locations.current(driver);}
     @Transactional
     public int removeExpiredBatch() {return locations.removeBefore(clock.instant().minus(policy.retention()));}
     /** Caller already holds Account -> Driver -> Vehicle; retention only locks Location and uses SKIP LOCKED. */

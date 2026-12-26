@@ -32,7 +32,7 @@ class RideTrackingGrantExpiryTest {
     private final RideLocationRepository locations=mock(RideLocationRepository.class);
     private final TrackingAuthorityRepository authority=mock(TrackingAuthorityRepository.class);
     private final RideLocationService service=new RideLocationService(bookings,drivers,accounts,dispatch,locations,
-            mock(RideLocationPolicy.class),authority,new TrackingGrantPolicy(true,Duration.ofSeconds(45),Duration.ofSeconds(15)));
+            mock(RideLocationPolicy.class),authority,new TrackingGrantPolicy(true,Duration.ofSeconds(45),Duration.ofSeconds(15)),mock(eu.taxido.backend.dispatch.application.RideIntegrity.class));
 
     @BeforeEach
     void authorizedPendingTicket() {

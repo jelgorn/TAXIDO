@@ -136,7 +136,7 @@ class DriverEarningsIntegrationTest {
             }
         }finally{restart(Map.of("taxido.earnings.demo.policy-version","SYNTHETIC_TEST_V1","taxido.earnings.demo.commission-rate","0.12345678","taxido.earnings.demo.enabled","true"));}
         assertThat(historical.fingerprint(env.sql)).isEqualTo(historical.beforeUpgrade);
-        var flyway=Flyway.configure().dataSource(env.sql.getDataSource()).defaultSchema("taxido").createSchemas(false).load();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("77");
+        var flyway=Flyway.configure().dataSource(env.sql.getDataSource()).defaultSchema("taxido").createSchemas(false).load();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.info().current().getVersion().toString()).isEqualTo("79");
     }
     private eu.taxido.backend.payments.application.GoPayLifecycle worker(){return env.app.getBean(eu.taxido.backend.payments.application.GoPayLifecycle.class);}
     private Driver historicalDriver(HistoricalEarningsFixture.Driver d) throws Exception {
@@ -160,7 +160,7 @@ class DriverEarningsIntegrationTest {
         var offer=eu.taxido.backend.dispatch.application.AutomaticOfferFixture.offer(env.app,booking,d.id());
         d.client().call("POST","/drivers/me/offers/"+offer.offerId()+"/accept",null,200);
     }
-    void start(UUID booking,Driver d) throws Exception {assign(booking,d);d.client().call("POST",path(booking)+"/arrive",ArrivalFixture.MANUAL,200);d.client().call("POST",path(booking)+"/start",null,200);}
+    void start(UUID booking,Driver d) throws Exception {assign(booking,d);d.client().call("POST",path(booking)+"/arrive",ArrivalFixture.MANUAL,200);d.client().call("POST",path(booking)+"/start",null,200);RideDriveFixture.toDestination(env.sql,booking);}
     String path(UUID booking) {return "/drivers/me/bookings/"+booking;}
     JsonNode complete(UUID booking,Driver d,int status) throws Exception {return d.client().call("POST",path(booking)+"/complete",null,status);}
     JsonNode settle(UUID booking,int status,String key) throws Exception {return admin.call("POST","/admin/demo-payments/"+booking+"/settle",Map.of(),status,key);}

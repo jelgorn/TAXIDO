@@ -38,7 +38,9 @@ public class BookingService {
     private final eu.taxido.backend.payments.application.PaymentService payments;
     private final eu.taxido.backend.payments.application.AuthorizedIntentAccess intents;
     private final eu.taxido.backend.earnings.application.EarningsService earnings;
-    public BookingService(BookingRideData rideData,BookingRepository repository,CustomerService customers,QuoteService quotes,Clock clock,BookingSearchPolicy search,IdentityAccountAccess accounts,eu.taxido.backend.payments.application.PaymentService payments,eu.taxido.backend.payments.application.AuthorizedIntentAccess intents,eu.taxido.backend.earnings.application.EarningsService earnings) {
+    private final eu.taxido.backend.payments.application.PaymentHolds holds;
+    public BookingService(BookingRideData rideData,BookingRepository repository,CustomerService customers,QuoteService quotes,Clock clock,BookingSearchPolicy search,IdentityAccountAccess accounts,eu.taxido.backend.payments.application.PaymentService payments,eu.taxido.backend.payments.application.AuthorizedIntentAccess intents,eu.taxido.backend.earnings.application.EarningsService earnings,eu.taxido.backend.payments.application.PaymentHolds holds) {
+        this.holds=holds;
         this.rideData=rideData;this.repository=repository;this.customers=customers;this.quotes=quotes;this.clock=clock;this.search=search;this.accounts=accounts;this.payments=payments;this.intents=intents;this.earnings=earnings;
     }
     /** The only way a booking is created: the payment lifecycle binds one authorized intent, whose ID is the idempotency key. */
@@ -239,7 +241,8 @@ public class BookingService {
     /** Dispatch holds Account -> Booking -> Driver -> accepted Vehicle -> Reservation, in one transaction.
      * Deferred audit FKs require the matching release and release audit at commit. */
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
-    public CompletionContext completeRide(UUID id,UUID actor,UUID driver,UUID reservation,java.time.Instant acceptedAt) {
+    public CompletionContext completeRide(UUID id,UUID actor,UUID driver,UUID reservation,java.time.Instant acceptedAt,
+            java.util.function.Supplier<Optional<String>> holdReason) {
         if(!accounts.requireAuthenticatedAccount().equals(actor)) throw conflict("BOOKING_STATE_CONFLICT","Completion actor changed.");
         accounts.requireActiveDriver(actor);
         var booking=repository.lockForDispatch(id).orElseThrow(this::missingDriverBooking);
@@ -251,16 +254,29 @@ public class BookingService {
         if(booking.status()==BookingStatus.COMPLETED) {
             var confirmation=repository.completionConfirmation(id,driver,reservation);
             if(completed==null || completed.isBefore(started) || confirmation.isEmpty() || !completed.equals(confirmation.get())) throw conflict("BOOKING_STATE_CONFLICT","Booking has no consistent completion receipt.");
-            return new CompletionContext(id,"COMPLETED",arrived,started,completed);
+            return new CompletionContext(id,"COMPLETED",arrived,started,completed,holds.find(id).isPresent());
         }
         var now=clock.instant().truncatedTo(ChronoUnit.MICROS);
+        // Read under the Booking lock, so no ride location can arrive between the verdict and the completion.
+        var held=BookingStateMachine.permits(booking.status(),BookingStatus.COMPLETED)?holdReason.get():Optional.<String>empty();
         if(!BookingStateMachine.permits(booking.status(),BookingStatus.COMPLETED) || completed!=null || now.isBefore(started)
                 || !repository.completeRide(id,now)) throw conflict("BOOKING_STATE_CONFLICT","Booking does not allow completion in its current state.");
         repository.completionAudit(id,actor,driver,reservation,now);
-        payments.lifecycle(id,"COMPLETED");
-        return new CompletionContext(id,"COMPLETED",arrived,started,now);
+        if(held.isPresent()) holds.hold(id,held.get()); else payments.lifecycle(id,"COMPLETED");
+        return new CompletionContext(id,"COMPLETED",arrived,started,now,held.isPresent());
     }
-    public record CompletionContext(UUID bookingId,String status,java.time.Instant arrivedAt,java.time.Instant startedAt,java.time.Instant completedAt) { }
+    public record RideRoute(Double pickupLatitude,Double pickupLongitude,Double destinationLatitude,Double destinationLongitude,
+            boolean standardArrival,java.time.Instant startedAt) { }
+    /** Trusted Dispatch read of the ordered endpoints and lifecycle times, for ride integrity only. */
+    public RideRoute rideRoute(UUID id) {return repository.rideRoute(id);}
+    /** Administrator decision or expiry of a held capture. Returns false for a repeated identical decision. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public boolean decideHeldPayment(UUID id,boolean capture,UUID actor,String note) {
+        var booking=repository.lockForDispatch(id).orElseThrow(this::missingDriverBooking);
+        if(booking.status()!=BookingStatus.COMPLETED) throw conflict("PAYMENT_NOT_HELD","This ride's payment is not held.");
+        return holds.decide(id,capture,actor,note);
+    }
+    public record CompletionContext(UUID bookingId,String status,java.time.Instant arrivedAt,java.time.Instant startedAt,java.time.Instant completedAt,boolean paymentHeld) { }
     public enum AbortReason { DRIVER_UNAVAILABLE, VEHICLE_BREAKDOWN, SAFETY_INCIDENT, OPERATIONAL_FAILURE, OTHER }
     public record AbortReceipt(UUID decision,java.time.Instant at,AbortReason reason) { }
     /** Same accepted-capacity lock boundary as completion. Dispatch writes the linked release.
