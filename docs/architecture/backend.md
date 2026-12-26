@@ -842,3 +842,15 @@ Bod, na ktorý sa od predchádzajúceho nedalo dostať, sa ako dôkaz nepočíta
   nie je potvrdené do 15 min či jeho operácia zlyhala). Zaseknuté loguje aj watcher ako `RIDE_HOLD_RELEASE_OVERDUE`.
 
 Pravidlá nechránia pred podvrhnutou (mock) GPS polohou.
+
+## Rezervácia zrušená alebo expirovaná u GoPay (V82)
+
+Dôkazom je iba autentifikované čítanie stavu platby (`CANCELED`/`TIMEOUTED`) pri autorizovanej, nezachytenej
+platbe bez nášho uvoľnenia. Notifikácia len naplánuje čítanie; živá rezervácia sa navyše overuje najviac raz za
+5 minút. Nedostupnosť, timeout, 429 a 5xx nie sú zrušenie. Fakt sa zapíše raz do `lost_reservation` a taký
+intent sa už nedá zachytiť (trigger), ani administrátorským rozhodnutím.
+
+- Nezačatá jazda (`SEARCHING`/`ASSIGNED`/`ARRIVED`): worker cez Dispatch uvoľní vodiča, objednávka je `CANCELLED`
+  s dôvodom `PAYMENT_RESERVATION_LOST`, receipt `VOIDED`. Nová rezervácia sa bez zákazníka nevytvorí; štart je zablokovaný.
+- Začatá alebo dokončená jazda: dokončí sa normálne, receipt je `RECONCILIATION_REQUIRED`, zárobok ostáva `REVIEW`
+  a panel ju má vo filtri „Dokončené bez platby“. Automatické opakované účtovanie ani kompenzácia vodiča neexistuje.

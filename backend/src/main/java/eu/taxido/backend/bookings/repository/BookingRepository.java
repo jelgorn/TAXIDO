@@ -251,6 +251,10 @@ public class BookingRepository {
         jdbc.update("INSERT INTO taxido.booking_transition_audit(id,booking_id,operation,previous_state,new_state,actor_account_id,occurred_at,actor_type,reason_code) "
                 +"VALUES (?,?,'CANCEL','SEARCHING','CANCELLED',?,?,'ADMIN','OPERATOR_CANCELLED')",UUID.randomUUID(),id,actor,Timestamp.from(now));
     }
+    public void unfundedCancelAudit(UUID id,Instant now) {
+        jdbc.update("INSERT INTO taxido.booking_transition_audit(id,booking_id,operation,previous_state,new_state,occurred_at,actor_type,reason_code) "
+                +"VALUES (?,?,'CANCEL','SEARCHING','CANCELLED',?,'SYSTEM','PAYMENT_RESERVATION_LOST')",UUID.randomUUID(),id,Timestamp.from(now));
+    }
     /** Written before the booking leaves its phase, so the receipt carries the attempt being ended. */
     public void releaseAudit(UUID id,String previous,UUID actor,String actorType,UUID driver,UUID reservation,Instant now,String reason) {
         jdbc.update("INSERT INTO taxido.booking_transition_audit(id,booking_id,operation,previous_state,new_state,actor_account_id,actor_driver_id,reservation_id,occurred_at,actor_type,reason_code) "

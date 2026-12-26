@@ -42,6 +42,7 @@ data class BookingVehicle(val id: UUID, val brand: String, val model: String, va
     override fun toString() = "BookingVehicle[redacted]"
 }
 data class BookingPayment(val mode: String, val status: String, val environment: String?, val reconciliation: String? = null,
+    val reservationLost: Boolean = false,
     /** Set when support decides the charge of a completed ride: PENDING, CHARGED or RELEASED. */
     val review: String? = null) {
     override fun toString() = "BookingPayment[redacted]"
@@ -152,7 +153,8 @@ object BookingJson {
             val review = receipt.present("review")?.let {
                 receipt.text("review").also { require(mode == "GOPAY" && it in setOf("PENDING", "CHARGED", "RELEASED")) }
             }
-            BookingPayment(mode, paymentStatus, environment, reconciliation, review)
+            BookingPayment(mode, paymentStatus, environment, reconciliation,
+                receipt["reservationLost"]?.takeUnless { it == JsonNull }?.jsonPrimitive?.booleanOrNull == true, review)
         }
         val geometry = root.present("routeGeometry")?.takeIf { status == BookingStatus.COMPLETED }?.jsonObject?.let {
             val provider = it.text("provider").also { tag -> require(tag.matches(Regex("[A-Za-z0-9_-]{1,64}"))) }

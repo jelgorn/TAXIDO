@@ -26,7 +26,7 @@ const remaining = (deadline: unknown, now = Date.now()) => {
 };
 const evidence = (row: Row) => `Nástup ${meters(row.pickupProximityMeters)} · cieľ ${meters(row.destinationProximityMeters)} · pohyb ${meters(row.movedMeters)}`;
 const message = (error: unknown) => error instanceof ApiError ? error.status === 429 ? rateLimitedText(error.retryAfterMs) : errors[error.code] ?? `Operácia zlyhala (${error.code}).` : "Operácia zlyhala.";
-const payment = (row: Row) => row.voidedAt ? "Uvoľnená" : Number(row.refundedCents) > 0 ? "Refundovaná" : row.capturedAt ? "Stiahnutá" : row.authorizedAt ? "Autorizovaná" : text(row.providerState);
+const payment = (row: Row) => row.reservationLostAt ? "Rezervácia zanikla u GoPay" : row.voidedAt ? "Uvoľnená" : Number(row.refundedCents) > 0 ? "Refundovaná" : row.capturedAt ? "Stiahnutá" : row.authorizedAt ? "Autorizovaná" : text(row.providerState);
 
 /** Reads through the same HttpOnly session as the rest of the web; one retry after the access token expired. */
 async function read(path: string, signal: AbortSignal) {

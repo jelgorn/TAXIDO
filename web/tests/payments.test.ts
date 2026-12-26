@@ -68,6 +68,15 @@ test('payment label combines the ride with the payment and never calls a hold a 
  }
 });
 
+test('a reservation GoPay ended is final, never shown as paid or still processing',()=>{
+ const real={...p,mode:'GOPAY',environment:'SANDBOX',status:'VOIDED',reservationLost:true};
+ const cancelled=paymentFrom(real,binding);
+ assert.match(paymentLabel(cancelled,'CANCELLED'),/zrušená platobnou bránou/);
+ assert.equal(paymentOpen(cancelled,'CANCELLED'),false);
+ const unpaid=paymentFrom({...real,status:'RECONCILIATION_REQUIRED',reconciliation:'REVIEW'},binding);
+ assert.match(paymentLabel(unpaid,'COMPLETED'),/neúspešná/);
+ assert.equal(paymentOpen(unpaid,'COMPLETED'),false);
+});
 test('a held charge is its own state and is never shown as paid',()=>{
  const held={...p,mode:'GOPAY',environment:'SANDBOX',status:'AUTHORIZED',reconciliation:'REVIEW',review:'PENDING'};
  const pending=paymentFrom(held,binding);

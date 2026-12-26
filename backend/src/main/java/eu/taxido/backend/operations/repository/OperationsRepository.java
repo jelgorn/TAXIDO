@@ -80,7 +80,7 @@ public class OperationsRepository {
             +"completed_at,aborted_at,search_deadline,assignment_attempt,replacement_pending,customer_id,customer_account_id,customer_name,customer_account_state,"
             +"'***'||right(customer_phone,3) AS customer_phone,driver_id,driver_account_id,driver_name,driver_approval,driver_online,"
             +"registration_number,driver_seen_at,provider_state,payment_disposition,payment_environment,authorized_at,captured_at,voided_at,"
-            +"refunded_cents,open_payment_operation,open_incidents";
+            +"refunded_cents,open_payment_operation,open_incidents,reservation_lost_at";
 
     public List<Map<String,Object>> rides(String status,String search,UUID searchId,int offset,int limit) {
         var sql=new StringBuilder("SELECT "+RIDE_COLUMNS+" FROM taxido.operations_ride WHERE true");
@@ -114,11 +114,16 @@ public class OperationsRepository {
             case "REFUNDED"->"refunded_cents>0";
             case "REVIEW"->"payment_disposition='REVIEW'";
             case "UNKNOWN"->"open_payment_operation LIKE '% UNKNOWN'";
+            case "LOST"->"reservation_lost_at IS NOT NULL";
+            case "CAPTURE_FAILED"->"open_payment_operation IN ('CAPTURE FAILED','CAPTURE REVIEW')";
+            case "RECOVERY"->"open_payment_operation ~ ' (READY|IN_FLIGHT|UNKNOWN|REVIEW)$'";
+            // A finished ride whose money did not arrive. Held rides are listed on their own.
+            case "UNPAID"->"status='COMPLETED' AND captured_at IS NULL AND NOT payment_held AND (reservation_lost_at IS NOT NULL OR payment_disposition='REVIEW')";
             case "UNRESOLVED"->FINANCIAL;
             default->"provider_state IS NOT NULL";
         };
         return rows("SELECT booking_id,status,gross_total,currency,created_at,provider_state,payment_disposition,payment_environment,authorized_at,"
-                +"captured_at,voided_at,refunded_cents,open_payment_operation FROM taxido.operations_ride WHERE "+where
+                +"captured_at,voided_at,refunded_cents,open_payment_operation,reservation_lost_at FROM taxido.operations_ride WHERE "+where
                 +" ORDER BY created_at DESC,booking_id OFFSET ? LIMIT ?",offset,limit);
     }
 

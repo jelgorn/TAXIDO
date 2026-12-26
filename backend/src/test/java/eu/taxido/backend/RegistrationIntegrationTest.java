@@ -496,7 +496,7 @@ class RegistrationIntegrationTest {
         try (var db = database("taxido_registration_upgrade")) {
             db.start();
             Flyway.configure().dataSource(db.getJdbcUrl(), "taxido_migration", MIGRATION_PASSWORD).defaultSchema("taxido")
-                    .createSchemas(false).target("81").load().migrate();
+                    .createSchemas(false).target("82").load().migrate();
             owner = new JdbcTemplate(new DriverManagerDataSource(db.getJdbcUrl(), "taxido_migration", MIGRATION_PASSWORD));
             UUID customer = old("verified@example.test", "ACTIVE", "CUSTOMER"), admin = old("admin@example.test", "ACTIVE", "ADMIN");
             UUID disabled = old("disabled@example.test", "DISABLED", "CUSTOMER");

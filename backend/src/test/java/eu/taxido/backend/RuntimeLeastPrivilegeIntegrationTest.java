@@ -73,7 +73,7 @@ class RuntimeLeastPrivilegeIntegrationTest {
         flyway=migration("20");assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);legacyAfter=legacy.data();
         assertThat(migration("57").migrate().migrationsExecuted).isEqualTo(37);
         var v57 = owner.queryForObject("SELECT checksum FROM taxido.flyway_schema_history WHERE version='57'", Integer.class);
-        flyway=migration(null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(24);codeSchema=true;
+        flyway=migration(null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(25);codeSchema=true;
         assertThat(owner.queryForObject("SELECT checksum FROM taxido.flyway_schema_history WHERE version='57'", Integer.class)).isEqualTo(v57);
         try(var c=DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword())) {
             sql(c,"CREATE ROLE taxido_test_provisioner LOGIN PASSWORD '"+PROVISION+"' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS IN ROLE taxido_admin_provisioner");
