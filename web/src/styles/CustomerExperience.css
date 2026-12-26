@@ -385,3 +385,9 @@
 
 .tax .ride-cancel-confirmation .btn:not(:disabled){background:var(--destructive);border-color:var(--destructive);color:var(--destructive-foreground)}
 .tax .ride-cancel-confirmation .btn:hover:not(:disabled),.tax .ride-cancel-confirmation .btn:active:not(:disabled){background:var(--destructive-hover);border-color:var(--destructive-hover)}
+.tax .ride-recovery{display:flex;flex-direction:column;gap:10px;margin:16px 0}
+.tax .ride-recovery-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.tax .ride-problem label{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.tax .ride-problem select,.tax .ride-problem textarea{font:inherit;padding:10px;border:1px solid var(--border,#d4d4d4);border-radius:8px;background:transparent;color:inherit}
+.tax .ride-problem textarea{min-height:88px;resize:vertical}
+.tax .ride-problem .ride-cancel-actions .btn:not(:disabled),.tax .ride-problem .ride-cancel-actions .btn:hover:not(:disabled){background:var(--primary);border-color:var(--primary);color:var(--primary-foreground)}

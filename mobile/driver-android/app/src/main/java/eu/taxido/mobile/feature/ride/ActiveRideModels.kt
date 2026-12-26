@@ -33,7 +33,7 @@ data class RideStop(val position: Int, val kind: String, val latitude: Double, v
 }
 data class ActiveRide(val bookingId: UUID, val status: RideStatus, val arrivedAt: Instant?, val startedAt: Instant?,
     val driverId: UUID, val vehicleId: UUID, val stops: List<RideStop>, val trip: RideTrip? = null,
-    val arrival: ArrivalCheck? = null) {
+    val arrival: ArrivalCheck? = null, val endRequested: Boolean = false) {
     fun summary() = ActiveBooking(bookingId, status.name, arrivedAt, startedAt, driverId, vehicleId)
     override fun toString() = "ActiveRide[bookingId=$bookingId,status=$status]"
 }
@@ -51,7 +51,12 @@ data class CompletionView(val bookingId: UUID, val status: String, val arrivedAt
 enum class AbortReason(val label: String) {
     DRIVER_UNAVAILABLE("Nemôžem pokračovať"),
     VEHICLE_BREAKDOWN("Porucha vozidla"),
-    SAFETY_INCIDENT("Bezpečnostný dôvod")
+    SAFETY_INCIDENT("Bezpečnostný dôvod"),
+    CUSTOMER_NO_SHOW("Zákazník sa nedostavil"),
+    PICKUP_UNREACHABLE("Nedostupné miesto vyzdvihnutia"),
+    OTHER("Iný dôvod");
+    /** Reasons about the pickup make no sense once the customer is on board. */
+    val beforeStartOnly get() = this == CUSTOMER_NO_SHOW || this == PICKUP_UNREACHABLE
 }
 data class AbortView(val bookingId: UUID, val driverId: UUID, val vehicleId: UUID,
     val reason: AbortReason, val abortedAt: Instant)

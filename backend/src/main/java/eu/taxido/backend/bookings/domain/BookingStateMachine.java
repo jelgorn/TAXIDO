@@ -6,6 +6,7 @@ public final class BookingStateMachine {
     public static boolean permits(BookingStatus from,BookingStatus to) {
         return from==BookingStatus.SEARCHING && (to==BookingStatus.CANCELLED || to==BookingStatus.EXPIRED || to==BookingStatus.ASSIGNED)
                 || from==BookingStatus.ASSIGNED && to==BookingStatus.ARRIVED
+                || (from==BookingStatus.ASSIGNED || from==BookingStatus.ARRIVED) && (to==BookingStatus.SEARCHING || to==BookingStatus.CANCELLED)
                 || from==BookingStatus.ARRIVED && to==BookingStatus.IN_PROGRESS
                 || from==BookingStatus.IN_PROGRESS && to==BookingStatus.COMPLETED
                 || (from==BookingStatus.ASSIGNED || from==BookingStatus.ARRIVED || from==BookingStatus.IN_PROGRESS) && to==BookingStatus.ABORTED;

@@ -20,6 +20,8 @@ export function TaxidoFrame({ children }: { children: React.ReactNode }) {
   // The web orders rides for customers only; driver accounts work in the Driver app.
   const driverOrdering = backendEnabled && !paymentLocked && (page === "ride" || page === "confirm")
     && !!authSession.identity?.roles.includes("DRIVER");
+  // The internal operations panel shares no navigation with the public site.
+  if (pathname.startsWith("/prevadzka")) return <>{children}</>;
   // The landing and sign-in screens bring their own shell.
   if (page === "home" || page === "auth") return <>{recoveryNotice}{children}</>;
   return (
