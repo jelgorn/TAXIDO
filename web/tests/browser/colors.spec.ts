@@ -232,6 +232,8 @@ for (const dark of [false, true]) {
       const box = el.getBoundingClientRect();
       return [box.x - node.getBoundingClientRect().x, box.y - node.getBoundingClientRect().y, box.width, box.height];
     })));
+    // The step heading takes focus once the page has hydrated; a card pressed earlier loses it again.
+    await expect(page.getByRole("heading", { name: "Vyberte si jazdu" })).toBeFocused();
     await page.evaluate(() => document.fonts.ready);
     for (const width of [320, 390, 430, 768, 1024, 1440, 1920]) {
       await page.setViewportSize({width,height:950});

@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 import { statusLabels } from "../../src/features/booking/booking-detail";
 import { devicePoint } from "../../src/features/route/geolocation";
@@ -34,10 +34,14 @@ export async function selectFixtureLocation(page: Page, label: string, latitude:
   }
 }
 
+// The server renders controls before React attaches their handlers; a click or key press that early is lost.
+export async function hydrated(element: Locator) {
+  await expect.poll(() => element.evaluate(node => Object.keys(node).some(key => key.startsWith("__reactProps")))).toBe(true);
+}
+
 export async function focusAddress(page: Page, field: "pickup" | "dest") {
   const box = page.locator(".address-field").nth(field === "pickup" ? 0 : 1);
-  // The server renders the field before React attaches its focus handler; focusing that early opens nothing.
-  await expect.poll(() => box.evaluate(element => Object.keys(element).some(key => key.startsWith("__reactProps")))).toBe(true);
+  await hydrated(box);
   await box.locator("input:visible, gmp-basic-place-autocomplete:visible, .place-detail[tabindex]:visible, .address-edit:visible").first().focus();
 }
 

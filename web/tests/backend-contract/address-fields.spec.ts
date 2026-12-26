@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { fixture } from "../fixtures/route";
-import { focusAddress, openRouteMap } from "../fixtures/route-ui";
+import { focusAddress, hydrated, openRouteMap } from "../fixtures/route-ui";
 
 test("address controls share a slot and map is in the top layer", async ({ page }) => {
   const state = await fixture(page, true);
@@ -75,7 +75,9 @@ for (const policyBlocked of [false, true]) {
       if (blocked) Object.defineProperty(document, "featurePolicy", { value: { allowsFeature: () => false } });
     }, policyBlocked);
     await page.goto("/jazda");
-    await page.getByRole("button", { name: "Moja poloha – nástup" }).click();
+    const locate = page.getByRole("button", { name: "Moja poloha – nástup" });
+    await hydrated(locate);
+    await locate.click();
     await expect(page.locator(".point-feedback")).toContainText(policyBlocked
       ? "Prístup k polohe ste nepovolili" : "Poloha zariadenia nie je dostupná");
     await expect(page.getByRole("button", { name: "Nástup na mape" })).toBeVisible();
