@@ -6,7 +6,11 @@ import { decodePolyline } from "../../features/route/polyline.ts";
 import { categories, rideOptionsRequest, routePoint } from "./ride-options.ts";
 export const bookingStatuses = ["WAITING_PAYMENT", "SEARCHING", "ASSIGNED", "ARRIVED", "IN_PROGRESS", "COMPLETED", "CANCELLED", "EXPIRED", "ABORTED"] as const;
 export type BookingStatus = typeof bookingStatuses[number];
+export type Recovery = { replacementPending: boolean; releaseReason?: string; decisionDeadline?: string; driverUnreachable: boolean; endRequested: boolean; underReview: boolean };
+export const problemCategories = { SAFETY: "Bezpečnosť", ROUTE: "Trasa", DRIVER: "Vodič", VEHICLE: "Vozidlo", PAYMENT: "Platba", OTHER: "Iné" } as const;
+export type ProblemCategory = keyof typeof problemCategories;
 export type Booking = {
+  recovery?: Recovery;
   bookingId: string; customerId: string; quoteId: string; status: BookingStatus; createdAt: string;
   driver?: RideDriver; vehicle?: RideVehicle; rating?: number;
   routeGeometry?: { provider: string; encodedPolyline: string };
@@ -20,6 +24,14 @@ export const instant = (v: unknown): v is string => typeof v === "string" && /^\
 const invalid = () => new ApiError(502, "INVALID_BOOKING");
 const object = (v: unknown): Record<string, unknown> => { if (!v || typeof v !== "object" || Array.isArray(v)) throw invalid(); return v as Record<string, unknown>; };
 const money = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= Number.MAX_SAFE_INTEGER / 100 && Number(v.toFixed(2)) === v;
+function recoveryFrom(value: unknown): Recovery {
+  const r = object(value);
+  if ([r.replacementPending, r.driverUnreachable, r.endRequested, r.underReview].some(flag => typeof flag !== "boolean")
+    || r.releaseReason !== undefined && (typeof r.releaseReason !== "string" || !/^[A-Z_]{1,40}$/.test(r.releaseReason))
+    || r.decisionDeadline !== undefined && !instant(r.decisionDeadline)) throw invalid();
+  return { replacementPending: r.replacementPending as boolean, driverUnreachable: r.driverUnreachable as boolean, endRequested: r.endRequested as boolean, underReview: r.underReview as boolean,
+    ...(r.releaseReason === undefined ? {} : { releaseReason: r.releaseReason }), ...(r.decisionDeadline === undefined ? {} : { decisionDeadline: r.decisionDeadline }) };
+}
 export function bookingFrom(value: unknown): Booking {
   try {
     const d = object(value), p = object(d.price), contact = object(d.contact);
@@ -67,7 +79,7 @@ export function bookingFrom(value: unknown): Booking {
       decodePolyline(geometry.encodedPolyline);
       routeGeometry = { provider: geometry.provider, encodedPolyline: geometry.encodedPolyline };
     }
-    return { bookingId: d.bookingId, customerId: d.customerId, quoteId: d.quoteId, status: d.status as BookingStatus, createdAt: d.createdAt, ...times, ...(routeGeometry ? {routeGeometry} : {}), ...rideDetailsFrom(d,d.bookingId,p.vehicleCategory as string,d.status as string),
+    return { bookingId: d.bookingId, customerId: d.customerId, quoteId: d.quoteId, status: d.status as BookingStatus, createdAt: d.createdAt, ...times, ...(routeGeometry ? {routeGeometry} : {}), ...(d.recovery === undefined ? {} : {recovery: recoveryFrom(d.recovery)}), ...rideDetailsFrom(d,d.bookingId,p.vehicleCategory as string,d.status as string),
       price: { tariffVersionId: p.tariffVersionId, vehicleCategory: p.vehicleCategory as Booking["price"]["vehicleCategory"], currency: "EUR", netTotal: p.netTotal, vatTotal: p.vatTotal, grossTotal: p.grossTotal }, stops: stops as Booking["stops"] };
   } catch { throw invalid(); }
 }
@@ -101,8 +113,14 @@ export async function rateBooking(id: string,stars: number,accountId: string,cur
   await spring.ownedMutation(`/api/v1/bookings/${id}/rating`,{stars},200,"POST",accountId,current,signal);
 }
 export const quotePrice = (q: PriceQuote): Booking["price"] => ({ tariffVersionId: q.tariff.id, vehicleCategory: q.tariff.vehicleCategory, currency: q.currency, ...q.breakdown });
+/** Customer self-service while a ride is stuck or being cut short. A lost response is reconciled by reading, never replayed. */
+export async function rideCommand(id: string, action: "replacement" | "end-request" | "problem", body: { category?: ProblemCategory; note?: string }, accountId: string, current: () => boolean, signal: AbortSignal) {
+  if (!uuid(id)) throw invalid();
+  await spring.ownedMutation(`/api/v1/bookings/${id}/${action}`, body, 200, "POST", accountId, current, signal);
+}
 export const bookingApi = {
   rate: rateBooking,
+  command: rideCommand,
   cancel: async (id: string, accountId: string, current: () => boolean, signal: AbortSignal) => {
     if (!uuid(id)) throw invalid();
     const response = await spring.ownedMutation(`/api/v1/bookings/${id}/cancel`, {}, 200, "POST", accountId, current, signal);

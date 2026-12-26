@@ -35,7 +35,9 @@ test("cancel requires confirmation and uses GET not receipt; conflict returns cu
   let assigned=false,posts=0;
   const s=await setup(t,{detail:async()=>bookingFrom({...bookingFixture(),status:assigned?"ASSIGNED":"SEARCHING"}),cancel:async()=>{posts++;assigned=true;throw new ApiError(409,"BOOKING_STATE_CONFLICT");}});
   await s.flow.cancel();assert.equal(posts,0);s.flow.confirmCancel();await s.flow.cancel();
-  assert.equal(posts,1);assert.equal(s.flow.snapshot().booking?.status,"ASSIGNED");s.flow.confirmCancel();await s.flow.cancel();assert.equal(posts,1);
+  assert.equal(posts,1);assert.equal(s.flow.snapshot().booking?.status,"ASSIGNED");
+  // An assigned ride is cancellable too: a second, explicitly confirmed request is allowed.
+  s.flow.confirmCancel();await s.flow.cancel();assert.equal(posts,2);
 });
 test("an unchanged detail keeps confirmation open until an authoritative status change",async t=>{
   let status: "SEARCHING" | "ASSIGNED" = "SEARCHING";
@@ -139,4 +141,11 @@ test("rating guards searching/legacy rides and erases a late old-owner result",a
  let resolve!:()=>void;const pending=new Promise<void>(r=>{resolve=r;});
  const s=await setup(t,{detail:async()=>ratedFixture(),rate:async()=>{posts++;await pending;}});
  const flight=s.flow.rate(4);await s.owner.logout();resolve();await flight;assert.equal(s.flow.snapshot().booking,null);assert.equal(s.flow.snapshot().ratingState,"idle");assert.equal(posts,1);
+});
+test("a driver-assigned ride can be cancelled by the customer",async t=>{
+  const s = await setup(t,{detail:async()=>bookingFrom({...bookingFixture(),status:"ASSIGNED"})});
+  s.flow.confirmCancel();
+  assert.equal(s.flow.snapshot().confirming,true);
+  await s.flow.cancel();
+  assert.equal(s.posts(),1);
 });

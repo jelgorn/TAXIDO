@@ -246,7 +246,7 @@ class BookingReceiptIntegrityIntegrationTest {
     @Test void v51PreservesStoredReceiptsAndFinancialFacts() throws Exception {
         withCopy("28","DEMO_AUTHORIZED",(url,old)->{
             var v50=migration(url,"50");
-            assertThat(v50.migrate().migrationsExecuted).isEqualTo(22);
+            assertThat(v50.migrate().migrationsExecuted).isEqualTo(23);
             assertThat(v50.info().current().getVersion().toString()).isEqualTo("50");
             String legacyReceipt="""
                     INSERT INTO taxido.booking_creation_idempotency(owner_account_id,operation,key_hash,request_hash,booking_id,created_at,response_snapshot)
