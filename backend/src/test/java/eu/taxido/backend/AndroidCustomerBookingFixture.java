@@ -33,7 +33,7 @@ final class AndroidCustomerBookingFixture {
                 "--taxido.pricing.quote-ttl=PT10M", "--taxido.test.gopay.fixture=false",
                 "--taxido.pricing.public.enabled=true")) {
             require("taxido_app".equals(env.app.getEnvironment().getProperty("spring.datasource.username")));
-            require(env.sql.queryForObject("SELECT count(*) FROM taxido.flyway_schema_history WHERE success AND type='SQL'", Integer.class) == 79);
+            require(env.sql.queryForObject("SELECT count(*) FROM taxido.flyway_schema_history WHERE success AND type='SQL'", Integer.class) == 80);
             String email = "i25-a-" + env.suffix + "@example.test", other = "i25-b-" + env.suffix + "@example.test";
             for (String value : List.of(email, other)) {
                 var client = env.client(); UUID account = client.register(value);

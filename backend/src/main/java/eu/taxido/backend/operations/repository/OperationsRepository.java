@@ -44,12 +44,43 @@ public class OperationsRepository {
     }
     private static Instant time(ResultSet r,String column) throws SQLException {var t=r.getTimestamp(column);return t==null?null:t.toInstant();}
 
+    /** A hold nobody released in time: the payment worker is not running, or the release did not go through. */
+    private static final String STUCK_HOLD = "(h.decision IS NULL AND h.review_deadline<now()-interval '5 minutes')"
+            +" OR (h.decision='RELEASE' AND r.authorized_at IS NOT NULL AND r.captured_at IS NULL AND r.voided_at IS NULL"
+            +" AND (h.decided_at<now()-interval '15 minutes' OR coalesce(r.open_payment_operation,'') ~ ' (UNKNOWN|REVIEW|FAILED)$'))";
+    private static final String HOLDS = " FROM taxido.payment_hold h JOIN taxido.operations_ride r ON r.booking_id=h.booking_id ";
+
+    public int stuckHolds() {return jdbc.queryForObject("SELECT count(*)"+HOLDS+"WHERE "+STUCK_HOLD,Integer.class);}
+
+    private static final String HOLD_SELECT = "SELECT h.booking_id,h.reason,h.held_at,h.review_deadline,h.decision,h.decided_at,h.note,"
+            +"(SELECT a.email_normalized FROM taxido.identity_account a WHERE a.id=h.decided_by) AS decided_by,"
+            +"r.status,r.gross_total,r.currency,r.provider_state,r.authorized_at,r.captured_at,r.voided_at,r.open_payment_operation,"
+            +"r.payment_environment,r.started_at,r.completed_at,"
+            +"EXISTS (SELECT 1 FROM taxido.booking_transition_audit a WHERE a.booking_id=h.booking_id AND a.operation='ARRIVE'"
+            +" AND a.arrival_mode='STANDARD' AND a.attempt=r.assignment_attempt) AS standard_arrival,"
+            +"EXISTS (SELECT 1 FROM taxido.ride_incident i WHERE i.booking_id=h.booking_id AND i.kind='CUSTOMER_END_REQUESTED') AS end_requested,"
+            +"e.pickup_proximity_meters,e.destination_proximity_meters,e.moved_meters,e.observed_after_start_at,"
+            +"("+STUCK_HOLD+") AS stuck"+HOLDS+"LEFT JOIN taxido.ride_evidence e ON e.booking_id=h.booking_id ";
+
+    /** Open holds come by the nearest automatic release, decided ones by the newest decision. */
+    public List<Map<String,Object>> holds(String state,int offset,int limit) {
+        String where=switch(state) {
+            case "OPEN"->"WHERE h.decision IS NULL ORDER BY h.review_deadline";
+            case "DECIDED"->"WHERE h.decision IS NOT NULL ORDER BY h.decided_at DESC";
+            default->"ORDER BY h.held_at DESC";
+        };
+        return rows(HOLD_SELECT+where+",h.booking_id OFFSET ? LIMIT ?",offset,limit);
+    }
+    public List<Map<String,Object>> hold(UUID booking) {return rows(HOLD_SELECT+"WHERE h.booking_id=?",booking);}
+
     public Map<String,Object> overview() {
         return jdbc.queryForMap("SELECT count(*) FILTER (WHERE status IN ('ASSIGNED','ARRIVED','IN_PROGRESS')) AS \"activeRides\","
                 +"count(*) FILTER (WHERE status='SEARCHING') AS \"searching\","
                 +"(SELECT count(*) FROM taxido.ride_incident WHERE status<>'RESOLVED') AS \"openIncidents\","
                 +"(SELECT count(DISTINCT booking_id) FROM taxido.ride_incident WHERE status='REVIEW' OR (status='OPEN' AND kind='MANUAL_REVIEW')) AS \"ridesForReview\","
-                +"count(*) FILTER (WHERE "+FINANCIAL+") AS \"unresolvedPayments\" FROM taxido.operations_ride");
+                +"count(*) FILTER (WHERE "+FINANCIAL+") AS \"unresolvedPayments\","
+                +"(SELECT count(*) FROM taxido.payment_hold WHERE decision IS NULL) AS \"heldPayments\","
+                +"(SELECT count(*)"+HOLDS+"WHERE "+STUCK_HOLD+") AS \"stuckHolds\" FROM taxido.operations_ride");
     }
 
     private static final String RIDE_COLUMNS = "booking_id,status,vehicle_category,gross_total,currency,created_at,assigned_at,arrived_at,started_at,"

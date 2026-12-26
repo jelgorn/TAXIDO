@@ -32,6 +32,8 @@ public class RideWatch {
     }
     public void scan() {
         var now=clock.instant().truncatedTo(ChronoUnit.MICROS);
+        int stuck=repository.stuckHolds();
+        if(stuck>0) LOG.warn("RIDE_HOLD_RELEASE_OVERDUE count={}",stuck);
         for(var release:repository.unreportedSafetyReleases(now.minus(Duration.ofDays(1))))
             repository.open((UUID)release[0],(int)release[1],"DRIVER_SAFETY","DRIVER",null,now);
         // ponytail: one unpaged pass over at most 1000 watched rides; page it if the fleet outgrows that.

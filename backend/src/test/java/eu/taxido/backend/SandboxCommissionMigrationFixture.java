@@ -75,7 +75,7 @@ final class SandboxCommissionMigrationFixture {
         String oldArrival=arrivalReceipt(env.sql,booking);
         assertThat(oldArrival).isNotNull().isEqualTo(arrivalReceipt(target,booking));
         var latest=flyway.target("latest").load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(20);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(21);
         latest.validate();
         assertThat(fingerprint(target,booking)).isEqualTo(before);
         assertThat(arrivalReceipt(target,booking)).isEqualTo(oldArrival);

@@ -78,9 +78,9 @@ class BackendDemoIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         var flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)
                 .defaultSchema("taxido").schemas("taxido").createSchemas(false).cleanDisabled(true).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(79);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(80);
         flyway.validate();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("80");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("81");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username",()->"taxido_app");

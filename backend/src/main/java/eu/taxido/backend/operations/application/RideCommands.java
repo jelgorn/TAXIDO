@@ -8,6 +8,7 @@ public interface RideCommands {
     void cancel(UUID bookingId,String expectedStatus);
     void releaseAssignment(UUID bookingId,String expectedStatus);
     void resumeSearch(UUID bookingId);
+    void decideHeldPayment(UUID bookingId,boolean capture,String note);
     void endStuckRide(UUID bookingId,String expectedStatus,String reason,String note,String idempotencyKey);
     /** Returns false when the ride changed in the meantime. */
     boolean releaseUnreachableDriver(UUID bookingId,boolean suspended,BooleanSupplier stillTrue);
