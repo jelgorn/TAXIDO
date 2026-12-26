@@ -1,5 +1,6 @@
 package eu.taxido.mobile
 
+import eu.taxido.mobile.core.navigation.google.repeatsLostPosition
 import eu.taxido.mobile.core.navigation.google.PositionAge
 import eu.taxido.mobile.core.navigation.google.glideMillis
 import eu.taxido.mobile.core.navigation.google.heading
@@ -94,5 +95,12 @@ class DriverPositionTest {
         assertEquals(PositionAge.STALE, age(15))
         assertEquals(PositionAge.STALE, age(119))
         assertEquals(PositionAge.LOST, age(120))
+    }
+
+    @Test fun aRepeatedPositionWithoutGpsDoesNotStayYoung() {
+        assertTrue(repeatsLostPosition(true, 0f, true, 0f))
+        assertFalse(repeatsLostPosition(false, 0f, true, 0f))
+        assertFalse(repeatsLostPosition(true, 20f, true, 0f))
+        assertFalse(repeatsLostPosition(true, 0f, true, 8f))
     }
 }

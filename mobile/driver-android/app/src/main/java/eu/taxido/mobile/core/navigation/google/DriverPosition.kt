@@ -17,6 +17,7 @@ import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.Marker
 import com.google.android.gms.maps.model.MarkerOptions
+import com.google.android.libraries.navigation.GpsAvailabilityChangeEvent
 import com.google.android.libraries.navigation.RoadSnappedLocationProvider
 import eu.taxido.mobile.R
 
@@ -61,6 +62,13 @@ internal fun turned(from: Float, to: Float, fraction: Float): Float {
     return ((from + shortest * fraction) % 360f + 360f) % 360f
 }
 
+/**
+ * Without GPS the SDK keeps repeating the last road position with a new timestamp. Such a repeat is not news and must
+ * not keep the position young. A position that still moves (the SDK estimating through a tunnel) is taken.
+ */
+internal fun repeatsLostPosition(gpsLost: Boolean, movedMeters: Float, hasSpeed: Boolean, speedMetersPerSecond: Float): Boolean =
+    gpsLost && movedMeters < 1f && (!hasSpeed || speedMetersPerSecond < 1f)
+
 internal enum class PositionAge { CURRENT, STALE, LOST }
 
 /** A driving car is somewhere else after a few seconds; after two minutes the place says nothing about it. */
@@ -82,10 +90,15 @@ internal class DriverPosition(
     private val roads: RoadSnappedLocationProvider? = null,
     private val vehicleShown: (Boolean) -> Unit = {},
 ) : LocationListener {
-    private val roadListener = object : RoadSnappedLocationProvider.LocationListener {
+    private val roadListener = object : RoadSnappedLocationProvider.GpsAvailabilityEnhancedLocationListener {
         override fun onLocationChanged(location: Location) {
             if (Looper.myLooper() == Looper.getMainLooper()) this@DriverPosition.onLocationChanged(location)
             else main.post { if (listening) this@DriverPosition.onLocationChanged(location) }
+        }
+
+        override fun onGpsAvailabilityChange(event: GpsAvailabilityChangeEvent) {
+            val lost = event.isGpsLost
+            main.post { gpsLost = lost }
         }
     }
     private val manager = activity.getSystemService(LocationManager::class.java)
@@ -103,6 +116,7 @@ internal class DriverPosition(
     private var follow = true
     private var cameraAt: Location? = null
     private var listening = false
+    private var gpsLost = false
 
     fun attach(map: GoogleMap) {
         this.map = map
@@ -157,6 +171,7 @@ internal class DriverPosition(
         // A coarse network fix must not pull the marker away from a recent satellite fix.
         if (location.provider == LocationManager.NETWORK_PROVIDER && previous?.provider == LocationManager.GPS_PROVIDER &&
             location.elapsedRealtimeNanos - previous.elapsedRealtimeNanos < 10_000_000_000L) return
+        if (previous != null && repeatsLostPosition(gpsLost, previous.distanceTo(location), location.hasSpeed(), location.speed)) return
         latest = location
         if (previous != null) {
             val moved = previous.distanceTo(location)
