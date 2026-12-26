@@ -67,3 +67,17 @@ test('payment label combines the ride with the payment and never calls a hold a 
   assert.equal(paymentOpen(payment(status,extra),ride),open);
  }
 });
+
+test('a held charge is its own state and is never shown as paid',()=>{
+ const held={...p,mode:'GOPAY',environment:'SANDBOX',status:'AUTHORIZED',reconciliation:'REVIEW',review:'PENDING'};
+ const pending=paymentFrom(held,binding);
+ assert.equal(pending.review,'PENDING');
+ for(const status of ['COMPLETED','ABORTED'])assert.equal(paymentLabel(pending,status),'Platbu preveruje podpora. Zatiaľ nie je zaplatená.');
+ const released=paymentFrom({...held,reconciliation:undefined,status:'VOIDED',review:'RELEASED'},binding);
+ assert.match(paymentLabel(released,'COMPLETED'),/neplatíte/);
+ const charged=paymentFrom({...held,reconciliation:undefined,status:'CAPTURED',settledAt:b.createdAt,review:'CHARGED'},binding);
+ assert.equal(paymentLabel(charged,'COMPLETED'),'Platba úspešná po preverení jazdy.');
+ // Decided but not yet confirmed by the provider: still not paid.
+ assert.equal(paymentLabel(paymentFrom({...held,reconciliation:undefined,review:'CHARGED'},binding),'COMPLETED'),'Spracovávame platbu po jazde.');
+ for(const patch of [{review:'PAID'},{mode:'DEMO',environment:null,status:'DEMO_AUTHORIZED',reconciliation:undefined}])assert.throws(()=>paymentFrom({...held,...patch},binding));
+});

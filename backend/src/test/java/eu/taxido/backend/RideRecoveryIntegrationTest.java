@@ -240,6 +240,84 @@ class RideRecoveryIntegrationTest {
         assertThat(incidents(id)).isEmpty();
     }
 
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void anEarlyEndedRideIsHeldUntilSupportDecidesExactlyOnce(boolean capture) throws Exception {
+        UUID id=endedEarly();
+        assertThat(env.sql.queryForObject("SELECT reason FROM taxido.payment_hold WHERE booking_id=?",String.class,id)).isEqualTo("EARLY_END_REQUESTED");
+        worker().runBatch();worker().runBatch();
+        assertThat(operations(id,"CAPTURE")+operations(id,"VOID")).isZero();
+        assertThat(count(id,"sandbox_driver_earning")).isZero();
+        var pending=customer.call("GET","/bookings/"+id+"/payment",null,200);
+        assertThat(pending.get("review").asString()).isEqualTo("PENDING");
+        assertThat(pending.get("status").asString()).isEqualTo("AUTHORIZED");
+        assertThat(driver.client().call("GET","/drivers/me/bookings/history/"+id,null,200).get("payment").get("review").asString()).isEqualTo("PENDING");
+
+        env.client().call("GET","/admin/operations/holds",null,401);
+        customer.call("GET","/admin/operations/holds",null,403);
+        driver.client().call("GET","/admin/operations/holds",null,403);
+        admin.call("GET","/admin/operations/holds?state=BOGUS",null,400);
+        var row=row(admin.call("GET","/admin/operations/holds",null,200),id);
+        assertThat(row.get("reason").asString()).isEqualTo("EARLY_END_REQUESTED");
+        assertThat(row.get("endRequested").asBoolean()).isTrue();
+        assertThat(row.get("providerState").asString()).isNotBlank();
+        assertThat(row.has("reviewDeadline")).isTrue();
+        assertThat(row.get("destinationProximityMeters").asDouble()).isGreaterThan(500);
+        assertThat(row.get("stuck").asBoolean()).isFalse();
+        assertThat(admin.call("GET","/admin/operations/overview",null,200).get("heldPayments").asInt()).isPositive();
+
+        String target="/admin/operations/rides/"+id+"/actions",key=UUID.randomUUID().toString();
+        String action=capture?"CAPTURE_HELD":"RELEASE_HELD",opposite=capture?"RELEASE_HELD":"CAPTURE_HELD";
+        var decision=Map.of("action",action,"reason","Synthetic support decision");
+        customer.call("POST",target,decision,403,key);
+        driver.client().call("POST",target,decision,403,key);
+        admin.call("POST",target,Map.of("action",action,"reason"," "),400,key);
+        admin.call("POST",target,decision,200,key);
+        assertThat(admin.call("POST",target,decision,200,key).get("replayed").asBoolean()).isTrue();
+        assertThat(admin.call("POST",target,Map.of("action",opposite,"reason","Changed my mind"),409,UUID.randomUUID().toString())
+                .get("code").asString()).isEqualTo("PAYMENT_HOLD_DECIDED");
+        worker().runBatch();worker().runBatch();
+        assertThat(payment(id)).isEqualTo(capture?"CAPTURED":"VOIDED");
+        assertThat(operations(id,"CAPTURE")).isEqualTo(capture?1:0);
+        assertThat(operations(id,"VOID")).isEqualTo(capture?0:1);
+        assertThat(count(id,"sandbox_driver_earning")).isEqualTo(capture?1:0);
+        assertThat(customer.call("GET","/bookings/"+id+"/payment",null,200).get("review").asString()).isEqualTo(capture?"CHARGED":"RELEASED");
+        var decided=row(admin.call("GET","/admin/operations/holds?state=DECIDED",null,200),id);
+        assertThat(decided.get("decidedBy").asString()).isEqualTo(env.adminEmail);
+        assertThat(decided.get("note").asString()).isEqualTo("Synthetic support decision");
+        assertThat(admin.call("GET","/admin/operations/rides/"+id,null,200).get("audit").size()).isEqualTo(2);
+    }
+
+    @Test void oppositeSupportDecisionsCannotBothWin() throws Exception {
+        UUID id=endedEarly();
+        var other=env.client();other.login(env.adminEmail);
+        String target="/admin/operations/rides/"+id+"/actions";
+        var codes=race(()->admin.send("POST",target,Map.of("action","CAPTURE_HELD","reason","Synthetic charge"),UUID.randomUUID().toString(),false),
+                ()->other.send("POST",target,Map.of("action","RELEASE_HELD","reason","Synthetic release"),UUID.randomUUID().toString(),false));
+        assertThat(codes).containsExactlyInAnyOrder(200,409);
+        assertThat(operations(id,"CAPTURE")+operations(id,"VOID")).isOne();
+        assertThat(count(id,"sandbox_driver_earning")).isEqualTo(operations(id,"CAPTURE"));
+    }
+
+    @ParameterizedTest @ValueSource(strings={"CAPTURE_HELD","RELEASE_HELD"})
+    void anExpiredHoldRacingItsAutomaticReleaseIsNeverCharged(String action) throws Exception {
+        UUID id=endedEarly();
+        env.sql.update("UPDATE taxido.payment_hold SET held_at=now()-interval '2 days',review_deadline=now()-interval '1 hour' WHERE booking_id=?",id);
+        assertThat(row(admin.call("GET","/admin/operations/holds",null,200),id).get("stuck").asBoolean()).isTrue();
+        assertThat(admin.call("GET","/admin/operations/overview",null,200).get("stuckHolds").asInt()).isPositive();
+        try(var pool=Executors.newVirtualThreadPerTaskExecutor()) {
+            var released=pool.submit(()->{worker().runBatch();return null;});
+            var decided=pool.submit(()->admin.send("POST","/admin/operations/rides/"+id+"/actions",
+                    Map.of("action",action,"reason","Synthetic late decision"),UUID.randomUUID().toString(),false));
+            released.get(25,TimeUnit.SECONDS);
+            assertThat(decided.get(25,TimeUnit.SECONDS).statusCode()).isIn(action.equals("CAPTURE_HELD")?new Integer[]{409}:new Integer[]{200});
+        }
+        worker().runBatch();worker().runBatch();
+        assertThat(operations(id,"CAPTURE")).isZero();
+        assertThat(operations(id,"VOID")).isOne();
+        assertThat(payment(id)).isEqualTo("VOIDED");
+        assertThat(count(id,"sandbox_driver_earning")).isZero();
+    }
+
     @Test void operationsAreForAdministratorsOnlyAndEveryActionIsAudited() throws Exception {
         UUID id=booking();assign(id,driver);
         env.client().call("GET","/admin/operations/overview",null,401);
@@ -309,6 +387,23 @@ class RideRecoveryIntegrationTest {
         driver.client().call("POST",path(id)+"/start",null,200);
         RideDriveFixture.toDestination(env.sql,id);
         return id;
+    }
+    /** Started, asked to end early and completed half way: moved, but not where the ride was ordered to. */
+    private UUID endedEarly() throws Exception {
+        UUID id=booking();assign(id,driver);
+        RideDriveFixture.toPickup(env.sql,id);
+        driver.client().call("POST",path(id)+"/arrive",ArrivalFixture.MANUAL,200);
+        driver.client().call("POST",path(id)+"/start",null,200);
+        assertThat(env.sql.update("UPDATE taxido.driver_current_location SET latitude=48.1734,longitude=17.1734,"
+                +"observed_at=(SELECT started_at+interval '1 millisecond' FROM taxido.booking WHERE id=?),"
+                +"received_at=(SELECT started_at+interval '1 millisecond' FROM taxido.booking WHERE id=?) WHERE driver_id=?",id,id,driver.id())).isOne();
+        customer.call("POST","/bookings/"+id+"/end-request",null,200);
+        driver.client().call("POST",path(id)+"/complete",null,200);
+        return id;
+    }
+    private static JsonNode row(JsonNode rows,UUID id) {
+        for(var row:rows) if(row.get("bookingId").asString().equals(id.toString())) return row;
+        throw new AssertionError("Hold not listed");
     }
     private Driver driver() throws Exception {
         var client=env.client();String key=UUID.randomUUID().toString().substring(0,8);

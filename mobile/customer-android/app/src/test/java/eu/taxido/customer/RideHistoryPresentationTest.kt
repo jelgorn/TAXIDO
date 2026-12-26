@@ -10,7 +10,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RideHistoryPresentationTest {
-    private fun cardRide(status: String = "COMPLETED", paymentStatus: String, mode: String = "GOPAY", reconciliation: String? = null): BookingView {
+    private fun cardRide(status: String = "COMPLETED", paymentStatus: String, mode: String = "GOPAY", reconciliation: String? = null, review: String? = null): BookingView {
         val base = Json.parseToJsonElement(customerDetailBody(status)).jsonObject
         val payment = buildJsonObject {
             put("bookingId", base.getValue("bookingId")); put("amount", JsonPrimitive("2.46".toBigDecimal())); put("currency", "EUR")
@@ -18,10 +18,25 @@ class RideHistoryPresentationTest {
             if (mode == "GOPAY") put("environment", "SANDBOX")
             if (paymentStatus in setOf("CAPTURED")) { put("authorizedAt", "2026-10-29T12:02:00Z"); put("settledAt", "2026-10-29T12:04:00Z") }
             if (reconciliation != null) put("reconciliation", reconciliation)
+            if (review != null) put("review", review)
         }
         return BookingJson.view(JsonObject(base + mapOf("payment" to payment)).toString())
     }
     private fun kind(ride: BookingView, fresh: Boolean = true) = ride.paymentResult(fresh).kind
+
+    @Test fun aHeldChargeIsItsOwnStateAndTheDecisionIsShownInHistory() {
+        val held = cardRide(paymentStatus = "AUTHORIZED", reconciliation = "REVIEW", review = "PENDING")
+        assertEquals(PaymentResultKind.HELD, kind(held))
+        assertTrue(held.paymentResult(true).body.contains("nebola zaplatená"))
+        assertEquals(PaymentResultKind.HELD, kind(cardRide(status = "ABORTED", paymentStatus = "AUTHORIZED", review = "PENDING")))
+        assertEquals(PaymentResultKind.PROCESSING, kind(cardRide(paymentStatus = "AUTHORIZED", review = "CHARGED")))
+        val charged = cardRide(paymentStatus = "CAPTURED", review = "CHARGED").paymentResult(true)
+        assertEquals(PaymentResultKind.PAID, charged.kind)
+        assertTrue(charged.body.startsWith("Po preverení"))
+        val released = cardRide(paymentStatus = "VOIDED", review = "RELEASED").paymentResult(true)
+        assertEquals(PaymentResultKind.VOIDED, released.kind)
+        assertTrue(released.body.contains("neplatíte"))
+    }
 
     @Test fun paidByCardAppearsOnlyForConfirmedCaptureOnACompletedFreshRide() {
         val captured = cardRide(paymentStatus = "CAPTURED")

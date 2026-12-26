@@ -573,7 +573,8 @@ class BookingFulfillmentIntegrationTest {
         assertThat(historical.propertyNames()).containsExactlyInAnyOrder("ride","vehicle","payment");
         assertThat(historical.get("vehicle").propertyNames()).containsExactlyInAnyOrder("vehicleId","brand","model",
                 "color","registrationNumber","category");
-        assertThat(historical.get("payment").propertyNames()).containsExactlyInAnyOrder("status","mode","environment","reconciliation");
+        assertThat(historical.get("payment").propertyNames()).containsExactlyInAnyOrder("status","mode","environment","reconciliation","review");
+        assertThat(historical.get("payment").get("review").asString()).as("nothing was driven, so support decides").isEqualTo("PENDING");
         assertHistoryRideShape(historical.get("ride"));
         assertThat(historical.get("ride").get("status").asString()).isEqualTo("COMPLETED");
         assertThat(historical.get("payment").get("status").asString()).isEqualTo("AUTHORIZED");

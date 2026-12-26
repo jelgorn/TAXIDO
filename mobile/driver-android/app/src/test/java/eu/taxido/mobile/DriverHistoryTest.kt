@@ -3,6 +3,7 @@ package eu.taxido.mobile
 import eu.taxido.mobile.core.network.AuthException
 import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.core.network.MobileHttpApi
+import eu.taxido.mobile.core.network.parseContractObject
 import eu.taxido.mobile.feature.driver.*
 import eu.taxido.mobile.feature.earnings.CompletionFinance
 import eu.taxido.mobile.feature.earnings.observeCompletionFinance
@@ -388,5 +389,14 @@ class DriverHistoryTest {
         assertEquals(first, owner.state.value.detail?.ride?.bookingId)
         owner.closeDetail()
         assertEquals(first, owner.state.value.page?.items?.single()?.bookingId)
+    }
+
+    @Test fun aHeldRideSaysSoAndPromisesNoEarning() {
+        fun read(status: String, review: String) = DriverHistoryJson.payment(parseContractObject(
+            """{"status":"$status","mode":"GOPAY","environment":"SANDBOX","reconciliation":null,"review":"$review"}"""))
+        assertEquals("Platbu preveruje podpora · zatiaľ nezaplatená", paymentLabel(read("AUTHORIZED", "PENDING")))
+        assertEquals("Po preverení uvoľnená · za jazdu nie je zárobok", paymentLabel(read("VOIDED", "RELEASED")))
+        assertEquals("Úhrada potvrdená", paymentLabel(read("CAPTURED", "CHARGED")))
+        assertThrows(IllegalArgumentException::class.java) { read("AUTHORIZED", "PAID") }
     }
 }
