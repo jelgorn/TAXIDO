@@ -24,14 +24,12 @@ class RideOptionsClientTest {
     private val request = RideOptionsRequest(ridePickup, rideDropoff)
     private fun failed(result: RideOptionsResult) = (result as RideOptionsResult.Failed)
 
-    @Test fun oneCallReturnsFourEstimatesAndStampsArrivalTime() = runTest {
+    @Test fun oneCallReturnsFourEstimates() = runTest {
         val transport = FakeTransport { rideOptionsBody() }
-        val client = RideOptionsClient(transport, now = { rideNow.plusSeconds(2) })
+        val client = RideOptionsClient(transport)
         val loaded = client.estimate(request) as RideOptionsResult.Loaded
         assertEquals(1, transport.bodies.size)
         assertEquals(4, loaded.snapshot.estimate.options.size)
-        assertEquals(rideNow.plusSeconds(2), loaded.snapshot.receivedAt)
-        assertEquals(rideNow.plusSeconds(90), loaded.snapshot.validUntil)
         assertEquals(request.json(), transport.bodies.single())
     }
 

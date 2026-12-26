@@ -189,7 +189,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             return
         }
         if (!value) {
-            navigation?.stop()
+            navigation?.suspend()
             if (mutable.value.busy && coordinator.ownsForeground(this)) coordinator.invalidate()
         }
         val configureShift = value || coordinator.ownsForeground(this)
@@ -352,8 +352,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             configureLocation()
         } catch (error: AuthException) {
             current(expected)
-            if (error.failure.deniedRead) coordinator.reject(error.failure)
-            navigation?.stop()
+            if (error.failure.deniedRead) { coordinator.reject(error.failure); navigation?.stop() } else navigation?.suspend()
             mutable.value = mutable.value.copy(fresh = false, refreshing = false, detail = null,
                 failure = error.failure, rideFresh = false, rideDecision = null)
             configureLocation()
@@ -410,7 +409,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
         if (this.section == section) return this
         if (this.section == DriverSection.VEHICLE) assignmentRead?.cancel()
         if (section != DriverSection.ACTIVE) {
-            navigation?.stop()
+            navigation?.suspend()
             clearContact()
         }
         return copy(section = section, newOffer = false, assignments = emptyList(),
@@ -449,7 +448,7 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
             CommandDiagnostics.record("cmd.drop visible=$visible owner=${coordinator.ownsForeground(this)} busy=${mutable.value.busy}")
             return
         }
-        navigation?.stop()
+        navigation?.suspend()
         observer?.cancel(); generation++
         if (mutates) {
             restored = false

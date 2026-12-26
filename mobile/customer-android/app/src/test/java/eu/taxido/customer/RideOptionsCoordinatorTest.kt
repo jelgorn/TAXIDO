@@ -34,7 +34,7 @@ class RideOptionsCoordinatorTest {
     private fun quote(category: VehicleCategory, gross: String, ttl: Long = 300) = QuoteView(UUID.randomUUID(), UUID.randomUUID(), category,
         null, null, BigDecimal(gross), BigDecimal(gross), BigDecimal.ZERO, BigDecimal.ZERO, rideNow, rideNow.plusSeconds(ttl))
     private fun coordinator(scope: kotlinx.coroutines.CoroutineScope, transport: Transport, offers: Offers, clock: () -> Instant = { rideNow }) =
-        RideOptionsCoordinator(scope, RideOptionsClient(transport, now = clock), offers, clock)
+        RideOptionsCoordinator(scope, RideOptionsClient(transport), offers, clock)
 
     @Test fun routeLoadsOneRequestWithFourEstimatesAndNoQuote() = runTest {
         val transport = Transport { rideOptionsBody() }; val offers = Offers { error("no quote expected") }
@@ -132,34 +132,29 @@ class RideOptionsCoordinatorTest {
         assertEquals(economy, c.state.value.selected)
     }
 
-    @Test fun refreshAfterExpiryKeepsThePricedSelectionWithoutAutomaticRequests() = runTest {
+    @Test fun anUnchangedRouteKeepsItsEstimateForThirtyMinutesWithoutAnotherRequest() = runTest {
         var clock = rideNow
-        val transport = Transport { rideOptionsBody(calculatedAt = clock, expiresAt = clock.plusSeconds(90)) }
+        val transport = Transport { rideOptionsBody() }
         val c = coordinator(this, transport, Offers { quote(it, "8.90") }) { clock }
         c.routeChanged(routeA); runCurrent(); c.select(economy)
-        clock = rideNow.plusSeconds(120); runCurrent()
-        assertEquals(1, transport.bodies.size)
-        assertEquals(VehicleSelectionStage.EXPIRED, c.state.value.presentation(clock).stage)
-        c.perform(VehicleAction.REFRESH_PRICE); runCurrent()
-        assertEquals(2, transport.bodies.size)
-        assertEquals(economy, c.state.value.selected)
-        assertEquals(VehicleSelectionStage.READY, c.state.value.presentation(clock).stage)
+        clock = rideNow.plusSeconds(1800); runCurrent(); c.routeChanged(routeA); runCurrent()
+        val ui = c.state.value.presentation(clock)
+        assertEquals(1, transport.bodies.size); assertEquals(economy, c.state.value.selected)
+        assertEquals(VehicleSelectionStage.READY, ui.stage); assertEquals(VehicleAction.REQUEST_OFFER, ui.cta.action)
     }
 
-    @Test fun refreshAfterOfferExpiryReleasesItSoANewQuoteCanBeRequested() = runTest {
+    @Test fun anOfferTheServerNoLongerHonoursReturnsToTheEstimateAndCanBeRequestedAgain() = runTest {
         var clock = rideNow
-        val transport = Transport { rideOptionsBody(calculatedAt = clock, expiresAt = clock.plusSeconds(90)) }
+        val transport = Transport { rideOptionsBody() }
         val offers = Offers { quote(it, "8.90", ttl = 20) }
         val c = coordinator(this, transport, offers) { clock }
         c.routeChanged(routeA); runCurrent(); c.select(economy); c.requestOffer(); runCurrent()
-        clock = rideNow.plusSeconds(10); c.refresh(); runCurrent()
-        assertNotNull("A still-valid offer survives a refresh", c.state.value.offer)
+        assertEquals(VehicleSelectionStage.OFFER_READY, c.state.value.presentation(clock).stage)
         clock = rideNow.plusSeconds(20)
-        assertEquals(VehicleSelectionStage.EXPIRED, c.state.value.presentation(clock).stage)
-        c.perform(VehicleAction.REFRESH_PRICE); runCurrent()
-        assertNull(c.state.value.offer); assertEquals(economy, c.state.value.selected)
         assertEquals(VehicleAction.REQUEST_OFFER, c.state.value.presentation(clock).cta.action)
-        assertEquals("Refreshing never requests a quote", 1, offers.asked.size)
+        assertEquals("Lapsing never requests a quote", 1, offers.asked.size)
+        c.requestOffer(); runCurrent()
+        assertEquals(2, offers.asked.size); assertEquals("the route is not calculated again", 1, transport.bodies.size)
     }
 
     @Test fun failedEstimateAllowsExplicitRetryOnly() = runTest {

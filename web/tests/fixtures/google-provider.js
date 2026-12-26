@@ -32,6 +32,7 @@
     getCenter() { return { lat: () => this.center.lat, lng: () => this.center.lng }; }
     setCenter(center) { this.center = center; calls.centers.push(center); }
     setZoom() {}
+    setOptions(options) { this.options = { ...this.options, ...options }; if (options.center) this.center = options.center; }
   }
   class Marker extends HTMLElement {
     constructor(options) { super(); this.map = options.map; this.position = options.position; this.title = options.title; calls.markers.push(this); }
@@ -138,7 +139,7 @@
   window.google.maps.importLibrary = async name => {
     calls.libraries.push(name);
     if (name === "maps" && window.__routeGoogleFailure === "maps-library") throw Error("map library unavailable");
-    if (name === "maps") return { Map: MapView, Polyline: class { constructor(options) { this.options = options; this.map = options.map; this.path = options.path; calls.polylines.push(this); } setMap(map) { this.map = map; } } };
+    if (name === "maps") return { Map: MapView, Polyline: class { constructor(options) { this.options = options; this.map = options.map; this.path = options.path; calls.polylines.push(this); } setMap(map) { this.map = map; } setOptions(options) { this.options = { ...this.options, ...options }; if ("map" in options) this.map = options.map; if (options.path) this.path = options.path; } } };
     if (name === "marker") return { AdvancedMarkerElement: Marker, PinElement: Pin };
     if (name === "places") { if (window.__routeGoogleFailure === "places") throw Error("places unavailable"); return { BasicPlaceAutocompleteElement: Autocomplete, PlaceDetailsCompactElement: PlaceDetails, PlaceDetailsPlaceRequestElement: PlaceRequest, PlaceNameElement: PlaceName, PlaceAddressElement: PlaceAddress, Place }; }
     throw Error("Unexpected library");

@@ -8,10 +8,12 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.UUID;
 import eu.taxido.backend.identity.application.IdentityAccountAccess;
+import eu.taxido.backend.pricing.domain.PriceBreakdown;
 import eu.taxido.backend.pricing.domain.PriceCalculator;
 import eu.taxido.backend.pricing.domain.PriceQuote;
 import eu.taxido.backend.pricing.domain.RouteRequest;
 import eu.taxido.backend.pricing.domain.RoutingProvider;
+import eu.taxido.backend.pricing.domain.TariffVersion;
 import eu.taxido.backend.pricing.repository.PricingRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -27,16 +29,19 @@ public class QuoteService {
     private final IdentityAccountAccess accounts;
     private final RoutingProvider routing;
     private final PublicAvailability availability;
+    private final PricedOffers offers;
+    private final GoogleUsageTelemetry telemetry;
     private final Clock clock;
     private final Duration ttl;
     private final TransactionTemplate transactions;
     private final PriceCalculator calculator=new PriceCalculator();
-    public QuoteService(PricingRepository repository,IdentityAccountAccess accounts,RoutingProvider routing,PublicAvailability availability,Clock clock,
+    public QuoteService(PricingRepository repository,IdentityAccountAccess accounts,RoutingProvider routing,PublicAvailability availability,
+                        PricedOffers offers,GoogleUsageTelemetry telemetry,Clock clock,
                         TransactionTemplate transactions,@Value("${taxido.pricing.quote-ttl:PT5M}") Duration ttl) {
         if(ttl.isNegative() || ttl.isZero() || ttl.compareTo(Duration.ofDays(1))>0 || ttl.toNanosPart()%1000!=0) {
             throw new IllegalArgumentException("Quote TTL must be positive, at most one day and use microsecond precision");
         }
-        this.repository=repository;this.accounts=accounts;this.routing=routing;this.availability=availability;this.clock=clock;this.ttl=ttl;this.transactions=transactions;
+        this.repository=repository;this.accounts=accounts;this.routing=routing;this.availability=availability;this.offers=offers;this.telemetry=telemetry;this.clock=clock;this.ttl=ttl;this.transactions=transactions;
     }
     // Prevent routing from holding a caller's DB transaction open.
     @Transactional(propagation=Propagation.NEVER)
@@ -45,6 +50,10 @@ public class QuoteService {
     }
     @Transactional(propagation=Propagation.NEVER)
     public PriceQuote create(RouteRequest request,String service,String category,java.util.List<PlaceLabel> labels) {
+        return create(request,service,category,labels,null);
+    }
+    @Transactional(propagation=Propagation.NEVER)
+    public PriceQuote create(RouteRequest request,String service,String category,java.util.List<PlaceLabel> labels,String offerToken) {
         UUID owner=customer();
         if(request==null || labels==null || !labels.isEmpty() && labels.size()!=request.orderedPoints().size())throw invalid();
         if(!"TAXI".equals(service) || !TariffService.category(category)) throw invalid();
@@ -52,16 +61,30 @@ public class QuoteService {
         var storedLabels=labels.isEmpty()
                 ? java.util.Collections.nCopies(request.orderedPoints().size(),new PlaceLabel(null,null,null,"UNKNOWN"))
                 : labels.stream().map(PlaceLabel::withoutPlaceId).toList();
-        RoutingProvider.VerifiedRoute route;
-        try {route=placeIds.isEmpty()?routing.ownedQuoteRoute(request,owner):routing.ownedQuoteRoute(request,owner,placeIds);}
+        var held=offers.find(offerToken,owner,request,placeIds,category).orElse(null);
+        if(held!=null) {
+            // The price stands only while the tariff it was calculated with is the active one.
+            var quote=store(owner,held.route(),category,storedLabels,
+                    tariff->tariff.id().equals(held.price().tariffId())?held.price().breakdown():null);
+            if(quote!=null) {telemetry.quoteRoute("reused","held_offer");return quote;}
+            telemetry.quoteRoute("routed","tariff_changed");
+        }
+        RoutingProvider.VerifiedRoute verified;
+        try {verified=placeIds.isEmpty()?routing.ownedQuoteRoute(request,owner):routing.ownedQuoteRoute(request,owner,placeIds);}
         catch(PricingException unavailable) {throw unavailable;}
         catch(RuntimeException unavailable) {throw new PricingException(HttpStatus.SERVICE_UNAVAILABLE,"ROUTING_UNAVAILABLE","Trusted routing is unavailable.");}
-        if(route==null || !route.validFor(request)) throw new PricingException(HttpStatus.SERVICE_UNAVAILABLE,"ROUTING_INVALID","Trusted routing returned invalid data.");
+        if(verified==null || !verified.validFor(request)) throw new PricingException(HttpStatus.SERVICE_UNAVAILABLE,"ROUTING_INVALID","Trusted routing returned invalid data.");
+        var route=verified;
         String provider=route.provider();
         if(provider.regionMatches(true,0,"google",0,"google".length())
                 && (!provider.startsWith("google_") || provider.length()=="google_".length())) {
             throw new PricingException(HttpStatus.SERVICE_UNAVAILABLE,"ROUTING_UNAVAILABLE","Trusted routing is unavailable.");
         }
+        return store(owner,route,category,storedLabels,tariff->calculator.calculate(tariff,route));
+    }
+    /** Writes the quote in its own transaction. Returns null when the active tariff has no price for this route. */
+    private PriceQuote store(UUID owner,RoutingProvider.VerifiedRoute route,String category,java.util.List<PlaceLabel> storedLabels,
+                             java.util.function.Function<TariffVersion,PriceBreakdown> price) {
         var routeAcquiredAt=now();
         var sampledAvailability=sampleAvailability(route.operationalPoints(),category);
         return transactions.execute(status->{
@@ -72,7 +95,8 @@ public class QuoteService {
             if(!customer().equals(owner)) throw invalid();
             var now=now();
             if(tariff.validFrom().isAfter(now) || !tariff.validUntil().isAfter(now)) throw tariffUnavailable();
-            var breakdown=calculator.calculate(tariff,route);
+            var breakdown=price.apply(tariff);
+            if(breakdown==null) return null;
             if(breakdown.grossTotal().signum()<=0) throw new PricingException(HttpStatus.CONFLICT,"PRICE_UNAVAILABLE","Tariff does not produce a payable quote.");
             var quote=new PriceQuote(UUID.randomUUID(),owner,route,tariff,tariff.currency(),breakdown,now,now.plus(ttl),sampledAvailability.name())
                     .withPlaces(PricingRepository.placesPositions(storedLabels));

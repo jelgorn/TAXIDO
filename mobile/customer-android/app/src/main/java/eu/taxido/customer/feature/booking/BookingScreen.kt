@@ -49,7 +49,12 @@ private fun launchGateway(context: android.content.Context, url: java.net.URI): 
 @Composable
 fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState, model: BookingViewModel,
     back: () -> Unit, openProfile: () -> Unit, openBooking: ((java.util.UUID) -> Unit)? = null,
-    reloadProfile: () -> Unit = {}, renewPrice: () -> Unit = back) {
+    reloadProfile: () -> Unit = {},
+    /** Runs its argument with a price the server still honours; see RouteViewModel.order. */
+    order: ((RouteState) -> Unit) -> Unit = { it(route) }) {
+    // A price renewed after the customer left this screen must not start a payment.
+    val open = remember { java.util.concurrent.atomic.AtomicBoolean(true) }
+    DisposableEffect(Unit) { onDispose { open.set(false) } }
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var launchFailed by remember(state.pending?.key) { mutableStateOf(false) }
@@ -91,7 +96,7 @@ fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState,
     TaxidoFormLayout("", "", showBrand = false) {
         state.failure?.let {
             TaxidoFormFeedback(if (it == Failure.STORAGE) "Uložená objednávka sa nedá overiť, preto teraz nemôžete objednať ďalšiu. Skontrolujte Moje jazdy alebo kontaktujte podporu. Odinštalovanie aplikácie objednávku nezruší."
-                else if (state.code == "QUOTE_EXPIRED") "Cenová ponuka už neplatí. Vráťte sa na trasu a vyžiadajte novú cenu."
+                else if (state.code == "QUOTE_EXPIRED") "Cenu treba overiť znova. Objednávka nevznikla, skúste pokračovať ešte raz."
                 else if (state.code == "PAYMENT_RECOVERY_REQUIRED") stringResource(R.string.payment_previous_open)
                 else if (state.code == "INTENT_NOT_FOUND" && state.pending == null) stringResource(R.string.payment_never_created)
                 else it.message(), TaxidoFeedbackTone.ERROR)
@@ -127,7 +132,7 @@ fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState,
         }
         if (launchFailed) TaxidoFormFeedback("Platobnú bránu sa nepodarilo otvoriť. Skúste to znova; nová platba tým nevznikne.", TaxidoFeedbackTone.ERROR)
         when {
-            confirming -> RideConfirmation(route, profile, state, { model.create(route, profile) }, model::restore, openProfile, reloadProfile, renewPrice)
+            confirming -> RideConfirmation(route, profile, state, { order { if (open.get()) model.create(it, profile) } }, model::restore, openProfile, reloadProfile)
             state.pending != null -> {
                 // Without a known payment the one check also resends the original order: same key, so never a second payment.
                 val unknown = state.payment == null && state.pending.bookingId == null && state.failure != Failure.STORAGE
@@ -151,7 +156,7 @@ fun BookingScreen(state: BookingState, route: RouteState, profile: ProfileState,
 /** Compact checkout: vehicle, A -> B, payment, authoritative price and exactly one action, the next step that is really possible. */
 @Composable
 private fun RideConfirmation(route: RouteState, profile: ProfileState, state: BookingState, confirm: () -> Unit, recheck: () -> Unit,
-    openProfile: () -> Unit, reloadProfile: () -> Unit, renewPrice: () -> Unit) {
+    openProfile: () -> Unit, reloadProfile: () -> Unit) {
     val c = LocalTaxidoColors.current
     val quote = route.quote
     TaxidoSurface(Modifier.fillMaxWidth()) {
@@ -178,9 +183,10 @@ private fun RideConfirmation(route: RouteState, profile: ProfileState, state: Bo
     when {
         state.busy -> TaxidoButton("Pokračovať k platbe", confirm, full, enabled = false, loading = true,
             loadingLabel = if (state.committing) "Pripravujeme platbu…" else "Overujeme objednávku…")
-        quote == null || route.expired -> {
-            TaxidoFormFeedback("Cenová ponuka už neplatí.", TaxidoFeedbackTone.WARNING)
-            TaxidoButton("Obnoviť cenu", renewPrice, full)
+        route.busy -> TaxidoButton("Pokračovať k platbe", confirm, full, enabled = false, loading = true, loadingLabel = "Overujeme cenu…")
+        quote == null || route.message != null -> {
+            TaxidoFormFeedback(route.message ?: "Cenu sa nepodarilo overiť.", TaxidoFeedbackTone.WARNING)
+            TaxidoButton("Skúsiť znova", confirm, full)
         }
         profile.profile == null && !profile.loaded && profile.failure != null -> {
             TaxidoFormFeedback("Profil sa nepodarilo načítať. " + profile.failure.message(), TaxidoFeedbackTone.ERROR)
@@ -194,6 +200,10 @@ private fun RideConfirmation(route: RouteState, profile: ProfileState, state: Bo
         !state.cardAvailable -> {
             TaxidoFormFeedback("Platba kartou teraz nie je dostupná. Trasa zostáva pripravená.", TaxidoFeedbackTone.WARNING)
             TaxidoButton("Skúsiť znova", recheck, full)
+        }
+        route.priceBefore != null -> {
+            TaxidoFormFeedback("Cena jazdy sa zmenila z ${formatEuro(route.priceBefore)} na ${formatEuro(quote.grossTotal)}.", TaxidoFeedbackTone.WARNING)
+            TaxidoButton("Súhlasím s cenou ${formatEuro(quote.grossTotal)} a pokračovať", pay, full)
         }
         else -> TaxidoButton("Pokračovať k platbe", pay, full, loadingLabel = "Pripravujeme platbu…")
     }

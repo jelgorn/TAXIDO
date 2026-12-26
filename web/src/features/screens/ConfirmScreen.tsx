@@ -19,6 +19,9 @@ function BackendConfirm() {
     const timer = setTimeout(() => setHandoff(false), 12_000);
     return () => clearTimeout(timer);
   }, [handoff]);
+  // Checking the price of the shown estimate costs no Google route, so it needs no extra tap.
+  const verify = checkoutState.status === "ready" && !!checkoutState.intent?.request.offerToken && ["idle","profile"].includes(bookingState.status);
+  useEffect(() => { if (verify) void checkout.calculate(); }, [verify, checkout]);
   if (authSession.status === "unavailable") return <SessionUnavailable />;
   if (["loading", "refreshing"].includes(authSession.status))
     return <section className="payment-focus" aria-busy="true"><div className="ride-skeleton" role="status"><span className="sr-only">Overujeme prihlásenie</span><i /><i /></div></section>;
@@ -46,13 +49,13 @@ function BackendConfirm() {
     : intent.operationalRequest ?? intent.request;
   return <>{progress}<QuoteCheckout opening={opening} pickup={<CheckoutPoint label={pickup} point={points.pickup} kind="nástup" />}
     dest={<CheckoutPoint label={dest} point={points.dropoff} kind="cieľ" />} state={checkoutState} onCalculate={() => void checkout.calculate()}
-    onAccept={() => checkout.accept()} onStep={n => { if (n !== 3) go("ride", String(n)); }}
-    onBook={() => {
-      const q = checkout.snapshot().quote;
+    onAccept={() => void checkout.accept()} onStep={n => { if (n !== 3) go("ride", String(n)); }}
+    onBook={async () => {
+      const q = await checkout.orderable();
       if (q) {
         openGatewayRef.current = true;
         setHandoff(true);
-        void bookingCreation.create(q, () => { checkout.expire(); return checkout.snapshot().status === "accepted" && checkout.snapshot().quote === q && checkout.observeSession(); });
+        void bookingCreation.create(q, () => checkout.snapshot().status === "accepted" && checkout.snapshot().quote === q && checkout.observeSession());
       }
     }}
     checkoutMessage={bookingState.status === "idle" ? bookingState.message : ""}

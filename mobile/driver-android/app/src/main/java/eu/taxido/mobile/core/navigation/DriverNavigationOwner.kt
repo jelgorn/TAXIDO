@@ -12,6 +12,8 @@ class DriverNavigationOwner(private val engine: DriverNavigationEngine, private 
     private var token = 0L
     private var deadline: Job? = null
     private var watch: Job? = null
+    /** Guidance set aside by [suspend]; its destination stays in the provider, so continuing buys no second route. */
+    private var held: NavigationState? = null
     private var verifiedUntil = 0L
     private var lastSnapshotGeneration = 0L
     var routeRequests = 0
@@ -20,7 +22,7 @@ class DriverNavigationOwner(private val engine: DriverNavigationEngine, private 
         private set
 
     fun reconcile(plan: NavigationPlan?) {
-        val current = state.value.plan ?: return
+        val current = state.value.plan ?: held?.plan ?: return
         if (plan == null || !current.sameRoute(plan) || !sessionValid(current)) stop()
         else if (plan.snapshotGeneration > lastSnapshotGeneration) {
             lastSnapshotGeneration = plan.snapshotGeneration
@@ -31,19 +33,15 @@ class DriverNavigationOwner(private val engine: DriverNavigationEngine, private 
         if (!sessionValid(plan)) { stop(); return }
         if (!engine.configured) { stop(NavigationStatus.NOT_CONFIGURED); return }
         if (state.value.plan?.sameRoute(plan) == true) return // Refresh/recomposition never purchases a route.
+        val paused = held?.takeIf { it.plan?.sameRoute(plan) == true && environment() == null }
+        if (paused != null) { resume(paused, plan); return }
         stop()
         environment()?.let { stop(it); return }
         val expected = token
         lastSnapshotGeneration = plan.snapshotGeneration
         verifiedUntil = elapsedMillis() + 15_000
         mutable.value = NavigationState(NavigationStatus.INITIALIZING, plan)
-        watch = scope.launch {
-            while (isActive) {
-                delay(1000)
-                if (!sessionValid(plan) || leaseExpired()) { stop(); break }
-                environment()?.let { stop(it) }
-            }
-        }
+        watch(plan)
         timeout(expected)
         provider { engine.initialize callback@{ status ->
             if (!current(expected)) return@callback
@@ -79,6 +77,44 @@ class DriverNavigationOwner(private val engine: DriverNavigationEngine, private 
             }
         } } }
     }
+    private fun watch(plan: NavigationPlan) {
+        watch?.cancel()
+        watch = scope.launch {
+            while (isActive) {
+                delay(1000)
+                if (!sessionValid(plan) || leaseExpired()) { stop(); break }
+                environment()?.let { stop(it) }
+            }
+        }
+    }
+    /**
+     * Silences running guidance while the app is in the background or a command is in flight. The provider bills every new
+     * destination, so the same leg continues with the one it already has; anything else, or [HOLD_MILLIS], releases it.
+     */
+    fun suspend() {
+        val current = state.value
+        val plan = current.plan ?: return
+        if (current.status != NavigationStatus.GUIDING && current.status != NavigationStatus.ARRIVED_AT_WAYPOINT) { stop(); return }
+        if (!provider { engine.stopGuidance() }) return
+        held = current
+        mutable.value = NavigationState(NavigationStatus.STOPPED)
+        val until = elapsedMillis() + HOLD_MILLIS
+        watch?.cancel()
+        watch = scope.launch {
+            while (isActive) {
+                delay(1000)
+                if (!sessionValid(plan) || elapsedMillis() >= until) { stop(); break }
+            }
+        }
+    }
+    private fun resume(paused: NavigationState, plan: NavigationPlan) {
+        held = null
+        lastSnapshotGeneration = plan.snapshotGeneration
+        verifiedUntil = elapsedMillis() + 15_000
+        mutable.value = paused.copy(plan = plan, meters = null, seconds = null, rerouting = false)
+        watch(plan)
+        if (paused.status == NavigationStatus.GUIDING) provider { engine.startGuidance() }
+    }
     // The lease guards preparing a route from a stale ride. Guidance that already runs outlives an outage; the next
     // verified snapshot reconciles it.
     private fun leaseExpired() = elapsedMillis() >= verifiedUntil &&
@@ -106,8 +142,10 @@ class DriverNavigationOwner(private val engine: DriverNavigationEngine, private 
     private fun provider(block: () -> Unit): Boolean = try { block(); true }
         catch (_: RuntimeException) { stop(NavigationStatus.FAILED); false }
     fun stop(status: NavigationStatus = NavigationStatus.STOPPED) {
-        token++; deadline?.cancel(); deadline = null; watch?.cancel(); watch = null
+        token++; held = null; deadline?.cancel(); deadline = null; watch?.cancel(); watch = null
         try { engine.cleanup() } catch (_: RuntimeException) { /* Cleanup failure cannot restore the previous owner. */ }
         mutable.value = NavigationState(if (engine.configured) status else NavigationStatus.NOT_CONFIGURED)
     }
+
+    private companion object { const val HOLD_MILLIS = 600_000L }
 }
