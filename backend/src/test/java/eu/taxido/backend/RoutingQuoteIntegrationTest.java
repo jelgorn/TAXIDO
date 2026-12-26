@@ -106,7 +106,7 @@ class RoutingQuoteIntegrationTest {
 
     @ParameterizedTest @CsvSource({"2,5.00,7.00,10.00,9.00","5,5.00,7.00,10.00,9.00",
             "10,10.00,13.00,18.00,15.00","15,15.00,19.50,27.00,22.50"})
-    void configuredPilotDraftsPriceAllCategoriesThroughHttpRoutingAndPostgres(int km,String economy,String business,String first,String xx7) throws Exception {
+    void configuredPilotDraftsPriceAllCategoriesThroughHttpRoutingAndPostgres(int km,String economy,String business,String first,String xxl) throws Exception {
         assertThat(post(TARIFFS+"/"+currentTariff+"/retire",null,admin).statusCode()).isEqualTo(200);
         var ids=createPilotDrafts(2,clock.now.plusSeconds(3600));
         // DRAFTs do not make a tariff selectable, including when routing succeeds.
@@ -120,7 +120,7 @@ class RoutingQuoteIntegrationTest {
         assertThat(estimate.get("acceptanceGuaranteed").asBoolean()).isFalse();
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isZero();
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.booking",Integer.class)).isZero();
-        var expected=List.of(economy,business,first,xx7);var categories=List.of("ECONOMY","BUSINESS","FIRST_CLASS","XX7");
+        var expected=List.of(economy,business,first,xxl);var categories=List.of("ECONOMY","BUSINESS","FIRST_CLASS","XXL");
         assertThat(estimate.get("categories").size()).isEqualTo(4);
         for(int i=0;i<4;i++) {
             var option=estimate.get("categories").get(i);assertThat(option.get("category").asString()).isEqualTo(categories.get(i));

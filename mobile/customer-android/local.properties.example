@@ -9,5 +9,4 @@ taxido.debug.google.enabled=false
 taxido.debug.google.key=
 taxido.release.google.enabled=false
 taxido.release.google.key=
-# Real support mailbox shown in the app. Empty hides "Kontaktovať podporu".
-taxido.support.email=
+# The support mailbox is configured in gradle.properties (taxido.support.email).

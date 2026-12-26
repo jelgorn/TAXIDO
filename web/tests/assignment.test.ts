@@ -10,7 +10,7 @@ import { ApiError } from "../src/lib/api/client.ts";
 const booking=()=>bookingFrom({...bookingFixture(),status:"ASSIGNED"});
 const assignment=():Assignment=>({bookingId:booking().bookingId,status:"ASSIGNED",driverId:quoteOwner,vehicle:{vehicleId:quoteOwner,registrationNumber:"TEST04D",brand:"Fixture",model:"Reserved",category:"ECONOMY"}});
 test("valid reservation projection drops unknown private fields",()=>{assert.deepEqual(assignmentFrom({...assignment(),phone:"private"},booking()),assignment());});
-for(const patch of [{bookingId:"bad"},{bookingId:quoteOwner},{driverId:"bad"},{status:"COMPLETED"},{status:"ARRIVED"},{vehicle:null},{vehicle:{...assignment().vehicle,vehicleId:"bad"}},{vehicle:{...assignment().vehicle,category:"XX7"}},{vehicle:{...assignment().vehicle,brand:""}},{vehicle:{...assignment().vehicle,registrationNumber:"bad plate"}}])
+for(const patch of [{bookingId:"bad"},{bookingId:quoteOwner},{driverId:"bad"},{status:"COMPLETED"},{status:"ARRIVED"},{vehicle:null},{vehicle:{...assignment().vehicle,vehicleId:"bad"}},{vehicle:{...assignment().vehicle,category:"XXL"}},{vehicle:{...assignment().vehicle,brand:""}},{vehicle:{...assignment().vehicle,registrationNumber:"bad plate"}}])
 test("invalid assignment fails closed "+JSON.stringify(Object.keys(patch)),()=>assert.throws(()=>assignmentFrom({...assignment(),...patch},booking())));
 const tick=()=>new Promise<void>(r=>setImmediate(r));
 async function setup(t:{after:(f:()=>void)=>void},get:(owner:WebSession)=>Promise<Assignment>=async()=>assignment()) {

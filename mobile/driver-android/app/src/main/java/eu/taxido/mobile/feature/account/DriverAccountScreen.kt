@@ -184,5 +184,10 @@ internal fun DriverHelpScreen(back: () -> Unit, bottomPadding: Dp = 0.dp) {
             DriverHeading("Kontakt pri jazde", 18, bold = true)
             DriverText("Zákazníkovi môžete zavolať z obrazovky pridelenej jazdy, keď je kontakt dostupný.", 15)
         }
+        DriverPanel {
+            DriverHeading("Podpora", 18, bold = true)
+            DriverText("Podporu riešime iba e-mailom.", 15)
+            SupportContact()
+        }
     }
 }

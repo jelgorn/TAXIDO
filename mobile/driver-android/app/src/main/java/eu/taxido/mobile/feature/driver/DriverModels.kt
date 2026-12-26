@@ -4,7 +4,7 @@ import java.time.Instant
 import java.util.UUID
 
 enum class Approval { PENDING, APPROVED, REJECTED, SUSPENDED }
-enum class VehicleCategory { ECONOMY, BUSINESS, FIRST_CLASS, XX7 }
+enum class VehicleCategory { ECONOMY, BUSINESS, FIRST_CLASS, XXL }
 data class DriverView(val driverId: UUID, val accountId: UUID, val approvalStatus: Approval, val online: Boolean,
     val approvedAt: Instant?, val createdAt: Instant, val updatedAt: Instant, val displayName: String? = null,
     val hasPhoto: Boolean = false, val ratingAverage: java.math.BigDecimal? = null, val ratingCount: Long? = null) {

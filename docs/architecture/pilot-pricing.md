@@ -26,7 +26,7 @@ Načíta sa iba pri explicitnom offline generovaní DRAFT požiadaviek; runtime 
 | ECONOMY | 0.8130 | 4.0650 | 23 % | 5.00 |
 | BUSINESS | 1.0569 | 5.6911 | 23 % | 7.00 |
 | FIRST_CLASS | 1.4634 | 8.1301 | 23 % | 10.00 |
-| XX7 | 1.2195 | 7.3171 | 23 % | 9.00 |
+| XXL | 1.2195 | 7.3171 | 23 % | 9.00 |
 
 Všetko je EUR, service_type TAXI, algorithm LEGACY_KM_MIN_V1. Entry/fixed/minute fee sú nula,
 outside_per_km_net je rovnaké ako per_km_net. Nepridáva sa dynamický násobič ani príplatok.
@@ -39,7 +39,7 @@ nie opätovným násobením už zaokrúhleného netTotal. Napríklad ECONOMY min
 rawNet 4.0650 → netto 4.07, koncová cena 5.00, DPH 0.93.
 BUSINESS 10 km: rawNet 10.5690 → netto 10.57, koncová cena 13.00, DPH 2.43.
 
-| Presná overená cestná vzdialenosť | ECONOMY | BUSINESS | FIRST_CLASS | XX7 |
+| Presná overená cestná vzdialenosť | ECONOMY | BUSINESS | FIRST_CLASS | XXL |
 |---|---:|---:|---:|---:|
 | 2 km | 5.00 | 7.00 | 10.00 | 9.00 |
 | 5 km | 5.00 | 7.00 | 10.00 | 9.00 |

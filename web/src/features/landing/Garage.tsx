@@ -6,7 +6,7 @@ import { useStory } from "./Products";
 import { RouteModel } from "./RouteModel";
 
 const reasons = [
-  "Na cestu do práce alebo domov z mesta. V tomto porovnaní má Comfort najnižšiu cenu.",
+  "Na cestu do práce alebo domov z mesta. V tomto porovnaní má Economy najnižšiu cenu.",
   "Auto vyššej triedy na pracovné stretnutie alebo cestu s klientom.",
   "Najvyššia trieda vozidiel na slávnostný večer či privítanie vzácneho hosťa.",
   "Viac priestoru pre rodinu, partiu priateľov aj kufre na cestu na letisko.",
@@ -52,7 +52,7 @@ function RideStory({ order }: { order: () => void }) {
                 <p>{sequence[step][1]}</p>
                 {step === 2 && (
                   <small>
-                    Comfort · {estimate(trip).distance} · {estimate(trip).price} v ukážke
+                    Economy · {estimate(trip).distance} · {estimate(trip).price} v ukážke
                   </small>
                 )}
               </div>

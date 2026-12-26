@@ -69,7 +69,7 @@ public class TariffService {
     private TariffVersion find(UUID id) {
         return repository.tariff(id).orElseThrow(()->new PricingException(HttpStatus.NOT_FOUND,"TARIFF_NOT_FOUND","Tariff was not found."));
     }
-    public static boolean category(String category) {return category!=null && category.matches("ECONOMY|BUSINESS|FIRST_CLASS|XX7");}
+    public static boolean category(String category) {return category!=null && category.matches("ECONOMY|BUSINESS|FIRST_CLASS|XXL");}
     private boolean amount(BigDecimal value) {
         return value!=null && value.signum()>=0 && value.compareTo(new BigDecimal("100000000"))<0 && value.stripTrailingZeros().scale()<=4;
     }

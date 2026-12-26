@@ -7,7 +7,7 @@ import Link from "next/link";
 import { ArrowRight } from "@phosphor-icons/react";
 import { useExperience } from "@/features/experience/ExperienceProvider";
 import { BookingDetail, emptyDetail, statusLabels, terminal } from "./booking-detail";
-import { publicVehicles } from "@/components/design/RidePicker";
+import { vehicles } from "@/components/design/RidePicker";
 import { assigned } from "../../lib/api/assignment";
 import { DriverSearch } from "./DriverSearch";
 import { PaymentSummary } from "./PaymentSummary";
@@ -83,7 +83,7 @@ export function BookingDetailScreen({ id }: { id: string }) {
 
       </section><section aria-label="Platba za jazdu"><h2>Cena a platba</h2><p className="ride-detail-price"><strong>{new Intl.NumberFormat("sk-SK",{style:"currency",currency:b.price.currency}).format(b.price.grossTotal)}</strong></p>
         <PaymentSummary bookingId={b.bookingId} bookingStatus={b.status} refresh={paymentRead} grossTotal={b.price.grossTotal} currency={b.price.currency} />
-        <p className="ride-category"><span>Kategória</span><strong>{publicVehicles.find(v=>v.category===b.price.vehicleCategory)?.name}</strong></p>
+        <p className="ride-category"><span>Kategória</span><strong>{vehicles.find(v=>v.category===b.price.vehicleCategory)?.name}</strong></p>
       </section></div>
       {assigned(b.status) && (!state.assignment || state.stale) && <p>Údaje o priradenom vozidle zatiaľ nie sú dostupné.</p>}
       {!state.stale && !b.vehicle && state.assignment && <RideParticipants vehicle={state.assignment.vehicle} />}

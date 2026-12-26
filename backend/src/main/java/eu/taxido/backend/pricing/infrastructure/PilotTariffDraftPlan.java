@@ -24,7 +24,7 @@ public final class PilotTariffDraftPlan {
         if(bytes.length>16384) throw new IllegalArgumentException("Pilot rate configuration is too large.");
         var mapper=JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
         var rates=mapper.readValue(bytes,Rate[].class);
-        var categories=Set.of("ECONOMY","BUSINESS","FIRST_CLASS","XX7");
+        var categories=Set.of("ECONOMY","BUSINESS","FIRST_CLASS","XXL");
         if(rates==null || rates.length!=4 || Arrays.stream(rates).anyMatch(r->r==null || r.vehicleCategory()==null)
                 || !Arrays.stream(rates).map(Rate::vehicleCategory).collect(java.util.stream.Collectors.toSet()).equals(categories))
             throw new IllegalArgumentException("Exactly one rate per supported category is required.");

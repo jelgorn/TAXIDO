@@ -8,7 +8,7 @@ export function rideOptionsFixture(now = Date.now()): RideOptions {
       { category: "ECONOMY", grossTotal: 11.37, currency: "EUR", availability: "AVAILABILITY_UNKNOWN" },
       { category: "BUSINESS", grossTotal: 18.62, currency: "EUR", availability: "SERVICE_NOT_READY" },
       { category: "FIRST_CLASS", grossTotal: 24.81, currency: "EUR", availability: "NO_NEARBY_DRIVER" },
-      { category: "XX7", grossTotal: 16.43, currency: "EUR", availability: "CANDIDATE_DETECTED" },
+      { category: "XXL", grossTotal: 16.43, currency: "EUR", availability: "CANDIDATE_DETECTED" },
     ],
   };
 }

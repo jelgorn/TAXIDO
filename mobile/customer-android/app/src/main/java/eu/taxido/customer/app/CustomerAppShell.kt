@@ -182,6 +182,7 @@ fun CustomerAppShell(
                 SessionStatus.SESSION_EXPIRED -> CustomerSessionPanel("Prihlásenie treba obnoviť", session.failure?.message() ?: "Prihlásenie už nie je platné.") {
                     TaxidoButton("Obnoviť prihlásenie", recover)
                     TaxidoButton("Prejsť na prihlásenie", forget, variant = TaxidoButtonVariant.TEXT)
+                    SupportContact()
                 }
                 SessionStatus.ROTATION_UNCERTAIN -> CustomerSessionPanel("Prihlásenie treba obnoviť", "Obnovenie prihlásenia sa nepodarilo potvrdiť. Prihláste sa znova.") {
                     TaxidoButton("Prejsť na prihlásenie", forget)
@@ -190,6 +191,7 @@ fun CustomerAppShell(
                 SessionStatus.LOGOUT_UNCONFIRMED -> CustomerSessionPanel("Odhlásenie nebolo potvrdené", "Zákaznícke údaje sú skryté. Zopakujte odhlásenie po obnovení pripojenia.") {
                     TaxidoButton("Zopakovať odhlásenie", logout)
                     TaxidoButton("Odhlásiť sa iba v tomto zariadení", forget, variant = TaxidoButtonVariant.TEXT)
+                    SupportContact()
                 }
                 SessionStatus.ANONYMOUS -> account()
             }

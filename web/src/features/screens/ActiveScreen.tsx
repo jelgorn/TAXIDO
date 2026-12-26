@@ -20,7 +20,6 @@ function PreviewActiveScreen() {
     trip,
     setTrip,
     setDetail,
-    setSupport,
     cancel,
     setCancel,
     vehicle,
@@ -134,10 +133,7 @@ function PreviewActiveScreen() {
               </button>
               <button
                 className="textbtn"
-                onClick={() => {
-                  setSupport(true);
-                  go("help");
-                }}
+                onClick={() => go("help")}
               >
                 Potrebujem pomoc
               </button>

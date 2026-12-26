@@ -83,7 +83,7 @@ class DispatchAcceptanceIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("12").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(63);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(64);
         registry.add("taxido.dispatch.offers.enabled",()->true);registry.add("taxido.dispatch.automatic.enabled",()->true);registry.add("taxido.dispatch.automatic.provider",()->"DISABLED");registry.add("taxido.dispatch.offers.batch-size",()->2);
         registry.add("taxido.bookings.search.enabled",()->true);registry.add("taxido.bookings.search.timeout",()->"PT10M");
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
@@ -776,7 +776,7 @@ class DispatchAcceptanceIntegrationTest {
         assertAssigned(o.offerId());assertThat(bookings.expireDueBatch()).isZero();assertThat(dispatch.reconcileBatch()).isZero();
     }
     @Test void runtimeReservationPrivilegesAndV13ValidationProtectHistory() throws Exception {
-        var o=offer();assertThat(accept(o.offerId(),driver).statusCode()).isEqualTo(200);assertThat(flyway.info().current().getVersion().toString()).isEqualTo("75");assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();
+        var o=offer();assertThat(accept(o.offerId(),driver).statusCode()).isEqualTo(200);assertThat(flyway.info().current().getVersion().toString()).isEqualTo("77");assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();
         for(String sql:List.of("UPDATE taxido.dispatch_capacity_reservation SET status='RELEASED',released_at=created_at","UPDATE taxido.dispatch_capacity_reservation SET driver_id=driver_id","DELETE FROM taxido.dispatch_capacity_reservation","TRUNCATE taxido.dispatch_capacity_reservation","ALTER TABLE taxido.dispatch_capacity_reservation ADD bad integer","UPDATE taxido.booking_transition_audit SET reservation_id=reservation_id"))assertThatThrownBy(()->runtime.execute(sql)).isInstanceOf(DataAccessException.class);
         assertAssigned(o.offerId());
     }

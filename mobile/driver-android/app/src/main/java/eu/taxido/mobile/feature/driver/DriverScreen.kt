@@ -97,7 +97,7 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
         else if (panelUi.page == DriverPage.SESSION) Column(Modifier.fillMaxSize().padding(start=20.dp,end=20.dp,top=32.dp,bottom=24.dp)) {
             DriverBrand(28)
             Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
-                Column(Modifier.fillMaxWidth()) { DriverHeading("Prihlásenie vypršalo",24,heavy=true); Spacer(Modifier.height(24.dp)); DriverButton("Prihlásiť sa", actions.back) }
+                Column(Modifier.fillMaxWidth()) { DriverHeading("Prihlásenie vypršalo",24,heavy=true); Spacer(Modifier.height(24.dp)); DriverButton("Prihlásiť sa", actions.back); Spacer(Modifier.height(24.dp)); SupportContact() }
             }
         }
         else if (navigationControls != null) {

@@ -27,7 +27,7 @@ for (const vehicleCategory of categories) test(`quote validates actual ${vehicle
 const invalid = {
   id: (q: ReturnType<typeof quoteFixture>) => { q.quoteId = "invalid"; },
   owner: (q: ReturnType<typeof quoteFixture>) => { q.ownerAccountId = q.quoteId; },
-  category: (q: ReturnType<typeof quoteFixture>) => { q.tariff.vehicleCategory = "XX7"; },
+  category: (q: ReturnType<typeof quoteFixture>) => { q.tariff.vehicleCategory = "XXL"; },
   route: (q: ReturnType<typeof quoteFixture>) => { q.route.request.dropoff.latitude = 49; },
   stop: (q: ReturnType<typeof quoteFixture>) => { (q.route.request as Record<string, unknown>).stops = [{ latitude: 48.15, longitude: 17.15 }]; },
   metric: (q: ReturnType<typeof quoteFixture>) => { q.route.distanceMeters = Infinity; },

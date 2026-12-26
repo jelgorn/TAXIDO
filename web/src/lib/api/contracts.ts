@@ -19,7 +19,7 @@ export type QuoteRequest = {
   pickup: Point;
   dropoff: Point;
   serviceType: "TAXI";
-  vehicleCategory: "ECONOMY" | "BUSINESS" | "FIRST_CLASS" | "XX7";
+  vehicleCategory: "ECONOMY" | "BUSINESS" | "FIRST_CLASS" | "XXL";
   labels?: {name: string | null; formattedAddress: string | null; placeId: string | null; source: string}[];
 };
 export type BookingScope = "ACTIVE" | "HISTORY";

@@ -37,6 +37,10 @@ final class SandboxCommissionMigrationFixture {
                     ADD CONSTRAINT booking_quote_snapshot_schema_check CHECK (quote_snapshot_schema_version=2);
                 ALTER TABLE taxido.booking_creation_idempotency DROP CONSTRAINT booking_response_snapshot_schema_check,
                     ADD CONSTRAINT booking_response_snapshot_schema_check CHECK (response_snapshot_schema_version=2);
+                ALTER TABLE taxido.pricing_tariff_version DROP CONSTRAINT pricing_tariff_version_vehicle_category_check,
+                    ADD CONSTRAINT pricing_tariff_version_vehicle_category_check CHECK (vehicle_category IN ('ECONOMY','BUSINESS','FIRST_CLASS','XXL'));
+                ALTER TABLE taxido.booking DROP CONSTRAINT booking_vehicle_category_check,
+                    ADD CONSTRAINT booking_vehicle_category_check CHECK (vehicle_category IN ('ECONOMY','BUSINESS','FIRST_CLASS','XXL'));
                 ALTER TABLE taxido.booking_stop ALTER COLUMN latitude DROP NOT NULL, ALTER COLUMN longitude DROP NOT NULL;
                 ALTER TABLE taxido.dispatch_offer DROP CONSTRAINT dispatch_offer_route_preview_check,
                     ADD CONSTRAINT dispatch_offer_route_preview_check CHECK (route_preview='[]'::jsonb);
@@ -66,7 +70,7 @@ final class SandboxCommissionMigrationFixture {
         String oldArrival=arrivalReceipt(env.sql,booking);
         assertThat(oldArrival).isNotNull().isEqualTo(arrivalReceipt(target,booking));
         var latest=flyway.target("latest").load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(16);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(17);
         latest.validate();
         assertThat(fingerprint(target,booking)).isEqualTo(before);
         assertThat(arrivalReceipt(target,booking)).isEqualTo(oldArrival);

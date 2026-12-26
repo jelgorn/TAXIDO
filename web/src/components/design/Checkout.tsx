@@ -9,7 +9,7 @@ import { CardPaymentMethod } from "./CardPaymentMethod";
 import { BookingSteps } from "./BookingSteps";
 import { GoogleRouteAttribution } from "./GoogleRouteAttribution";
 import { OfferValidity } from "./OfferValidity";
-import { vehicles, publicVehicles } from "./RidePicker";
+import { vehicles } from "./RidePicker";
 import type { PendingRide } from "@/features/route/pending-ride";
 import { quoteMessage } from "@/lib/api/quotes";
 const euros = new Intl.NumberFormat("sk-SK", { style: "currency", currency: "EUR" });
@@ -47,7 +47,7 @@ export function QuoteCheckout({ opening, pickup, dest, state, onCalculate, onAcc
     }).catch(()=>{if(!abort.signal.aborted && session.snapshot().generation===generation)setCapability({binding,status:"error"});});
     return()=>abort.abort();
   },[accountId,binding,generation,attempt]);
-  const vehicle = publicVehicles.find(v => v.category === intent.request.vehicleCategory)!;
+  const vehicle = vehicles.find(v => v.category === intent.request.vehicleCategory)!;
   const gross = quote?.breakdown.grossTotal;
   const changed = gross !== undefined && gross !== intent.anonymous.grossTotal;
   const price = gross === undefined ? null : euros.format(gross);

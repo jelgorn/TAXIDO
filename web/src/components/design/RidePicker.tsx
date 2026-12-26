@@ -11,15 +11,17 @@ import { initialEstimate, type EstimateState } from "@/features/route/ride-optio
 import { feedback } from "@/lib/feedback";
 export const vehicles = [
   {
+    category: "ECONOMY",
     name: "Economy",
     desc: "Pohodlná jazda na každý deň",
     seats: 4,
     price: "7,50",
     eta: "3",
-    image: "/assets/vehicle-comfort-v2.webp",
+    image: "/assets/vehicle-economy-v2.webp",
     tag: "Každodenná voľba",
   },
   {
+    category: "BUSINESS",
     name: "Business",
     desc: "Keď chcete cestovať vo vyššej triede",
     seats: 4,
@@ -29,6 +31,17 @@ export const vehicles = [
     tag: "Viac komfortu",
   },
   {
+    category: "FIRST_CLASS",
+    name: "First Class",
+    desc: "Najvyššia trieda vozidla",
+    seats: 3,
+    price: "11,00",
+    eta: "6",
+    image: "/assets/vehicle-first-class-v2.webp",
+    tag: "First Class",
+  },
+  {
+    category: "XXL",
     name: "XXL",
     desc: "Spolu aj s väčšou batožinou",
     seats: 6,
@@ -37,13 +50,7 @@ export const vehicles = [
     image: "/assets/vehicle-xxl-v2.webp",
     tag: "Pre celú partiu",
   },
-];
-export const publicVehicles = [
-  { category: "ECONOMY", name: "Economy", desc: vehicles[0].desc, image: vehicles[0].image, tag: vehicles[0].tag },
-  { category: "BUSINESS", name: "Business", desc: vehicles[1].desc, image: vehicles[1].image, tag: vehicles[1].tag },
-  { category: "FIRST_CLASS", name: "First Class", desc: "Najvyššia trieda vozidla", image: "/assets/vehicle-first-class-v2.webp", tag: "First Class" },
-  { category: "XX7", name: "XXL", desc: vehicles[2].desc, image: vehicles[2].image, tag: vehicles[2].tag },
-] satisfies { category: RideCategory; name: string; desc: string; image: string; tag: string }[];
+] satisfies { category: RideCategory; name: string; desc: string; seats: number; price: string; eta: string; image: string; tag: string }[];
 const euros = new Intl.NumberFormat("sk-SK", { style: "currency", currency: "EUR" });
 type Props = {
   pickup: string;
@@ -117,7 +124,6 @@ export function RidePicker({
   const v = vehicles[car];
   const result = estimate.status === "ready" ? estimate.result : null;
   const selected = result?.categories.find(option => option.category === estimate.selected && option.grossTotal !== null);
-  const choices = backendEnabled ? publicVehicles : vehicles;
   const expired = estimate.status === "expired";
   function changeStep(n: number) {
     if (n === step) return;
@@ -220,8 +226,8 @@ export function RidePicker({
                 aria-label="Vyberte kategóriu vozidla"
                 aria-busy={backendEnabled && estimate.status === "loading"}
               >
-                {choices.map((vehicle, i) => {
-                  const category = publicVehicles[i]?.category;
+                {vehicles.map((vehicle, i) => {
+                  const category = vehicle.category;
                   const option = result?.categories.find(option => option.category === category);
                   const chosen = backendEnabled ? selected?.category === category : car === i;
                   return (
@@ -255,15 +261,15 @@ export function RidePicker({
                       <span className="vehicle-name">{vehicle.name}</span>
                       {backendEnabled ? <><p className="vehicle-description">{vehicle.desc}</p>
                         {option && <span className="vehicle-availability" id={`ride-availability-${category}`}>{availabilityLabel[option.availability]}</span>}
-                      </> : <span className="vehicle-amount">{`${vehicles[i].price} €`}</span>}
+                      </> : <span className="vehicle-amount">{`${vehicle.price} €`}</span>}
                     </div>
                     {backendEnabled ? <div className="vehicle-fare">
                       <span className="selection-dot" aria-hidden="true">{chosen ? "✓" : ""}</span>
                       <span className={"vehicle-amount" + (option?.grossTotal == null ? " price-unavailable" : "")} id={`ride-price-${category}`}>{option?.grossTotal != null ? euros.format(option.grossTotal) : estimate.status === "loading" ? "Načítava sa…" : "Cena nie je dostupná"}</span>
                     </div> : <p className="vehicle-description">{vehicle.desc}</p>}
                     {!backendEnabled && <div className="vehicle-bottom sr-only">
-                      <span>{vehicles[i].seats === 4 ? "4 osoby" : "6 osôb"}</span>
-                      <span>{`Príchod ${vehicles[i].eta} min`}</span>
+                      <span>{vehicle.seats < 5 ? `${vehicle.seats} osoby` : `${vehicle.seats} osôb`}</span>
+                      <span>{`Príchod ${vehicle.eta} min`}</span>
                     </div>}
                   </button>
                 ); })}
@@ -292,7 +298,7 @@ export function RidePicker({
             <button type="button" className="btn" onClick={event => { if (event.detail <= 1) onRequestPrices?.(); }}>Obnoviť cenu</button>
           </> : <>
             <div className="booking-selection-summary" role="status">
-              {selected ? <><b>{publicVehicles.find(vehicle => vehicle.category === selected.category)?.name} · {euros.format(selected.grossTotal!)}</b>
+              {selected ? <><b>{vehicles.find(vehicle => vehicle.category === selected.category)?.name} · {euros.format(selected.grossTotal!)}</b>
                 {selected.availability === "NO_NEARBY_DRIVER" && <span className="small">Vodiča začneme hľadať po objednaní.</span>}</>
                 : <b>Vyberte jazdu</b>}
             </div>

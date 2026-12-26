@@ -9,13 +9,13 @@ import org.junit.Test
 
 class RideOptionsPresentationTest {
     private val nbsp = "\u00A0"
-    private fun ready(estimate: RideOptionsEstimate = estimateOf(VehicleCategory.ECONOMY to "8.90", VehicleCategory.BUSINESS to "12.40", VehicleCategory.XX7 to "14.20")) =
+    private fun ready(estimate: RideOptionsEstimate = estimateOf(VehicleCategory.ECONOMY to "8.90", VehicleCategory.BUSINESS to "12.40", VehicleCategory.XXL to "14.20")) =
         RideOfferModel().routeChanged(1).estimateRequested(1).estimateLoaded(1, snapshotOf(estimate))
     private fun row(ui: VehicleSelectionUi, category: VehicleCategory) = ui.rows.first { it.category == category }
 
     @Test fun categoryNamesKeepBackendEnumsButUseCustomerNames() {
         assertEquals(listOf("Economy", "Business", "First Class", "XXL"), VehicleCategory.entries.map { it.rideOptionName() })
-        assertEquals("ECONOMY", VehicleCategory.ECONOMY.name); assertEquals("XX7", VehicleCategory.XX7.name)
+        assertEquals("ECONOMY", VehicleCategory.ECONOMY.name); assertEquals("XXL", VehicleCategory.XXL.name)
         VehicleCategory.entries.forEach { assertTrue(it.rideOptionDescription().isNotBlank()) }
     }
 

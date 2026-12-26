@@ -20,7 +20,7 @@ for (const logged of [false, true]) test("Ride entry Places to owned checkout, s
     state.logged = true;
     return route.fulfill({ status: 204 });
   });
-  const points = { pickup: { latitude: 48.1234568, longitude: 17.1 }, dropoff: { latitude: 48.2, longitude: 17.1 }, stops: [] };
+  const points = { pickup: { latitude: 48.1234568, longitude: 17.1 }, dropoff: { latitude: 48.2, longitude: 17.1 } };
   const labels = ["slow", "destination"].map(placeId => ({ name: null, formattedAddress: null, placeId, source: "PLACES" }));
   await page.route("**/public/ride-options", route => {
     expect(state.logged).toBe(true);

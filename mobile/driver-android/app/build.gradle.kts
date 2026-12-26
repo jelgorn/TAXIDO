@@ -24,6 +24,10 @@ fun endpoint(name: String, defaultValue: String = ""): String {
 }
 // Automated test tasks must never carry a live Navigation key; they run through test.ps1 with -Ptaxido.synthetic=true.
 val automatedTestRequested = gradle.startParameter.taskNames.any { Regex("(?i)unittest|androidtest|^connected").containsMatchIn(it) }
+// Support is e-mail only; an unset address hides the contact action instead of inventing one.
+val supportEmail = providers.gradleProperty("taxido.support.email").orNull.orEmpty().trim().also {
+    require(it.isEmpty() || it.matches(Regex("[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"))) { "Invalid support e-mail" }
+}
 val driverMapResources = providers.gradleProperty("taxido.uat.driverMapResources").orNull?.takeUnless { synthetic }?.let { path ->
     file(path).also {
         require(it.resolve("raw/driver_demo_certificate.pem").isFile &&
@@ -38,6 +42,7 @@ android {
     buildToolsVersion = "36.0.0"
     defaultConfig {
         buildConfigField("boolean", "DRIVER_SSE_ENABLED", "false")
+        buildConfigField("String", "SUPPORT_EMAIL", "\"$supportEmail\"")
         // Synthetic test builds never call a geocoder.
         buildConfigField("boolean", "PLACE_NAMES", (!synthetic).toString())
         buildConfigField("boolean", "ADAPTIVE_GPS_ENABLED", "false")

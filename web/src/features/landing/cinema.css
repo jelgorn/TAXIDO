@@ -616,7 +616,7 @@
     }
     /* Trace only the undercarriages in the original 600 × 400 artwork.
        Keep the reveal clip independent so both effects move with the vehicle. */
-    & .model-car[src$="/vehicle-comfort-v2.webp"] {
+    & .model-car[src$="/vehicle-economy-v2.webp"] {
       mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 400'%3E%3Cpath d='M0 0H600V280L529 279Q519 284 497 289Q489 300 467 300Q456 300 450 297L425 301L378 301Q369 326 339 326C312 326 302 318 292 289L159 265Q151 290 122 290C99 290 88 277 81 246L0 251Z'/%3E%3C/svg%3E");
     }
     & .model-car[src$="/vehicle-business-v2.webp"] {

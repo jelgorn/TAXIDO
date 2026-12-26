@@ -94,7 +94,7 @@ class RealtimeDeliveryIntegrationTest {
                         assertThat(body.get("value").get(role.equals(DRIVER)?"paymentRecovery":"paymentIntents").isEmpty()).isTrue();
                         try(var recovered=stream(env,role,cookie(client),body.get("watermark").asString())) {
                             if (role.equals(CUSTOMER)) {
-                                var quoteId=quote(client).get("quoteId").asString();
+                                var quoteId=quote(client,"ECONOMY").get("quoteId").asString();
                                 String command=UUID.randomUUID().toString();
                                 var intentId=UUID.nameUUIDFromBytes((fixture.customer+":"+command).getBytes(StandardCharsets.UTF_8));
                                 client.call("POST","/payment-intents",Map.of("intentId",intentId,"quoteId",quoteId),200,command);
@@ -168,7 +168,7 @@ class RealtimeDeliveryIntegrationTest {
             var foreign=env.client();
             String foreignEmail="rt02-foreign-"+env.suffix+"@example.test";
             foreign.register(foreignEmail);
-            var driver=driver(env,admin,"sse");
+            var driver=driver(env,admin,"sse","ECONOMY",4);
             var tokens=AndroidAuthenticationHttpIntegrationTest.login(env,"i19-driver-sse-"+env.suffix+"@example.test");
             String bearer=tokens.get("accessToken").asString();
 
@@ -187,7 +187,7 @@ class RealtimeDeliveryIntegrationTest {
             try(var customerStream=stream(env,CUSTOMER,cookie(customer),customerCursor);
                 var secondStream=stream(env,CUSTOMER,cookie(device),deviceCursor);
                 var driverStream=stream(env,DRIVER,bearer(bearer),driverCursor)) {
-                var booking=customer.cardBooking(quote(customer).get("quoteId").asString(),UUID.randomUUID().toString());
+                var booking=customer.cardBooking(quote(customer,"ECONOMY").get("quoteId").asString(),UUID.randomUUID().toString());
                 String bookingId=booking.get("bookingId").asString();
                 var customerTypes=new HashSet<String>();
                 JsonNode bookingEvent=null;
@@ -322,11 +322,11 @@ class RealtimeDeliveryIntegrationTest {
             customer.call("POST","/customers/me",Map.of("firstName","Synthetic","lastName","Limit","phoneNumber","+421900000000"),201);
             env.sql.update("UPDATE taxido.realtime_policy SET enabled=true");
             var url=CUSTOMER+"/active-v2/snapshot";
-            var first=customer.cardBooking(quote(customer).get("quoteId").asString(),UUID.randomUUID().toString());
+            var first=customer.cardBooking(quote(customer,"ECONOMY").get("quoteId").asString(),UUID.randomUUID().toString());
             var exact=customer.call("GET",url,null,200);
             assertThat(exact.get("value").get("bookings").get(0).get("booking").get("bookingId")).isEqualTo(first.get("bookingId"));
             assertThat(exact.get("watermark").asString()).isNotBlank();
-            customer.cardBooking(quote(customer).get("quoteId").asString(),UUID.randomUUID().toString());
+            customer.cardBooking(quote(customer,"ECONOMY").get("quoteId").asString(),UUID.randomUUID().toString());
             var overflow=customer.call("GET",url,null,503);
             assertThat(overflow.get("code").asString()).isEqualTo("REALTIME_SNAPSHOT_LIMIT");
             assertThat(overflow.has("watermark")).isFalse();
@@ -342,7 +342,7 @@ class RealtimeDeliveryIntegrationTest {
                 "--spring.datasource.hikari.maximum-pool-size=10")) {
             var admin=env.client();
             admin.login(env.adminEmail);
-            var driver=driver(env,admin,"slot");
+            var driver=driver(env,admin,"slot","ECONOMY",4);
             env.sql.update("UPDATE taxido.realtime_policy SET enabled=true");
             var url=DRIVER+"/active-v2/snapshot";
             var credentials=cookie(driver.client());
@@ -380,7 +380,7 @@ class RealtimeDeliveryIntegrationTest {
         try (var env=environment()) {
             var admin=env.client();
             admin.login(env.adminEmail);
-            var driver=driver(env,admin,"rec");
+            var driver=driver(env,admin,"rec","ECONOMY",4);
             env.sql.update("UPDATE taxido.realtime_policy SET enabled=true");
             String credentials=cookie(driver.client());
             String watermark=snapshot(env,DRIVER,credentials).get("watermark").asString();
@@ -427,12 +427,12 @@ class RealtimeDeliveryIntegrationTest {
                 "--taxido.payments.gopay.worker-enabled=true")) {
             var admin=env.client();
             admin.login(env.adminEmail);
-            var driver=driver(env,admin,"wait");
+            var driver=driver(env,admin,"wait","ECONOMY",4);
             var customer=env.client();
             customer.register("rt02-pay-"+env.suffix+"@example.test");
             customer.call("POST","/customers/me",Map.of(
                     "firstName","Synthetic","lastName","Realtime","phoneNumber","+421900000000"),201);
-            String quoteId=quote(customer).get("quoteId").asString();
+            String quoteId=quote(customer,"ECONOMY").get("quoteId").asString();
             env.sql.update("UPDATE taxido.realtime_policy SET enabled=true");
             String credentials=cookie(driver.client());
             String cursor=snapshot(env,DRIVER,credentials).get("watermark").asString();
@@ -1079,7 +1079,7 @@ class RealtimeDeliveryIntegrationTest {
         try (var env=trackingEnvironment("PT45S","PT15S")) {
             var admin=env.client();
             admin.login(env.adminEmail);
-            var driver=driver(env,admin,"seq");
+            var driver=driver(env,admin,"seq","ECONOMY",4);
             var tokens=AndroidAuthenticationHttpIntegrationTest.login(env,"i19-driver-seq-"+env.suffix+"@example.test");
             var bearer=bearer(tokens.get("accessToken").asString());
             var customerA=env.client();
@@ -1090,7 +1090,7 @@ class RealtimeDeliveryIntegrationTest {
             customerB.call("POST","/customers/me",Map.of("firstName","Second","lastName","Rider","phoneNumber","+421900000001"),201);
             env.sql.update("UPDATE taxido.realtime_policy SET enabled=true");
 
-            var bookingA=UUID.fromString(customerA.cardBooking(quote(customerA).get("quoteId").asString(),UUID.randomUUID().toString()).get("bookingId").asString());
+            var bookingA=UUID.fromString(customerA.cardBooking(quote(customerA,"ECONOMY").get("quoteId").asString(),UUID.randomUUID().toString()).get("bookingId").asString());
             var rideA=new ProtectedRide(bookingA,bearer,cookie(customerA));
             grantCommand(env,rideA,"",Map.of("attemptId",UUID.randomUUID()),404);
             var offerA=AutomaticOfferFixture.offer(env.app,bookingA,UUID.fromString(driver.id()));
@@ -1121,7 +1121,7 @@ class RealtimeDeliveryIntegrationTest {
 
             driver.client().call("PATCH","/drivers/me/presence",Map.of("online",false),200);
             driver.client().call("PATCH","/drivers/me/presence",Map.of("online",true),200);
-            var bookingB=UUID.fromString(customerB.cardBooking(quote(customerB).get("quoteId").asString(),UUID.randomUUID().toString()).get("bookingId").asString());
+            var bookingB=UUID.fromString(customerB.cardBooking(quote(customerB,"ECONOMY").get("quoteId").asString(),UUID.randomUUID().toString()).get("bookingId").asString());
             var offerB=AutomaticOfferFixture.offer(env.app,bookingB,UUID.fromString(driver.id()));
             driver.client().call("POST","/drivers/me/offers/"+offerB.offerId()+"/accept",null,200);
             var rideB=new ProtectedRide(bookingB,bearer,cookie(customerB));
@@ -1477,10 +1477,10 @@ class RealtimeDeliveryIntegrationTest {
         var customer=env.client();
         customer.register("tracking-owner-"+name+"-"+env.suffix+"@example.test");
         customer.call("POST","/customers/me",Map.of("firstName","Synthetic","lastName","Tracking","phoneNumber","+421900000000"),201);
-        var driver=driver(env,admin,name);
+        var driver=driver(env,admin,name,"ECONOMY",4);
         var tokens=AndroidAuthenticationHttpIntegrationTest.login(env,"i19-driver-"+name+"-"+env.suffix+"@example.test");
         env.sql.update("UPDATE taxido.realtime_policy SET enabled=true");
-        UUID booking=UUID.fromString(customer.cardBooking(quote(customer).get("quoteId").asString(),UUID.randomUUID().toString())
+        UUID booking=UUID.fromString(customer.cardBooking(quote(customer,"ECONOMY").get("quoteId").asString(),UUID.randomUUID().toString())
                 .get("bookingId").asString());
         var offer=AutomaticOfferFixture.offer(env.app,booking,UUID.fromString(driver.id()));
         driver.client().call("POST","/drivers/me/offers/"+offer.offerId()+"/accept",null,200);

@@ -10,7 +10,7 @@ import eu.taxido.backend.pricing.domain.TariffVersion;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 final class TariffFixtures {
-    static final List<String> CATEGORIES=List.of("ECONOMY","BUSINESS","FIRST_CLASS","XX7");
+    static final List<String> CATEGORIES=List.of("ECONOMY","BUSINESS","FIRST_CLASS","XXL");
 
     @FunctionalInterface interface DraftRequest<E extends Exception> {
         String post(Map<String,Object> body) throws E;

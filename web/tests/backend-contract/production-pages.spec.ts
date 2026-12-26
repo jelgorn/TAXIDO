@@ -117,7 +117,7 @@ test("public CTAs navigate truthfully and no support/recruitment submit action c
   await expect(page.locator('a[href^="mailto:"]',{hasText:"Poslať žiadosť"})).toHaveCount(0);
   await expect(page.locator("main form, main input, main textarea, main select")).toHaveCount(0);
   await page.goto("/pomoc");await expect(page.locator("main form, main textarea, main select")).toHaveCount(0);
-  for(const name of ["Napísať podpore","Nahlásiť problém"]) await expect(page.getByRole("main").getByRole("link",{name,exact:false})).toHaveAttribute("href",/^mailto:podpora@example\.invalid\?subject=/);
+  for(const name of ["Napísať podpore","Nahlásiť problém"]) await expect(page.getByRole("main").getByRole("link",{name,exact:false})).toHaveAttribute("href",/^mailto:satan\.sebast@gmail\.com\?subject=/);
   await page.getByLabel("Vyhľadať v častých otázkach").fill("účtenku");await expect(page.locator("main details")).toHaveCount(1);
   await page.getByRole("button",{name:"Zobraziť vlastné jazdy",exact:false}).click();await expect(page).toHaveURL(/moje-jazdy$/);
   await page.goto("/pravne");await page.getByRole("button",{name:"Ochrana osobných údajov",exact:true}).click();await expect(page).toHaveURL(/pravne\/sukromie$/);

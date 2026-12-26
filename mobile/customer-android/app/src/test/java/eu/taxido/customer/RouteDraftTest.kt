@@ -30,7 +30,7 @@ class RouteDraftTest {
     }
     @Test fun everyMutationInvalidatesQuoteAndAdvancesRevision() {
         val draft = routeDraft().copy(quoteReference = java.util.UUID.randomUUID())
-        for (updated in listOf(draft.point("pickup", routePoint("48.6", "17.6")), draft.swap(), draft.category(VehicleCategory.XX7))) {
+        for (updated in listOf(draft.point("pickup", routePoint("48.6", "17.6")), draft.swap(), draft.category(VehicleCategory.XXL))) {
             assertNull(updated.quoteReference); assertEquals(draft.revision + 1, updated.revision)
         }
     }

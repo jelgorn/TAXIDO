@@ -55,7 +55,7 @@ final class PublicRideOptionsBrowserFixture {
         sql.update("INSERT INTO taxido.identity_account VALUES (?,?,'ACTIVE',?,?)",admin,"pricing-admin@next-auth.example.test",java.sql.Timestamp.from(now),java.sql.Timestamp.from(now));
         sql.update("INSERT INTO taxido.identity_account_role VALUES (?,'ADMIN')",admin);
         int rate=1;
-        for(var category:List.of("ECONOMY","BUSINESS","FIRST_CLASS","XX7")) tariff(app,sql,null,category,BigDecimal.valueOf(rate++),now.plusSeconds(86400));
+        for(var category:List.of("ECONOMY","BUSINESS","FIRST_CLASS","XXL")) tariff(app,sql,null,category,BigDecimal.valueOf(rate++),now.plusSeconds(86400));
         tariff(app,sql,"FIXTURE","ECONOMY",new BigDecimal("1.5"),now.plusSeconds(86400));
     }
     private static void tariff(ConfigurableApplicationContext app,JdbcTemplate sql,String region,String category,BigDecimal rate,Instant until) {

@@ -57,7 +57,7 @@ class RideOptionsJsonTest {
         val estimate = RideOptionsJson.parse(rideOptionsBody())
         assertEquals(VehicleCategory.entries, estimate.options.map { it.category })
         assertEquals("8.90", estimate.option(VehicleCategory.ECONOMY).grossTotal!!.toPlainString())
-        assertEquals("14.2", estimate.option(VehicleCategory.XX7).grossTotal!!.toPlainString())
+        assertEquals("14.2", estimate.option(VehicleCategory.XXL).grossTotal!!.toPlainString())
         assertEquals(RideAvailability.SERVICE_NOT_READY, estimate.option(VehicleCategory.ECONOMY).availability)
         assertEquals(RideAvailability.NO_NEARBY_DRIVER, estimate.option(VehicleCategory.BUSINESS).availability)
         val unpriced = estimate.option(VehicleCategory.FIRST_CLASS)
@@ -73,7 +73,7 @@ class RideOptionsJsonTest {
           {"category":"ECONOMY","grossTotal":1.5,"currency":"EUR","availability":"CANDIDATE_DETECTED"},
           {"category":"BUSINESS","availability":"UNPRICED"},
           {"category":"FIRST_CLASS","availability":"UNPRICED"},
-          {"category":"XX7","availability":"UNPRICED"}""",
+          {"category":"XXL","availability":"UNPRICED"}""",
             route = """{"distanceMeters":10,"durationSeconds":1,"provider":"fixture_google_nationwide","encodedPolyline":"_p~iF~ps|U_ulLnnqC_mqNvxq`@"}""")
         val estimate = RideOptionsJson.parse(body)
         assertEquals(RideAvailability.CANDIDATE_DETECTED, estimate.option(VehicleCategory.ECONOMY).availability)
@@ -107,7 +107,7 @@ class RideOptionsJsonTest {
         val one = """{"category":"ECONOMY","grossTotal":8.90,"currency":"EUR","availability":"AVAILABILITY_UNKNOWN"}"""
         rejected(rideOptionsBody(categories = one))
         rejected(rideOptionsBody(categories = listOf(one, one, one, one).joinToString(",")))
-        rejected(rideOptionsBody().replace("XX7", "LIMO"))
+        rejected(rideOptionsBody().replace("XXL", "LIMO"))
         rejected(rideOptionsBody().replace("SERVICE_NOT_READY", "AVAILABLE"))
         rejected(rideOptionsBody().replace("\"availability\":\"UNPRICED\"", "\"availability\":\"AVAILABILITY_UNKNOWN\""))
     }
