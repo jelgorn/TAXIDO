@@ -45,7 +45,7 @@ class GoogleDriverNavigationEngine(activity: Activity, override val configured: 
                     navigator = value
                     try {
                         value.setTaskRemovedBehavior(Navigator.TaskRemovedBehavior.QUIT_SERVICE)
-                        value.setHeadsUpNotificationEnabled(false) // Foreground-only policy; stop on Activity pause.
+                        value.setHeadsUpNotificationEnabled(false) // Foreground-only policy; guidance is suspended on Activity pause.
                         onStatus(NavigationStatus.READY)
                     } catch (_: RuntimeException) { cleanup(); onStatus(NavigationStatus.UNAVAILABLE) }
                 }

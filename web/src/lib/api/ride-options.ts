@@ -12,6 +12,7 @@ export type RoutePoints = { pickup: Point; dropoff: Point };
 export type RideOptions = {
   calculatedAt: string; expiresAt: string; acceptanceGuaranteed: false;
   route: { distanceMeters: number; durationSeconds: number; provider?: string; encodedPolyline?: string; operationalRequest?: RoutePoints }; categories: RideOption[];
+  offerToken?: string;
 };
 export type RideOptionsRequest = Pick<QuoteRequest, "pickup" | "dropoff" | "labels"> & { stops?: unknown };
 const invalid = () => new ApiError(502, "INVALID_RIDE_OPTIONS");
@@ -26,6 +27,7 @@ export function rideOptionsFrom(value: unknown): RideOptions {
       || !Number.isFinite(Date.parse(data.calculatedAt)) || !Number.isFinite(Date.parse(data.expiresAt))
       || Date.parse(data.expiresAt) <= Date.parse(data.calculatedAt) || Date.parse(data.expiresAt) - Date.parse(data.calculatedAt) > MAX_ESTIMATE_TTL_MS
       || !metric(route.distanceMeters, 10_000_000) || !metric(route.durationSeconds, 604800)
+      || data.offerToken != null && (typeof data.offerToken !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(data.offerToken))
       || !Array.isArray(data.categories) || data.categories.length !== 4) throw invalid();
   const options = data.categories.map(value => {
     const option = object(value);
@@ -39,7 +41,8 @@ export function rideOptionsFrom(value: unknown): RideOptions {
   if (new Set(options.map(option => option.category)).size !== 4) throw invalid();
   return { calculatedAt: data.calculatedAt, expiresAt: data.expiresAt, acceptanceGuaranteed: false,
     route: { distanceMeters: route.distanceMeters, durationSeconds: route.durationSeconds, ...routeGeometry(route),
-      ...(route.operationalRequest == null ? {} : {operationalRequest: routePointsFrom(route.operationalRequest)}) }, categories: options };
+      ...(route.operationalRequest == null ? {} : {operationalRequest: routePointsFrom(route.operationalRequest)}) }, categories: options,
+    ...(data.offerToken == null ? {} : {offerToken: data.offerToken as string}) };
 }
 export function routePointsFrom(value: unknown): RoutePoints {
   const request = object(value) as RideOptionsRequest;

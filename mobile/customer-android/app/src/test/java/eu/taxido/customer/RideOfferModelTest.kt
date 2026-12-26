@@ -15,16 +15,15 @@ class RideOfferModelTest {
     private fun offer(category: VehicleCategory = economy, gross: String = "8.90", ttl: Long = 300) =
         AuthoritativeOffer(UUID.randomUUID(), category, BigDecimal(gross), rideNow.plusSeconds(ttl))
 
-    @Test fun onlyPricedCategoriesOfAValidEstimateCanBeSelected() {
+    @Test fun onlyPricedCategoriesOfAHeldEstimateCanBeSelected() {
         val model = loaded()
-        assertNull(model.select(VehicleCategory.FIRST_CLASS, rideNow).selected)
-        assertEquals(economy, model.select(economy, rideNow).selected)
-        assertNull(model.select(economy, rideNow.plusSeconds(90)).selected)
-        assertNull(RideOfferModel().select(economy, rideNow).selected)
+        assertNull(model.select(VehicleCategory.FIRST_CLASS).selected)
+        assertEquals(economy, model.select(economy).selected)
+        assertNull(RideOfferModel().select(economy).selected)
     }
 
     @Test fun routeChangeVoidsEstimatesAndOfferButKeepsCategoryPreference() {
-        val selected = loaded().select(economy, rideNow).offerRequested(economy, rideNow).offerLoaded(1, offer(), rideNow)
+        val selected = loaded().select(economy).offerRequested(economy).offerLoaded(1, offer(), rideNow)
         assertNotNull(selected.checkoutOffer(rideNow))
         val changed = selected.routeChanged(2)
         assertNull(changed.snapshot); assertNull(changed.offer); assertNull(changed.checkoutOffer(rideNow))
@@ -36,34 +35,34 @@ class RideOfferModelTest {
         val current = RideOfferModel().routeChanged(2).estimateRequested(2)
         assertNull(current.estimateLoaded(1, snapshotOf()).snapshot)
         assertEquals(EstimatePhase.LOADING, current.estimateFailed(1, RideOptionsFailure.TIMEOUT).estimatePhase)
-        val ready = loaded(2).select(economy, rideNow).offerRequested(economy, rideNow)
+        val ready = loaded(2).select(economy).offerRequested(economy)
         assertNull(ready.offerLoaded(1, offer(), rideNow).offer)
         assertEquals(OfferPhase.REQUESTING, ready.offerFailed(1, economy, "x").offerPhase)
     }
 
     @Test fun categoryChangeVoidsAnIncompatibleOffer() {
-        val withOffer = loaded().select(economy, rideNow).offerRequested(economy, rideNow).offerLoaded(1, offer(), rideNow)
-        val switched = withOffer.select(business, rideNow)
+        val withOffer = loaded().select(economy).offerRequested(economy).offerLoaded(1, offer(), rideNow)
+        val switched = withOffer.select(business)
         assertEquals(business, switched.selected); assertNull(switched.offer); assertNull(switched.checkoutOffer(rideNow))
-        assertEquals(economy, withOffer.select(economy, rideNow).offer!!.category)
+        assertEquals(economy, withOffer.select(economy).offer!!.category)
     }
 
     @Test fun offerForAnotherCategoryThanSelectedIsDiscarded() {
-        val requested = loaded().select(economy, rideNow).offerRequested(economy, rideNow)
-        val switchedMeanwhile = requested.select(business, rideNow)
+        val requested = loaded().select(economy).offerRequested(economy)
+        val switchedMeanwhile = requested.select(business)
         assertNull(switchedMeanwhile.offerLoaded(1, offer(economy), rideNow).offer)
         assertNull(requested.offerLoaded(1, offer(business), rideNow).offer)
     }
 
     @Test fun matchingServerPriceNeedsNoConfirmation() {
-        val model = loaded().select(economy, rideNow).offerRequested(economy, rideNow).offerLoaded(1, offer(gross = "8.9"), rideNow)
+        val model = loaded().select(economy).offerRequested(economy).offerLoaded(1, offer(gross = "8.9"), rideNow)
         assertNull(model.priceChange)
         assertNotNull(model.checkoutOffer(rideNow))
         assertEquals(VehicleSelectionStage.OFFER_READY, model.presentation(rideNow).stage)
     }
 
     @Test fun changedServerPriceMustBeConfirmedBeforeCheckout() {
-        val model = loaded().select(economy, rideNow).offerRequested(economy, rideNow).offerLoaded(1, offer(gross = "9.40"), rideNow)
+        val model = loaded().select(economy).offerRequested(economy).offerLoaded(1, offer(gross = "9.40"), rideNow)
         val change = model.priceChange!!
         assertEquals("8.90", change.estimated.toPlainString()); assertEquals("9.40", change.authoritative.toPlainString())
         assertTrue(change.increased)
@@ -76,78 +75,70 @@ class RideOfferModelTest {
     }
 
     @Test fun decreasedPriceIsAlsoAChange() {
-        val model = loaded().select(economy, rideNow).offerRequested(economy, rideNow).offerLoaded(1, offer(gross = "7.00"), rideNow)
+        val model = loaded().select(economy).offerRequested(economy).offerLoaded(1, offer(gross = "7.00"), rideNow)
         assertFalse(model.priceChange!!.increased)
         assertNull(model.checkoutOffer(rideNow))
     }
 
     @Test fun offerExpiryFollowsTheServerAndIsIndependentOfTheEstimate() {
-        val model = loaded().select(economy, rideNow).offerRequested(economy, rideNow).offerLoaded(1, offer(ttl = 300), rideNow)
-        // Estimate (90 s) is gone, the 5 minute offer is still valid.
+        val model = loaded().select(economy).offerRequested(economy).offerLoaded(1, offer(ttl = 300), rideNow)
         assertNotNull(model.checkoutOffer(rideNow.plusSeconds(120)))
         assertEquals(VehicleSelectionStage.OFFER_READY, model.presentation(rideNow.plusSeconds(120)).stage)
         assertNull(model.checkoutOffer(rideNow.plusSeconds(300)))
-        assertEquals(VehicleSelectionStage.EXPIRED, model.presentation(rideNow.plusSeconds(300)).stage)
+        assertEquals(VehicleSelectionStage.READY, model.presentation(rideNow.plusSeconds(300)).stage)
     }
 
     @Test fun offerAlreadyExpiredOnArrivalFails() {
-        val model = loaded().select(economy, rideNow).offerRequested(economy, rideNow).offerLoaded(1, offer(ttl = 0), rideNow)
+        val model = loaded().select(economy).offerRequested(economy).offerLoaded(1, offer(ttl = 0), rideNow)
         assertNull(model.offer); assertEquals(OfferPhase.FAILED, model.offerPhase)
         assertEquals(VehicleSelectionStage.OFFER_FAILED, model.presentation(rideNow).stage)
     }
 
     @Test fun offerFailureKeepsSelectionAndAllowsRetry() {
-        val model = loaded().select(economy, rideNow).offerRequested(economy, rideNow).offerFailed(1, economy, "Cenová služba teraz nie je dostupná.")
+        val model = loaded().select(economy).offerRequested(economy).offerFailed(1, economy, "Cenová služba teraz nie je dostupná.")
         val ui = model.presentation(rideNow)
         assertEquals(VehicleSelectionStage.OFFER_FAILED, ui.stage); assertEquals(economy, model.selected)
         assertEquals(VehicleAction.REQUEST_OFFER, ui.cta.action); assertEquals("Cenová služba teraz nie je dostupná.", ui.message)
     }
 
     @Test fun refreshKeepsASelectedCategoryThatIsStillPriced() {
-        val before = loaded().select(business, rideNow)
+        val before = loaded().select(business)
         val refreshing = before.estimateRequested(1)
         assertTrue(refreshing.refreshing); assertNotNull(refreshing.snapshot)
-        assertNull("Selection is frozen while refreshing", refreshing.select(economy, rideNow).selected?.takeIf { it == economy })
-        val fresh = snapshotOf(estimateOf(economy to "9.00", business to "13.00"), receivedAt = rideNow.plusSeconds(100))
+        assertNull("Selection is frozen while refreshing", refreshing.select(economy).selected?.takeIf { it == economy })
+        val fresh = snapshotOf(estimateOf(economy to "9.00", business to "13.00"))
         val after = refreshing.estimateLoaded(1, fresh)
         assertEquals(business, after.selected); assertFalse(after.refreshing); assertEquals(EstimatePhase.READY, after.estimatePhase)
     }
 
     @Test fun refreshDropsASelectionThatBecameUnpricedAndItsOffer() {
-        val withOffer = loaded().select(business, rideNow).offerRequested(business, rideNow).offerLoaded(1, offer(business, "12.40"), rideNow)
-        val fresh = snapshotOf(estimateOf(economy to "9.00"), receivedAt = rideNow.plusSeconds(100))
+        val withOffer = loaded().select(business).offerRequested(business).offerLoaded(1, offer(business, "12.40"), rideNow)
+        val fresh = snapshotOf(estimateOf(economy to "9.00"))
         val after = withOffer.estimateRequested(1).estimateLoaded(1, fresh)
         assertNull(after.selected); assertNull(after.offer)
     }
 
     @Test fun refreshKeepsAValidOfferForTheKeptCategory() {
-        val withOffer = loaded().select(economy, rideNow).offerRequested(economy, rideNow).offerLoaded(1, offer(), rideNow)
-        val fresh = snapshotOf(estimateOf(economy to "9.10", business to "13.00"), receivedAt = rideNow.plusSeconds(100))
+        val withOffer = loaded().select(economy).offerRequested(economy).offerLoaded(1, offer(), rideNow)
+        val fresh = snapshotOf(estimateOf(economy to "9.10", business to "13.00"))
         val after = withOffer.estimateRequested(1).estimateLoaded(1, fresh)
         assertEquals(economy, after.selected); assertNotNull(after.checkoutOffer(rideNow.plusSeconds(100)))
     }
 
     @Test fun failedRefreshKeepsSelectionAndReportsReason() {
-        val failed = loaded().select(economy, rideNow).estimateRequested(1).estimateFailed(1, RideOptionsFailure.OFFLINE)
+        val failed = loaded().select(economy).estimateRequested(1).estimateFailed(1, RideOptionsFailure.OFFLINE)
         assertEquals(economy, failed.selected)
         val ui = failed.presentation(rideNow)
         assertEquals(VehicleSelectionStage.FAILED, ui.stage); assertEquals(RideOptionsFailure.OFFLINE, ui.failure)
     }
 
-    @Test fun offerRequestRequiresASelectedCategoryAndAValidEstimate() {
+    @Test fun offerRequestRequiresASelectedCategory() {
         val model = loaded()
-        assertEquals(OfferPhase.NONE, model.offerRequested(economy, rideNow).offerPhase)
-        val selected = model.select(economy, rideNow)
-        assertEquals(OfferPhase.NONE, selected.offerRequested(economy, rideNow.plusSeconds(91)).offerPhase)
-        assertEquals(OfferPhase.NONE, selected.offerRequested(business, rideNow).offerPhase)
-        val requested = selected.offerRequested(economy, rideNow)
+        assertEquals(OfferPhase.NONE, model.offerRequested(economy).offerPhase)
+        val selected = model.select(economy)
+        assertEquals(OfferPhase.NONE, selected.offerRequested(business).offerPhase)
+        val requested = selected.offerRequested(economy)
         assertEquals(OfferPhase.REQUESTING, requested.offerPhase)
-        assertSame("No duplicate request while one is in flight", requested, requested.offerRequested(economy, rideNow))
-    }
-
-    @Test fun needsEstimateReflectsHeldSnapshotAndPhase() {
-        assertTrue(RideOfferModel().needsEstimate(rideNow))
-        assertFalse(RideOfferModel().routeChanged(1).estimateRequested(1).needsEstimate(rideNow))
-        assertFalse(loaded().needsEstimate(rideNow)); assertTrue(loaded().needsEstimate(rideNow.plusSeconds(90)))
+        assertSame("No duplicate request while one is in flight", requested, requested.offerRequested(economy))
     }
 }

@@ -53,7 +53,7 @@ for (const width of [320, 390]) {
     await page.keyboard.press("Space");
     await expect(xxl).toHaveAttribute("aria-pressed", "true");
     await expect(panel.getByRole("status")).toContainText("XXL");
-    await expect(panel.getByRole("timer")).toBeVisible();
+    await expect(panel.getByRole("timer")).toHaveCount(0);
     await expect(panel.getByRole("button", { name: "Pokračovať", exact: true })).toBeEnabled();
   });
 }

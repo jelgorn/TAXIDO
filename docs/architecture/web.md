@@ -17,7 +17,7 @@ potvrdenie/zrušenie; revízny guard ostáva pri potvrdení. Piny A/B rozlišuj�
 Overený výber nastaví aj aktívne mapové pole; oneskorený výsledok nesmie meniť novšiu revíziu.
 
 „Zobraziť jazdy“ alebo „Zobraziť ceny“ na úvode vyžiada jeden odhad po prihlásení zákazníka.
-Retry, expirácia alebo session zmena samy nový výpočet nespúšťajú. Návrat „Zmeniť auto“
+Odhad platí, kým sa trasa nezmení: UI ho neodpočítava ani neponúka jeho obnovu. Retry ani session zmena samy nový výpočet nespúšťajú. Návrat „Zmeniť auto“
 z potvrdenia používa rovnaký vstupný tok. RideEstimates/PendingRide/BookingCreation, autorizácia,
 cookie/CSRF a API kontrakty zostávajú pôvodnými vlastníkmi. Nový quote a odsúhlasenie ceny
 zostávajú oddelené od CARD PaymentIntent a vytvorenia Bookingu; vypnutá capability sa neobchádza.
@@ -111,7 +111,7 @@ Nasleduje funkčná mapa, nie úplný katalóg komponentov.
 | / | HomeScreen a TaxidoLanding so spoločným výberom trasy. Aktivácia editora načíta konfiguráciu, zo vstupov v úvode nezostavuje URL. |
 | /pre-vodicov, /pomoc, /pravne/* | Driver/Help/Legal screens, marketing a informačný obsah. /pre-vodicov nie je Driver operačný workspace |
 | /jazda | RideScreen, RouteDraft a route tools; vyzdvihnutie/cieľ z overených bodov, samotný text nestačí |
-| /jazda/vyber | RideEstimates po prihlásení CUSTOMER a výber kategórie. Pri chýbajúcej trase editor, po expirácii nový výpočet na vyžiadanie. |
+| /jazda/vyber | RideEstimates po prihlásení CUSTOMER a výber kategórie. Pri chýbajúcej trase editor; odhad nezmenenej trasy zostáva bez časovača. |
 | /prihlasenie, /registracia, /overenie-emailu | AuthScreen/[AuthPanel](../../web/src/components/design/AuthPanel.tsx); Spring login, register, verification/resend |
 | /obnova-hesla, /nove-heslo | Request/confirm reset cez Spring; token sa číta z URL do formulárového stavu, nie ako nová web session |
 | /ucet | [AccountScreen](../../web/src/features/screens/AccountScreen.tsx), customer profil cez customerApi; UI gate a backend ownership |
@@ -221,8 +221,10 @@ sequenceDiagram
 2. Úvod aj /jazda používajú rovnaký editor a jediný RouteDraft v ExperienceProvider. „Zobraziť ceny“ vyžaduje CUSTOMER. Prihlásenie heslom vrátane registrácie, overenia a opakovania po zamietnutí zachová trasu v pamäti. Prenáša sa revízia a očakávaná generácia session. Reload, externý OIDC redirect a zmena účtu vyžadujú nový výber. Až po prihlásení RideEstimates volá existujúci verejný endpoint bez credentials. acceptanceGuaranteed=false nie je rezervácia vodiča.
 3. Výber vytvorí [PendingRide](../../web/src/features/route/pending-ride.ts), viazaný na revision/account/session generation.
    Neočakávaná zmena session ruší väzbu.
-4. V potvrdení používateľ vyžiada nový autorizovaný quote. Server určuje cenu a expiry;
-   PendingRide obmedzí lokálnu platnosť, kontroluje createdAt a po expiry vyžaduje nový quote.
+4. Potvrdenie si vyžiada autorizovaný quote. `offerToken` z odhadu v ňom znovu použije cestu odhadu, takže Google sa na tú istú
+   trasu nepýta druhýkrát. Bez tokenu ho spustí tlačidlo. Server určuje cenu a expiry; prepadnutý quote PendingRide obnoví až
+   pri súhlase alebo objednaní. Súhlas platí ďalej iba pri nezmenenej cene, inú cenu musí zákazník odsúhlasiť.
+   Google mapa sa medzi obrazovkami [používa opakovane](../../web/src/features/route/map-instance.ts), lebo účtuje sa každé jej vytvorenie.
 5. QuoteCheckout oddelí odsúhlasenie ceny od tlačidla vytvorenia objednávky. Chýbajúci platný customer profil create zastaví;
    po doplnení používateľ znovu vyberá trasu/cenu.
 6. [BookingCreation](../../web/src/features/booking/create-booking.ts) uloží nový recovery záznam s UUID kľúčom

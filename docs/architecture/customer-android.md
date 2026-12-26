@@ -224,7 +224,8 @@ INT-04: v kroku výberu kategórie `RouteViewModel` pošle pre potvrdenú trasu 
 (cez `MobileHttpApi`, bez Authorization a bez cookies) a dostane orientačné ceny štyroch kategórií (ECONOMY, BUSINESS, FIRST_CLASS,
 XXL). `RideOptionsCoordinator` drží najviac jednu požiadavku, zahadzuje neskoré odpovede podľa revízie trasy a nič neopakuje sám.
 Záväzný quote sa naďalej vyžiada len pre vybranú kategóriu existujúcim `POST /api/v1/quotes`; ak sa jeho cena líši od odhadu, zákazník ju musí
-explicitne potvrdiť skôr, než ho kontextové CTA pustí do checkoutu. Zmena trasy zneplatní odhady aj quote, zmena kategórie len quote. Ak sú odhady
+explicitne potvrdiť skôr, než ho kontextové CTA pustí do checkoutu. Odhad nezmenenej trasy nemá časovač ani obnovu a jeho `offerToken` v quote
+šetrí druhý výpočet trasy. Prepadnutý quote obnoví až „Pokračovať k platbe“; inú cenu musí zákazník znova potvrdiť. Zmena trasy zneplatní odhady aj quote, zmena kategórie len quote. Ak sú odhady
 nedostupné (vypnuté, offline, odmietnuté), ostáva pôvodný výber kategórie a quote bez porovnania ceny. Odhad nie je ponuka ani rezervácia vodiča.
 Odpovede s neprázdnym `stops` Customer odmieta; stará história s VIA sa číta tolerantne.
 
@@ -357,9 +358,11 @@ s pridelením vodiča. Produktový kontrakt #45.
   viditeľnosti, oprávnenia alebo freshness. Core neuchováva históriu ani nedokladuje
   spotrebu batérie na fyzickom zariadení. Upload polohy vlastní Driver APK.
   I26 core
-- **Marker vodiča.** Mapa kreslí potvrdený bod ako autíčko zhora otočené podľa smeru medzi dvoma
-  potvrdenými bodmi; server smer neposiela a kompas sa nepoužíva. Kým smer nie je známy (aj po
-  medzere dlhšej než 45 s alebo skoku nad 1 km), ukáže neutrálny vzpriamený odznak s autom. Státie a
+- **Marker vodiča.** Mapa kreslí potvrdený bod ako vozidlo TAXIDO zhora otočené podľa smeru medzi dvoma
+  potvrdenými bodmi; server smer neposiela a kompas sa nepoužíva. Kým smer nie je známy (aj po skoku
+  nad 1 km alebo keď sa vozidlo počas medzery dlhšej než 45 s pohlo), ukáže neutrálny vzpriamený odznak s autom.
+  K novému bodu prejde za 1,5 s a počká na ďalší; plynulý posun počas celého intervalu na S9 (2026-12-26)
+  zvýšil podiel trhaných snímok z približne 2 % na tretinu. Státie a
   chvenie GPS smer nemenia
   ([DriverDirection](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/maps/DriverDirection.kt)).
   Pohyb medzi bodmi je iba prezentácia a starší bod je priehľadný; expiráciu, tracking ani server

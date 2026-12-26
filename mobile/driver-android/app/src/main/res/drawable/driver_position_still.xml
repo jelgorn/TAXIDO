@@ -1,4 +1,4 @@
-<!-- The driver's own position while the heading is unknown: the same halo and colours as driver_position, no direction. -->
+<!-- The driver's own position while the heading is unknown: a halo and a dot, no direction. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
     <path android:pathData="M24,2a22,22 0,1 1,0 44a22,22 0,1 1,0 -44z" android:fillColor="#2EFFC400" />
     <path android:pathData="M24,11a13,13 0,1 1,0 26a13,13 0,1 1,0 -26z" android:fillColor="@color/marker_fill" android:strokeColor="@color/marker_ring" android:strokeWidth="3" />

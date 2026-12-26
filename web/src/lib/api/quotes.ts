@@ -36,7 +36,8 @@ export function quoteFrom(value: unknown, accountId: string, expected?: QuoteReq
           (!positions.includes(index) || (expected && !expected.labels?.[index]?.placeId)))) throw invalid();
     }
     const category = tariff.vehicleCategory as QuoteRequest["vehicleCategory"];
-    const transient = !expected && route.distanceMeters === null && route.durationSeconds === null
+    // A quote made from a held estimate carries no Google metrics; the estimate on screen already shows them.
+    const transient = (!expected || !!expected.offerToken) && route.distanceMeters === null && route.durationSeconds === null
       && route.encodedPolyline == null && typeof route.provider === "string"
       && (/^google_[A-Za-z0-9_-]{1,57}$/.test(route.provider) || route.provider === "fixture_google_nationwide");
     const distance = route.distanceMeters, duration = route.durationSeconds;
@@ -64,7 +65,8 @@ export async function readOwnQuote(owner: WebSession, quoteId: string, accountId
   return quote;
 }
 export async function requestQuote(request: QuoteRequest, accountId: string, current: () => boolean, signal: AbortSignal): Promise<PriceQuote> {
-  const body = { ...rideOptionsRequest(request), serviceType: "TAXI", vehicleCategory: request.vehicleCategory, ...(request.labels ? {labels: request.labels} : {}) };
+  const body = { ...rideOptionsRequest(request), serviceType: "TAXI", vehicleCategory: request.vehicleCategory, ...(request.labels ? {labels: request.labels} : {}),
+    ...(request.offerToken ? {offerToken: request.offerToken} : {}) };
   const response = await spring.ownedMutation("/api/v1/quotes", body, 201, "POST", accountId, current, signal);
   const quote = quoteFrom(await response.json(), accountId, request);
   if (!current()) throw new ApiError(0, "SESSION_CHANGED");

@@ -95,6 +95,7 @@ class BackendDemoIntegrationTest {
         registry.add("taxido.bookings.search.enabled",()->true);
         registry.add("taxido.bookings.search.timeout",()->"PT10M");
         ROUTING.configure(registry);
+        registry.add("taxido.pricing.public.enabled",()->true);
     }
 
     @Autowired private ObjectMapper mapper;
@@ -136,7 +137,8 @@ class BackendDemoIntegrationTest {
         createTariff();
 
         stage("B-C: synthetic Google Routes quote, immutable booking, ownership and idempotency");
-        UUID first=createBooking();String snapshot=bookingSnapshot(first);String quote=quoteSnapshot(first);
+        int routesBefore=ROUTING.calls.get();
+        UUID first=createBooking(true);String snapshot=bookingSnapshot(first);String quote=quoteSnapshot(first);
         assertThat(get("/api/v1/bookings/"+first,other,404).get("status").asInt()).isEqualTo(404);
         String tampered=key();
         post("/api/v1/payment-intents",Map.of("intentId",tampered,"quoteId",quoteId(first),"grossTotal",0),customer,tampered,400);
@@ -168,6 +170,7 @@ class BackendDemoIntegrationTest {
         assertHistory(first,List.of("CREATE","ASSIGN","ARRIVE","START","COMPLETE"));
         assertThat(completed.get("completedAt").asString()).isNotBlank();
         get("/api/v1/drivers/me/active-booking",driver,404);
+        assertThat(ROUTING.calls.get()-routesBefore).as("estimate, category change, payment and the whole ride use one Google route").isOne();
 
         stage("I + recovery: same committed capacity reused; suspend then ADMIN ABORT");
         UUID second=createBooking();String secondSnapshot=bookingSnapshot(second),secondQuote=quoteSnapshot(second);
@@ -270,10 +273,18 @@ class BackendDemoIntegrationTest {
         post("/api/v1/admin/pricing/tariffs/"+id+"/activate",null,admin,null,200);
     }
 
-    private UUID createBooking() throws Exception {
-        var quote=post("/api/v1/quotes",Map.of("pickup",Map.of("latitude",48.1,"longitude",17.1),"dropoff",Map.of("latitude",48.3,"longitude",17.3),
-                "serviceType","TAXI","vehicleCategory","ECONOMY"),customer,null,201);
-        assertThat(quote.get("route").get("distanceMeters").asInt()).isEqualTo(1000);
+    private UUID createBooking() throws Exception {return createBooking(false);}
+    private UUID createBooking(boolean estimated) throws Exception {
+        var points=Map.of("pickup",Map.of("latitude",48.1,"longitude",17.1),"dropoff",Map.of("latitude",48.3,"longitude",17.3));
+        var order=new HashMap<String,Object>(points);order.putAll(Map.of("serviceType","TAXI","vehicleCategory","BUSINESS"));
+        if(estimated) {
+            order.put("offerToken",post("/api/v1/public/ride-options",points,null,null,200).path("offerToken").asString());
+            post("/api/v1/quotes",order,customer,null,201);
+        }
+        order.put("vehicleCategory","ECONOMY");
+        var quote=post("/api/v1/quotes",order,customer,null,201);
+        if(estimated) assertThat(quote.get("route").get("distanceMeters").isNull()).isTrue();
+        else assertThat(quote.get("route").get("distanceMeters").asInt()).isEqualTo(1000);
         String key=key();var body=Map.of("intentId",key,"quoteId",quote.get("quoteId").asString());
         post("/api/v1/payment-intents",body,customer,key,200);
         var worker=app.getBean(eu.taxido.backend.payments.application.GoPayLifecycle.class);worker.runBatch();worker.runBatch();

@@ -8,7 +8,6 @@ import { RouteStops } from "./RouteControls";
 import { CardPaymentMethod } from "./CardPaymentMethod";
 import { BookingSteps } from "./BookingSteps";
 import { GoogleRouteAttribution } from "./GoogleRouteAttribution";
-import { OfferValidity } from "./OfferValidity";
 import { vehicles } from "./RidePicker";
 import type { PendingRide } from "@/features/route/pending-ride";
 import { quoteMessage } from "@/lib/api/quotes";
@@ -33,6 +32,8 @@ export function QuoteCheckout({ opening, pickup, dest, state, onCalculate, onAcc
   onBook: () => void; checkoutMessage: string; profileMessage: string; onProfile: () => void;
 }) {
   const intent = state.intent!, quote = state.quote;
+  // A quote made from the shown estimate has no metrics of its own.
+  const route = quote && quote.route.distanceMeters === null && intent.route ? intent.route : quote?.route;
   const {accountId,generation}=intent;
   const binding=accountId+":"+generation;
   const [capability,setCapability]=useState<{binding:string;status:"ready"|"unavailable"|"error"}|null>(null);
@@ -65,10 +66,10 @@ export function QuoteCheckout({ opening, pickup, dest, state, onCalculate, onAcc
         <b>{vehicle.name}</b>
         <button disabled={opening} className="textbtn" onClick={() => onStep(2)}>Zmeniť kategóriu</button>
       </div>
-      {quote && <div className="checkout-distance">
-        {quote.route.distanceMeters !== null && <span><span className="sr-only">Dĺžka trasy </span><b>{new Intl.NumberFormat("sk-SK").format(quote.route.distanceMeters / 1000)} km</b></span>}
-        {quote.route.durationSeconds !== null && <span><span className="sr-only">Čas jazdy </span><b>{new Intl.NumberFormat("sk-SK", { maximumFractionDigits: 1 }).format(quote.route.durationSeconds / 60)} min</b></span>}
-        <GoogleRouteAttribution provider={quote.route.provider} />
+      {route && <div className="checkout-distance">
+        {route.distanceMeters !== null && <span><span className="sr-only">Dĺžka trasy </span><b>{new Intl.NumberFormat("sk-SK").format(route.distanceMeters / 1000)} km</b></span>}
+        {route.durationSeconds !== null && <span><span className="sr-only">Čas jazdy </span><b>{new Intl.NumberFormat("sk-SK", { maximumFractionDigits: 1 }).format(route.durationSeconds / 60)} min</b></span>}
+        <GoogleRouteAttribution provider={route.provider} />
       </div>}
     </section>
     <section className="panel payment-panel">
@@ -77,7 +78,6 @@ export function QuoteCheckout({ opening, pickup, dest, state, onCalculate, onAcc
           <h2>{price ? changed ? "Nová cena s DPH" : "Overená cena s DPH" : intent.anonymous.verified ? "Predchádzajúca cena" : "Odhad jazdy"}</h2>
           <strong id="verified-ride-price">{price ?? euros.format(intent.anonymous.grossTotal)}</strong>
         </div>
-        {quote && state.validUntil !== undefined && <OfferValidity key={state.validUntil} validUntil={state.validUntil} label="Ponuka" />}
         {quote && changed && <section className="price-change" aria-label="Porovnanie ceny">
             {state.status === "quoted" && <h3>Cena jazdy sa zmenila.</h3>}
             <dl>
@@ -90,7 +90,6 @@ export function QuoteCheckout({ opening, pickup, dest, state, onCalculate, onAcc
         {changed && <span className="sr-only">Cena jazdy sa zmenila. Nová cena je {price}.</span>}
         {state.status === "loading" && <p>Overujeme aktuálnu cenu…</p>}
         {opening && <span className="sr-only">Otvárame platobnú bránu</span>}
-        {!opening && state.status === "expired" && <p>Ponuka vypršala. Overte cenu znova.</p>}
       </div>
       {state.status === "error" && <Feedback tone="error" urgent>{quoteMessage(state.error)}</Feedback>}
       {checkoutMessage && <Feedback tone="warning">{checkoutMessage}</Feedback>}
@@ -110,7 +109,7 @@ export function QuoteCheckout({ opening, pickup, dest, state, onCalculate, onAcc
       {/* A double-click must not replay a fast failed paid request. */}
       {!opening && !quote && <button className="btn wide" disabled={state.status === "loading"} aria-busy={state.status === "loading"}
         onClick={event => { if (event.detail <= 1) onCalculate(); }}>
-        {state.status === "expired" ? "Overiť cenu znova" : "Overiť aktuálnu cenu"}
+        Overiť aktuálnu cenu
       </button>}
       {!opening && state.status === "quoted" && <button className="btn wide" onClick={event => { if (event.detail <= 1) onAccept(); }}>Odsúhlasiť aktuálnu cenu{quote ? ` ${euros.format(quote.breakdown.grossTotal)}` : ""}</button>}
       {opening && <GatewayOpening />}

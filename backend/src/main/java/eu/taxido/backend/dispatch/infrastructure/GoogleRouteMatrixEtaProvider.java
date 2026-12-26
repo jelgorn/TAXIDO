@@ -116,7 +116,8 @@ public final class GoogleRouteMatrixEtaProvider implements DriverPickupEtaProvid
                 Outcome failure;
                 try {
                     var timeout=Duration.ofNanos(Math.min(left,settings.responseTimeout().toNanos()));
-                    var response=telemetry.attempt(MATRIX_ELEMENT,attempt,elements,()->send(body,timeout),
+                    var response=telemetry.attempt(MATRIX_ELEMENT,GoogleUsageTelemetry.Sku.matrix(settings.routingPreference()),
+                            GoogleUsageTelemetry.Purpose.DISPATCH,attempt,elements,()->send(body,timeout),
                             error->error instanceof ProviderFailure failed && failed.outcome==Outcome.TIMEOUT?"timeout":"transport");
                     int status=response.statusCode();
                     if(status==429) {outage=true;return failed(Outcome.BUDGET_EXHAUSTED);}

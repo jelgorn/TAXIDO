@@ -213,7 +213,7 @@ for(const width of [390,768,1440])test("TRACK MAP explicit open, stable owner th
  await page.getByRole("button",{name:"Vycentrovať vodiča",exact:true}).focus();await page.keyboard.press("Enter");expect((await mapState(page)).centers).toBe(initial.centers+1);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);expect((await new AxeBuilder({page}).include("main").analyze()).violations).toEqual([]);
  await page.getByRole("button",{name:"Zavrieť mapu",exact:true}).click();expect((await mapState(page)).listeners).toBe(0);expect((await mapState(page)).driver).toBe(0);
- await page.getByRole("button",{name:"Zobraziť vodiča na mape",exact:true}).click();await expect.poll(async()=>(await mapState(page)).maps).toBe(2);
+ await page.getByRole("button",{name:"Zobraziť vodiča na mape",exact:true}).click();await expect.poll(async()=>(await mapState(page)).driver).toBe(1);expect((await mapState(page)).maps,"reopening the map creates no billed map").toBe(1);
  await page.getByRole("button",{name:"Vypnúť sledovanie",exact:true}).click();await expect(page.locator('[aria-label="Mapa sledovania vodiča"]')).toHaveCount(0);expect((await mapState(page)).listeners).toBe(0);expect(s.posts).toBe(0);
 });
 test("TRACK MAP pending Booking hides marker without remount; changed assignment, 204, expiry and hidden foreground",async({page})=>{

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { discardIdleMap } from "./map-instance";
 import { loadMapConfig, type MapConfig } from "./map-config";
 export type GoogleRuntime = {
   status: "loading" | "disabled" | "error" | "ready"; config: MapConfig | null;
@@ -18,7 +19,7 @@ export function useGoogleMaps(withPlaces = true, active = true) {
     let failed = false;
     const target = window as Window & { gm_authFailure?: () => void };
     const previous = target.gm_authFailure;
-    const failure = () => { failed = true; if (!abort.signal.aborted) setRuntime({ ...initial, status: "error" }); };
+    const failure = () => { failed = true; discardIdleMap(); if (!abort.signal.aborted) setRuntime({ ...initial, status: "error" }); };
     target.gm_authFailure = failure;
     void (async () => {
       try {
@@ -47,5 +48,5 @@ export function useGoogleMaps(withPlaces = true, active = true) {
     })();
     return () => { abort.abort(); clearTimeout(deadline); clearTimeout(placesDeadline); if (target.gm_authFailure === failure) target.gm_authFailure = previous; };
   }, [attempt, withPlaces, active]);
-  return { runtime, retry: () => { setRuntime(initial); setAttempt(value => value + 1); } };
+  return { runtime, retry: () => { discardIdleMap(); setRuntime(initial); setAttempt(value => value + 1); } };
 }

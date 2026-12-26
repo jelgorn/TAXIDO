@@ -28,8 +28,6 @@ import eu.taxido.customer.core.ui.design.*
 import eu.taxido.customer.feature.places.*
 import eu.taxido.customer.feature.quote.QuoteView
 import java.math.RoundingMode
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 @Composable
@@ -189,7 +187,6 @@ internal fun QuoteReview(state: RouteState, recover: (UUID) -> Unit, category: (
             eu.taxido.customer.feature.quote.QuoteAvailability.CANDIDATE_DETECTED -> "Pri overení bol v okolí vhodný vodič. Prijatie jazdy ešte nie je potvrdené."
             else -> "Aktuálnu dostupnosť vodiča nepoznáme."
         })
-        TaxidoButton("Overiť existujúcu ponuku", { recover(quote.quoteId) }, variant = TaxidoButtonVariant.TEXT, enabled = !state.busy)
     }
     RouteStatusPanel(if (bookingAvailable) "Čas jazdy nie je čas príjazdu vodiča. Jazdu objednáte až samostatným potvrdením."
         else "Čas jazdy nie je čas príjazdu vodiča. Jazda ešte nie je objednaná. Objednávanie zatiaľ nie je dostupné.")
@@ -209,6 +206,5 @@ private fun PriceSummary(quote: QuoteView) {
         if (quote.googleRoute) GoogleAttribution()
         Text("Bez DPH: ${formatEuro(quote.netTotal)}")
         Text("DPH ${formatDecimal(quote.vatPercent)} %: ${formatEuro(quote.vatTotal)}")
-        Text("Platí do: ${DateTimeFormatter.ofPattern("d. M. yyyy HH:mm:ss").withZone(ZoneId.systemDefault()).format(quote.expiresAt)}", style = MaterialTheme.typography.bodyMedium)
     }
 }

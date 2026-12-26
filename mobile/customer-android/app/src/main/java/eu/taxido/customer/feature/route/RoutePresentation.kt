@@ -7,8 +7,9 @@ enum class QuotePresentation { NOT_REQUESTED, LOADING, VALID, EXPIRED, REQUEST_U
 
 fun RouteState.quotePresentation(): QuotePresentation = when {
     busy -> QuotePresentation.LOADING
-    expired || quoteFailureCode == "QUOTE_EXPIRED" -> QuotePresentation.EXPIRED
+    // An older price stays on screen; the order renews it when the customer continues.
     quote != null -> QuotePresentation.VALID
+    expired || quoteFailureCode == "QUOTE_EXPIRED" -> QuotePresentation.EXPIRED
     quoteFailure == Failure.NETWORK -> QuotePresentation.REQUEST_UNKNOWN
     quoteFailure == Failure.PROTOCOL -> QuotePresentation.PROTOCOL_ERROR
     quoteFailure in listOf(Failure.STALE, Failure.UNAUTHORIZED) -> QuotePresentation.SESSION_CHANGED

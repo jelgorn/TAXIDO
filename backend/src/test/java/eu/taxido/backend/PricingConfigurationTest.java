@@ -30,6 +30,7 @@ class PricingConfigurationTest {
             .withInitializer(c->c.getBeanFactory().setConversionService(ApplicationConversionService.getSharedInstance()))
             .withBean(eu.taxido.backend.pricing.application.QuoteRateLimiter.class,()->mock(eu.taxido.backend.pricing.application.QuoteRateLimiter.class))
             .withBean(eu.taxido.backend.pricing.application.GoogleUsageTelemetry.class,()->mock(eu.taxido.backend.pricing.application.GoogleUsageTelemetry.class))
+            .withBean(eu.taxido.backend.pricing.application.PricedOffers.class,()->mock(eu.taxido.backend.pricing.application.PricedOffers.class))
             .withBean(PricingRepository.class,()->mock(PricingRepository.class))
             .withBean(IdentityAccountAccess.class,()->mock(IdentityAccountAccess.class))
             .withBean(PublicAvailability.class,()->mock(PublicAvailability.class))

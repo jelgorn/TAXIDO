@@ -87,16 +87,18 @@ test("PUBLIC network and invalid responses never fall back; retry is explicit", 
   state.network = false; state.malformed = true; await retry(page);
   await expect(page.locator("p[role=alert]")).toContainText("platný odhad"); await expect(handoff(page)).toHaveCount(0); expect(state.calls).toBe(2);
 });
-test("PUBLIC expiry erases prices and selection and requires another explicit calculation", async ({ page }) => {
+test("PUBLIC an unchanged route keeps its prices for thirty minutes without a timer, a refresh button or a new calculation", async ({ page }) => {
   const state = await fixture(page); await page.clock.install(); await routeEntry(page);
   await page.getByRole("button", { name: "Vybrať Economy", exact: true }).click(); await expect(handoff(page)).toBeEnabled();
-  await page.clock.fastForward(91_000);
-  await expect(page.getByText("Platnosť odhadu vypršala.", { exact: true })).toBeVisible(); await expect(handoff(page)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Obnoviť cenu", exact: true })).toBeEnabled();
-  await expect(page.locator(".vehicle-amount")).toHaveCount(0); expect(state.calls).toBe(1);
-  state.timeOffset = 91_000;
-  await page.getByRole("button", { name: "Obnoviť cenu", exact: true }).click();
-  await expect(page.locator(".vehicle-option:enabled")).toHaveCount(4); expect(state.calls).toBe(2);
+  await page.clock.fastForward(30 * 60_000);
+  await page.evaluate(() => { window.dispatchEvent(new Event("focus")); document.dispatchEvent(new Event("visibilitychange")); });
+  await expect(page.getByRole("timer")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Obnoviť cenu|Overiť cenu/ })).toHaveCount(0);
+  await expect(page.locator(".vehicle-amount")).toHaveText(["11,37 €", "18,62 €", "24,81 €", "16,43 €"]);
+  for (const name of ["Business", "First Class", "XXL"]) {
+    await page.getByRole("button", { name: `Vybrať ${name}`, exact: true }).click(); await expect(handoff(page)).toBeEnabled();
+  }
+  expect(state.calls).toBe(1);
 });
 for (const change of ["edit", "clear", "navigation", "logout", "account"]) test(`PUBLIC pending response after ${change}`, async ({ page }) => {
   const state = await fixture(page); let release!: () => void; state.pending = new Promise<void>(resolve => { release = resolve; });

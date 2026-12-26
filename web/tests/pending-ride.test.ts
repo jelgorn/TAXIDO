@@ -53,14 +53,42 @@ test("registration/verification navigation retains pending login; leaving, cance
   const { ride } = await setup(t); for (const path of ["/registracia", "/overenie-emailu", "/prihlasenie"]) { ride.navigate(path); assert.ok(ride.snapshot().intent); }
   ride.navigate("/jazda/potvrdenie"); assert.equal(ride.snapshot().intent, null); await ride.calculate(); assert.equal(ride.snapshot().quote, null);
 });
-test("explicit quote is single flight, price acceptance is explicit and expires without automatic requests", async t => {
+test("explicit quote is single flight and a lapsed quote is renewed only when the customer orders", async t => {
   const wait = deferred<ReturnType<typeof quoteFrom>>(); let calls = 0;
   const { ride, advance } = await setup(t, async () => { calls++; return wait.promise; }); await ride.login("x", "y");
   const first = ride.calculate(); await ride.calculate(); assert.equal(calls, 1); assert.equal(ride.snapshot().status, "loading");
   wait.resolve(quoteFrom(quoteFixture(), quoteOwner, quoteRequest)); await first;
   assert.equal(ride.snapshot().status, "quoted"); await ride.calculate(); assert.equal(calls, 1);
-  ride.accept(); assert.equal(ride.snapshot().status, "accepted");
-  advance(); ride.accept(); assert.equal(ride.snapshot().status, "expired"); assert.equal(ride.snapshot().quote, null); assert.equal(calls, 1);
+  await ride.accept(); assert.equal(ride.snapshot().status, "accepted"); const agreed = ride.snapshot().quote;
+  assert.equal(await ride.orderable(), agreed); assert.equal(calls, 1);
+  advance(); assert.equal(ride.snapshot().status, "accepted"); assert.equal(calls, 1);
+});
+for (const [name, gross, status] of [["the same", 18.45, "accepted"], ["a changed", 24.6, "quoted"]] as const) test(`thirty minutes later ${name} price is ${status}`, t => renewal(t, gross, status));
+async function renewal(t: Parameters<typeof setup>[0], gross: number, status: string) {
+  const tokens: (string | undefined)[] = []; let renewed = false, clock = Date.now();
+  const owner = new WebSession(transport); await owner.restore();
+  const ride = new PendingRide(owner, async request => {
+    tokens.push(request.offerToken);
+    const fixture = quoteFixture(quoteRequest, quoteOwner, clock, renewed ? gross : 18.45);
+    Object.assign(fixture.route, { distanceMeters: null, durationSeconds: null, provider: "google_nationwide" });
+    return quoteFrom(fixture, quoteOwner, request);
+  }, () => clock);
+  t.after(() => ride.clear());
+  const estimate = { ...rideOptionsFixture(), offerToken: "t".repeat(43) }; ride.start(quoteRequest, 7, estimate.categories[0], estimate);
+  await ride.login("x", "y"); await ride.calculate(); assert.equal(ride.snapshot().quote?.route.distanceMeters, null);
+  assert.equal(ride.snapshot().intent?.route?.distanceMeters, estimate.route.distanceMeters);
+  await ride.accept(); clock += 30 * 60_000; renewed = true;
+  const order = await ride.orderable();
+  assert.equal(ride.snapshot().status, status); assert.equal(order === null, status === "quoted");
+  assert.equal(ride.snapshot().intent?.anonymous.grossTotal, 18.45);
+  assert.deepEqual(tokens, [estimate.offerToken, estimate.offerToken]);
+  if (status === "quoted") { await ride.accept(); assert.equal((await ride.orderable())?.breakdown.grossTotal, gross); assert.equal(tokens.length, 2); }
+}
+test("an outage while a lapsed quote is renewed orders nothing and can be tried again", async t => {
+  let calls = 0; const { ride, advance } = await setup(t, async () => { if (++calls === 2) throw new ApiError(0, "NETWORK_UNAVAILABLE"); return quoteFrom(quoteFixture(quoteRequest, quoteOwner, Date.now() + (calls > 1 ? 301_000 : 0)), quoteOwner, quoteRequest); });
+  await ride.login("x", "y"); await ride.calculate(); await ride.accept(); advance();
+  assert.equal(await ride.orderable(), null); assert.equal(ride.snapshot().status, "error"); assert.equal(calls, 2);
+  await ride.calculate(); assert.equal(ride.snapshot().status, "quoted"); assert.equal(calls, 3);
 });
 for (const change of ["account", "navigation", "route"] as const) test(`delayed quote cannot survive ${change} change`, async t => {
   const wait = deferred<ReturnType<typeof quoteFrom>>(); let signal!: AbortSignal;
@@ -71,7 +99,7 @@ for (const change of ["account", "navigation", "route"] as const) test(`delayed 
 test("uncertain quote error is never automatically retried", async t => {
   let calls = 0; const { ride } = await setup(t, async () => { calls++; throw new ApiError(0, "NETWORK_UNAVAILABLE"); });
   await ride.login("x", "y"); await ride.calculate(); assert.equal(ride.snapshot().status, "error"); assert.equal(calls, 1);
-  ride.accept(); assert.equal(ride.snapshot().status, "error"); assert.equal(calls, 1);
+  await ride.accept(); assert.equal(ride.snapshot().status, "error"); assert.equal(calls, 1);
 });
 test("recovered own quote restores the A to B route and requires fresh acceptance before payment", async t => {
   const route = {...quoteRequest, dropoff: { latitude: 48.3, longitude: 17.3 }};
@@ -89,30 +117,29 @@ test("recovered own quote restores the A to B route and requires fresh acceptanc
   assert.equal(ride.snapshot().status,"quoted");
   assert.equal(requests.length,0);
   advance();
-  ride.accept();
-  assert.equal(ride.snapshot().status,"expired");
+  assert.equal(await ride.orderable(),null);
   assert.equal(requests.length,0);
-  await ride.calculate();
+  await ride.accept();
   assert.deepEqual(requests,[route]);
-  assert.equal(ride.snapshot().status,"quoted");
+  assert.equal(ride.snapshot().status,"accepted");
 });
-test("a backwards wall clock cannot extend the quote's bounded timer", async t => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const { ride, rewind } = await setup(t, async () => quoteFrom(quoteFixture(), quoteOwner, quoteRequest));
-  await ride.login("x", "y"); await ride.calculate(); rewind(); t.mock.timers.tick(300001);
-  assert.equal(ride.snapshot().status, "expired"); assert.equal(ride.snapshot().quote, null);
+test("a backwards wall clock cannot extend the quote", async t => {
+  let calls = 0;
+  const { ride, rewind } = await setup(t, async () => { calls++; return quoteFrom(quoteFixture(quoteRequest, quoteOwner, Date.now() - (calls > 1 ? 600_000 : 0)), quoteOwner, quoteRequest); });
+  await ride.login("x", "y"); await ride.calculate(); await ride.accept(); rewind();
+  assert.equal((await ride.orderable())?.quoteId, quoteFixture().quoteId); assert.equal(calls, 2);
 });
 
-test("anonymous focus and same-account rotation keep intent, without extending quote expiry", async t => {
+test("anonymous focus and same-account rotation keep intent, without a new quote", async t => {
   const rotating = deferred<typeof identity>(); let requests = 0;
   const owner = new WebSession({ ...transport, refresh: () => rotating.promise });
   const { ride, advance } = await setup(t, async () => { requests++; return quoteFrom(quoteFixture(), quoteOwner, quoteRequest); }, owner);
   const intentId = ride.snapshot().intent!.id;
   await owner.restore(); assert.equal(ride.snapshot().intent!.id, intentId);
-  await ride.login("x", "y"); await ride.calculate(); ride.accept();
+  await ride.login("x", "y"); await ride.calculate(); await ride.accept();
   const binding = owner.snapshot().generation;
   const refresh = owner.refresh(); advance(); rotating.resolve(identity); await refresh;
   assert.equal(owner.snapshot().generation, binding);
-  ride.accept(); assert.equal(ride.snapshot().status, "expired"); assert.equal(ride.snapshot().quote, null);
+  assert.equal(ride.snapshot().status, "accepted");
   assert.equal(ride.snapshot().intent!.id, intentId); assert.equal(requests, 1);
 });
