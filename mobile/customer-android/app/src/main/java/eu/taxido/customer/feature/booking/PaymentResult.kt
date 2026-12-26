@@ -17,12 +17,12 @@ import eu.taxido.customer.R
 import androidx.compose.ui.Alignment
 
 /** Truthful card-payment presentation. A completed ride is never, by itself, a paid ride. */
-internal enum class PaymentResultKind { UNCONFIRMED, HISTORICAL, UNDER_REVIEW, RELEASE_PENDING, RESERVED, PROCESSING, PAID, VOIDED, REFUNDED }
+internal enum class PaymentResultKind { UNCONFIRMED, HISTORICAL, UNDER_REVIEW, RELEASE_PENDING, RESERVED, PROCESSING, PAID, VOIDED, REFUNDED, FAILED }
 
 internal data class PaymentResult(val kind: PaymentResultKind, val headline: String, val body: String, val sandbox: Boolean) {
     val tone get() = when (kind) {
         PaymentResultKind.PAID -> TaxidoFeedbackTone.SUCCESS
-        PaymentResultKind.UNDER_REVIEW, PaymentResultKind.RELEASE_PENDING, PaymentResultKind.UNCONFIRMED -> TaxidoFeedbackTone.WARNING
+        PaymentResultKind.UNDER_REVIEW, PaymentResultKind.RELEASE_PENDING, PaymentResultKind.UNCONFIRMED, PaymentResultKind.FAILED -> TaxidoFeedbackTone.WARNING
         else -> TaxidoFeedbackTone.INFO
     }
     /** Success only for a confirmed capture. A receipt has no failed kind: a declined card never becomes a ride. */
@@ -58,6 +58,10 @@ internal fun BookingView.paymentResult(fresh: Boolean): PaymentResult {
         receipt == null -> unconfirmed
         receipt.mode == "DEMO" -> result(PaymentResultKind.HISTORICAL, "Historický platobný záznam",
             "Historický platobný záznam nie je potvrdením novej kartovej úhrady.")
+        receipt.reservationLost && status == BookingStatus.COMPLETED -> result(PaymentResultKind.FAILED, "Platba neúspešná",
+            "Rezervácia na karte zanikla a suma nebola stiahnutá. Jazdu preveríme.")
+        receipt.reservationLost -> result(PaymentResultKind.VOIDED, "Rezervácia zrušená",
+            "Platobná brána zrušila rezerváciu na karte. Nič sme nestiahli a môžete objednať znova.")
         receipt.reconciliation != null || receipt.status in reviewStatuses -> result(PaymentResultKind.UNDER_REVIEW, "Výsledok platby sa zatiaľ overuje",
             "Platbu overujeme. Úhrada zatiaľ nie je potvrdená.")
         receipt.status == "AUTHORIZED" && status in setOf(BookingStatus.CANCELLED, BookingStatus.EXPIRED, BookingStatus.ABORTED) ->

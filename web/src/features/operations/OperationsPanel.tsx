@@ -18,7 +18,7 @@ const when = (value: unknown) => typeof value === "string" ? new Date(value).toL
 const short = (value: unknown) => typeof value === "string" ? value.slice(0, 8) : "—";
 const money = (row: Row) => new Intl.NumberFormat("sk-SK", { style: "currency", currency: text(row.currency) === "—" ? "EUR" : String(row.currency) }).format(Number(row.grossTotal));
 const message = (error: unknown) => error instanceof ApiError ? errors[error.code] ?? `Operácia zlyhala (${error.code}).` : "Operácia zlyhala.";
-const payment = (row: Row) => row.voidedAt ? "Uvoľnená" : Number(row.refundedCents) > 0 ? "Refundovaná" : row.capturedAt ? "Stiahnutá" : row.authorizedAt ? "Autorizovaná" : text(row.providerState);
+const payment = (row: Row) => row.reservationLostAt ? "Rezervácia zanikla u GoPay" : row.voidedAt ? "Uvoľnená" : Number(row.refundedCents) > 0 ? "Refundovaná" : row.capturedAt ? "Stiahnutá" : row.authorizedAt ? "Autorizovaná" : text(row.providerState);
 
 /** Reads through the same HttpOnly session as the rest of the web; one retry after the access token expired. */
 async function read(path: string, signal: AbortSignal) {

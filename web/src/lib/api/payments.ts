@@ -1,6 +1,6 @@
 import { ApiError } from './client.ts';
 import { instant, uuid } from './bookings.ts';
-export type Payment = {paymentId:string|null;bookingId:string;mode:'DEMO'|'GOPAY';environment:'SANDBOX'|'PRODUCTION'|null;status:'UNSETTLED'|'DEMO_AUTHORIZED'|'DEMO_SUCCEEDED'|'DEMO_REJECTED'|'UNKNOWN'|'AUTHORIZED'|'CAPTURED'|'VOIDED'|'REFUNDED'|'RECONCILIATION_REQUIRED';amount:number;currency:'EUR';createdAt:string;authorizedAt:string|null;settledAt:string|null;reconciliation?:'UNKNOWN'|'REVIEW'};
+export type Payment = {paymentId:string|null;bookingId:string;mode:'DEMO'|'GOPAY';environment:'SANDBOX'|'PRODUCTION'|null;status:'UNSETTLED'|'DEMO_AUTHORIZED'|'DEMO_SUCCEEDED'|'DEMO_REJECTED'|'UNKNOWN'|'AUTHORIZED'|'CAPTURED'|'VOIDED'|'REFUNDED'|'RECONCILIATION_REQUIRED';amount:number;currency:'EUR';createdAt:string;authorizedAt:string|null;settledAt:string|null;reconciliation?:'UNKNOWN'|'REVIEW';reservationLost?:boolean};
 export function paymentFrom(value:unknown,booking:{bookingId:string;grossTotal:number;currency:string}):Payment {
  const p=value as Payment;
  const demo=['UNSETTLED','DEMO_AUTHORIZED','DEMO_SUCCEEDED','DEMO_REJECTED','UNKNOWN'];
@@ -18,17 +18,21 @@ export function paymentFrom(value:unknown,booking:{bookingId:string;grossTotal:n
   || p.settledAt && (!p.authorizedAt || Date.parse(p.authorizedAt)>Date.parse(p.settledAt)))throw new ApiError(502,'INVALID_PAYMENT');
  return {paymentId:p.paymentId,bookingId:p.bookingId,mode:p.mode,environment:p.environment??null,
   status:p.status,amount:p.amount,currency:p.currency,createdAt:p.createdAt,authorizedAt:p.authorizedAt,settledAt:p.settledAt,
-  ...(p.reconciliation?{reconciliation:p.reconciliation}:{})};
+  ...(p.reconciliation?{reconciliation:p.reconciliation}:{}),
+  ...(p.reservationLost===true?{reservationLost:true}:{})};
 }
 export const paymentLabels:Record<Payment['status'],string>={UNSETTLED:'Čakáme na potvrdenie platby.',DEMO_AUTHORIZED:'Ukážková autorizácia · bez úhrady',DEMO_SUCCEEDED:'Ukážková platba · bez úhrady',DEMO_REJECTED:'Ukážková platba bola zamietnutá.',UNKNOWN:'Výsledok platby je zatiaľ neznámy.',AUTHORIZED:'Suma rezervovaná.',CAPTURED:'Platba úspešná.',VOIDED:'Rezervácia sumy bola zrušená.',REFUNDED:'Platba bola vrátená.',RECONCILIATION_REQUIRED:'Výsledok platby sa zatiaľ overuje.'};
 /** The ride and the payment are separate states; together they say what happens to the reserved sum. */
 export function paymentLabel(payment:Payment,bookingStatus:string) {
+ if(payment.reservationLost)return bookingStatus==='COMPLETED' ? 'Platba neúspešná. Rezervácia na karte zanikla, jazdu preveríme.'
+  : 'Rezervácia na karte bola zrušená platobnou bránou. Nič sme nestiahli.';
  if(payment.reconciliation && payment.status!=='REFUNDED' && payment.status!=='VOIDED')return paymentLabels.RECONCILIATION_REQUIRED;
  if(payment.status==='AUTHORIZED' && bookingStatus==='COMPLETED')return 'Spracovávame platbu po jazde.';
  if(payment.status==='AUTHORIZED' && ['CANCELLED','EXPIRED','ABORTED'].includes(bookingStatus))return 'Uvoľňujeme rezerváciu.';
  return paymentLabels[payment.status];
 }
 /** True while the provider still owes a final answer, so the view keeps itself current. */
-export const paymentOpen=(payment:Payment,bookingStatus:string)=>payment.mode==='GOPAY' && (!!payment.reconciliation
+// A lost reservation is a final answer: nothing to wait for.
+export const paymentOpen=(payment:Payment,bookingStatus:string)=>payment.mode==='GOPAY' && !payment.reservationLost && (!!payment.reconciliation
  || ['UNSETTLED','RECONCILIATION_REQUIRED'].includes(payment.status)
  || payment.status==='AUTHORIZED' && ['COMPLETED','CANCELLED','EXPIRED','ABORTED'].includes(bookingStatus));

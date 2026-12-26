@@ -10,7 +10,8 @@ export const actionLabel: Record<string, string> = { CANCEL: "Zrušiť objednáv
 export const abortReasons: Record<string, string> = { DRIVER_UNAVAILABLE: "Vodič je nedostupný", VEHICLE_BREAKDOWN: "Porucha vozidla",
   SAFETY_INCIDENT: "Bezpečnostný dôvod", OPERATIONAL_FAILURE: "Prevádzková porucha", OTHER: "Iný dôvod" };
 export const paymentFilters: Record<string, string> = { UNRESOLVED: "Nevyriešené", AUTHORIZED: "Autorizácia", CAPTURED: "Capture",
-  VOIDED: "Uvoľnenie", REFUNDED: "Refund", REVIEW: "REVIEW", UNKNOWN: "Neznámy výsledok", ALL: "Všetky" };
+  VOIDED: "Uvoľnenie", REFUNDED: "Refund", REVIEW: "REVIEW", UNKNOWN: "Neznámy výsledok",
+  LOST: "Zrušené rezervácie", CAPTURE_FAILED: "Neúspešné stiahnutie", RECOVERY: "Nedokončená obnova", UNPAID: "Dokončené bez platby", ALL: "Všetky" };
 export const errors: Record<string, string> = { AUTHENTICATION_REQUIRED: "Prihláste sa znova.", ACCESS_DENIED: "Účet nemá oprávnenie administrátora.",
   RATE_LIMITED: "Priveľa požiadaviek. Skúste to o minútu.", EVIDENCE_REQUIRED: "Jazdu možno ukončiť až po zaznamenaní incidentu.",
   INCIDENT_STATE_CONFLICT: "Incident sa medzitým zmenil.", OPERATION_CONFLICT: "Jazda sa medzitým zmenila. Načítajte ju znova.",
