@@ -1,0 +1,10 @@
+eu/taxido/backend/AutomaticDispatchMultiJvmIntegrationTest.java
+eu/taxido/backend/BookingFulfillmentIntegrationTest.java
+eu/taxido/backend/GoogleRoutesQuoteIntegrationTest.java
+eu/taxido/backend/HistoricalClosureIntegrityIntegrationTest.java
+eu/taxido/backend/DispatchOffersIntegrationTest.java
+eu/taxido/backend/GoogleRoutingDemoIntegrationTest.java
+eu/taxido/backend/DriverArrivalIntegrationTest.java
+eu/taxido/backend/PricingIntegrationTest.java
+eu/taxido/backend/AutomaticDispatchAd02IntegrationTest.java
+eu/taxido/backend/DriverOnboardingIntegrationTest.java
