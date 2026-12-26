@@ -58,6 +58,19 @@ než dva body, overí konce snap/coverage pravidlom a poradie medzizastávok s t
 cenový fallback neexistuje. `VerifiedRoute.encodedPolyline` je nullable; staršie snapshoty bez neho sa načítajú.
 Web geometriu iba zobrazuje, peniaze preberá zo servera. 429 sa automaticky neopakuje.
 
+## Jeden výpočet trasy na objednávku
+
+Verejný odhad ocení štyri kategórie z jedného Compute Routes a vráti nepriehľadný `offerToken`.
+[PricedOffers](../../backend/src/main/java/eu/taxido/backend/pricing/application/PricedOffers.java) drží ocenené ponuky iba v pamäti
+procesu, najviac `TAXIDO_PUBLIC_OFFER_TTL` (predvolene 60 minút). Neuchováva vzdialenosť, čas ani geometriu od Google;
+podmienky EEA ich ukladanie nedovoľujú. `POST /api/v1/quotes` s tokenom vytvorí záväznú cenu bez ďalšieho volania Google.
+Token sa viaže na trasu a na prvý účet, ktorý ho použije. Pri inej trase, inom účte, zmenenej tarife, reštarte alebo
+vypršaní server trasu vypočíta znova. Na viacerých inštanciách funguje úspora len vtedy, keď odhad aj ponuku obslúži tá istá.
+
+Metriky: `taxido.google.sku.units` a `taxido.google.sku.list.cost.usd` podľa SKU a účelu, `taxido.google.deduplicated`
+pre spojené súbežné požiadavky a `taxido.google.quote.route` s hodnotou `reused` alebo `routed` a dôvodom.
+Náklad je odhad z verejného cenníka prvej úrovne, nie faktúra. Klientske mapy, Places a Navigation SDK v ňom nie sú.
+
 ## Transakčná hranica a cena
 
 `QuoteService.create` má `Propagation.NEVER`: autorizácia a HTTP routing prebehnú bez DB transakcie. Až po úspešnej
@@ -95,6 +108,7 @@ ich spotreba a vyhradí rezerva na neistú alebo oneskorenú evidenciu. [Cenník
 | SKU | Bezplatne za mesiac | Ilustračných 90 % |
 |---|---:|---:|
 | Compute Routes Essentials | 10 000 pokusov | 9 000 |
+| Compute Route Matrix Essentials | 10 000 elementov | 9 000 |
 | Compute Route Matrix Pro | 5 000 elementov | 4 500 |
 | Navigation Request | 1 000 | 900 |
 | Autocomplete Requests | 10 000 | 9 000 |
@@ -105,8 +119,10 @@ ich spotreba a vyhradí rezerva na neistú alebo oneskorenú evidenciu. [Cenník
 | Štandardný Maps SDK | Bez poplatku podľa cenníka | — |
 
 Súčasný Compute Routes používa DRIVE, `TRAFFIC_UNAWARE` a najviac osem medzizastávok.
-Pred aktiváciou sa musí overiť Essentials proti skutočnému payloadu. Matrix s
-`TRAFFIC_AWARE` používa Pro a účtuje sa po elementoch. V48 pokrýva dva serverové adaptéry.
+Pred aktiváciou sa musí overiť Essentials proti skutočnému payloadu. Matrix sa účtuje po elementoch:
+predvolené `TRAFFIC_UNAWARE` ako Essentials, `TRAFFIC_AWARE` ako Pro za dvojnásobok. Poradie vodičov
+bez živej premávky je overené iba na syntetickom modeli; späť sa prepína cez
+`TAXIDO_DISPATCH_AUTOMATIC_ROUTINGPREFERENCE=TRAFFIC_AWARE`. V48 pokrýva dva serverové adaptéry.
 Web Dynamic Maps a klientské Maps, Places a Navigation SDK majú vlastný CLOUD-01 gate.
 [Pravidlá účtovania Routes](https://developers.google.com/maps/documentation/routes/usage-and-billing) · [Prevádzkový postup](../operations/staging-deployment.md#google-free-tier)
 

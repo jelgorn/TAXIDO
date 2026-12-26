@@ -130,9 +130,14 @@ Web lane opätovne používa nainštalovaný Chrome a produkčný build pre smok
 
 ## Backendová testovacia evidencia
 
-Workflow [Backend CI](../../.github/workflows/backend-ci.yml) publikuje `telemetry.json` ako
-`backend-test-telemetry-v1-<run_id>-<run_attempt>` na 7 dní. Pri zlyhaní Maven verify
-zachováva `backend-surefire-<run_id>-<run_attempt>` na 7 dní so sanitizovanými
+Workflow [Backend CI](../../.github/workflows/backend-ci.yml) má job na zostavenie a overenie JAR
+a päť paralelných testovacích jobov, každý na vlastnom runneri s vlastnými kontajnermi. Shardy `1` až `4`
+spúšťajú triedy zo zoznamov v [`.github/test-shards/`](../../.github/test-shards/), shard `rest` všetky
+ostatné. Nová trieda teda beží bez úpravy CI. Zoznam upravuj len na vyrovnanie časov.
+
+Každý shard publikuje `telemetry.json` ako
+`backend-test-telemetry-v1-<run_id>-<run_attempt>-shard-<shard>` na 7 dní. Pri zlyhaní Maven verify
+zachováva `backend-surefire-<run_id>-<run_attempt>-shard-<shard>` na 7 dní so sanitizovanými
 `surefire-NNN.xml` a vysvetlením v `README.txt`. Balíky obsahujú iba explicitne povolené polia.
 Pred verify sa overí čistý checkout a neprítomnosť starej reportovej zložky. Export kontroluje
 identitu pripnutú pred verify a vytvára novú výstupnú zložku pre daný pokus.
@@ -163,7 +168,7 @@ pre review. Výsledok Maven verify, výber jobov a overenie a upload JAR sa vyho
 Na reprodukciu použi čistý checkout uvedený v `source.checkout_sha`, over `git rev-parse 'HEAD^{tree}'`
 a z `backend/` spusti `./mvnw --batch-mode --no-transfer-progress verify` s provider režimom OFF
 a bez geo a realtime opt-in. Pre hosted artefakt použi
-`gh run download <run_id> -n backend-test-telemetry-v1-<run_id>-<run_attempt>` a over zhodu identity
+`gh run download <run_id> -p 'backend-test-telemetry-v1-<run_id>-<run_attempt>-shard-*'` a over zhodu identity
 s daným PR alebo dispatchom. Rollback je revert DEVOPS-01 cez PR. Obnoví sa pôvodný
 failure sanitizer a Maven verify a balenie JAR používajú rovnaké vstupy.
 

@@ -109,10 +109,10 @@ class RideE2eDeviceTest {
         compose.listedRide(hasContentDescription("Detail jazdy") and hasText("Zrušená") and hasClickAction()).scrollToVisible().performClick(); waitText("Jazda zrušená")
         click("Späť"); click("Domov"); control("/short-quotes"); quote(); val posted = control("/counts")
         compose.onNodeWithText("Pokračovať k platbe").scrollToVisible().assertIsEnabled()
-        compose.waitUntil(40000) { compose.onAllNodesWithText("Cenová ponuka už neplatí.").fetchSemanticsNodes().isNotEmpty() }
-        // An expired price cannot be paid: the only action left renews it, and nothing is sent by itself.
-        compose.onNodeWithText("Pokračovať k platbe").assertDoesNotExist()
-        compose.onNodeWithText("Obnoviť cenu").scrollToVisible().assertIsEnabled()
+        // An older price only waits for the customer: nothing is sent by itself and there is no refresh action.
+        Thread.sleep(35000)
+        compose.onNodeWithText("Obnoviť cenu").assertDoesNotExist()
+        compose.onNodeWithText("Pokračovať k platbe").scrollToVisible().assertIsEnabled()
         control("/counts").let { for (name in listOf("posts", "intents", "bookingRows", "bookingPosts", "quotes")) assertEquals(posted.getInt(name), it.getInt(name)) }
         assertNull(androidBookingStore(context).load(auth.state.value.identity!!.accountId))
         File(context.noBackupFilesDir, "i25-b-device-results.json").writeText("{\"status\":\"PASS\",\"multipleActive\":true,\"cancelCommittedLoss\":true,\"historyAfterProcessDeath\":true,\"expiredQuoteNoPost\":true}")

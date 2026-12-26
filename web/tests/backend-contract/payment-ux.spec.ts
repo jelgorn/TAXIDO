@@ -64,7 +64,7 @@ for (const dark of [false, true]) {
   });
 }
 
-test("@visual-payment short checkout and quote expiry require deliberate renewal", async ({ page }, info) => {
+test("@visual-payment short checkout; a lapsed quote is renewed only by the payment action and a changed price needs a new consent", async ({ page }, info) => {
   await page.setViewportSize({ width: 320, height: 420 });
   await page.clock.install({ time: visualTime });
   let now = await page.evaluate(() => Date.now());
@@ -77,7 +77,7 @@ test("@visual-payment short checkout and quote expiry require deliberate renewal
   });
   await accept(page);
   const action = page.getByRole("button", { name: "Pokračovať k platbe", exact: true });
-  await expect(page.getByRole("timer")).toContainText("Ponuka platí ešte");
+  await expect(page.getByRole("timer")).toHaveCount(0);
   await page.evaluate(() => scrollTo(0, 0));
   const actionBeforeFocus = (await action.boundingBox())!;
   console.log("PAYMENT UX SHORT", JSON.stringify({ width: 320, height: 420,
@@ -87,14 +87,12 @@ test("@visual-payment short checkout and quote expiry require deliberate renewal
   await expect(action).toBeInViewport({ ratio: 1 });
   await capture(page, info, { id: "checkout-short", screen: "Checkout", state: "320 × 420 · payment action focused", fixture: "booking-create" });
   await page.clock.fastForward(21_000);
-  await expect(page.getByRole("status").filter({ hasText: "Ponuka vypršala." })).toBeVisible();
-  await expect(page.getByRole("timer")).toHaveCount(0);
-  await expect(action).toHaveCount(0);
+  await expect(action).toBeEnabled();
   expect(requests).toEqual(["/api/v1/public/ride-options", "/api/v1/quotes"]);
-  const renew = page.getByRole("button", { name: "Overiť cenu znova", exact: true });
-  await capture(page, info, { id: "checkout-expired", screen: "Checkout", state: "Quote expired · deliberate renewal", fixture: "booking-create" });
   now = await page.evaluate(() => Date.now());
-  await renew.dblclick();
+  state.control.quoteGross = 24.6;
+  await action.click();
+  await expect(page.getByRole("heading", { name: "Cena jazdy sa zmenila." })).toBeVisible();
   await expect(page.getByRole("button", { name: /Odsúhlasiť aktuálnu cenu/ })).toBeVisible();
   await expect(action).toHaveCount(0);
   expect(requests).toEqual(["/api/v1/public/ride-options", "/api/v1/quotes", "/api/v1/quotes"]);

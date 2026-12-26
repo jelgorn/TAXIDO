@@ -37,7 +37,7 @@ class QuoteTest {
         val body = quoteBody().replace("\"distanceMeters\":2000,\"durationSeconds\":120",
             "\"distanceMeters\":null,\"durationSeconds\":null")
         rejected(body)
-        val restored = QuoteJson.parse(body, routeDraft(), customer.accountId, quoteNow, restoring = true)
+        val restored = QuoteJson.parse(body, routeDraft(), customer.accountId, quoteNow, withoutMetrics = true)
         assertEquals("2.46", restored.grossTotal.toPlainString())
         assertNull(restored.distanceMeters)
         assertNull(restored.durationSeconds)

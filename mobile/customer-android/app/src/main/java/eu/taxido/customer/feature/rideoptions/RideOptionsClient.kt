@@ -2,7 +2,6 @@ package eu.taxido.customer.feature.rideoptions
 
 import eu.taxido.customer.core.network.AuthException
 import eu.taxido.customer.core.network.Failure
-import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -34,7 +33,7 @@ sealed interface RideOptionsResult {
  * the user decides when to refresh). Cancellation always propagates; a timeout is reported as [RideOptionsFailure.TIMEOUT].
  */
 class RideOptionsClient(private val transport: RideOptionsTransport,
-    private val now: () -> Instant = { Instant.now() }, private val timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS) {
+    private val timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS) {
     init { require(timeoutMillis > 0) }
 
     suspend fun estimate(request: RideOptionsRequest): RideOptionsResult {
@@ -42,8 +41,7 @@ class RideOptionsClient(private val transport: RideOptionsTransport,
         return try {
             val response = withTimeoutOrNull(timeoutMillis) { transport.rideOptions(body) }
                 ?: return RideOptionsResult.Failed(RideOptionsFailure.TIMEOUT)
-            val received = now()
-            RideOptionsResult.Loaded(RideEstimateSnapshot(RideOptionsJson.parse(response), received))
+            RideOptionsResult.Loaded(RideEstimateSnapshot(RideOptionsJson.parse(response)))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: AuthException) {

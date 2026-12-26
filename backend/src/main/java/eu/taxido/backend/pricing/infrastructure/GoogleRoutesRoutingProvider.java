@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Flow;
 import java.util.concurrent.Semaphore;
@@ -26,6 +27,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import eu.taxido.backend.pricing.application.PricingException;
 import eu.taxido.backend.pricing.application.QuoteRateLimiter;
 import eu.taxido.backend.pricing.application.GoogleUsageTelemetry;
+import eu.taxido.backend.pricing.application.GoogleUsageTelemetry.Purpose;
+import eu.taxido.backend.pricing.application.GoogleUsageTelemetry.Sku;
 import static eu.taxido.backend.pricing.application.GoogleUsageTelemetry.Unit.ROUTES_HTTP_ATTEMPT;
 import eu.taxido.backend.pricing.domain.RouteRequest;
 import eu.taxido.backend.pricing.domain.RoutingProvider;
@@ -43,6 +46,8 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
     private final HttpClient client;
     private final URI endpoint;
     private final Semaphore permits;
+    private record InFlight(Purpose purpose,UUID owner,RouteRequest request,Map<Integer,String> placeIds) { }
+    private final ConcurrentHashMap<InFlight,CompletableFuture<VerifiedRoute>> inFlight=new ConcurrentHashMap<>();
     private final QuoteRateLimiter rateLimiter;
     private final GoogleUsageTelemetry telemetry;
     private final boolean placesEnabled;
@@ -67,18 +72,45 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
                 }).build();
     }
     public VerifiedRoute route(RouteRequest request) {
-        return route(request,false,null,Map.of());
+        return route(request,Purpose.DEMO,null,Map.of());
     }
     @Override public boolean supportsPlaces() {return placesEnabled;}
     @Override public VerifiedRoute publicRoute(RouteRequest request) {return publicRoute(request,Map.of());}
     @Override public VerifiedRoute publicRoute(RouteRequest request,Map<Integer,String> placeIds) {
-        return route(request,false,null,placeIds);
+        return shared(request,Purpose.PUBLIC_ESTIMATE,null,placeIds);
     }
     @Override public VerifiedRoute ownedQuoteRoute(RouteRequest request,UUID owner) {return ownedQuoteRoute(request,owner,Map.of());}
     @Override public VerifiedRoute ownedQuoteRoute(RouteRequest request,UUID owner,Map<Integer,String> placeIds) {
-        return route(request,true,owner,placeIds);
+        return shared(request,Purpose.QUOTE,owner,placeIds);
     }
-    private VerifiedRoute route(RouteRequest request,boolean owned,UUID owner,Map<Integer,String> placeIds) {
+    /** Identical requests of one caller scope that overlap in time share one Google call. Nothing is kept afterwards. */
+    private VerifiedRoute shared(RouteRequest request,Purpose purpose,UUID owner,Map<Integer,String> placeIds) {
+        if(TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("Routes HTTP must run outside a DB transaction");
+        if(request==null) throw invalid();
+        if(purpose==Purpose.QUOTE && owner==null) return route(request,purpose,null,placeIds);
+        var key=new InFlight(purpose,owner,request,Map.copyOf(placeIds));
+        var own=new CompletableFuture<VerifiedRoute>();
+        var leader=inFlight.putIfAbsent(key,own);
+        if(leader!=null) {
+            telemetry.deduplicated(ROUTES_HTTP_ATTEMPT,purpose);
+            try {return leader.get();}
+            catch(InterruptedException interrupted) {Thread.currentThread().interrupt();throw unavailable("ROUTING_UNAVAILABLE");}
+            catch(ExecutionException failed) {
+                if(failed.getCause() instanceof PricingException expected)
+                    throw new PricingException(expected.status(),expected.code(),expected.getMessage());
+                throw unavailable("ROUTING_UNAVAILABLE");
+            }
+        }
+        try {
+            var result=route(request,purpose,owner,placeIds);
+            own.complete(result);
+            return result;
+        } catch(Throwable failure) {
+            own.completeExceptionally(failure);
+            throw failure;
+        } finally {inFlight.remove(key,own);}
+    }
+    private VerifiedRoute route(RouteRequest request,Purpose purpose,UUID owner,Map<Integer,String> placeIds) {
         if(TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("Routes HTTP must run outside a DB transaction");
         if(request==null) throw invalid();
         if(!placesEnabled && !placeIds.isEmpty()) throw invalid();
@@ -88,7 +120,7 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
             throw limited("ROUTING_BUSY");
         }
         try {
-            if(owned) rateLimiter.admit(owner);
+            if(purpose==Purpose.QUOTE) rateLimiter.admit(owner);
             var waypoints=java.util.stream.IntStream.range(0,points.size())
                     .mapToObj(i->waypoint(points.get(i),placeIds.get(i))).toList();
             var body=mapper.writeValueAsBytes(Map.of("origin",waypoints.getFirst(),"destination",waypoints.getLast(),
@@ -96,7 +128,7 @@ public final class GoogleRoutesRoutingProvider implements RoutingProvider,AutoCl
                     "routingPreference","TRAFFIC_UNAWARE","computeAlternativeRoutes",false,"optimizeWaypointOrder",false,"polylineQuality","HIGH_QUALITY"));
             for(int attempt=0;attempt<=settings.retries();attempt++) {
                 HttpResponse<byte[]> response;
-                try {response=telemetry.attempt(ROUTES_HTTP_ATTEMPT,attempt,1,()->send(body),
+                try {response=telemetry.attempt(ROUTES_HTTP_ATTEMPT,Sku.COMPUTE_ROUTES_ESSENTIALS,purpose,attempt,1,()->send(body),
                         failure->failure instanceof Retryable retry && retry.timeout?"timeout":"transport");}
                 catch(Retryable failure) {
                     if(attempt<settings.retries()) {pause();continue;}

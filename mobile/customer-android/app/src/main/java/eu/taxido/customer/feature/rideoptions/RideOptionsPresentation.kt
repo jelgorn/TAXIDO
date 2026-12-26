@@ -29,15 +29,15 @@ fun formatEuro(amount: BigDecimal): String = amount.setScale(2, java.math.Roundi
 fun formatDecimal(value: BigDecimal): String = value.stripTrailingZeros().toPlainString().replace('.', ',')
 
 enum class VehicleSelectionStage {
-    IDLE, LOADING, READY, REFRESHING, EXPIRED, FAILED, REQUESTING_OFFER, PRICE_CHANGED, OFFER_READY, OFFER_FAILED
+    IDLE, LOADING, READY, REFRESHING, FAILED, REQUESTING_OFFER, PRICE_CHANGED, OFFER_READY, OFFER_FAILED
 }
 
-enum class VehicleAction { NONE, RETRY, EDIT_ROUTE, REFRESH_PRICE, REQUEST_OFFER, CONFIRM_PRICE_CHANGE, CONTINUE }
+enum class VehicleAction { NONE, RETRY, EDIT_ROUTE, REQUEST_OFFER, CONFIRM_PRICE_CHANGE, CONTINUE }
 
 enum class RowTone { NORMAL, WARNING, MUTED }
 
 class VehicleRowUi(val category: VehicleCategory, val name: String, val description: String,
-    /** Estimate price, or null when unpriced or the estimate is stale/expired. Never a binding price. */
+    /** Estimate price, or null when unpriced. Never a binding price. */
     val priceText: String?, val note: String?, val tone: RowTone,
     val selectable: Boolean, val selected: Boolean) {
     override fun toString() = "VehicleRowUi[redacted]"
@@ -58,7 +58,6 @@ class VehicleSelectionUi(
     val priceChange: PriceChange?,
     /** True only for OFFER_READY: a valid authoritative quote the user may check out with. */
     val binding: Boolean,
-    val validUntil: Instant?,
     val failure: RideOptionsFailure?,
     /** The server answered and found no nearby driver for any category; never set for a failed, stale or partial answer. */
     val noDrivers: Boolean = false,
@@ -94,63 +93,56 @@ internal fun buildVehicleSelectionUi(model: RideOfferModel, now: Instant): Vehic
     val none = VehicleCtaUi(VehicleAction.NONE, "Vyberte kategóriu vozidla", enabled = false)
     fun ui(stage: VehicleSelectionStage, rows: List<VehicleRowUi> = emptyList(), caption: String? = null, price: String? = null,
         message: String? = null, warning: Boolean = false, cta: VehicleCtaUi = none, change: PriceChange? = null,
-        binding: Boolean = false, validUntil: Instant? = null, failure: RideOptionsFailure? = null, noDrivers: Boolean = false) =
-        VehicleSelectionUi(stage, rows, caption, price, message, warning, cta, change, binding, validUntil, failure, noDrivers)
+        binding: Boolean = false, failure: RideOptionsFailure? = null, noDrivers: Boolean = false) =
+        VehicleSelectionUi(stage, rows, caption, price, message, warning, cta, change, binding, failure, noDrivers)
 
-    fun rows(showPrices: Boolean, selectable: Boolean): List<VehicleRowUi> = snapshot!!.estimate.options.map { option ->
+    fun rows(selectable: Boolean): List<VehicleRowUi> = snapshot!!.estimate.options.map { option ->
         val priced = option.priced
-        val chosen = priced && option.category == model.selected && showPrices
+        val chosen = priced && option.category == model.selected
         VehicleRowUi(option.category, option.category.rideOptionName(), option.category.rideOptionDescription(),
-            priceText = if (showPrices) option.grossTotal?.let(::formatEuro) else null,
+            priceText = option.grossTotal?.let(::formatEuro),
             note = when {
                 !priced -> option.availability.rowNote()
-                !showPrices -> "Cenu je potrebné obnoviť"
                 option.availability == RideAvailability.NO_NEARBY_DRIVER || option.availability == RideAvailability.SERVICE_NOT_READY ||
                     option.availability == RideAvailability.AVAILABILITY_UNKNOWN || option.availability == RideAvailability.CANDIDATE_DETECTED ->
                     option.availability.rowNote()
                 else -> null
             },
             tone = when {
-                !priced || !showPrices -> RowTone.MUTED
+                !priced -> RowTone.MUTED
                 option.availability == RideAvailability.UNPRICED -> RowTone.MUTED
                 else -> if (option.availability == RideAvailability.CANDIDATE_DETECTED) RowTone.NORMAL else RowTone.WARNING
             },
-            selectable = selectable && priced && showPrices, selected = chosen)
+            selectable = selectable && priced, selected = chosen)
     }
 
-    // Authoritative offer states outrank estimate states: the offer has its own server expiry.
+    // A held offer outranks the estimate. Once the server stops honouring it, the estimate and its action return.
     val offer = model.offer
-    if (offer != null && offer.category == model.selected && snapshot != null) {
-        if (offer.expired(now)) {
-            return ui(VehicleSelectionStage.EXPIRED, rows(showPrices = false, selectable = false), message = "Cenová ponuka už neplatí. Obnovte ceny.",
-                warning = true, cta = VehicleCtaUi(VehicleAction.REFRESH_PRICE, "Obnoviť ceny", enabled = true))
-        }
+    if (offer != null && offer.category == model.selected && snapshot != null && !offer.expired(now)) {
         val change = model.priceChange
         if (change != null) {
             val direction = if (change.increased) "vzrástla" else "klesla"
-            return ui(VehicleSelectionStage.PRICE_CHANGED, rows(showPrices = true, selectable = false), caption = "Nová cena",
-                price = formatEuro(change.authoritative), warning = true, change = change, validUntil = offer.expiresAt,
+            return ui(VehicleSelectionStage.PRICE_CHANGED, rows(selectable = false), caption = "Nová cena",
+                price = formatEuro(change.authoritative), warning = true, change = change,
                 message = "Cena $direction z ${formatEuro(change.estimated)} na ${formatEuro(change.authoritative)}. Pred pokračovaním ju potvrďte.",
                 cta = VehicleCtaUi(VehicleAction.CONFIRM_PRICE_CHANGE, "Potvrdiť cenu ${formatEuro(change.authoritative)}", enabled = true))
         }
-        return ui(VehicleSelectionStage.OFFER_READY, rows(showPrices = true, selectable = false), caption = "Potvrdená cena",
-            price = formatEuro(offer.grossTotal), binding = true, validUntil = offer.expiresAt,
-            message = "Záväzná ponuka platí do uvedeného času. Dostupnosť vodiča nie je zaručená.",
+        return ui(VehicleSelectionStage.OFFER_READY, rows(selectable = false), caption = "Potvrdená cena",
+            price = formatEuro(offer.grossTotal), binding = true,
+            message = "Cena je záväzná. Dostupnosť vodiča nie je zaručená.",
             cta = VehicleCtaUi(VehicleAction.CONTINUE, "Pokračovať", enabled = true))
     }
     if (model.offerPhase == OfferPhase.REQUESTING && snapshot != null) {
-        return ui(VehicleSelectionStage.REQUESTING_OFFER, rows(showPrices = true, selectable = false), caption = "Odhad ceny",
+        return ui(VehicleSelectionStage.REQUESTING_OFFER, rows(selectable = false), caption = "Odhad ceny",
             price = model.selected?.let { snapshot.estimate.option(it).grossTotal }?.let(::formatEuro),
             message = "Overujeme záväznú cenu…",
             cta = VehicleCtaUi(VehicleAction.NONE, "Overujeme cenu…", enabled = false, busy = true))
     }
     if (model.offerPhase == OfferPhase.FAILED && snapshot != null) {
-        val usable = !snapshot.expired(now)
-        return ui(VehicleSelectionStage.OFFER_FAILED, rows(showPrices = usable, selectable = usable), caption = if (usable) "Odhad ceny" else null,
+        return ui(VehicleSelectionStage.OFFER_FAILED, rows(selectable = true), caption = "Odhad ceny",
             message = model.offerFailure ?: "Záväznú cenu sa nepodarilo získať.", warning = true,
-            price = if (usable) model.selected?.let { snapshot.estimate.option(it).grossTotal }?.let(::formatEuro) else null,
-            cta = if (usable && model.selected != null) VehicleCtaUi(VehicleAction.REQUEST_OFFER, "Skúsiť znova", enabled = true)
-                else VehicleCtaUi(VehicleAction.REFRESH_PRICE, "Obnoviť ceny", enabled = true))
+            price = model.selected?.let { snapshot.estimate.option(it).grossTotal }?.let(::formatEuro),
+            cta = if (model.selected == null) none else VehicleCtaUi(VehicleAction.REQUEST_OFFER, "Skúsiť znova", enabled = true))
     }
 
     if (model.estimatePhase == EstimatePhase.FAILED) {
@@ -164,21 +156,15 @@ internal fun buildVehicleSelectionUi(model: RideOfferModel, now: Instant): Vehic
             cta = VehicleCtaUi(VehicleAction.NONE, "Načítavame ceny…", enabled = false, busy = true))
         else ui(VehicleSelectionStage.IDLE, cta = VehicleCtaUi(VehicleAction.NONE, "Najprv potvrďte trasu", enabled = false))
     }
-    if (snapshot.expired(now)) {
-        return ui(VehicleSelectionStage.EXPIRED, rows(showPrices = false, selectable = false),
-            message = "Odhad ceny vypršal. Obnovte ceny; výber kategórie zostane zachovaný.", warning = true,
-            cta = if (model.refreshing) VehicleCtaUi(VehicleAction.NONE, "Obnovujeme ceny…", enabled = false, busy = true)
-                else VehicleCtaUi(VehicleAction.REFRESH_PRICE, "Obnoviť ceny", enabled = true))
-    }
     val selected = model.selected?.takeIf { snapshot.estimate.option(it).priced }
     val selectedPrice = selected?.let { snapshot.estimate.option(it).grossTotal }?.let(::formatEuro)
     if (model.refreshing) {
-        return ui(VehicleSelectionStage.REFRESHING, rows(showPrices = true, selectable = false), caption = "Odhad ceny", price = selectedPrice,
-            cta = VehicleCtaUi(VehicleAction.NONE, "Obnovujeme ceny…", enabled = false, busy = true), validUntil = snapshot.validUntil)
+        return ui(VehicleSelectionStage.REFRESHING, rows(selectable = false), caption = "Odhad ceny", price = selectedPrice,
+            cta = VehicleCtaUi(VehicleAction.NONE, "Obnovujeme ceny…", enabled = false, busy = true))
     }
     val anyPriced = snapshot.estimate.options.any { it.priced }
-    return ui(VehicleSelectionStage.READY, rows(showPrices = true, selectable = true), caption = if (selected != null) "Odhad ceny" else null,
-        price = selectedPrice, validUntil = snapshot.validUntil,
+    return ui(VehicleSelectionStage.READY, rows(selectable = true), caption = if (selected != null) "Odhad ceny" else null,
+        price = selectedPrice,
         message = if (anyPriced) ESTIMATE_NOTICE else "Pre túto trasu nie je dostupná žiadna kategória vozidla.",
         warning = !anyPriced,
         noDrivers = snapshot.estimate.options.isNotEmpty() && snapshot.estimate.options.all { it.availability == RideAvailability.NO_NEARBY_DRIVER },

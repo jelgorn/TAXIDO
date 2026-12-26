@@ -52,7 +52,7 @@ class BookingConfirmationDeviceTest {
             CompositionLocalProvider(LocalDensity provides Density(density.density, font.floatValue)) {
                 TaxidoDesignTheme(dark.value) {
                     Surface(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), color = LocalTaxidoColors.current.background) {
-                        BookingScreen(state.value, route.value, profileState.value, model, { backs++ }, { profileOpens++ }, null, { profileReloads++ }, { renewals++ })
+                        BookingScreen(state.value, route.value, profileState.value, model, { backs++ }, { profileOpens++ }, null, { profileReloads++ }, { renewals++; Unit })
                     }
                 }
             }
@@ -77,10 +77,13 @@ class BookingConfirmationDeviceTest {
             capture("confirmation-$suffix")
         }
         compose.runOnIdle { route.value = route.value.copy(expired = true) }
-        // One reason and one action: the expired price is renewed, payment is not offered next to it.
-        compose.onNodeWithText("Pokračovať k platbe").assertDoesNotExist()
-        compose.onNodeWithText("Obnoviť cenu").performScrollTo().assertHeightIsAtLeast(48.dp).performClick(); capture("expired")
+        // The payment action itself renews an older price; there is no separate refresh.
+        compose.onNodeWithText("Obnoviť cenu").assertDoesNotExist()
+        compose.onNodeWithText("Pokračovať k platbe").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         assertEquals(1, renewals)
+        compose.runOnIdle { route.value = route.value.copy(priceBefore = "2.00".toBigDecimal()) }
+        compose.onNodeWithText("Cena jazdy sa zmenila", substring = true).performScrollTo().assertExists()
+        compose.onNodeWithText("Súhlasím s cenou", substring = true).performScrollTo().assertHeightIsAtLeast(48.dp); capture("price-changed")
         compose.runOnIdle { state.value = BookingState(ready = true, pending = PendingBooking(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID().toString(), Instant.now(),
             intentId = UUID.randomUUID(), customerId = UUID.randomUUID(), amount = "2.46".toBigDecimal())) }
         compose.onNodeWithText("Overiť pôvodnú objednávku").performScrollTo().assertIsDisplayed()

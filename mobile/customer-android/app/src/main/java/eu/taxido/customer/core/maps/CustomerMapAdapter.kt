@@ -99,7 +99,7 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
         // The same identity as in the address lists: a ring with a dot for the pickup, a square for the destination.
         val pickupPin by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.pickup_marker)) } }
         val destinationPin by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.destination_marker)) } }
-        val driverCar by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.driver_car)) } }
+        val driverCar by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.navigation_vehicle)) } }
         val driverBadge by remember { lazy { BitmapDescriptorFactory.fromBitmap(pinBitmap(context, eu.taxido.customer.R.drawable.driver_badge)) } }
         // Outlives the marker, so a reading hidden for a moment does not forget which way the car drove.
         val driven = remember { arrayOf<DriverTrack?>(null) }
@@ -189,8 +189,9 @@ class GoogleCustomerMapAdapter(override val configured: Boolean) : CustomerMapAd
 }
 
 /**
- * One marker for the assigned driver. It glides and turns between confirmed points only; each frame recomposes
- * nothing but this marker. A known direction draws the car flat on the map, an unknown one the upright badge.
+ * One marker for the assigned driver. It glides and turns between confirmed points only and stops at the last one;
+ * each step recomposes nothing but this marker. A known direction draws the car flat on the map, so the SDK turns
+ * and tilts it with the road; an unknown one draws the upright badge.
  */
 @Composable
 @GoogleMapComposable
@@ -199,12 +200,19 @@ private fun DriverMarker(track: DriverTrack, stale: Boolean, car: BitmapDescript
     val marker = remember { MarkerState(target) }
     var rotation by remember { mutableFloatStateOf(track.heading ?: 0f) }
     var directed by remember { mutableStateOf(track.heading != null) }
-    LaunchedEffect(target, track.heading) {
+    LaunchedEffect(track) {
         val start = marker.position
         val heading = track.heading
         // A first direction is shown at once; there is no earlier one to turn from.
         val from = if (directed) rotation else heading ?: 0f
+        rotation = from
         directed = heading != null
+        if (!track.glides) {
+            marker.position = target
+            rotation = heading ?: 0f
+            return@LaunchedEffect
+        }
+        // Short on purpose: redrawing the map all the way to the next point made it stutter on older phones.
         animate(0f, 1f, animationSpec = tween(1_500)) { fraction, _ ->
             marker.position = LatLng(start.latitude + (target.latitude - start.latitude) * fraction,
                 start.longitude + (target.longitude - start.longitude) * fraction)
@@ -213,7 +221,8 @@ private fun DriverMarker(track: DriverTrack, stale: Boolean, car: BitmapDescript
     }
     Marker(state = marker, title = if (stale) "Staršia potvrdená poloha vodiča" else "Potvrdená poloha vodiča",
         alpha = if (stale) 0.55f else 1f, icon = if (track.heading == null) badge else car, anchor = Offset(0.5f, 0.5f),
-        rotation = if (track.heading == null) 0f else rotation, flat = track.heading != null)
+        // The badge turns into the car before the effect runs, so its first frame takes the direction from the track.
+        rotation = if (track.heading == null) 0f else if (directed) rotation else track.heading, flat = track.heading != null, zIndex = 1f)
 }
 
 internal fun pinBitmap(context: android.content.Context, @androidx.annotation.DrawableRes id: Int): android.graphics.Bitmap {

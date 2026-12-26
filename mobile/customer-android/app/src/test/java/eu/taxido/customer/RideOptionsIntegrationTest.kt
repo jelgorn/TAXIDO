@@ -29,11 +29,12 @@ class RideOptionsIntegrationTest {
         if (categories == null) rideOptionsBody(calculatedAt = at, expiresAt = at.plusSeconds(90))
         else rideOptionsBody(calculatedAt = at, expiresAt = at.plusSeconds(90), categories = categories)
     }
+    private var clock: () -> Instant = { Instant.now() }
     private suspend fun rig(categories: String?): Rig {
         val api = CustomerApi(); val transport = FakeRideOptionsTransport().apply { respond = { fresh(categories) } }
         val auth = AuthRepository(api, MemorySession()); auth.login("customer@example.test", "synthetic-password")
         val model = RouteViewModel(auth, QuoteRepository(auth), FakePlacesProvider(), FakeLocationProvider(),
-            RideOptionsClient(transport)) { Instant.now() }
+            RideOptionsClient(transport)) { clock() }
         api.respond = { _, _ -> quoteBody(model.state.value.draft, now = Instant.now()) }
         return Rig(api, transport, model, auth)
     }
@@ -129,6 +130,62 @@ class RideOptionsIntegrationTest {
         assertNotNull(r.model.state.value.quote); assertNull("no estimate means nothing to compare", r.model.offers.value.priceChange)
     }
 
+    private val equalPrices = """
+        {"category":"ECONOMY","grossTotal":2.46,"currency":"EUR","availability":"AVAILABILITY_UNKNOWN"},
+        {"category":"BUSINESS","grossTotal":2.46,"currency":"EUR","availability":"AVAILABILITY_UNKNOWN"},
+        {"category":"FIRST_CLASS","grossTotal":2.46,"currency":"EUR","availability":"AVAILABILITY_UNKNOWN"},
+        {"category":"XXL","grossTotal":2.46,"currency":"EUR","availability":"AVAILABILITY_UNKNOWN"}"""
+    /** Spring's answer to a quote made from a held estimate: no Google metrics. */
+    private fun heldQuote(draft: RouteDraft, now: Instant = Instant.now()) = quoteBody(draft, now = now)
+        .replace("\"distanceMeters\":2000,\"durationSeconds\":120", "\"distanceMeters\":null,\"durationSeconds\":null")
+
+    @Test fun oneEstimatePricesFourCategoriesAThirtyMinuteWaitAndTheOrder() = withRig(equalPrices) { r ->
+        val token = "t".repeat(43); val sent = mutableListOf<String?>()
+        r.transport.respond = { val at = Instant.now(); rideOptionsBody(calculatedAt = at, expiresAt = at.plusSeconds(90), categories = equalPrices, offerToken = token) }
+        r.api.respond = { _, body ->
+            sent += body?.let { kotlinx.serialization.json.Json.parseToJsonElement(it) as kotlinx.serialization.json.JsonObject }
+                ?.get("offerToken")?.let { (it as kotlinx.serialization.json.JsonPrimitive).content }
+            heldQuote(r.model.state.value.draft)
+        }
+        confirmRoute(r.model); r.model.step(2); runCurrent()
+        for (category in VehicleCategory.entries) { r.model.selectVehicle(category); r.model.requestOffer(); runCurrent() }
+        val quote = r.model.state.value.quote!!
+        assertEquals("metrics come from the held estimate", "12000.5", quote.distanceMeters!!.toPlainString()); assertTrue(quote.googleRoute)
+        clock = { Instant.now().plusSeconds(1800) }; advanceTimeBy(1_001); runCurrent()
+        assertTrue(r.model.state.value.expired); assertEquals("waiting sends nothing", 4, r.api.mutations)
+        clock = { Instant.now() }
+        var ordered: RouteState? = null
+        r.model.order { ordered = it }; runCurrent()
+        assertNotEquals(null, ordered); assertEquals(ordered!!.quote!!.quoteId, ordered!!.draft.quoteReference)
+        assertEquals("one route for the whole order", 1, r.transport.calls)
+        assertEquals(List<String?>(5) { token }, sent)
+    }
+
+    @Test fun aRenewedQuoteWithAnotherPriceIsShownAndNeedsAnotherTap() = withRig(equalPrices) { r ->
+        confirmRoute(r.model); r.model.step(2); runCurrent(); r.model.requestOffer(); runCurrent()
+        clock = { Instant.now().plusSeconds(1800) }; advanceTimeBy(1_001); runCurrent(); clock = { Instant.now() }
+        r.api.respond = { _, _ -> quoteBody(r.model.state.value.draft, now = Instant.now()).replace("\"vatTotal\":0.46,\"grossTotal\":2.46", "\"vatTotal\":0.56,\"grossTotal\":2.56") }
+        var orders = 0
+        r.model.order { orders++ }; runCurrent()
+        assertEquals("a different price is never ordered silently", 0, orders)
+        assertEquals("2.46", r.model.state.value.priceBefore!!.toPlainString()); assertEquals("2.56", r.model.state.value.quote!!.grossTotal.toPlainString())
+        r.model.order { orders++ }; runCurrent()
+        assertEquals(1, orders); assertEquals(2, r.api.mutations)
+    }
+
+    @Test fun aFailedRenewalKeepsThePriceOnScreenAndOrdersNothing() = withRig(equalPrices) { r ->
+        confirmRoute(r.model); r.model.step(2); runCurrent(); r.model.requestOffer(); runCurrent()
+        clock = { Instant.now().plusSeconds(1800) }; advanceTimeBy(1_001); runCurrent(); clock = { Instant.now() }
+        var orders = 0
+        val answer = r.api.respond
+        r.api.respond = { _, _ -> throw AuthException(Failure.NETWORK) }
+        r.model.order { orders++ }; runCurrent()
+        assertEquals(0, orders); assertNotNull(r.model.state.value.quote); assertNotNull(r.model.state.value.message)
+        r.api.respond = answer
+        r.model.order { orders++ }; runCurrent()
+        assertEquals(1, orders); assertNull(r.model.state.value.message); assertEquals(1, r.transport.calls)
+    }
+
     @Test fun aSessionChangeClearsEstimatesAndOffers() = withRig { r ->
         confirmRoute(r.model); r.model.step(2); runCurrent(); r.model.requestOffer(); runCurrent()
         assertNotNull(r.model.offers.value.snapshot)
@@ -153,7 +210,7 @@ class RideOfferAcquiredTest {
         AuthoritativeOffer(java.util.UUID.randomUUID(), category, java.math.BigDecimal(gross), rideNow.plusSeconds(ttl))
 
     @Test fun aDifferentServerPriceIsAChangeEvenWhenTheEstimateHasMeanwhileExpired() {
-        val later = rideNow.plusSeconds(600) // the 90 s estimate has run out; the comparison still has to happen
+        val later = rideNow.plusSeconds(600) // an old estimate; the comparison still has to happen
         val model = held().offerAcquired(1, offer(VehicleCategory.ECONOMY, "9.40", 900), later)
         assertNotNull(model.priceChange); assertTrue(model.priceChange!!.increased)
         assertNull(model.checkoutOffer(later)); assertNotNull(model.confirmPriceChange().checkoutOffer(later))

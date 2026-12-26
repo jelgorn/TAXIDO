@@ -1,46 +1,84 @@
 package eu.taxido.mobile
 
-import eu.taxido.mobile.core.navigation.google.Heading
+import eu.taxido.mobile.core.navigation.google.repeatsLostPosition
 import eu.taxido.mobile.core.navigation.google.PositionAge
+import eu.taxido.mobile.core.navigation.google.glideMillis
 import eu.taxido.mobile.core.navigation.google.heading
 import eu.taxido.mobile.core.navigation.google.positionAge
+import eu.taxido.mobile.core.navigation.google.sameDirectionAfterGap
+import eu.taxido.mobile.core.navigation.google.showsDirection
+import eu.taxido.mobile.core.navigation.google.snappedHeading
 import eu.taxido.mobile.core.navigation.google.turned
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DriverPositionTest {
     private fun seconds(value: Long) = value * 1_000_000_000L
-    private fun next(previous: Heading?, speed: Float, bearing: Float, at: Long, hasBearing: Boolean = true) =
-        heading(previous, hasBearing, bearing, speed, seconds(at))
+    private fun next(previous: Float?, speed: Float, bearing: Float, hasBearing: Boolean = true) =
+        heading(previous, hasBearing, bearing, speed)
 
     @Test fun markerTurnsOnlyWhenTheCarReallyMoves() {
-        val driving = next(null, 5f, 10f, 0)
-        assertEquals(90f, next(driving, 5f, 90f, 1)?.degrees)
-        assertEquals(10f, next(driving, 0.3f, 90f, 1)?.degrees)
-        assertEquals(10f, next(driving, 5f, 0f, 1, hasBearing = false)?.degrees)
+        val driving = next(null, 5f, 10f)
+        assertEquals(90f, next(driving, 5f, 90f))
+        assertEquals(10f, next(driving, 0.3f, 90f))
+        assertEquals(10f, next(driving, 5f, 0f, hasBearing = false))
+        assertEquals(10f, next(driving, 5f, Float.NaN))
     }
 
     @Test fun headingIsUnknownUntilTheCarClearlyMoves() {
-        assertNull(next(null, 5f, 0f, 0, hasBearing = false))
-        assertNull(next(null, 0.3f, 0f, 0))
-        assertNull(next(null, 1.5f, 0f, 0))
-        assertEquals(0f, next(null, 2f, 0f, 0)?.degrees)
+        assertNull(next(null, 5f, 0f, hasBearing = false))
+        assertNull(next(null, 0.3f, 0f))
+        assertNull(next(null, 1.5f, 0f))
+        assertEquals(0f, next(null, 2f, 0f))
     }
 
-    @Test fun crawlingKeepsTheArrowAndTurnsIt() {
-        var known = next(null, 3f, 10f, 0)
-        for (second in 1L..600L) known = next(known, if (second % 2 == 0L) 1.2f else 1.8f, 20f, second)
-        assertEquals(20f, known?.degrees)
+    @Test fun crawlingKeepsTheVehicleAndTurnsIt() {
+        var known = next(null, 3f, 10f)
+        for (second in 1..600) known = next(known, if (second % 2 == 0) 1.2f else 1.8f, 20f)
+        assertEquals(20f, known)
     }
 
-    @Test fun aLongStandReturnsToTheDotOnce() {
-        val driving = next(null, 5f, 45f, 0)
-        assertEquals(45f, next(driving, 0f, 200f, 179)?.degrees)
-        val parked = next(driving, 0f, 200f, 180)
-        assertNull(parked)
-        assertNull(next(parked, 1.5f, 200f, 181))
-        assertEquals(200f, next(parked, 2.5f, 200f, 182)?.degrees)
+    @Test fun aStandingCarKeepsItsDirectionHoweverLongItStands() {
+        var known = next(null, 5f, 45f)
+        for (second in 1..1_800) known = next(known, (second % 9) / 10f, second * 37f % 360f)
+        assertEquals(45f, known)
+        assertEquals(200f, next(known, 1.5f, 200f))
+    }
+
+    @Test fun jitterOfAStandingCarIsNotADirection() {
+        assertFalse(showsDirection(hasSpeed = true, sameSource = true, movedMeters = 12f, accuracyMeters = 4f))
+        assertFalse(showsDirection(hasSpeed = false, sameSource = true, movedMeters = 12f, accuracyMeters = 20f))
+        assertFalse(showsDirection(hasSpeed = false, sameSource = true, movedMeters = 4f, accuracyMeters = 3f))
+        assertTrue(showsDirection(hasSpeed = false, sameSource = true, movedMeters = 12f, accuracyMeters = 4f))
+    }
+
+    @Test fun aJumpOrAChangeOfSourceIsNotADirection() {
+        assertFalse(showsDirection(hasSpeed = false, sameSource = true, movedMeters = 960f, accuracyMeters = 4f))
+        assertFalse(showsDirection(hasSpeed = false, sameSource = false, movedMeters = 80f, accuracyMeters = 20f))
+        assertFalse(sameDirectionAfterGap(movedMeters = 960f, accuracyMeters = 20f))
+    }
+
+    @Test fun aGapForgetsTheDirectionOnlyOfACarThatMoved() {
+        assertTrue(sameDirectionAfterGap(movedMeters = 6f, accuracyMeters = 5f))
+        assertTrue(sameDirectionAfterGap(movedMeters = 25f, accuracyMeters = 30f))
+        assertFalse(sameDirectionAfterGap(movedMeters = 40f, accuracyMeters = 5f))
+    }
+
+    @Test fun theGlideFollowsTheFixInterval() {
+        assertEquals(1_000L, glideMillis(seconds(1)))
+        assertEquals(300L, glideMillis(0))
+        assertEquals(1_500L, glideMillis(seconds(20)))
+    }
+
+    @Test fun aRoadSnappedDirectionNeedsNoSpeedButAStandingCarKeepsItsOwn() {
+        assertEquals(90f, snappedHeading(null, hasBearing = true, bearing = 90f, hasSpeed = false, speedMetersPerSecond = 0f))
+        assertEquals(10f, snappedHeading(10f, hasBearing = true, bearing = 90f, hasSpeed = true, speedMetersPerSecond = 0.2f))
+        assertEquals(90f, snappedHeading(10f, hasBearing = true, bearing = 90f, hasSpeed = true, speedMetersPerSecond = 3f))
+        assertEquals(10f, snappedHeading(10f, hasBearing = false, bearing = 0f, hasSpeed = true, speedMetersPerSecond = 3f))
+        assertNull(snappedHeading(null, hasBearing = true, bearing = Float.NaN, hasSpeed = false, speedMetersPerSecond = 0f))
     }
 
     @Test fun rotationTakesTheShorterWayAcrossNorth() {
@@ -57,5 +95,12 @@ class DriverPositionTest {
         assertEquals(PositionAge.STALE, age(15))
         assertEquals(PositionAge.STALE, age(119))
         assertEquals(PositionAge.LOST, age(120))
+    }
+
+    @Test fun aRepeatedPositionWithoutGpsDoesNotStayYoung() {
+        assertTrue(repeatsLostPosition(true, 0f, true, 0f))
+        assertFalse(repeatsLostPosition(false, 0f, true, 0f))
+        assertFalse(repeatsLostPosition(true, 20f, true, 0f))
+        assertFalse(repeatsLostPosition(true, 0f, true, 8f))
     }
 }

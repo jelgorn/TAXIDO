@@ -90,8 +90,8 @@ class RouteUiDeviceTest {
         val api = RouteDeviceApi(); api.ttl = 1
         open(api); ready(); click("Potvrdiť výpočet ceny")
         compose.waitUntil(10000) { model.state.value.expired }
-        compose.onNodeWithText("Cenová ponuka už neplatí.", substring = true).assertExists()
-        api.loss = true; click("Vyžiadať novú cenu")
+        compose.onNodeWithText("2,46\u00A0€ s DPH").assertExists()
+        api.loss = true; compose.runOnIdle { model.price() }
         compose.waitUntil(10000) { model.state.value.message?.contains("nezopakovali") == true }
         assertEquals(2, api.posts)
         runBlocking { auth.logout(); api.identity = api.identity.copy(accountId = java.util.UUID.randomUUID()); auth.login("other@example.test", "synthetic-password") }

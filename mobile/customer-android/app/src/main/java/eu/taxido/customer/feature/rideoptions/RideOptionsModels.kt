@@ -3,7 +3,6 @@ package eu.taxido.customer.feature.rideoptions
 import eu.taxido.customer.feature.route.Coordinates
 import eu.taxido.customer.feature.route.VehicleCategory
 import java.math.BigDecimal
-import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -85,23 +84,21 @@ class RideRouteSummary(val distanceMeters: BigDecimal, val durationSeconds: BigD
 }
 
 class RideOptionsEstimate(val calculatedAt: Instant, val expiresAt: Instant, val route: RideRouteSummary,
-    val options: List<RideOptionEstimate>) {
+    val options: List<RideOptionEstimate>,
+    /** Opaque server reference to this estimate; a quote that carries it reuses its route. */
+    val offerToken: String? = null) {
     init {
         require(expiresAt.isAfter(calculatedAt))
         require(options.map { it.category }.toSet() == VehicleCategory.entries.toSet() && options.size == VehicleCategory.entries.size)
     }
-    /** Server-declared estimate lifetime (default PT90S, at most PT120S). */
-    val lifetime: Duration get() = Duration.between(calculatedAt, expiresAt)
     fun option(category: VehicleCategory): RideOptionEstimate = options.first { it.category == category }
     override fun toString() = "RideOptionsEstimate[redacted]"
 }
 
 /**
- * An estimate together with the moment it arrived. Validity follows the server expiresAt, additionally capped by the
- * server-declared lifetime counted from arrival (as the web client does), so a slightly late response never extends it.
+ * The estimate of the current route. It stays on screen until the route changes: the tariff is per kilometre, and the
+ * server verifies the price of the chosen category before anything can be ordered.
  */
-class RideEstimateSnapshot(val estimate: RideOptionsEstimate, val receivedAt: Instant) {
-    val validUntil: Instant = minOf(estimate.expiresAt, receivedAt.plus(estimate.lifetime))
-    fun expired(now: Instant): Boolean = !now.isBefore(validUntil)
+class RideEstimateSnapshot(val estimate: RideOptionsEstimate) {
     override fun toString() = "RideEstimateSnapshot[redacted]"
 }

@@ -39,8 +39,8 @@ class VehicleSelectionDeviceTest {
             }
         })
     private fun ready(selectedCategory: VehicleCategory? = null) {
-        var m = RideOfferModel().routeChanged(1).estimateRequested(1).estimateLoaded(1, RideEstimateSnapshot(estimate(), now))
-        if (selectedCategory != null) m = m.select(selectedCategory, now)
+        var m = RideOfferModel().routeChanged(1).estimateRequested(1).estimateLoaded(1, RideEstimateSnapshot(estimate()))
+        if (selectedCategory != null) m = m.select(selectedCategory)
         model.value = m
     }
     @Composable private fun Host() = CompositionLocalProvider(LocalDensity provides Density(1f, font.floatValue)) {
@@ -75,7 +75,7 @@ class VehicleSelectionDeviceTest {
             val skeleton = compose.onNodeWithContentDescription("Načítavame ceny…").getUnclippedBoundsInRoot()
             compose.onNodeWithText("Načítavame ceny…").assertDoesNotExist()
             compose.onNodeWithText("Vyberte kategóriu vozidla").assertIsNotEnabled()
-            compose.runOnIdle { model.value = loading.estimateLoaded(1, RideEstimateSnapshot(all, now)) }
+            compose.runOnIdle { model.value = loading.estimateLoaded(1, RideEstimateSnapshot(all)) }
             val first = compose.onNodeWithText("Economy").getUnclippedBoundsInRoot()
             val last = compose.onNodeWithText("XXL").getUnclippedBoundsInRoot()
             assertEquals("font $scale", first.top.value, skeleton.top.value, 1f)
@@ -90,15 +90,16 @@ class VehicleSelectionDeviceTest {
         assertEquals(listOf(VehicleCategory.BUSINESS), selected)
     }
 
-    @Test fun expiredEstimateOffersARefreshAndNeverAPriceToOrderWith() {
+    @Test fun anOldEstimateKeepsItsPricesAndHasNoRefreshOrValidity() {
         ready(VehicleCategory.ECONOMY)
         compose.setContent { CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
             Box(Modifier.requiredSize(412.dp, 640.dp)) { TaxidoDesignTheme(false) { Surface {
-                VehicleSelectionPanel(model.value.presentation(now.plusSeconds(500)), {}, { actions += it }, {})
+                VehicleSelectionPanel(model.value.presentation(now.plusSeconds(1800)), {}, { actions += it }, {})
             } } } } }
-        compose.onNodeWithText("Obnoviť ceny").assertIsDisplayed().performClick()
-        assertEquals(listOf(VehicleAction.REFRESH_PRICE), actions)
-        compose.onNodeWithText("Vybrať ", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Obnoviť", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("latí do", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Vybrať Economy").assertIsDisplayed().performClick()
+        assertEquals(listOf(VehicleAction.REQUEST_OFFER), actions)
     }
 
     @Test fun aHeldOfferContinuesToCheckoutAndStillAllowsAnotherCategory() {

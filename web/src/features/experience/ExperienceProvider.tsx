@@ -78,9 +78,7 @@ function useExperienceState() {
   }
   useEffect(() => { if (!paymentLocked) checkout.navigate(pathname); }, [checkout, pathname, paymentLocked]);
   useEffect(() => {
-    window.addEventListener("focus", checkout.expire);
-    document.addEventListener("visibilitychange", checkout.expire);
-    return () => { checkout.clear(); window.removeEventListener("focus", checkout.expire); document.removeEventListener("visibilitychange", checkout.expire); };
+    return () => checkout.clear();
   }, [checkout]);
   const pickup = backendEnabled ? routeDraft.pickup.text : demoPickup;
   const dest = backendEnabled ? routeDraft.dest.text : demoDest;
@@ -94,18 +92,11 @@ function useExperienceState() {
   const estimateScope = JSON.stringify([authSession.generation, authSession.identity?.accountId, routeEstimateKey(draft)]);
   const estimate = authSession.status === "authenticated" && estimateSnapshot.scope === estimateScope ? estimateSnapshot : initialEstimate;
   useEffect(() => {
-    window.addEventListener("focus", estimates.expire);
-    document.addEventListener("visibilitychange", estimates.expire);
-    return () => {
-      estimates.invalidate("");
-      window.removeEventListener("focus", estimates.expire);
-      document.removeEventListener("visibilitychange", estimates.expire);
-    };
+    return () => estimates.invalidate("");
   }, [estimates]);
   useEffect(() => {
     if (estimates.snapshot().scope !== estimateScope) estimates.invalidate(estimateScope);
     if (!backendEnabled || (page !== "home" && page !== "ride") || paymentLocked || !routeReady(routeDraft)) return;
-    estimates.expire();
     let active = true;
     // Let a replacement effect cancel this start before it reaches the transport.
     queueMicrotask(() => {
@@ -118,7 +109,6 @@ function useExperienceState() {
   }, [backendEnabled, estimates, estimateScope, page, routeDraft, paymentLocked, authSession.status]);
   function requestPrices() {
     if (!backendEnabled || !isCustomer() || paymentLocked || (page !== "home" && page !== "ride") || !routeReady(routeDraft)) return;
-    estimates.expire();
     const current = estimates.snapshot();
     if (current.scope === estimateScope && (current.status === "loading" || current.status === "ready")) return;
     void estimates.load(estimateScope, estimateRequest(routeDraft));

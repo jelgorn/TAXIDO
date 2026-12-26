@@ -1,0 +1,7 @@
+eu/taxido/backend/DispatchAcceptanceIntegrationTest.java
+eu/taxido/backend/DriverAbortIntegrationTest.java
+eu/taxido/backend/AutomaticOrchestrationIntegrationTest.java
+eu/taxido/backend/RideLocationIntegrationTest.java
+eu/taxido/backend/BookingFulfillmentIntegrationTest.java
+eu/taxido/backend/PricingIntegrationTest.java
+eu/taxido/backend/AutomaticDispatchAd02IntegrationTest.java

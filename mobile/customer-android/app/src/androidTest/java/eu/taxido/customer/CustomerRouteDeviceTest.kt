@@ -96,7 +96,7 @@ class CustomerRouteDeviceTest {
         click("Potvrdiť výpočet ceny"); compose.waitUntil(10000) { model.state.value.quote != null }
         for (isDark in listOf(false, true)) for (scale in listOf(1f, 2f)) {
             compose.runOnIdle { dark.value = isDark; font.floatValue = scale }
-            compose.onNodeWithText("Vyžiadať novú cenu").scrollToVisible().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            compose.onNodeWithText("Vyžiadať novú cenu").assertDoesNotExist()
             compose.onNodeWithText("2,46\u00A0€ s DPH").scrollToVisible().assertIsDisplayed()
             capture("quote-${if (isDark) "dark" else "light"}-font${(scale * 100).toInt()}")
         }
@@ -110,16 +110,18 @@ class CustomerRouteDeviceTest {
     @Test fun expiryUnavailableAndResponseLossAreTruthful() {
         val api = RouteDeviceApi(); api.ttl = 1; open(api)
         compose.runOnIdle { model.point(syntheticPoint()); model.target("dropoff"); model.point(syntheticPoint("48.2", "17.2")); model.step(3) }
-        click("Potvrdiť výpočet ceny"); compose.waitUntil(10000) { model.state.value.expired }
-        compose.onNodeWithText("Cenová ponuka už neplatí. Vyžiadajte novú cenu.").scrollToVisible().assertIsDisplayed(); capture("quote-expired")
-        api.loss = true; click("Vyžiadať novú cenu")
+        api.loss = true; click("Potvrdiť výpočet ceny")
         compose.waitUntil(10000) { model.state.value.quoteFailure != null }
         compose.onNodeWithText("Výsledok výpočtu nie je potvrdený.", substring = true).scrollToVisible().assertIsDisplayed(); capture("quote-response-loss")
-        assertEquals(2, api.posts); assertNull(model.state.value.quote)
+        assertEquals(1, api.posts); assertNull(model.state.value.quote)
         api.loss = false; api.failure = eu.taxido.customer.core.network.Failure.UNAVAILABLE
-        click("Vyžiadať novú cenu"); compose.waitUntil(10000) { !model.state.value.busy }
+        click("Skúsiť znova"); compose.waitUntil(10000) { !model.state.value.busy }
         compose.onNodeWithText("Cenová ponuka nie je dostupná.").scrollToVisible().assertIsDisplayed(); capture("quote-unavailable")
-        assertEquals(3, api.posts); assertNull(model.state.value.quote)
+        assertEquals(2, api.posts); assertNull(model.state.value.quote)
+        // An older price stays on screen; nothing counts down and nothing is requested until the customer continues.
+        api.failure = null; click("Skúsiť znova"); compose.waitUntil(10000) { model.state.value.expired }
+        compose.onNodeWithText("2,46\u00A0€ s DPH").scrollToVisible().assertIsDisplayed(); capture("quote-expired")
+        assertEquals(3, api.posts)
         // Existing protocol validation is exercised by the original I24 suite and JVM parser tests.
         model.viewModelScope.cancel()
     }
