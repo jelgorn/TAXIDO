@@ -3,6 +3,9 @@ package eu.taxido.mobile.core.navigation.google
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
@@ -23,6 +26,8 @@ import eu.taxido.mobile.R
 import eu.taxido.mobile.feature.ride.ActiveRide
 import eu.taxido.mobile.feature.ride.scope
 import com.google.android.libraries.navigation.ForceNightMode
+import com.google.android.libraries.navigation.NavigationApi
+import com.google.android.libraries.navigation.RoadSnappedLocationProvider
 import com.google.android.libraries.navigation.NavigationView
 import com.google.android.libraries.navigation.StylingOptions
 
@@ -97,8 +102,21 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
                         },
                         remove = { it.remove() })
                 } else if (activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-                    try { map.followMyLocation(GoogleMap.CameraPerspective.TILTED) }
-                    catch (_: SecurityException) { onLocationUnavailable() }
+                    // Seen after a return to the app: the one request was not honoured and the map stayed on the whole
+                    // world. It is asked again during the first seconds, unless the driver has taken the map.
+                    var touched = false
+                    map.setOnCameraMoveStartedListener { reason ->
+                        if (reason == GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE) touched = true
+                    }
+                    fun follow(again: Int) {
+                        if (destroyed || touched) return
+                        try {
+                            if (again == FOLLOW_CHECKS || !map.isCameraFollowingMyLocation)
+                                map.followMyLocation(GoogleMap.CameraPerspective.TILTED)
+                        } catch (_: SecurityException) { onLocationUnavailable(); return }
+                        if (again > 0) view.postDelayed({ follow(again - 1) }, 1_000L)
+                    }
+                    follow(FOLLOW_CHECKS)
                 } else if (!browsing) onLocationUnavailable()
             }
         }
@@ -108,6 +126,21 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
             activity.savedStateRegistry.unregisterSavedStateProvider(saveKey)
             destroy()
         }
+    }
+    DisposableEffect(view, browsing) {
+        // The SDK asks for a layout while one is running and that request gets lost: the turn card then stays empty and
+        // the arrival card sits at the top until something else causes a layout. What is still waiting is asked again,
+        // a few times at most, so a child that is never laid out cannot keep the screen busy.
+        var asked = 0
+        val missed = ViewTreeObserver.OnPreDrawListener {
+            if (!view.waitsForLayout()) asked = 0
+            else if (!view.isLayoutRequested && asked < 10) { asked++; view.post { view.requestLayout() } }
+            true
+        }
+        // On the window: a view that left it has another observer, and the listener would keep the whole map alive.
+        val window = activity.window.decorView
+        if (!browsing) window.viewTreeObserver.addOnPreDrawListener(missed)
+        onDispose { window.viewTreeObserver.removeOnPreDrawListener(missed) }
     }
     DisposableEffect(view, night, browsing) {
         var disposed = false
@@ -135,31 +168,54 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
         }
         onDispose { disposed = true }
     }
-    val position = remember(view) { DriverPosition(activity, ownsCamera = browsing) }
+    val owner = remember(view) { mutableStateOf<DriverPosition?>(null) }
     DisposableEffect(view, locationAllowed, browsing) {
         var disposed = false
+        var position: DriverPosition? = null
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) position.listen() else if (event == Lifecycle.Event.ON_PAUSE) position.stop()
+            if (event == Lifecycle.Event.ON_RESUME) position?.listen() else if (event == Lifecycle.Event.ON_PAUSE) position?.stop()
         }
         view.getMapAsync { map ->
             map.uiSettings.isMyLocationButtonEnabled = false // the app's own recenter button is the only one
-            // Our own arrow replaces the provider's dot and chevron, during guidance too.
+            // Browsing: the vehicle replaces the provider's dot. Guidance: the SDK's indicator stays until the
+            // vehicle can stand on the road-snapped position, and comes back whenever the vehicle cannot.
             @Suppress("MissingPermission")
-            if (locationAllowed) map.isMyLocationEnabled = false
+            if (locationAllowed) map.isMyLocationEnabled = !browsing
             if (!disposed && locationAllowed) {
-                position.attach(map)
+                val own = if (browsing) DriverPosition(activity) else roadSnapped(activity)?.let { roads ->
+                    var ours = false
+                    DriverPosition(activity, roads) { shown ->
+                        if (!disposed && shown != ours) {
+                            ours = shown
+                            @Suppress("MissingPermission")
+                            map.isMyLocationEnabled = !shown
+                        }
+                    }
+                }
+                position = own
+                owner.value = own
+                own?.attach(map)
                 activity.lifecycle.addObserver(observer)
             }
         }
-        onDispose { disposed = true; activity.lifecycle.removeObserver(observer); position.remove() }
+        onDispose { disposed = true; activity.lifecycle.removeObserver(observer); position?.remove(); owner.value = null }
     }
     DisposableEffect(view, locationAllowed, recenterToken, browsing) {
         var disposed = false
-        if (browsing && locationAllowed) view.getMapAsync { if (!disposed) position.centre(animate = recenterToken > 0) }
+        if (browsing && locationAllowed) view.getMapAsync { if (!disposed) owner.value?.centre(animate = recenterToken > 0) }
         onDispose { disposed = true }
     }
-    AndroidView(factory = { view }, modifier = modifier)
+    // Browsing and guidance each have their own map view; without the key the destroyed one would stay on screen, black.
+    key(view) { AndroidView(factory = { view }, modifier = modifier) }
 }
+
+private const val FOLLOW_CHECKS = 10
+
+private fun View.waitsForLayout(): Boolean = visibility != View.GONE &&
+    (isLayoutRequested || this is ViewGroup && (0 until childCount).any { getChildAt(it).waitsForLayout() })
+
+private fun roadSnapped(activity: ComponentActivity): RoadSnappedLocationProvider? =
+    try { NavigationApi.getRoadSnappedLocationProvider(activity.application) } catch (_: RuntimeException) { null }
 
 // TAXIDO black and yellow instead of the provider's green and blue header.
 private val guidanceStyle = StylingOptions()

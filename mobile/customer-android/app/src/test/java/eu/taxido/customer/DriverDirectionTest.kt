@@ -6,6 +6,8 @@ import eu.taxido.customer.core.maps.turned
 import eu.taxido.customer.feature.booking.DriverLocationSnapshot
 import java.time.Instant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -60,6 +62,22 @@ class DriverDirectionTest {
         assertNull(driverTrack(moving, at(120.0, 0.0, 61)).heading)
         assertNull(driverTrack(moving, at(5_000.0, 0.0, 30)).heading)
         assertDirection(0f, driverTrack(moving, at(120.0, 0.0, 60)))
+    }
+
+    @Test fun aCarStandingInTheSamePlaceKeepsItsDirectionThroughAGap() {
+        val parked = driverTrack(drive(at(0.0, 0.0, 0), at(50.0, 0.0, 15)), at(53.0, 2.0, 300))
+        assertDirection(0f, parked)
+        assertFalse(parked.glides)
+    }
+
+    @Test fun theMarkerGlidesToANearbyPointAndJumpsToANewPlace() {
+        val first = drive(at(0.0, 0.0, 0))
+        assertFalse(first.glides)
+        val moving = driverTrack(first, at(50.0, 0.0, 8))
+        assertTrue(moving.glides)
+        assertTrue(driverTrack(moving, at(52.0, 0.0, 16)).glides)
+        assertFalse(driverTrack(moving, at(5_000.0, 0.0, 16)).glides)
+        assertFalse(driverTrack(moving, at(200.0, 0.0, 60)).glides)
     }
 
     @Test fun theSameOrAnOlderReadingChangesNothing() {
