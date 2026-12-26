@@ -34,14 +34,16 @@ znova nedostane.
 
 Ticho sa počíta najskôr od štartu servera. Rozbehnutá jazda sa nikdy automaticky nedokončí, nezruší ani nezaúčtuje.
 Zákazník počas nej môže požiadať o predčasné ukončenie (`end-request`), nahlásiť problém (`problem`) a kontaktovať
-podporu; cena sa tým nemení.
+podporu. Ak po žiadosti o ukončenie vodič jazdu dokončí mimo cieľa, platba sa nestrhne hneď, ale zadrží na posúdenie
+podpory (`EARLY_END_REQUESTED`): podpora ju strhne celú alebo uvoľní, čiastočná suma neexistuje.
 
 ## Zásahy prevádzky (TAXIDO Operations)
 
 `/api/v1/admin/operations/*` existuje iba s `taxido.operations.enabled=true`, vyžaduje rolu ADMIN, povinný dôvod a
 `Idempotency-Key`; každý pokus zapisuje nemenný riadok `operations_audit`. Povolené: zrušiť nezačatú objednávku,
-ukončiť priradenie, obnoviť hľadanie, označiť na preverenie, uzavrieť incident a ukončiť zaseknutú rozbehnutú jazdu
-iba s otvoreným incidentom. Ľubovoľná zmena stavu, zárobku ani capture neexistuje.
+ukončiť priradenie, obnoviť hľadanie, označiť na preverenie, uzavrieť incident, ukončiť zaseknutú rozbehnutú jazdu
+iba s otvoreným incidentom a rozhodnúť o zadržanej platbe dokončenej jazdy. Ľubovoľná zmena stavu, zárobku ani iný
+capture neexistuje.
 
 Driver POST s totožnou rezerváciou a dôvodom vráti pôvodné potvrdenie. Owner GET vykoná iba čítanie.
 Konflikt pri inom dôvode, START, COMPLETE či oneskorenom ACCEPT rešpektuje už uloženú fázu.

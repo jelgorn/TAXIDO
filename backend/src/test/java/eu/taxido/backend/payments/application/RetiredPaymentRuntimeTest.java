@@ -20,7 +20,7 @@ class RetiredPaymentRuntimeTest {
     }
     @Test void noNewDispatchOrBindingCanImportHistoricalSyntheticAuthorization() {
         var repository=mock(PaymentRepository.class);var bookings=mock(BookingPaymentAccess.class);var accounts=mock(IdentityAccountAccess.class);
-        var service=new PaymentService(repository,bookings,accounts,mock(eu.taxido.backend.payments.repository.GoPayOperationRepository.class),mock(eu.taxido.backend.payments.infrastructure.GoPayConfiguration.class),mock(NativeCheckoutAdmission.class));
+        var service=new PaymentService(repository,bookings,accounts,mock(eu.taxido.backend.payments.repository.GoPayOperationRepository.class),mock(eu.taxido.backend.payments.infrastructure.GoPayConfiguration.class),mock(NativeCheckoutAdmission.class),mock(eu.taxido.backend.payments.repository.PaymentHoldRepository.class));
         assertThat(service.cardEnabled()).isFalse();assertThat(service.dispatchAuthorized(UUID.randomUUID())).isFalse();
         assertThatThrownBy(()->service.bindAuthorized(UUID.randomUUID(),new AuthorizedIntentAccess.Authorization(UUID.randomUUID(),java.time.Instant.now(),UUID.randomUUID())))
                 .isInstanceOf(PaymentException.class);
@@ -30,7 +30,7 @@ class RetiredPaymentRuntimeTest {
     }
     @Test void historicalProjectionStillRequiresTheLiveCustomerAndOwnedBooking() {
         var repository=mock(PaymentRepository.class);var bookings=mock(BookingPaymentAccess.class);var accounts=mock(IdentityAccountAccess.class);
-        var service=new PaymentService(repository,bookings,accounts,mock(eu.taxido.backend.payments.repository.GoPayOperationRepository.class),mock(eu.taxido.backend.payments.infrastructure.GoPayConfiguration.class),mock(NativeCheckoutAdmission.class));var owner=UUID.randomUUID();var booking=UUID.randomUUID();
+        var service=new PaymentService(repository,bookings,accounts,mock(eu.taxido.backend.payments.repository.GoPayOperationRepository.class),mock(eu.taxido.backend.payments.infrastructure.GoPayConfiguration.class),mock(NativeCheckoutAdmission.class),mock(eu.taxido.backend.payments.repository.PaymentHoldRepository.class));var owner=UUID.randomUUID();var booking=UUID.randomUUID();
         when(accounts.requireAuthenticatedAccount()).thenReturn(owner);
         doThrow(new IllegalStateException("inactive")).when(accounts).requireActiveCustomer(owner);
         assertThatThrownBy(()->service.own(booking)).isInstanceOf(IllegalStateException.class);

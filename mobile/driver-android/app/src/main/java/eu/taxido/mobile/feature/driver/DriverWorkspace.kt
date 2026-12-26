@@ -479,6 +479,7 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
             arrivalLocationResult = outcome to when (outcome) {
                 ArrivalOutcome.INSIDE_ZONE -> "Poloha pri mieste nástupu je potvrdená."
                 ArrivalOutcome.OUTSIDE_ZONE -> "Poloha bola overená. Ste mimo miesta nástupu."
+                ArrivalOutcome.TOO_FAR -> "Poloha bola overená. Ste stále príliš ďaleko od miesta nástupu."
                 null -> "Pri mieste nástupu sa polohu nepodarilo overiť."
                 else -> "Aktuálna presná poloha zatiaľ nie je potvrdená."
             }

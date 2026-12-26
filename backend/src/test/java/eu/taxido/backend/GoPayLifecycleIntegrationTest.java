@@ -56,8 +56,8 @@ class GoPayLifecycleIntegrationTest {
             if(file!=null)when(config.nativeAdmissionFile()).thenReturn(java.nio.file.Path.of(file));
             return config;
         }
-        @Bean @Primary PaymentService enabledTestPayments(eu.taxido.backend.payments.repository.PaymentRepository repository,eu.taxido.backend.bookings.application.BookingPaymentAccess bookings,eu.taxido.backend.identity.application.IdentityAccountAccess accounts,eu.taxido.backend.payments.repository.GoPayOperationRepository operations,GoPayConfiguration config,NativeCheckoutAdmission admission) {
-            var service=spy(new PaymentService(repository,bookings,accounts,operations,config,admission));doReturn(true).when(service).cardEnabled();return service;
+        @Bean @Primary PaymentService enabledTestPayments(eu.taxido.backend.payments.repository.PaymentRepository repository,eu.taxido.backend.bookings.application.BookingPaymentAccess bookings,eu.taxido.backend.identity.application.IdentityAccountAccess accounts,eu.taxido.backend.payments.repository.GoPayOperationRepository operations,GoPayConfiguration config,NativeCheckoutAdmission admission,eu.taxido.backend.payments.repository.PaymentHoldRepository holds) {
+            var service=spy(new PaymentService(repository,bookings,accounts,operations,config,admission,holds));doReturn(true).when(service).cardEnabled();return service;
         }
         @Bean @Primary GoPayPaymentGateway controlledProvider() {
             var gateway=mock(GoPayPaymentGateway.class);

@@ -17,7 +17,7 @@ import eu.taxido.customer.R
 import androidx.compose.ui.Alignment
 
 /** Truthful card-payment presentation. A completed ride is never, by itself, a paid ride. */
-internal enum class PaymentResultKind { UNCONFIRMED, HISTORICAL, UNDER_REVIEW, RELEASE_PENDING, RESERVED, PROCESSING, PAID, VOIDED, REFUNDED }
+internal enum class PaymentResultKind { UNCONFIRMED, HISTORICAL, UNDER_REVIEW, RELEASE_PENDING, RESERVED, PROCESSING, PAID, VOIDED, REFUNDED, HELD }
 
 internal data class PaymentResult(val kind: PaymentResultKind, val headline: String, val body: String, val sandbox: Boolean) {
     val tone get() = when (kind) {
@@ -28,7 +28,8 @@ internal data class PaymentResult(val kind: PaymentResultKind, val headline: Str
     /** Success only for a confirmed capture. A receipt has no failed kind: a declined card never becomes a ride. */
     val illustration get() = when (kind) {
         PaymentResultKind.PAID -> R.drawable.illustration_payment_success
-        PaymentResultKind.UNDER_REVIEW, PaymentResultKind.PROCESSING, PaymentResultKind.UNCONFIRMED -> R.drawable.illustration_payment_pending
+        PaymentResultKind.UNDER_REVIEW, PaymentResultKind.PROCESSING, PaymentResultKind.UNCONFIRMED,
+        PaymentResultKind.HELD -> R.drawable.illustration_payment_pending
         else -> null
     }
 }
@@ -58,6 +59,11 @@ internal fun BookingView.paymentResult(fresh: Boolean): PaymentResult {
         receipt == null -> unconfirmed
         receipt.mode == "DEMO" -> result(PaymentResultKind.HISTORICAL, "Historický platobný záznam",
             "Historický platobný záznam nie je potvrdením novej kartovej úhrady.")
+        // A held charge is its own state: never paid, and the customer is told who decides.
+        receipt.review == "PENDING" && receipt.status != "VOIDED" && receipt.status != "REFUNDED" -> result(PaymentResultKind.HELD,
+            "Platbu preveruje podpora", "Suma je na karte iba rezervovaná, zatiaľ nebola zaplatená. Výsledok uvidíte tu. Aplikáciu môžete ďalej používať.")
+        receipt.review == "RELEASED" && receipt.status == "VOIDED" -> result(PaymentResultKind.VOIDED, "Rezervácia uvoľnená",
+            "Po preverení jazdy sme rezerváciu uvoľnili. Za jazdu neplatíte.")
         receipt.reconciliation != null || receipt.status in reviewStatuses -> result(PaymentResultKind.UNDER_REVIEW, "Výsledok platby sa zatiaľ overuje",
             "Platbu overujeme. Úhrada zatiaľ nie je potvrdená.")
         receipt.status == "AUTHORIZED" && status in setOf(BookingStatus.CANCELLED, BookingStatus.EXPIRED, BookingStatus.ABORTED) ->
@@ -65,7 +71,8 @@ internal fun BookingView.paymentResult(fresh: Boolean): PaymentResult {
         receipt.status == "AUTHORIZED" && status == BookingStatus.COMPLETED -> result(PaymentResultKind.PROCESSING, "Spracovávame platbu po jazde",
             "Jazda je dokončená. Suma je rezervovaná, úhrada zatiaľ nie je potvrdená.")
         receipt.status == "AUTHORIZED" -> result(PaymentResultKind.RESERVED, "Suma rezervovaná", "Suma je na karte iba rezervovaná. Úhrada zatiaľ nie je potvrdená.")
-        receipt.status == "CAPTURED" && status == BookingStatus.COMPLETED -> result(PaymentResultKind.PAID, "Platba úspešná", "Platba bola potvrdená.")
+        receipt.status == "CAPTURED" && status == BookingStatus.COMPLETED -> result(PaymentResultKind.PAID, "Platba úspešná",
+            if (receipt.review == "CHARGED") "Po preverení jazdy bola platba potvrdená." else "Platba bola potvrdená.")
         receipt.status == "VOIDED" -> result(PaymentResultKind.VOIDED, "Rezervácia uvoľnená", "Rezervácia sumy bola uvoľnená. Úhrada nebola zúčtovaná.")
         receipt.status == "REFUNDED" -> result(PaymentResultKind.REFUNDED, "Platba vrátená", "Platba bola vrátená.")
         else -> unconfirmed
@@ -74,7 +81,8 @@ internal fun BookingView.paymentResult(fresh: Boolean): PaymentResult {
 
 /** True while a COMPLETED card ride has no final settlement: the server, not the client, decides when it ends. */
 internal fun BookingView.awaitsPaymentOutcome(): Boolean = status == BookingStatus.COMPLETED &&
-    paymentResult(true).kind in setOf(PaymentResultKind.PROCESSING, PaymentResultKind.UNDER_REVIEW, PaymentResultKind.UNCONFIRMED)
+    paymentResult(true).kind in setOf(PaymentResultKind.PROCESSING, PaymentResultKind.UNDER_REVIEW, PaymentResultKind.UNCONFIRMED,
+        PaymentResultKind.HELD)
 
 @Composable
 internal fun PaymentResultSection(detail: BookingView, fresh: Boolean, modifier: Modifier = Modifier) {
@@ -84,5 +92,6 @@ internal fun PaymentResultSection(detail: BookingView, fresh: Boolean, modifier:
         if (result.sandbox) TaxidoFormFeedback("GoPay Sandbox · testovací platobný stav")
         Text(result.headline, fontSize = 17.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(bottom = 6.dp).semantics { heading() })
         TaxidoFormFeedback(result.body, result.tone)
+        if (detail.payment?.review != null) eu.taxido.customer.core.ui.SupportContact(detail.id)
     }
 }
