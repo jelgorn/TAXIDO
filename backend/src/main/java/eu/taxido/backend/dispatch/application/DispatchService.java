@@ -163,11 +163,20 @@ public class DispatchService {
         if(!candidate.vehicleId().equals(origin.vehicleId()) || !candidate.assignmentId().equals(origin.assignmentId())) throw stale();
         var sample=locations.lockForDispatch(origin.driverId()).orElseThrow(this::stale);
         Instant now=now();
-        if(!eta.current(now) || !sample.observedAt().equals(origin.observedAt()) || !sample.receivedAt().equals(origin.receivedAt())
-                || Double.compare(sample.latitude(),origin.latitude())!=0 || Double.compare(sample.longitude(),origin.longitude())!=0
-                || Double.compare(sample.accuracyMeters(),origin.accuracyMeters())!=0 || sample.accuracyMeters()>locationPolicy.maxAccuracyMeters()
-                || !locationPolicy.expiresAt(sample.observedAt(),sample.receivedAt()).equals(origin.expiresAt())
-                || !now.isBefore(origin.expiresAt()) || sample.receivedAt().isAfter(now) || sample.observedAt().isAfter(now.plus(locationPolicy.futureSkew()))) throw stale();
+        // A newer sample keeps the paid ETA while the driver is still close to the origin it was computed from;
+        // demanding the very same sample would buy a second Matrix call whenever GPS arrives during the first one.
+        if(!eta.current(now) || sample.observedAt().isBefore(origin.observedAt()) || sample.receivedAt().isBefore(origin.receivedAt())
+                || meters(origin.latitude(),origin.longitude(),sample.latitude(),sample.longitude())>DispatchPolicy.AUTOMATIC_ORIGIN_DRIFT_METERS
+                || sample.accuracyMeters()>locationPolicy.maxAccuracyMeters()
+                || !locationPolicy.expiresAt(origin.observedAt(),origin.receivedAt()).equals(origin.expiresAt())
+                || !now.isBefore(origin.expiresAt()) || !now.isBefore(locationPolicy.expiresAt(sample.observedAt(),sample.receivedAt()))
+                || sample.receivedAt().isAfter(now) || sample.observedAt().isAfter(now.plus(locationPolicy.futureSkew()))) throw stale();
+    }
+    /** Equirectangular distance; exact enough for a drift of about a hundred metres. */
+    private static double meters(double latitude,double longitude,double otherLatitude,double otherLongitude) {
+        double north=Math.toRadians(otherLatitude-latitude);
+        double east=Math.toRadians(otherLongitude-longitude)*Math.cos(Math.toRadians((latitude+otherLatitude)/2));
+        return Math.hypot(north,east)*6_371_000;
     }
     private DispatchException stale() {return conflict("STALE_SNAPSHOT","Automatic dispatch snapshot is no longer current.");}
     private BookingService.DispatchContext lockContext(UUID bookingId,UUID driverId) {

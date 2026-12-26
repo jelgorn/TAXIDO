@@ -52,6 +52,15 @@ class AutomaticSystemOfferTest {
         assertThatThrownBy(()->command.createAutomaticOffer(decision)).isInstanceOf(DriverException.class);
         verify(repository,never()).insert(any());verify(repository,never()).audit(any(),anyString(),anyString(),any());verify(repository,never()).reserve(any(),any(),any());
     }
+    @ParameterizedTest @ValueSource(doubles={0.0008,0.0010})
+    void newerSampleKeepsTheEtaOnlyNearItsOrigin(double north) {
+        when(locations.lockForDispatch(driver)).thenReturn(Optional.of(new DriverLocationRepository.Sample(driver,origin.latitude()+north,origin.longitude(),10,now,now)));
+        if(north<0.0009) assertThat(command.createAutomaticOffer(decision).created()).isTrue();
+        else {
+            assertThatThrownBy(()->command.createAutomaticOffer(decision)).isInstanceOf(DispatchException.class).extracting(e->((DispatchException)e).code()).isEqualTo("STALE_SNAPSHOT");
+            verify(repository,never()).insert(any());
+        }
+    }
     @Test void inactiveCustomerIsDeniedByBookingsReadinessUnderLock() {
         var inactive=new BookingService.DispatchContext(booking,owner,"SEARCHING","ECONOMY",List.of(),pickup.searchDeadline(),false);
         when(bookings.lockForDispatch(booking)).thenReturn(Optional.of(inactive));

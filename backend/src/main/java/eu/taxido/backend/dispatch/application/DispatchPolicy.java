@@ -6,6 +6,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class DispatchPolicy {
     public static final Duration AUTOMATIC_RESPONSE_WINDOW=Duration.ofSeconds(15);
+    /** How far the driver may move from the origin of a computed ETA before it must be bought again. */
+    static final double AUTOMATIC_ORIGIN_DRIFT_METERS=100;
     private final boolean enabled;
     private final int batchSize;
     public DispatchPolicy(@Value("${taxido.dispatch.offers.enabled:false}") boolean enabled,
