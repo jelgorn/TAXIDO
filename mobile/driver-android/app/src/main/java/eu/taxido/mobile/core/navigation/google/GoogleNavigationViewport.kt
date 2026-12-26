@@ -3,6 +3,9 @@ package eu.taxido.mobile.core.navigation.google
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
@@ -111,6 +114,21 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
             destroy()
         }
     }
+    DisposableEffect(view, browsing) {
+        // The SDK asks for a layout while one is running and that request gets lost: the turn card then stays empty and
+        // the arrival card sits at the top until something else causes a layout. What is still waiting is asked again,
+        // a few times at most, so a child that is never laid out cannot keep the screen busy.
+        var asked = 0
+        val missed = ViewTreeObserver.OnPreDrawListener {
+            if (!view.waitsForLayout()) asked = 0
+            else if (!view.isLayoutRequested && asked < 10) { asked++; view.post { view.requestLayout() } }
+            true
+        }
+        // On the window: a view that left it has another observer, and the listener would keep the whole map alive.
+        val window = activity.window.decorView
+        if (!browsing) window.viewTreeObserver.addOnPreDrawListener(missed)
+        onDispose { window.viewTreeObserver.removeOnPreDrawListener(missed) }
+    }
     DisposableEffect(view, night, browsing) {
         var disposed = false
         // Guidance follows the app's own light or dark theme, not the time of day.
@@ -177,6 +195,9 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
     // Browsing and guidance each have their own map view; without the key the destroyed one would stay on screen, black.
     key(view) { AndroidView(factory = { view }, modifier = modifier) }
 }
+
+private fun View.waitsForLayout(): Boolean = visibility != View.GONE &&
+    (isLayoutRequested || this is ViewGroup && (0 until childCount).any { getChildAt(it).waitsForLayout() })
 
 private fun roadSnapped(activity: ComponentActivity): RoadSnappedLocationProvider? =
     try { NavigationApi.getRoadSnappedLocationProvider(activity.application) } catch (_: RuntimeException) { null }
