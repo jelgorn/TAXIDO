@@ -117,6 +117,24 @@ class ScopeTest(unittest.TestCase):
                 self.assertEqual(output.read_text().splitlines(),
                                  [f"{lane}={str(lane in expected).lower()}" for lane in CHECKS])
 
+    def test_backend_shards_name_existing_classes_once_and_keep_a_catch_all(self):
+        github = Path(__file__).resolve().parents[1]
+        sources = github.parent / "backend" / "src" / "test" / "java"
+        shards = sorted((github / "test-shards").glob("*.txt"))
+        listed = [line for shard in shards for line in shard.read_text().splitlines()]
+        self.assertEqual(len(listed), len(set(listed)))
+        for name in listed:
+            with self.subTest(name=name):
+                self.assertTrue((sources / name).is_file())
+        matrix = ", ".join(f"'{shard.stem}'" for shard in shards)
+        self.assertIn(f"shard: [{matrix}, rest]", (github / "workflows" / "backend-ci.yml").read_text())
+
+    def test_package_job_pulls_the_image_the_db_gate_runs(self):
+        root = Path(__file__).resolve().parents[2]
+        gate = (root / "ops" / "staging" / "Run-LocalDbGate.ps1").read_text()
+        image = next(part for part in gate.split("'") if part.startswith("postgis/postgis:"))
+        self.assertIn(f"docker pull --quiet '{image}'", (root / ".github" / "workflows" / "backend-ci.yml").read_text())
+
     def test_artifact_producer_and_release_trust_contract(self):
         workflows = Path(__file__).resolve().parents[1] / "workflows"
         producer = (workflows / "backend-ci.yml").read_text()
