@@ -131,7 +131,7 @@ Web lane opätovne používa nainštalovaný Chrome a produkčný build pre smok
 ## Backendová testovacia evidencia
 
 Workflow [Backend CI](../../.github/workflows/backend-ci.yml) má job na zostavenie a overenie JAR
-a štyri paralelné testovacie joby, každý na vlastnom runneri s vlastnými kontajnermi. Shardy `1` až `3`
+a päť paralelných testovacích jobov, každý na vlastnom runneri s vlastnými kontajnermi. Shardy `1` až `4`
 spúšťajú triedy zo zoznamov v [`.github/test-shards/`](../../.github/test-shards/), shard `rest` všetky
 ostatné. Nová trieda teda beží bez úpravy CI. Zoznam upravuj len na vyrovnanie časov.
 

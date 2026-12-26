@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ['1', '2', '3', rest]
+        shard: ['1', '2', '3', '4', rest]
     env:
       PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -58,7 +58,7 @@ jobs:
       - name: Select the test classes of this shard
         id: shard
         run: |
-          # Shards 1-3 run the listed classes. "rest" runs everything else, so a new or renamed class is never lost.
+          # Shards 1-4 run the listed classes. "rest" runs everything else, so a new or renamed class is never lost.
           if [[ "$BACKEND_SHARD" == rest ]]; then
             { cat ../.github/test-shards/*.txt; echo '**/*$*'; } > "$RUNNER_TEMP/test-shard.txt"
             echo 'selector=-Dsurefire.excludesFile' >> "$GITHUB_OUTPUT"

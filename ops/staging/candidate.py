@@ -148,7 +148,7 @@ def hosted_origins(android, web):
 
 
 BACKEND_JOBS = sorted(["backend / Backend package (Java 21)"] + [
-    f"backend / Backend tests (shard {shard})" for shard in ("1", "2", "3", "rest")])
+    f"backend / Backend tests (shard {shard})" for shard in ("1", "2", "3", "4", "rest")])
 
 
 def hosted_ci(run, run_id, source, attempt):

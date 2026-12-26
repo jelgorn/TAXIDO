@@ -1,6 +1,5 @@
 eu/taxido/backend/RealtimeDeliveryIntegrationTest.java
-eu/taxido/backend/AutomaticOrchestrationIntegrationTest.java
 eu/taxido/backend/RideCompletionIntegrationTest.java
-eu/taxido/backend/DispatchCrashRecoveryIntegrationTest.java
-eu/taxido/backend/RideLocationIntegrationTest.java
-eu/taxido/backend/RideStartIntegrationTest.java
+eu/taxido/backend/CustomerDispatchDriverHttpLifecycleIntegrationTest.java
+eu/taxido/backend/DispatchOffersIntegrationTest.java
+eu/taxido/backend/DriverOnboardingIntegrationTest.java

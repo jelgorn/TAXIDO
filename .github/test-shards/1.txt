@@ -1,5 +1,5 @@
 eu/taxido/backend/GoPayLifecycleIntegrationTest.java
-eu/taxido/backend/DispatchAcceptanceIntegrationTest.java
-eu/taxido/backend/DriverAbortIntegrationTest.java
-eu/taxido/backend/RideTrackingLiveIntegrationTest.java
+eu/taxido/backend/BookingCreationIntegrationTest.java
 eu/taxido/backend/HistoricalClosureIntegrityIntegrationTest.java
+eu/taxido/backend/RideTrackingLiveIntegrationTest.java
+eu/taxido/backend/PasswordResetIntegrationTest.java

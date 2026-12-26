@@ -267,7 +267,7 @@ def configuration(work, version):
         return {
             "verify_arguments": VERIFY_ARGS, "plugin": "maven-surefire-plugin", "version": SUREFIRE_VERSION,
             "execution": "default-test", "provider": "junit-platform",
-            # "1".."3" run the classes listed in that file, "rest" runs every class listed in none of them.
+            # "1".."4" run the classes listed in that file, "rest" runs every class listed in none of them.
             "selection": "shard", "shard": os.environ.get("BACKEND_SHARD"),
             "fork_count": 1, "reuse_forks": True, "reruns": 0,
             "skip_tests": False, "fail_if_no_tests": False, "junit_parallel": False,
