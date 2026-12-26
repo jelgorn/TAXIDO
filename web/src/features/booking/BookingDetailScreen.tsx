@@ -15,6 +15,7 @@ import { stopLabel } from "../../lib/api/ride-detail-fields";
 import { DriverTrackingMap } from "./DriverTrackingMap";
 import {RideParticipants} from "./RideParticipants";
 import {RideRating} from "./StarRating";
+import {RideRecovery} from "./RideRecovery";
 export function BookingDetailScreen({ id }: { id: string }) {
   const { authSession, backendEnabled, go, bookingCreation, bookingState } = useExperience();
   const confirmedHere = bookingState.booking?.bookingId === id;
@@ -61,23 +62,24 @@ export function BookingDetailScreen({ id }: { id: string }) {
     <p id="ride-cancel-description">{feedback.cancelRide.text}</p>
     <div className="ride-cancel-actions">
       <button className="textbtn" onClick={() => flow.dismissCancel()}>Ponechať objednávku</button>
-      <button className="btn" disabled={state.busy || state.stale}
+      <button className="btn" disabled={state.busy || !flow.actionable}
         onClick={event => { if (event.detail <= 1) void flow.cancel(); }}>Áno, požiadať o zrušenie</button>
     </div>
   </FeedbackDialog>;
-  if (b?.status === "SEARCHING") return <DriverSearch
+  if (b?.status === "SEARCHING" && !b.recovery?.replacementPending) return <DriverSearch
     key={authSession.generation+":"+b.bookingId} booking={b} state={state} flow={flow}>
     {confirmation}
   </DriverSearch>;
   return <section className="panel payment-panel ride-detail" aria-busy={state.busy}>
     <Link className="textbtn" href="/moje-jazdy">Späť na moje jazdy</Link>
-    <h1>{b ? statusLabels[b.status] : "Stav objednávky"}</h1>
+    <h1>{!b ? "Stav objednávky" : b.recovery?.replacementPending ? "Vodič nie je k dispozícii" : statusLabels[b.status]}</h1>
     {b && <time dateTime={b.createdAt}>{new Date(b.createdAt).toLocaleString("sk-SK")}</time>}
     {state.message && <Feedback>{state.message}</Feedback>}
     {state.cancelUncertain && <Feedback tone="warning">Zrušenie zatiaľ nie je potvrdené. Obnovte stav jazdy.</Feedback>}
     {b && <>
       {b.status !== "COMPLETED" && next && <p className="ride-state-description">{next}</p>}
       {state.stale && <Feedback tone="warning">Zobrazený stav nemusí byť aktuálny.</Feedback>}
+      <RideRecovery booking={b} state={state} flow={flow} />
       <div className="ride-detail-grid"><section aria-label="Informácie o trase"><h2>Vaša trasa</h2>
         <ol className="ride-stop-list">{b.stops.map(stop=><li key={stop.position}><strong>{stop.kind === "PICKUP" ? unstarted ? "Plánovaný nástup" : "Nástup" : stop.kind === "DROPOFF" ? unstarted || b.status === "ABORTED" ? "Plánovaný cieľ" : "Cieľ" : "Zastávka"}</strong><span>{stopLabel(stop)}</span>{stop.name && stop.formattedAddress && <small>{stop.formattedAddress}</small>}</li>)}</ol>
 

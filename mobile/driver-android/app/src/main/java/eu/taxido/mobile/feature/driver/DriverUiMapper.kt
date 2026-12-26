@@ -120,6 +120,7 @@ fun DriverState.toDriverUiState(destination: DriverDestination, identity: Identi
             if (seconds < 60) "Menej ako 1 min jazdy" else "${seconds / 60} min jazdy"
         },
         canAbort = phase in setOf(DriverPage.PICKUP, DriverPage.ARRIVED, DriverPage.ACTIVE) && canPrepareRide(),
+        endRequested = displayedRide?.endRequested == true,
         abortBookingId = rideDecision?.ride?.bookingId.takeIf { rideDecision?.operation == DriverOperation.ABORT },
         vehicleLocked = profile?.online == true || active != null,
         rideStale = (displayedRide != null || active != null) && !hasVerifiedRide(),

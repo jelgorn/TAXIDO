@@ -208,11 +208,11 @@ fun DriverScreen(ui: DriverUiState, actions: DriverActions, modifier: Modifier =
             val incident = ui.page == DriverPage.ACTIVE
             DriverDialog(if (incident) "Nahlásiť problém s jazdou" else "Zrušiť jazdu?",
                 if (incident) "Vyberte dôvod. Po potvrdení sa rozbehnutá jazda predčasne ukončí, nedá sa obnoviť a prejdete do režimu offline. Pri ohrození volajte 112."
-                else "Vyberte dôvod. Po potvrdení sa jazda ukončí a vozidlo sa uvoľní.",
+                else "Vyberte dôvod. Zákazník dostane možnosť náhradného vodiča. Po poruche, bezpečnostnom dôvode alebo ak nemôžete pokračovať prejdete do režimu offline.",
                 if (incident) "Ukončiť jazdu" else "Potvrdiť zrušenie", { if (abortOpen) selected?.let { DriverHaptics.confirm(view); actions.confirmAbort(it) } }, { if (abortOpen) actions.cancel() }, ui.busy,
                 confirmEnabled = selected != null, destructive = true) {
                 Column(Modifier.selectableGroup()) {
-                    AbortReason.entries.forEach { reason ->
+                    AbortReason.entries.filterNot { incident && it.beforeStartOnly }.forEach { reason ->
                         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
                             .selectable(selected == reason, enabled = ui.busy.isEmpty(), role = Role.RadioButton) { selected = reason },
                             verticalAlignment = Alignment.CenterVertically) {
@@ -288,6 +288,8 @@ private fun DriverBottomSheet(ui: DriverUiState, a: DriverActions, expanded: Boo
                             if (ui.page == DriverPage.ACTIVE) RideDetailsButton(expanded,expand)
                         }
                         if (ui.rideStale) DriverText("Posledné overené údaje jazdy", 13, color = DriverStyle.muted)
+                        if (ui.endRequested) DriverText("Zákazník žiada predčasne ukončiť jazdu. Zastavte na bezpečnom mieste a jazdu dokončite.", 15, true,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         ui.arrivedAtLabel?.let { DriverText("Potvrdený príchod o $it", 14, color = DriverStyle.muted) }
                         Spacer(Modifier.height(12.dp)); RouteStopRow(if (ui.page == DriverPage.ACTIVE) "Cieľ" else "Vyzdvihnutie", if (ui.page == DriverPage.ACTIVE) placeName(ui.destinationPoint, ui.destination) else placeName(ui.pickupPoint, ui.pickup), ui.page == DriverPage.ACTIVE, compact = true)
                         if (ui.eta != null && ui.page != DriverPage.ARRIVED) { Spacer(Modifier.height(10.dp)); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

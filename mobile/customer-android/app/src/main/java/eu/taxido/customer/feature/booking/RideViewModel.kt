@@ -8,6 +8,9 @@ import eu.taxido.customer.core.auth.AuthRepository
 import eu.taxido.customer.core.auth.SessionState
 import eu.taxido.customer.core.auth.SessionStatus
 import eu.taxido.customer.core.auth.authorizes
+import eu.taxido.customer.core.network.RideAction
+import eu.taxido.customer.core.network.ProblemCategory
+import eu.taxido.customer.core.network.BookingRequest
 import eu.taxido.customer.core.network.*
 import java.util.UUID
 import kotlinx.coroutines.*
@@ -22,6 +25,7 @@ data class RideState(val epoch: Long = -1, val scope: BookingScope = BookingScop
     val items: List<BookingListItem> = emptyList(), val cursor: String? = null, val loaded: Boolean = false,
     val id: UUID? = null, val detail: BookingView? = null, val assignment: BookingAssignment? = null,
     val loading: Boolean = false, val cancelling: Boolean = false, val fresh: Boolean = false,
+    val requesting: Boolean = false,
     val cancelUnknown: Boolean = false, val failure: Failure? = null,
     val overview: Boolean = false, val activeItems: List<BookingListItem> = emptyList(), val activeCursor: String? = null,
     val photo: Bitmap? = null, val ratingBusy: Boolean = false, val ratingFailure: Failure? = null,
@@ -62,7 +66,7 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
     private var visible = false
     private var read: Job? = null
     private var pollingDelay: Job? = null
-    private enum class MutationKind { CANCEL, RATE }
+    private enum class MutationKind { CANCEL, COMMAND, RATE }
     private class Mutation(val kind: MutationKind, val account: UUID, val epoch: Long, val booking: UUID, val selection: Long) {
         lateinit var job: Job
 
@@ -369,9 +373,17 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
     }
     fun cancel() {
         val snapshot = mutable.value
-        if (!snapshot.fresh || snapshot.detail?.status != BookingStatus.SEARCHING) return
+        if (!snapshot.fresh || snapshot.detail?.cancellable() != true) return
         mutate(MutationKind.CANCEL, snapshot) { id, reconcile ->
             commands.cancel(id, snapshot.epoch, reconcile)
+        }
+    }
+
+    fun request(action: RideAction, category: ProblemCategory? = null) {
+        val snapshot = mutable.value
+        if (!snapshot.fresh || snapshot.detail?.status?.active() != true) return
+        mutate(MutationKind.COMMAND, snapshot) { id, reconcile ->
+            commands.command(BookingRequest.Command(id, action, category), snapshot.epoch, reconcile)
         }
     }
 
@@ -412,10 +424,10 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
                 result = completed
             } catch (_: TimeoutCancellationException) {
                 result = BookingResult(failure = Failure.NETWORK)
-                refreshAfterError = kind == MutationKind.CANCEL
+                refreshAfterError = kind != MutationKind.RATE
             } catch (error: AuthException) {
                 result = BookingResult(failure = error.failure)
-                refreshAfterError = kind == MutationKind.CANCEL
+                refreshAfterError = kind != MutationKind.RATE
             } finally {
                 finishMutation(owner, result, access, coveredRefresh, refreshAfterError, retryAfter)
             }
@@ -424,6 +436,7 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
         previousRead?.cancel()
         mutable.value = when (kind) {
             MutationKind.CANCEL -> snapshot.copy(cancelling = true, fresh = false, failure = null)
+            MutationKind.COMMAND -> snapshot.copy(requesting = true, fresh = false, failure = null)
             MutationKind.RATE -> snapshot.copy(ratingBusy = true, ratingFailure = null)
         }
         owner.job.start()
@@ -443,6 +456,7 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
         val authoritative = session.authorizes(owner.epoch, access)
         val pending = deferredRefresh?.takeIf { it.epoch == owner.epoch && it.selection == selection }
         val cancel = owner.kind == MutationKind.CANCEL
+        val command = owner.kind == MutationKind.COMMAND
         val refreshPending = pending != null && !(sameSelection && authoritative && result?.booking != null && pending === coveredRefresh)
         deferredRefresh = null
         val detail = result?.booking?.takeIf { sameSelection && authoritative && !refreshPending && it.id == owner.booking }
@@ -454,7 +468,7 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
         if (sameSelection) {
             val failure = result?.failure.takeIf { authoritative && (!cancel || detail?.status != BookingStatus.CANCELLED) }
             val fresh = detail != null && allowed(session)
-            if (cancel && detail != null) {
+            if ((cancel || command) && detail != null) {
                 realtime?.observeRest()
                 pendingDetail = false
                 if (!detail.status.active()) stopTracking()
@@ -462,6 +476,8 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
             mutable.value = when (owner.kind) {
                 MutationKind.CANCEL -> current.copy(detail = detail ?: current.detail, assignment = null, cancelling = false,
                     fresh = fresh, cancelUnknown = detail == null, failure = failure)
+                MutationKind.COMMAND -> current.copy(detail = detail ?: current.detail, assignment = null, requesting = false,
+                    fresh = fresh, failure = failure)
                 MutationKind.RATE -> current.copy(detail = detail ?: current.detail, ratingBusy = false,
                     fresh = fresh, ratingFailure = failure)
             }
@@ -469,7 +485,7 @@ class RideViewModel(private val auth: AuthRepository, private val commands: Book
         if (ticket == generation && allowed()) {
             when {
                 refreshPending || refreshAfterError || !authoritative || pendingDetail -> reload()
-                cancel && detail?.status?.active() == true &&
+                (cancel || command) && detail?.status?.active() == true &&
                     (realtime?.state?.value?.healthy != true || detail.status.assigned()) -> {
                     // A denial can leave an active ride that still needs its usual read loop.
                     load(false)

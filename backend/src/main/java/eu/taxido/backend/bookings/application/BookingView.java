@@ -17,11 +17,23 @@ public record BookingView(UUID bookingId,UUID customerId,UUID quoteId,String sta
                           @JsonInclude(JsonInclude.Include.NON_NULL) eu.taxido.backend.payments.application.PaymentView payment,
                           @JsonInclude(JsonInclude.Include.NON_NULL) Integer rating,
                           @JsonInclude(JsonInclude.Include.NON_NULL) Boolean abortedByDriver,
-                          @JsonInclude(JsonInclude.Include.NON_NULL) RouteGeometry routeGeometry) {
+                          @JsonInclude(JsonInclude.Include.NON_NULL) RouteGeometry routeGeometry,
+                          @JsonInclude(JsonInclude.Include.NON_NULL) Recovery recovery) {
     public BookingView {stops=List.copyOf(stops);}
     public BookingView(UUID bookingId,UUID customerId,UUID quoteId,String status,Instant createdAt,Instant arrivedAt,Instant startedAt,Instant completedAt,Instant abortedAt,Contact contact,Price price,List<Stop> stops){
-        this(bookingId,customerId,quoteId,status,createdAt,arrivedAt,startedAt,completedAt,abortedAt,contact,price,stops,null,null,null,null,null,null);
+        this(bookingId,customerId,quoteId,status,createdAt,arrivedAt,startedAt,completedAt,abortedAt,contact,price,stops,null,null,null,null,null,null,null);
     }
+    public BookingView(UUID bookingId,UUID customerId,UUID quoteId,String status,Instant createdAt,Instant arrivedAt,Instant startedAt,Instant completedAt,Instant abortedAt,Contact contact,Price price,List<Stop> stops,Driver driver,BookingRideData.Vehicle vehicle,eu.taxido.backend.payments.application.PaymentView payment,Integer rating,Boolean abortedByDriver,RouteGeometry routeGeometry){
+        this(bookingId,customerId,quoteId,status,createdAt,arrivedAt,startedAt,completedAt,abortedAt,contact,price,stops,driver,vehicle,payment,rating,abortedByDriver,routeGeometry,null);
+    }
+    public BookingView recovery(Recovery value) {
+        return new BookingView(bookingId,customerId,quoteId,status,createdAt,arrivedAt,startedAt,completedAt,abortedAt,contact,price,stops,driver,vehicle,payment,rating,abortedByDriver,routeGeometry,value);
+    }
+    /** Present only when something needs the customer's attention. */
+    public record Recovery(boolean replacementPending,
+                           @JsonInclude(JsonInclude.Include.NON_NULL) String releaseReason,
+                           @JsonInclude(JsonInclude.Include.NON_NULL) Instant decisionDeadline,
+                           boolean driverUnreachable,boolean endRequested,boolean underReview) { }
     public record RouteGeometry(String provider,String encodedPolyline) {
         @Override public String toString() {return "RouteGeometry[redacted]";}
     }
