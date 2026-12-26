@@ -73,3 +73,10 @@ GOOGLE-ROUTING-02 (2026-12-11) zapája existujúci Matrix adaptér do spoločné
 Compute Routes. PostGIS naďalej vyberá vhodných kandidátov pred volaním Matrixu a potvrdený pickup
 z V63 je jediný cieľ Matrix requestu. Výsledok vstupuje do existujúceho poradia kandidátov a
 tvorby SYSTEM ponúk s 15-sekundovým oknom. [Konfigurácia a brány](../demo/README.md#google-routing-02)
+
+## Doplnok RIDE-CANCELLATION-RECOVERY-01 (V80)
+
+Driver abort pred začiatkom už nekončí objednávku: uvoľní priradenie a čaká na rozhodnutie zákazníka. Do `ABORTED`
+vedie iba ukončenie rozbehnutej jazdy (potvrdený incident vodiča alebo operátor). Operátorské a automatické zásahy
+sú opísané v [pravidlách jazdy](../product/booking-rules.md#zásahy-prevádzky-taxido-operations). Panel vyžaduje pred
+produkčným sprístupnením MFA a obmedzenie sieťového prístupu; bez nich ostáva vypnutý.

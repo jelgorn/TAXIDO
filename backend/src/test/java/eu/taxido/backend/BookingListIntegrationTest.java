@@ -102,7 +102,7 @@ class BookingListIntegrationTest {
         owner.update("UPDATE taxido.booking_stop SET position=2 WHERE booking_id=? AND kind='DROPOFF'",v62Active);
         assertThat(latest.migrate().migrationsExecuted).isOne();
         latest.validate();
-        assertThat(upgrade.target("latest").load().migrate().migrationsExecuted).isEqualTo(15);
+        assertThat(upgrade.target("latest").load().migrate().migrationsExecuted).isEqualTo(16);
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
         registry.add("taxido.pricing.routing.provider",()->"DISABLED");registry.add("taxido.identity.delivery-enabled",()->false);
     }
@@ -151,7 +151,7 @@ class BookingListIntegrationTest {
 
     private static List<java.util.Map<String,Object>> financialRows() {
         return owner.queryForList("""
-                SELECT to_jsonb(b)::text AS booking,to_jsonb(i)::text AS intent,to_jsonb(p)::text AS payment
+                SELECT (to_jsonb(b)-'assignment_attempt'-'replacement_pending')::text AS booking,to_jsonb(i)::text AS intent,to_jsonb(p)::text AS payment
                 FROM taxido.booking b LEFT JOIN taxido.payment_intent i ON i.id=b.payment_intent_id
                 LEFT JOIN taxido.payment_record p ON p.booking_id=b.id WHERE b.id IN (?,?) ORDER BY b.id
                 """,v62Active,v62Completed);

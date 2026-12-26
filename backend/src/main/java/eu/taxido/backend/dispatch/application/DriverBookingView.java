@@ -10,9 +10,10 @@ import eu.taxido.backend.bookings.application.BookingService.DriverTrip;
 
 public record DriverBookingView(UUID bookingId,String status,Instant arrivedAt,Instant startedAt,UUID driverId,UUID vehicleId,
                                 List<BookingView.Stop> stops,@JsonInclude(JsonInclude.Include.NON_NULL) DriverTrip trip,
-                                @JsonInclude(JsonInclude.Include.NON_NULL) ArrivalCheck arrival) {
+                                @JsonInclude(JsonInclude.Include.NON_NULL) ArrivalCheck arrival,
+                                @JsonInclude(JsonInclude.Include.NON_NULL) Boolean endRequested) {
     public DriverBookingView(UUID bookingId,String status,Instant arrivedAt,Instant startedAt,UUID driverId,UUID vehicleId,List<BookingView.Stop> stops,DriverTrip trip) {
-        this(bookingId,status,arrivedAt,startedAt,driverId,vehicleId,stops,trip,null);
+        this(bookingId,status,arrivedAt,startedAt,driverId,vehicleId,stops,trip,null,null);
     }
     public DriverBookingView(UUID bookingId,String status,Instant arrivedAt,Instant startedAt,UUID driverId,UUID vehicleId,List<BookingView.Stop> stops) {
         this(bookingId,status,arrivedAt,startedAt,driverId,vehicleId,stops,null);

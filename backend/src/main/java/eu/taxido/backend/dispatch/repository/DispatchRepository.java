@@ -106,8 +106,9 @@ public class DispatchRepository implements DriverRideCapacity {
     public Optional<Reservation> lockOwnReservation(UUID booking,UUID driver) {
         return jdbc.query("SELECT * FROM taxido.dispatch_capacity_reservation WHERE booking_id=? AND driver_id=? FOR UPDATE",this::reservation,booking,driver).stream().findFirst();
     }
+    /** The assignment the booking currently has or finished with; released earlier attempts are history only. */
     public Optional<Reservation> bookingReservation(UUID booking) {
-        return jdbc.query("SELECT * FROM taxido.dispatch_capacity_reservation WHERE booking_id=?",this::reservation,booking).stream().findFirst();
+        return jdbc.query("SELECT * FROM taxido.dispatch_capacity_reservation WHERE booking_id=? AND release_reason IS DISTINCT FROM 'ASSIGNMENT_RELEASED'",this::reservation,booking).stream().findFirst();
     }
     public Optional<Reservation> activeBookingReservation(UUID booking) {
         return jdbc.query("SELECT * FROM taxido.dispatch_capacity_reservation WHERE booking_id=? AND status='ACTIVE'",this::reservation,booking).stream().findFirst();
@@ -129,6 +130,9 @@ public class DispatchRepository implements DriverRideCapacity {
     }
     public boolean releaseAborted(Reservation r,Instant now) {
         return release(r,now,"RIDE_ABORTED");
+    }
+    public boolean releaseAssignment(Reservation r,Instant now) {
+        return release(r,now,"ASSIGNMENT_RELEASED");
     }
     private boolean release(Reservation r,Instant now,String reason) {
         return jdbc.update("""

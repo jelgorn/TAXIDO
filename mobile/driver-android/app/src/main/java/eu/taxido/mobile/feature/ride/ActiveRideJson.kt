@@ -46,7 +46,8 @@ object ActiveRideJson {
             ArrivalCheck(ArrivalOutcome.valueOf(it.text("outcome")), radius.int)
         }
         ActiveRide(v.id("bookingId"), RideStatus.valueOf(v.text("status")), v.nullTime("arrivedAt"), v.nullTime("startedAt"),
-            v.id("driverId"), v.id("vehicleId"), stops.takeIf { it.size == points.size }.orEmpty(), trip, arrival).also {
+            v.id("driverId"), v.id("vehicleId"), stops.takeIf { it.size == points.size }.orEmpty(), trip, arrival,
+            v["endRequested"]?.takeUnless { it == JsonNull }?.jsonPrimitive?.also { flag -> require(!flag.isString) }?.boolean == true).also {
             require(it.driverId == driverId)
             require(arrival == null || it.status == RideStatus.ASSIGNED)
             when (it.status) {
@@ -103,6 +104,11 @@ object ActiveRideJson {
             else -> error("Expected ARRIVE or START")
         }
     } catch (_: Exception) { throw AuthException(Failure.PROTOCOL) }
+    /** Who ended this driver's assignment before the ride started, or null when nobody but the ride itself did. */
+    internal fun releasedBy(body: String, bookingId: java.util.UUID): String? = parse(body) { v ->
+        require(v.id("bookingId") == bookingId)
+        v["releasedBy"]?.takeUnless { it == JsonNull }?.let { v.text("releasedBy") }
+    }
     fun abort(body: String, expected: PendingCommand, originalCommand: Boolean = true): AbortView = parse(body) { v ->
         require(expected.operation == DriverOperation.ABORT && v.text("status") == "ABORTED")
         AbortView(v.id("bookingId"), v.id("driverId"), v.id("vehicleId"),

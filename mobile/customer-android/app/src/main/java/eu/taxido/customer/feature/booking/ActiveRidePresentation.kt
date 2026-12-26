@@ -1,5 +1,7 @@
 package eu.taxido.customer.feature.booking
 
+import eu.taxido.customer.core.network.RideAction
+import java.time.ZoneId
 import eu.taxido.customer.core.network.Failure
 import eu.taxido.customer.core.ui.message
 import eu.taxido.customer.feature.route.VehicleCategory
@@ -18,7 +20,7 @@ import java.time.Instant
 enum class ActiveRidePhase { VERIFYING, SEARCHING, NO_DRIVER_FOUND, ASSIGNED, ARRIVED, IN_PROGRESS }
 
 enum class ActiveRideNoticeKind {
-    OFFLINE, SERVER_UNAVAILABLE, FAILURE, CANCEL_UNKNOWN, CANCELLING, REFRESHING, NOT_VERIFIED,
+    OFFLINE, SERVER_UNAVAILABLE, FAILURE, CANCEL_UNKNOWN, CANCELLING, DRIVER_UNREACHABLE, END_REQUESTED, UNDER_REVIEW, REFRESHING, NOT_VERIFIED,
     MAP_UNAVAILABLE, RESTORED,
 }
 
@@ -69,6 +71,8 @@ data class ActiveRidePanelModel(
     val order: ActiveRideOrder?,
     val cancelOffered: Boolean,
     val cancelEnabled: Boolean,
+    /** Self-service steps besides cancellation that the server currently allows for this ride. */
+    val actions: List<RideAction>,
     val refreshEnabled: Boolean,
     val refreshing: Boolean,
     val showLoadingSkeleton: Boolean,
@@ -105,14 +109,19 @@ fun activeRidePanelModel(state: RideState, tracking: TrackingReading = TrackingR
     }
     val assigned = detail?.status?.assigned() == true
     // EXPIRED is reachable only from SEARCHING by the server search deadline: dispatch found no driver.
-    val title = if (phase == ActiveRidePhase.NO_DRIVER_FOUND) "Momentálne nie sú dostupní vodiči" else detail?.status?.label() ?: "Overujeme stav jazdy…"
+    val recovery = detail?.recovery
+    val pending = recovery?.replacementPending == true
+    val title = if (pending) "Vodič nie je k dispozícii" else if (phase == ActiveRidePhase.NO_DRIVER_FOUND) "Momentálne nie sú dostupní vodiči" else detail?.status?.label() ?: "Overujeme stav jazdy…"
     val vehicle = if (detail == null || !assigned) null else detail.vehicle?.let { v ->
         ActiveRideVehicle(v.registration, "${v.brand} ${v.model}",
             listOfNotNull(v.color, v.category.displayName()).joinToString(" · "))
     } ?: state.assignment?.takeIf { it.bookingId == detail.id }?.let { a ->
         ActiveRideVehicle(a.registration, "${a.brand} ${a.model}", a.category.displayName())
     }
-    val supporting = when (phase) {
+    val supporting = if (pending) listOfNotNull(releaseText(recovery?.releaseReason),
+        "Môžeme nájsť náhradného vodiča. Cena aj rezervácia platby zostávajú rovnaké, storno poplatok sa neúčtuje.",
+        recovery?.decisionDeadline?.let { "Bez rozhodnutia do ${DECISION_TIME.format(it.atZone(ZoneId.systemDefault()))} sa objednávka ukončí a rezervácia sa uvoľní." }
+    ).joinToString(" ") else when (phase) {
         ActiveRidePhase.VERIFYING -> "Stav jazdy potvrdí služba TAXIDO."
         ActiveRidePhase.SEARCHING -> "Objednávku sme prijali. Vodiča prideľuje služba TAXIDO."
         ActiveRidePhase.NO_DRIVER_FOUND -> "Jazdu zatiaľ nikto neprijal. Trasa zostáva pripravená."
@@ -157,6 +166,14 @@ fun activeRidePanelModel(state: RideState, tracking: TrackingReading = TrackingR
             "Výsledok zrušenia nie je potvrdený. Jazda mohla pokračovať alebo byť zrušená. Načítajte aktuálny stav.", ActiveRideTone.WARNING))
         if (state.cancelling) add(ActiveRideNotice(ActiveRideNoticeKind.CANCELLING,
             "Overujeme zrušenie jazdy…", ActiveRideTone.INFO))
+        if (state.requesting) add(ActiveRideNotice(ActiveRideNoticeKind.REFRESHING, "Odosielame požiadavku…", ActiveRideTone.INFO))
+        if (recovery?.driverUnreachable == true) add(ActiveRideNotice(ActiveRideNoticeKind.DRIVER_UNREACHABLE,
+            if (detail.status == BookingStatus.IN_PROGRESS) "Od vodiča dlhšie neprichádzajú údaje. Jazda zostáva evidovaná a preveríme ju."
+            else "Vodič je momentálne nedostupný. Môžete počkať, vybrať náhradného vodiča alebo objednávku zrušiť.", ActiveRideTone.WARNING))
+        if (recovery?.endRequested == true) add(ActiveRideNotice(ActiveRideNoticeKind.END_REQUESTED,
+            "Žiadosť o predčasné ukončenie sme zaznamenali. Jazdu ukončí vodič po bezpečnom zastavení.", ActiveRideTone.INFO))
+        if (recovery?.underReview == true) add(ActiveRideNotice(ActiveRideNoticeKind.UNDER_REVIEW,
+            "Jazdu preveruje prevádzka TAXIDO.", ActiveRideTone.INFO))
         if (detail != null && state.loading) add(ActiveRideNotice(ActiveRideNoticeKind.REFRESHING,
             "Obnovujeme stav jazdy. Akcie sú do overenia nedostupné.", ActiveRideTone.INFO))
         else if (detail != null && !state.fresh && !state.cancelling) add(ActiveRideNotice(ActiveRideNoticeKind.NOT_VERIFIED,
@@ -185,21 +202,39 @@ fun activeRidePanelModel(state: RideState, tracking: TrackingReading = TrackingR
             b.name ?: b.formattedAddress ?: b.displayTitle(), b.formattedAddress.takeIf { b.name != null })
     }
 
-    // Mirrors the only existing cancel rule (RideViewModel.cancel + BookingStatusPanel):
-    // backend permits customer cancellation from SEARCHING only.
-    val cancelOffered = detail?.status == BookingStatus.SEARCHING
+    // Mirrors RideViewModel.cancel: cancellation is open until the ride starts.
+    val cancelOffered = detail?.cancellable() == true
+    val riding = detail?.status == BookingStatus.IN_PROGRESS
+    val actions = buildList {
+        if (pending || recovery?.driverUnreachable == true && !riding) add(RideAction.REPLACEMENT)
+        if (riding && recovery?.endRequested != true) add(RideAction.END_REQUEST)
+        if (riding) add(RideAction.PROBLEM)
+    }
     return ActiveRidePanelModel(
         phase = phase, title = title, supporting = supporting, notices = notices,
         vehicle = vehicle, vehicleUnverified = assigned && vehicle == null, driver = driver,
         location = location, route = route,
         order = detail?.takeIf { phase == ActiveRidePhase.SEARCHING }?.let { ActiveRideOrder(it.price.category, "${it.priceText()} s DPH") },
         cancelOffered = cancelOffered,
-        cancelEnabled = cancelOffered && state.fresh && !state.cancelling && !state.loading,
-        refreshEnabled = !state.cancelling && !state.loading,
+        cancelEnabled = cancelOffered && state.fresh && !state.cancelling && !state.requesting && !state.loading,
+        actions = actions,
+        refreshEnabled = !state.cancelling && !state.requesting && !state.loading,
         // The first read has a skeleton; a spinner in the button belongs only to a refresh of shown content.
         refreshing = state.loading && detail != null,
         showLoadingSkeleton = detail == null && state.loading,
         mapDriverPoint = point,
         mapDriverPointOld = point != null && tracking.status == TrackingStatus.STALE,
     )
+}
+
+private val DECISION_TIME = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+private fun releaseText(reason: String?) = when (reason) {
+    "CUSTOMER_NO_SHOW" -> "Vodič uviedol, že sa s vami na mieste nástupu nestretol."
+    "VEHICLE_BREAKDOWN" -> "Vodič má technický problém s vozidlom."
+    "PICKUP_UNREACHABLE" -> "Vodič sa nevie dostať k miestu vyzdvihnutia."
+    "SAFETY_INCIDENT" -> "Vodič zrušil jazdu z bezpečnostného dôvodu."
+    "DRIVER_UNAVAILABLE", "OTHER" -> "Vodič jazdu zrušil."
+    "DRIVER_CONNECTION_LOST" -> "Stratili sme spojenie s vodičom."
+    "DRIVER_SUSPENDED", "OPERATOR_RELEASED" -> "Priradenie vodiča ukončila prevádzka."
+    else -> null
 }

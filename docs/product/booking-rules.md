@@ -6,15 +6,42 @@ Stavy (`BookingStatus`): `WAITING_PAYMENT`, `SEARCHING`, `ASSIGNED`, `ARRIVED`, 
 
 | Aktér | Serverový prechod | Dôkaz |
 |---|---|---|
-| Customer | SEARCHING → CANCELLED | Pôvodný owner cancel a jeden audit CANCEL |
-| Driver | ASSIGNED, ARRIVED alebo (potvrdený incident) IN_PROGRESS → ABORTED | Ten istý booking, Driver a vozidlo z ACCEPTED/ASSIGN, dôvod, čas `abortedAt`, audit ABORT a RELEASED kapacita |
-| ADMIN (iba incident) | ASSIGNED, ARRIVED alebo IN_PROGRESS → ABORTED | To isté, navyše povinná poznámka, `Idempotency-Key` a očakávaný stav |
+| Customer | SEARCHING, ASSIGNED, ARRIVED → CANCELLED | Priradenie sa najprv uvoľní (`ASSIGNMENT_RELEASED`), potom jeden audit CANCEL; bez poplatku, jeden VOID |
+| Driver | ASSIGNED, ARRIVED → SEARCHING (čaká na zákazníka) | Audit RELEASE s dôvodom; rovnaká objednávka a rezervácia platby |
+| Driver (potvrdený incident) | IN_PROGRESS → ABORTED | Ten istý booking, Driver a vozidlo z ACCEPTED/ASSIGN, dôvod, čas `abortedAt`, audit ABORT a RELEASED kapacita |
+| ADMIN (iba incident) | IN_PROGRESS → ABORTED | To isté, navyše povinná poznámka, `Idempotency-Key` a očakávaný stav |
 
 Pri Driver abort Dispatch drží Account → Booking → Driver → pôvodné Vehicle → Reservation.
 Bookings zapisuje stav, dôvod a čas. V44 ponecháva zákaz priameho zápisu `aborted_at` z runtime roly.
 SQL funkcia vykoná povolenú hranu a odložené DB kontroly spoja audit, pôvodnú rezerváciu a release.
 Payments rozhodne o kompenzácii v tej istej transakcii. Tracking a kontakt sa podľa existujúcich
 stavových kontrol prestanú čítať a zapisovať. Nové priradenie vyžaduje samostatnú jazdu.
+
+## Uvoľnenie priradenia, náhradný vodič a obnova
+
+Pred začiatkom jazdy môže priradenie skončiť zrušením vodiča, stratou spojenia, pozastavením vodiča alebo zásahom
+prevádzky. Objednávka prejde do SEARCHING s `replacementPending`; nič sa neponúka, kým zákazník nezvolí
+`POST /api/v1/bookings/{id}/replacement`. Bez rozhodnutia do `taxido.recovery.replacement-decision-timeout`
+(10 min) vyprší a rezervácia sa uvoľní. Každý pokus o priradenie má vlastné číslo; uvoľnený vodič tú istú ponuku
+znova nedostane.
+
+| Prah `taxido.recovery.*` | Hodnota | Dôsledok |
+|---|---|---|
+| `unreachable-after` | 2 min | Incident a oznam zákazníkovi, stav jazdy sa nemení |
+| `release-assigned-after` / `release-arrived-after` | 10 / 15 min | Uvoľnenie nezačatého priradenia; po príchode má vodič dlhšiu rezervu (státie, budovy) |
+| `signal-lost-after` | 5 min | Iba incident počas jazdy |
+| `pickup-overdue-after` / `ride-overdue-after` | 45 min / 4 h | Iba incident na preverenie |
+
+Ticho sa počíta najskôr od štartu servera. Rozbehnutá jazda sa nikdy automaticky nedokončí, nezruší ani nezaúčtuje.
+Zákazník počas nej môže požiadať o predčasné ukončenie (`end-request`), nahlásiť problém (`problem`) a kontaktovať
+podporu; cena sa tým nemení.
+
+## Zásahy prevádzky (TAXIDO Operations)
+
+`/api/v1/admin/operations/*` existuje iba s `taxido.operations.enabled=true`, vyžaduje rolu ADMIN, povinný dôvod a
+`Idempotency-Key`; každý pokus zapisuje nemenný riadok `operations_audit`. Povolené: zrušiť nezačatú objednávku,
+ukončiť priradenie, obnoviť hľadanie, označiť na preverenie, uzavrieť incident a ukončiť zaseknutú rozbehnutú jazdu
+iba s otvoreným incidentom. Ľubovoľná zmena stavu, zárobku ani capture neexistuje.
 
 Driver POST s totožnou rezerváciou a dôvodom vráti pôvodné potvrdenie. Owner GET vykoná iba čítanie.
 Konflikt pri inom dôvode, START, COMPLETE či oneskorenom ACCEPT rešpektuje už uloženú fázu.

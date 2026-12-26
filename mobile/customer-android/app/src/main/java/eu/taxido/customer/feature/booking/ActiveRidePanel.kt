@@ -1,5 +1,6 @@
 package eu.taxido.customer.feature.booking
 
+import eu.taxido.customer.core.network.RideAction
 import android.graphics.Bitmap
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -58,7 +59,7 @@ internal const val ACTIVE_RIDE_PANEL_TAG = "active-ride-panel"
 @Composable
 internal fun ActiveRidePanel(model: ActiveRidePanelModel, onCancel: () -> Unit, onRefresh: () -> Unit,
     modifier: Modifier = Modifier, onSupport: (() -> Unit)? = null, onRetry: (() -> Unit)? = null,
-    driverPhoto: Bitmap? = null, zone: ZoneId = ZoneId.systemDefault()) {
+    driverPhoto: Bitmap? = null, zone: ZoneId = ZoneId.systemDefault(), onAction: (RideAction) -> Unit = {}) {
     val c = LocalTaxidoColors.current
     val radius = TaxidoDimensions.sheetRadius
     Surface(modifier.fillMaxWidth().testTag(ACTIVE_RIDE_PANEL_TAG), color = c.surface, contentColor = c.foreground,
@@ -87,6 +88,11 @@ internal fun ActiveRidePanel(model: ActiveRidePanelModel, onCancel: () -> Unit, 
             Column(verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.sm)) {
                 TaxidoButton("Načítať aktuálny stav", onRefresh, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY,
                     enabled = model.refreshEnabled, loading = model.refreshing, loadingLabel = "Obnovujeme stav…")
+                model.actions.forEach { action ->
+                    TaxidoButton(action.label(), { onAction(action) }, Modifier.fillMaxWidth(),
+                        if (action == RideAction.REPLACEMENT) TaxidoButtonVariant.PRIMARY else TaxidoButtonVariant.SECONDARY,
+                        enabled = model.refreshEnabled)
+                }
                 if (model.cancelOffered) TaxidoButton("Zrušiť jazdu", onCancel, Modifier.fillMaxWidth(),
                     TaxidoButtonVariant.TEXT, enabled = model.cancelEnabled)
                 onSupport?.let { TaxidoButton("Pomoc a podpora", it, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT) }
@@ -256,4 +262,10 @@ private fun ActiveRideLocationRow(location: ActiveRideLocation, zone: ZoneId) {
             }
         }
     }
+}
+
+private fun RideAction.label() = when (this) {
+    RideAction.REPLACEMENT -> "Nájsť náhradného vodiča"
+    RideAction.END_REQUEST -> "Ukončiť jazdu predčasne"
+    RideAction.PROBLEM -> "Nahlásiť problém"
 }
