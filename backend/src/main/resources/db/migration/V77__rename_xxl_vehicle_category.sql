@@ -35,6 +35,8 @@ ALTER TABLE taxido.booking ADD CONSTRAINT booking_vehicle_category_check
     CHECK (vehicle_category IN ('ECONOMY','BUSINESS','FIRST_CLASS','XXL'));
 ALTER TABLE taxido.dispatch_offer ADD CONSTRAINT dispatch_offer_vehicle_category_check
     CHECK (vehicle_category IN ('ECONOMY','BUSINESS','FIRST_CLASS','XXL'));
+ALTER TABLE taxido.dispatch_ride_snapshot ADD CONSTRAINT dispatch_ride_snapshot_category_check
+    CHECK (category IN ('ECONOMY','BUSINESS','FIRST_CLASS','XXL'));
 
 ALTER TABLE taxido.vehicle ENABLE TRIGGER USER;
 ALTER TABLE taxido.pricing_tariff_version ENABLE TRIGGER USER;

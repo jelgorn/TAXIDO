@@ -330,12 +330,13 @@ test("account controls, driver form, help search/support and legal routes", asyn
     .fill("");
   await page.getByText("Ako si objednám jazdu?", { exact: true }).click();
   await expect(page.locator("details[open]")).toHaveCount(1);
-  await page.getByRole("button", { name: "Mám všeobecnú otázku" }).click();
-  await page
-    .getByRole("textbox", { name: "Vaša správa" })
-    .fill("Ukážková otázka");
-  await page.getByRole("button", { name: "Pripraviť požiadavku" }).click();
-  await expect(page.locator("p.status")).toContainText("Správa sa neodoslala");
+  // Support is e-mail only: no request form, a mail link and a copyable address.
+  await expect(page.locator("main form, main textarea, main select")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Napísať podpore" })).toHaveAttribute("href", /^mailto:satan\.sebast@gmail\.com\?subject=/);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("button", { name: "Kopírovať adresu" }).click();
+  await expect(page.getByText("Adresa je skopírovaná.")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("satan.sebast@gmail.com");
   await page.goto("/pravne");
   await page
     .getByRole("button", { name: "Ochrana osobných údajov", exact: true })

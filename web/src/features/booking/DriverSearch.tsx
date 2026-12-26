@@ -4,7 +4,7 @@ import { useExperience } from "@/features/experience/ExperienceProvider";
 import { useOnline } from "./useOnline";
 import Image from "next/image";
 import Link from "next/link";
-import { publicVehicles } from "@/components/design/RidePicker";
+import { vehicles } from "@/components/design/RidePicker";
 import type { Booking } from "@/lib/api/bookings";
 import { stopLabel } from "@/lib/api/ride-detail-fields";
 import { type BookingDetail, statusLabels } from "./booking-detail";
@@ -29,7 +29,7 @@ export function DriverSearch({ booking, state, flow, children }: {
   const heading = !online ? "Ste offline" : state.cancelUncertain ? "Overujeme zrušenie" :
     state.stale ? "Overujeme stav jazdy" : searching ? "Hľadáme vodiča" :
     loading ? "Načítavame jazdu" : statusLabels.SEARCHING;
-  const vehicle = publicVehicles.find(v => v.category === price.vehicleCategory);
+  const vehicle = vehicles.find(v => v.category === price.vehicleCategory);
   const pickup = stops.find(stop => stop.kind === "PICKUP");
   return <section className="driver-search">
     <div className="pickup-view">

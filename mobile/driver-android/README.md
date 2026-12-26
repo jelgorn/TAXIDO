@@ -11,6 +11,9 @@ Compose obrazovka -> DriverViewModel -> DriverCommands / DriverRepository
 `DriverState` vo `DriverViewModel` je autoritatívny stav; `DriverUiMapper` ho iba premieta, jazdu neposúva ani
 nevytvára potvrdenia. Jazda je jedna preprava z bodu A do bodu B.
 
+Podpora je iba e-mail: adresa je build property `taxido.support.email` v `gradle.properties`; kontakt je v časti
+Pomoc aj na prihlasovacích obrazovkách.
+
 ## Session a obnova príkazov
 
 - Po návrate do popredia dočasná chyba `/auth/me` (NETWORK/UNAVAILABLE/RATE_LIMITED) nezruší údaje ani epoch;

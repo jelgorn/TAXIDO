@@ -104,6 +104,7 @@ fun LoginScreen(state: SessionState, onLogin: (String,String) -> Unit,
                     Spacer(Modifier.height(12.dp)); DriverTextButton("Zabudli ste heslo?",{recovering=true;password=""},Modifier.fillMaxWidth(),enabled=!state.busy)
                     DriverTextButton("Zaregistrovať sa",{registration=true;password=""},Modifier.fillMaxWidth(),DriverStyle.accent, enabled=!state.busy)
                 }
+                Spacer(Modifier.height(24.dp)); SupportContact()
             }
 
         }

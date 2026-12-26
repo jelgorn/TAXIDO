@@ -32,6 +32,7 @@ fun SessionStatusScreen(title: String, message: String, primary: String? = null,
             else { DriverHeading(title,heavy=true); Spacer(Modifier.height(12.dp)); DriverText(message,15,color=DriverStyle.muted) }
             if(primary!=null) { Spacer(Modifier.height(24.dp)); DriverButton(primary,onPrimary,loading=primaryLoading) }
             if(secondary!=null) { Spacer(Modifier.height(12.dp)); DriverButton(secondary,onSecondary,secondary=true) }
+            if(!loading) { Spacer(Modifier.height(24.dp)); SupportContact() }
         }
     }
     }

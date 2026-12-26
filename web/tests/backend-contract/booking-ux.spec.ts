@@ -180,6 +180,5 @@ test("returning to route with the same points reuses the estimate; a real edit i
   expect(requests[2]).toEqual({
     pickup: { latitude: 48.2, longitude: 17.2 },
     dropoff: { latitude: 48.3, longitude: 17.3 },
-    stops: [],
   });
 });

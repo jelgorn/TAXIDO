@@ -1,4 +1,4 @@
-package eu.taxido.mobile.feature.account
+package eu.taxido.mobile.core.ui
 
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -10,16 +10,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import eu.taxido.mobile.BuildConfig
-import eu.taxido.mobile.core.ui.*
 
-/** Carries only the subject. No account, ride, token or location data is sent along. */
+/** Nothing but the subject is prefilled: no account, ride, token or location data. */
 internal fun supportMailUri(address: String, encode: (String) -> String = Uri::encode): String =
     "mailto:${encode(address).replace("%40", "@")}?subject=${encode("TAXIDO – podpora vodiča")}"
 
 /** Support is e-mail only. Nothing is offered unless the build was given a real address. */
 @Composable
-internal fun SupportContact(address: String = BuildConfig.SUPPORT_EMAIL) {
+fun SupportContact(address: String = BuildConfig.SUPPORT_EMAIL) {
     if (address.isEmpty()) return
     val context = LocalContext.current
     var note by remember { mutableStateOf<String?>(null) }
@@ -28,17 +30,14 @@ internal fun SupportContact(address: String = BuildConfig.SUPPORT_EMAIL) {
             .setPrimaryClip(ClipData.newPlainText("E-mail podpory", address))
         note = "Adresa je skopírovaná."
     }
-    DriverPanel {
-        DriverHeading("E-mail podpory", 18, bold = true)
-        DriverText(address, 15)
-        DriverButton("Kontaktovať podporu", {
-            try { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse(supportMailUri(address)))) }
-            catch (_: ActivityNotFoundException) {
-                copy()
-                note = "V telefóne nie je e-mailová aplikácia. Adresa je skopírovaná."
-            }
-        }, Modifier.fillMaxWidth(), secondary = true)
-        DriverTextButton("Kopírovať adresu", ::copy)
-        note?.let { DriverText(it, 13, color = DriverStyle.muted) }
-    }
+    DriverButton("Kontaktovať podporu", {
+        try { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse(supportMailUri(address)))) }
+        catch (_: ActivityNotFoundException) {
+            copy()
+            note = "V telefóne nie je e-mailová aplikácia. Adresa je skopírovaná."
+        }
+    }, Modifier.fillMaxWidth(), secondary = true)
+    DriverText(address, 14, color = DriverStyle.muted)
+    DriverTextButton("Kopírovať adresu", ::copy, Modifier.fillMaxWidth())
+    note?.let { DriverText(it, 14, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
 }

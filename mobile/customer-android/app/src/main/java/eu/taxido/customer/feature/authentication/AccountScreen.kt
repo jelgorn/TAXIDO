@@ -29,6 +29,7 @@ import eu.taxido.customer.R
 import eu.taxido.customer.core.auth.SessionState
 import eu.taxido.customer.core.network.Failure
 import eu.taxido.customer.core.ui.design.*
+import eu.taxido.customer.core.ui.SupportContact
 import eu.taxido.customer.core.ui.onBlur
 import eu.taxido.customer.feature.registration.VerificationScreen
 import kotlinx.coroutines.delay
@@ -142,6 +143,8 @@ fun AccountScreen(form: AccountForm, session: SessionState, model: AccountViewMo
                     if (form.page == AccountPage.RESET_CONFIRM) TaxidoButton(stringResource(R.string.auth_new_link), { navigate(AccountPage.RESET_REQUEST) }, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY, enabled)
                     TaxidoButton(stringResource(if (form.page == AccountPage.CHANGE_EMAIL) R.string.auth_back_verification else R.string.auth_back_login), back, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT, enabled)
                 }
+                // Support stays reachable when signing in, registering or recovering does not work.
+                SupportContact()
             }
         }
         }

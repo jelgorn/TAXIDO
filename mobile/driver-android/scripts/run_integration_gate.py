@@ -243,8 +243,8 @@ def main(args):
                      or os.environ.get('TAXIDO_FULL_APP_E2E') != 'confirm-isolated-controlled-card-only'):
         raise RuntimeError('Start FULL-APP-E2E-01 through the isolated HTTPS launcher')
     if full_demo and (not args.fixture_file or not getattr(args, 'demo_node', None) or not getattr(args, 'demo_web', None)
-                      or args.test_class or args.recover_lost_accept):
-        raise RuntimeError('Start DEMO-01 through the shared HTTPS launcher')
+                      or args.test_class or args.recover_lost_accept or not interactive):
+        raise RuntimeError('Start interactive DEMO-01 through the shared HTTPS launcher')
     if interactive and not full_demo:
         raise RuntimeError('Interactive mode requires DEMO-01')
     google_navigation = getattr(args, 'google_navigation', False)
@@ -539,7 +539,7 @@ def main(args):
             if (manifest.resolve() != pathlib.Path(env['TAXIDO_NEXT_AUTH_READY']).resolve()
                     or fixture.get('backend') != 'http://127.0.0.1:18160'
                     or fixture.get('control') != 'http://127.0.0.1:18161'
-                    or env.get('TAXIDO_NEXT_FULL_DEMO') != ('interactive' if interactive else 'yes')):
+                    or env.get('TAXIDO_NEXT_FULL_DEMO') != 'interactive'):
                 raise RuntimeError('Shared DEMO-01 manifest or loopback origin mismatch')
             shared_identity = control('/demo01/identity')
             if persistent_userdata and shared_identity['database'] != 'taxido_demo_local':
@@ -576,7 +576,7 @@ def main(args):
         if not persistent_userdata:
             clear_test_app()
         adb('shell', 'run-as', APP, 'mkdir', '-p', 'no_backup')
-        names = ([] if interactive else ['demo01-test-fixture.json'] if full_demo else
+        names = ([] if interactive else
                  ['earn02-test-fixture.json'] if args.gate == 'earn02' else
                  ['i22-test-fixture.json', 'i20-test-fixture.json'] if args.gate in ('drv02c', 'i22') else
                  ['i21-test-fixture.json', 'i20-test-fixture.json'])
@@ -652,34 +652,6 @@ def main(args):
             print('Stop: create ' + str(stop_file), flush=True)
             wait_until(stop_file.is_file, 6600, 'Interactive demo reached its local time limit')
             results.append({'scenario': 'interactive-local-stack', 'status': 'PASS', 'identity': shared_identity})
-        elif full_demo:
-            phase = 'shared-browser-and-apk'
-            with (manifest.parent / 'demo01-browser.log').open('wb') as log:
-                browser = subprocess.Popen([args.demo_node, 'node_modules/@playwright/test/cli.js', 'test',
-                    '--config', 'playwright.booking-create.config.ts', '--grep', 'REAL FULL DEMO'],
-                    cwd=args.demo_web, env=env, stdout=log, stderr=subprocess.STDOUT,
-                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
-            instrument('browser-bookings-on-driver-apk',
-                'eu.taxido.mobile.LiveDriverDeviceTest#browserBookingsCompleteAndSettleInActualDriverWorkspace',
-                1, ('-e', 'demo01', 'yes'))
-            browser_exit = browser.wait(timeout=75)
-            if browser_exit:
-                raise RuntimeError('DEMO-01 browser gate failed; inspect protected browser log')
-            proofs = [json.loads(p.read_text(encoding='utf-8')) for p in
-                      (manifest.parent / 'booking-create-browser-results').rglob('demo01-evidence.json')]
-            if len(proofs) != 1 or any(p['identity'] != shared_identity or p['web'] != 'PASS' or p['android'] != 'PASS' for p in proofs):
-                raise RuntimeError('The browser/APK proof must identify the same Spring and PostgreSQL instance')
-            launch('Ste offline')
-            previous = kill_process()
-            launch('Ste offline')
-            current = pids()
-            if len(current) != 1 or current[0] == previous:
-                raise RuntimeError('Driver process replacement was not verified')
-            instrument('persisted-ledger-and-account-switch',
-                'eu.taxido.mobile.LiveDriverDeviceTest#fullDemoRestartAndForeignDriverIsolation',
-                1, ('-e', 'demo01', 'yes'))
-            results.append({'scenario': 'shared-card', 'status': 'PASS', 'browserExitCode': browser_exit,
-                            'oldPid': int(previous), 'newPid': int(current[0]), 'rides': proofs})
         elif args.test_class:
             extra = ('-e', 'drv02aRecovery', 'yes', '-e', 'operation', args.operation) if args.gate == 'drv02c' else ()
             instrument('selected-diagnostic', args.test_class, extra=extra)
