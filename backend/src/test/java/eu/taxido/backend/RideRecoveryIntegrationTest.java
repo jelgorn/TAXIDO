@@ -104,8 +104,10 @@ class RideRecoveryIntegrationTest {
         // The first driver's late retry still returns their own receipt and does not touch the new assignment.
         assertThat(driver.client().call("POST",path(id)+"/abort",driver.release("CUSTOMER_NO_SHOW"),200)).isEqualTo(receipt);
         driver.client().call("POST",path(id)+"/start",null,404);
+        RideDriveFixture.toPickup(env.sql,id);
         second.client().call("POST",path(id)+"/arrive",ArrivalFixture.MANUAL,200);
         second.client().call("POST",path(id)+"/start",null,200);
+        RideDriveFixture.toDestination(env.sql,id);
         second.client().call("POST",path(id)+"/complete",null,200);
         second.client().call("POST",path(id)+"/complete",null,200);
         worker().runBatch();worker().runBatch();
@@ -228,6 +230,16 @@ class RideRecoveryIntegrationTest {
         stranger.call("POST","/bookings/"+id+"/cancel",null,404);
     }
 
+    @Test void aHeldPaymentWaitingForReviewIsNotReportedAsAMismatch() throws Exception {
+        UUID id=booking();assign(id,driver);
+        driver.client().call("POST",path(id)+"/arrive",ArrivalFixture.MANUAL,200);
+        driver.client().call("POST",path(id)+"/start",null,200);
+        driver.client().call("POST",path(id)+"/complete",null,200);
+        assertThat(count(id,"payment_hold")).isOne();
+        freshWatch().scan();
+        assertThat(incidents(id)).isEmpty();
+    }
+
     @Test void operationsAreForAdministratorsOnlyAndEveryActionIsAudited() throws Exception {
         UUID id=booking();assign(id,driver);
         env.client().call("GET","/admin/operations/overview",null,401);
@@ -292,8 +304,10 @@ class RideRecoveryIntegrationTest {
     private List<String> incidents(UUID id) {return env.sql.queryForList("SELECT kind||':'||status FROM taxido.ride_incident WHERE booking_id=? ORDER BY kind",String.class,id);}
     private UUID started() throws Exception {
         UUID id=booking();assign(id,driver);
+        RideDriveFixture.toPickup(env.sql,id);
         driver.client().call("POST",path(id)+"/arrive",ArrivalFixture.MANUAL,200);
         driver.client().call("POST",path(id)+"/start",null,200);
+        RideDriveFixture.toDestination(env.sql,id);
         return id;
     }
     private Driver driver() throws Exception {

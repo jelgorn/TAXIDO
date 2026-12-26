@@ -75,7 +75,7 @@ public class RideWatch {
         return older(seen,now,threshold);
     }
     private boolean paymentMismatch(OperationsRepository.Ride ride,Instant now) {
-        if("REVIEW".equals(ride.paymentDisposition())) return true;
+        if("REVIEW".equals(ride.paymentDisposition()) && !ride.paymentHeld()) return true;
         var operation=ride.openPaymentOperation();
         if(operation!=null && (operation.endsWith(" UNKNOWN") || operation.endsWith(" REVIEW") || operation.endsWith(" FAILED"))) return true;
         if(ride.capturedAt()!=null) return !ride.status().equals("COMPLETED");
