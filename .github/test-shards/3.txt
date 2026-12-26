@@ -1,0 +1,7 @@
+eu/taxido/backend/AutomaticDispatchMultiJvmIntegrationTest.java
+eu/taxido/backend/DispatchCrashRecoveryIntegrationTest.java
+eu/taxido/backend/RideStartIntegrationTest.java
+eu/taxido/backend/GoogleRoutingDemoIntegrationTest.java
+eu/taxido/backend/DriverArrivalIntegrationTest.java
+eu/taxido/backend/BookingReceiptIntegrityIntegrationTest.java
+eu/taxido/backend/SpatialGeographyIntegrationTest.java

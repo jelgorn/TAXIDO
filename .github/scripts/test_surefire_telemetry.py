@@ -180,7 +180,7 @@ class SurefireTelemetryTest(unittest.TestCase):
             "GITHUB_REPOSITORY": "jelgorn/TAXIDO", "GITHUB_EVENT_NAME": "pull_request",
             "GITHUB_WORKFLOW_REF": "jelgorn/TAXIDO/.github/workflows/ci.yml@refs/heads/private-branch",
             "GITHUB_SHA": "a" * 40, "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1",
-            "PR_HEAD_SHA": "c" * 40, "PR_BASE_SHA": "d" * 40,
+            "PR_HEAD_SHA": "c" * 40, "PR_BASE_SHA": "d" * 40, "BACKEND_SHARD": "rest",
         }
         with patch.object(telemetry, "command", side_effect=["a" * 40, "", "b" * 40]):
             identity = telemetry.provenance(env)
@@ -196,16 +196,20 @@ class SurefireTelemetryTest(unittest.TestCase):
         pom = '''<project xmlns="http://maven.apache.org/POM/4.0.0">
           <properties><junit.version>4.13.2</junit.version>{override}</properties>
           <build><plugins><plugin><artifactId>maven-surefire-plugin</artifactId><version>3.5.6</version>
+            <configuration>{settings}</configuration>
             <executions><execution><id>default-test</id><phase>test</phase>
-              <goals><goal>test</goal></goals></execution></executions>
+              <goals><goal>test</goal></goals>
+              <configuration>{settings}</configuration></execution></executions>
           </plugin></plugins></build>
         </project>'''
         reruns = "<surefire.rerunFailingTestsCount>1</surefire.rerunFailingTestsCount>"
-        for override, args, expected in (("", "", True), ("", "-ntp", True),
-                                         (reruns, "-ntp", False), ("", "-ntp -DskipTests", False)):
-            with self.subTest(override=override, args=args), patch.dict(os.environ, {"MAVEN_ARGS": args}, clear=True):
+        reviewed = "<argLine>-Djava.security.manager=allow</argLine>"
+        for override, settings, args, expected in (
+                ("", reviewed, "", True), ("", reviewed, "-ntp", True), (reruns, reviewed, "-ntp", False),
+                ("", reviewed, "-ntp -DskipTests", False), ("", reviewed + "<forkCount>2</forkCount>", "", False)):
+            with self.subTest(override=override, settings=settings, args=args), patch.dict(os.environ, {"MAVEN_ARGS": args}, clear=True):
                 def write_pom(*args):
-                    Path(args[-1].split("=", 1)[1]).write_text(pom.format(override=override), encoding="utf-8")
+                    Path(args[-1].split("=", 1)[1]).write_text(pom.format(override=override, settings=settings), encoding="utf-8")
                 with patch.object(telemetry, "command", side_effect=write_pom):
                     config = telemetry.configuration(self.work, "3.5.6")
                 self.assertEqual(config is not None, expected)

@@ -22,6 +22,7 @@ SHA = r"[0-9a-f]{40}"
 STATUSES = ("passed", "failed", "error", "skipped")
 XML_STATUSES = {"failure": "failed", "error": "error", "skipped": "skipped"}
 SUREFIRE_VERSION = "3.5.6"
+SUREFIRE_SETTINGS = [("argLine", "-Djava.security.manager=allow")]
 VERIFY_ARGS = ["--batch-mode", "--no-transfer-progress", "verify"]
 MAVEN_LOGGING_FLAGS = {"-B", "--batch-mode", "-ntp", "--no-transfer-progress"}
 
@@ -56,7 +57,7 @@ def provenance(env):
     elif pr_head or pr_base:
         raise ValueError("Unexpected PR provenance")
     return {
-        "repository": repo, "workflow": workflow, "job": "backend-verify",
+        "repository": repo, "workflow": workflow, "job": "backend-tests", "shard": checked(env["BACKEND_SHARD"], r"[1-9]|rest"),
         "run_id": int(checked(env["GITHUB_RUN_ID"], r"[1-9][0-9]{0,17}")),
         "run_attempt": int(checked(env["GITHUB_RUN_ATTEMPT"], r"[1-9][0-9]{0,8}")),
         "event": event, "pr_head_sha": pr_head or None, "pr_base_sha": pr_base or None,
@@ -250,7 +251,10 @@ def configuration(work, version):
             or executions[0].findtext("{*}id") != "default-test"
             or executions[0].findtext("{*}phase") != "test"
             or [goal.text for goal in executions[0].findall("{*}goals/{*}goal")] != ["test"]
-            or surefire.findall(".//{*}configuration")
+            # Maven copies the plugin settings into the execution. Anything but the one reviewed
+            # setting makes the recorded selection unverifiable.
+            or any([(node.tag.split("}")[-1], node.text) for node in block] not in ([], SUREFIRE_SETTINGS)
+                   for block in surefire.findall(".//{*}configuration"))
             or any(Path(".mvn", name).exists() for name in ("maven.config", "jvm.config"))
             or any(Path("src/test").rglob("junit-platform.properties"))
             or set(os.environ.get("MAVEN_ARGS", "").split()) - MAVEN_LOGGING_FLAGS
@@ -263,9 +267,9 @@ def configuration(work, version):
         return {
             "verify_arguments": VERIFY_ARGS, "plugin": "maven-surefire-plugin", "version": SUREFIRE_VERSION,
             "execution": "default-test", "provider": "junit-platform",
-            "selection": "surefire_defaults", "includes": ["**/Test*.java", "**/*Test.java",
-                                                           "**/*Tests.java", "**/*TestCase.java"],
-            "excludes": ["**/*$*"], "fork_count": 1, "reuse_forks": True, "reruns": 0,
+            # "1".."4" run the classes listed in that file, "rest" runs every class listed in none of them.
+            "selection": "shard", "shard": os.environ.get("BACKEND_SHARD"),
+            "fork_count": 1, "reuse_forks": True, "reruns": 0,
             "skip_tests": False, "fail_if_no_tests": False, "junit_parallel": False,
             "geo_benchmark_opt_in": os.environ.get("TAXIDO_GEO_BENCHMARK") == "yes",
             "realtime_load_opt_in": False,
