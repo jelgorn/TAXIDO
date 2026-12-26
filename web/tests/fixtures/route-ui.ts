@@ -36,6 +36,8 @@ export async function selectFixtureLocation(page: Page, label: string, latitude:
 
 export async function focusAddress(page: Page, field: "pickup" | "dest") {
   const box = page.locator(".address-field").nth(field === "pickup" ? 0 : 1);
+  // The server renders the field before React attaches its focus handler; focusing that early opens nothing.
+  await expect.poll(() => box.evaluate(element => Object.keys(element).some(key => key.startsWith("__reactProps")))).toBe(true);
   await box.locator("input:visible, gmp-basic-place-autocomplete:visible, .place-detail[tabindex]:visible, .address-edit:visible").first().focus();
 }
 

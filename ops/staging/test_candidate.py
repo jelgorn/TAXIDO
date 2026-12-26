@@ -212,7 +212,7 @@ class CandidateTest(unittest.TestCase):
     def test_hosted_full_ci_rejects_pr_old_attempt_non_main_or_skipped_lane(self):
         run = {"event": "workflow_dispatch", "head_sha": self.source, "head_branch": "main", "run_attempt": 1}
         jobs = [{"name": name, "conclusion": "success"} for name in (
-            "CI gate", "CI scope", "Infra and policy", *c.BACKEND_JOBS, "web / Frontend verify",
+            "CI gate", "CI scope", "Infra and policy", *c.BACKEND_JOBS, *c.WEB_JOBS,
             "customer / Customer verify", "driver / Driver verify")]
         replies = {"git/ref/heads/main": {"object": {"sha": self.source}},
                    f"compare/{self.source}...{self.source}": {"merge_base_commit": {"sha": self.source}},
