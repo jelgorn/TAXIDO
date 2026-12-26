@@ -10,6 +10,13 @@ export type FeedbackMessage = {
 const field = (text: string, action?: string): FeedbackMessage => ({ text, tone: "error", placement: "field", action });
 const banner = (text: string, action?: string): FeedbackMessage => ({ text, tone: "error", placement: "banner", action });
 
+/** The server says how long to wait; without it the message stays general. */
+export function rateLimitedText(retryAfterMs?: number) {
+  if (retryAfterMs === undefined) return feedback.rateLimited.text;
+  const minutes = Math.max(1, Math.ceil(retryAfterMs / 60_000));
+  return `Príliš veľa pokusov. Skúste to znova o ${minutes} ${minutes === 1 ? "minútu" : minutes < 5 ? "minúty" : "minút"}.`;
+}
+
 export const feedback = {
   gpsDenied: { ...field("Prístup k polohe ste nepovolili. Zadajte adresu ručne alebo zmeňte povolenie v nastaveniach prehliadača."), tone: "warning" },
   gpsUnavailable: field("Poloha zariadenia nie je dostupná. Skúste znova zistiť polohu alebo zadajte adresu."),
@@ -23,9 +30,13 @@ export const feedback = {
   placeTimeout: field("Načítanie miesta trvalo príliš dlho. Vyberte výsledok znova."),
   route: banner("Trasu sa momentálne nepodarilo vypočítať.", "Skúsiť znova"),
   paymentUnavailable: banner("Platba kartou momentálne nie je dostupná. Objednávku zatiaľ nemožno dokončiť.", "Skúsiť znova"),
-  loginRejected: banner("Prihlásenie sa nepodarilo. Skontrolujte údaje alebo platnosť overovacieho kódu."),
+  loginRejected: banner("Prihlásenie sa nepodarilo. Skontrolujte email a heslo. Nový účet treba najprv overiť kódom z emailu."),
   forbidden: banner("Požiadavka nebola povolená. Obnovte stránku a skúste to znova."),
   rateLimited: banner("Príliš veľa pokusov. Chvíľu počkajte a skúste to znova."),
+  codeRejected: banner("Kód je nesprávny alebo už neplatí. Skontrolujte ho alebo si vyžiadajte nový."),
+  resetRejected: banner("Heslo sa nezmenilo. Odkaz už neplatí alebo je nové heslo rovnaké ako pôvodné. Vyžiadajte si nový odkaz."),
+  sessionExpired: banner("Platnosť prihlásenia vypršala. Prihláste sa znova."),
+  offline: banner("Nie ste pripojení na internet. Skontrolujte pripojenie a skúste to znova.", "Skúsiť znova"),
   unavailable: banner("Služba momentálne nie je dostupná. Vaše údaje sa nepotvrdili.", "Skúsiť znova"),
   unexpected: banner("Stránku sa nepodarilo zobraziť. Skúste ju načítať znova.", "Skúsiť znova"),
   routeSwapped: "Miesto vyzdvihnutia a cieľ boli vymenené.",

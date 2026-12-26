@@ -38,7 +38,7 @@ class RideTrackingSessionTest {
         assertEquals(1, h.maximumFlights); shift.close()
     }
     @Test fun refreshCannotReviveStopRevokedPermissionChangedIdentityOrDifferentBooking() = runTest {
-        for (boundary in listOf("stop", "permission", "account", "role", "booking", "terminal", "network", "revoked")) {
+        for (boundary in listOf("stop", "permission", "account", "role", "booking", "terminal", "revoked")) {
             val h = TrackingHarness(StandardTestDispatcher(testScheduler)); val repo = h.repository()
             val shift = DriverShift(repo, h.source, h.clock, DriverCommands(DriverFixtures.Store()), backgroundScope, rideTrackingEnabled = true)
             shift.configureUi(DriverState(), true, true, false); shift.requestRideStart(true, true, h.booking); shift.activate(); runCurrent()
@@ -51,7 +51,6 @@ class RideTrackingSessionTest {
                 "role" -> h.identity = h.identity.copy(roles = setOf(Role.CUSTOMER))
                 "booking" -> h.booking = UUID.randomUUID()
                 "terminal" -> h.active = false
-                "network" -> h.refreshFailure = Failure.NETWORK
                 "revoked" -> h.refreshFailure = Failure.UNAUTHORIZED
             }
             h.failure = null; refresh.complete(Unit); runCurrent()
@@ -59,6 +58,21 @@ class RideTrackingSessionTest {
             assertEquals(0, h.listeners); assertNull(shift.location.rideState.value.receipt)
             h.advance(60); h.emit(); runCurrent(); assertEquals(1, h.puts); shift.close()
         }
+    }
+    @Test fun lostRefreshReplyDuringARidePausesSharingAndResumesByItself() = runTest {
+        val h = TrackingHarness(StandardTestDispatcher(testScheduler)); val repo = h.repository()
+        val shift = DriverShift(repo, h.source, h.clock, DriverCommands(DriverFixtures.Store()), backgroundScope, rideTrackingEnabled = true)
+        shift.configureUi(DriverState(), true, true, false); shift.requestRideStart(true, true, h.booking); shift.activate(); runCurrent()
+        h.refreshFailure = Failure.NETWORK; h.failure = Failure.UNAUTHORIZED
+        h.emit(); runCurrent()
+        assertEquals(SessionStatus.REFRESHING, h.auth.state.value.status); assertTrue(shift.state.value.active)
+        val puts = h.puts
+        h.failure = null; h.advance(10); h.emit(); runCurrent()
+        assertEquals("nothing is sent without a session", puts, h.puts)
+        h.refreshFailure = null; h.auth.retryInterrupted(); runCurrent()
+        assertEquals(SessionStatus.AUTHENTICATED, h.auth.state.value.status)
+        h.advance(10); h.emit(); runCurrent()
+        assertTrue(shift.state.value.active); assertEquals(puts + 1, h.puts); shift.close()
     }
     @Test fun lateOld200AfterExternalRefreshCannotPublishAndNewOwnerWaitsForCleanup() = runTest {
         val h = TrackingHarness(StandardTestDispatcher(testScheduler)); val repo = h.repository()

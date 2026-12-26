@@ -11,7 +11,8 @@ class AuthException(val failure: Failure, val code: String? = null, val retryAft
 
 interface AuthApi {
     suspend fun login(email: String, password: String, epoch: Long): Tokens
-    suspend fun refresh(token: String, epoch: Long): Tokens
+    /** [attempt] is the stored secret of this rotation. It lets this device repeat the call when the response is lost. */
+    suspend fun refresh(token: String, attempt: String, epoch: Long): Tokens
     suspend fun me(access: String, epoch: Long): Identity
     suspend fun logout(refresh: String, epoch: Long)
     suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long): String

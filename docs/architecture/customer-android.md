@@ -118,15 +118,15 @@ Prístup vyžaduje serverom vrátenú rolu CUSTOMER. Epochy rušia staré požia
 účtov aj pri zmene identity alebo rolí.
 
 Access token a identita zostávajú v pamäti. [AndroidSessionStore](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/security/AndroidSessionStore.kt)
-a [EncryptedSessionStore](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/security/SessionStore.kt) zapisujú iba refresh token, expiry
-a recovery marker. Používajú AtomicFile v `noBackupFilesDir`, AES-256-GCM s náhodným IV a
+a [EncryptedSessionStore](../../mobile/customer-android/app/src/main/java/eu/taxido/customer/core/security/SessionStore.kt) zapisujú iba refresh token, expiry,
+recovery marker a tajomstvo rozpracovanej rotácie. Používajú AtomicFile v `noBackupFilesDir`, AES-256-GCM s náhodným IV a
 kľúč Android Keystore. Nečitateľný záznam zlyhá bezpečne a nemôže autorizovať UI.
 [Manifest](../../mobile/customer-android/app/src/main/AndroidManifest.xml) vypína backup a
 Activity už nenastavuje `FLAG_SECURE` (odstránené na žiadosť produktu; snímky obrazovky sú povolené). Kód neposkytuje dôkaz hardvérovej úrovne Keystore.
 
 - Bootstrap z platného READY rotuje refresh priamo a následne overí `/me`. Pred odoslaním
-  jednorazového tokenu musí uložiť ROTATING. Po prerušenej rotácii alebo expirácii bootstrap
-  záznam odstráni a vyžiada obnovu relácie alebo prihlásenie. Čerstvé `/me` pri návrate do
+  jednorazového tokenu musí uložiť ROTATING. Prerušenú rotáciu bootstrap zopakuje s uloženým
+  tajomstvom. Po expirácii alebo bez tajomstva záznam odstráni a vyžiada obnovu relácie alebo prihlásenie. Čerstvé `/me` pri návrate do
   popredia môže zopakovať sieťovo zlyhané čítanie raz. Pri 401 použije refresh.
 - Login, refresh a logout zdieľajú mutex. Revision umožní súbežným odpovediam 401 použiť už
   vymenené credentials. Spring rotuje tokeny v rodine viazanej na MOBILE, ruší staré access
@@ -156,9 +156,9 @@ Activity už nenastavuje `FLAG_SECURE` (odstránené na žiadosť produktu; sní
 flowchart TD
     Start["Bootstrap"] --> Store{"Refresh záznam"}
     Store -->|"chýba"| Login["Login formulár"]
-    Store -->|"expiruje alebo ROTATING"| Expired["Vyčistiť a vyžiadať prihlásenie"]
+    Store -->|"expiruje alebo ROTATING bez tajomstva"| Expired["Vyčistiť a vyžiadať prihlásenie"]
     Store -->|"LOGOUT_PENDING"| Blocked["Opakovať logout alebo lokálne zabudnúť"]
-    Store -->|"platný READY"| Rotate["Uložiť ROTATING a POST refresh"]
+    Store -->|"platný READY alebo ROTATING s tajomstvom"| Rotate["Uložiť ROTATING a POST refresh"]
     Login -->|"POST login úspešný"| Save["Uložiť nový refresh ako READY"]
     Rotate -->|"úspech"| Save
     Save --> Me["GET auth/me"]
@@ -202,7 +202,8 @@ označí ako výsledok čítania a nepotvrdí pôvodnú mutáciu. Samotné ulož
 - Domov rozlišuje prebiehajúce overenie, potvrdenú neprítomnosť aktívnej jazdy a neúspešné načítanie. Zlyhané čítanie
   zoznamu sa opakuje s backoffom (rešpektuje `Retry-After`); bez zdravej SSE sa zobrazená aktívna jazda číta priebežne.
 - Nedostupná relácia (`UNAVAILABLE`) sa v popredí overuje sama s backoffom 2–30 s. Ak refresh požiadavka preukázateľne
-  neodišla zo zariadenia, token ostáva `READY`; po odoslanej požiadavke bez odpovede platí `ROTATION_UNCERTAIN`.
+  neodišla zo zariadenia, token ostáva `READY`; po odoslanej požiadavke bez odpovede ostáva `ROTATING` a zopakuje sa
+  s tým istým tajomstvom ([pravidlá servera](backend.md#login-protection)).
 - Overenie pôvodnej objednávky sa po prechodnej chybe zopakuje najviac šesťkrát; ďalšie kolo spustí návrat do popredia.
 - Podpora je iba e-mail z `taxido.support.email` v `gradle.properties` (rovnako v Driver appke). Bez adresy sa kontakt neponúka. Priložiť sa dá len ID jazdy.
 

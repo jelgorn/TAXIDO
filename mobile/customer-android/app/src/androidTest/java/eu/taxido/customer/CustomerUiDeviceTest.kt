@@ -48,7 +48,7 @@ class CustomerUiDeviceTest {
         var registrations = 0
         private val id = UUID.fromString("23e4567e-e89b-12d3-a456-426614174000")
         override suspend fun login(email: String, password: String, epoch: Long) = Tokens("a".repeat(43), Instant.now().plusSeconds(900), "r".repeat(43), Instant.now().plusSeconds(3600))
-        override suspend fun refresh(token: String, epoch: Long) = login("", "", epoch)
+        override suspend fun refresh(token: String, attempt: String, epoch: Long) = login("", "", epoch)
         override suspend fun me(access: String, epoch: Long) = Identity(id, "synthetic@example.test", setOf(Role.CUSTOMER))
         override suspend fun logout(refresh: String, epoch: Long) { }
         override suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long): String = throw AuthException(Failure.NOT_FOUND, "CUSTOMER_NOT_FOUND")

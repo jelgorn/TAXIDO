@@ -33,6 +33,25 @@ class EncryptedSessionStoreTest {
         assertFalse(first.copyOfRange(1, 13).contentEquals(blob.bytes!!.copyOfRange(1, 13)))
         store.clear(); assertNull(blob.bytes)
     }
+    @Test fun rotationSecretIsStoredEncryptedAndStaysTheSame() {
+        val blob = Blob(); val store = EncryptedSessionStore(blob, Keys())
+        assertNull(saved.attempt); assertFalse(saved.withRecovery(Recovery.ROTATING).usable)
+        val started = saved.withAttempt().withRecovery(Recovery.ROTATING)
+        store.save(started)
+        val loaded = store.load()!!
+        assertEquals(started.attempt, loaded.attempt); assertEquals(started.attempt, loaded.withAttempt().attempt)
+        assertTrue(loaded.usable); assertFalse(loaded.refused().usable)
+        assertNotEquals(started.attempt, saved.withAttempt().attempt)
+        assertFalse(blob.bytes!!.toString(Charsets.UTF_8).contains(started.attempt!!))
+    }
+    @Test fun deviceTokenSurvivesRestartAndADamagedOneIsIgnored() {
+        val blob = Blob()
+        BlobDeviceTokenStore(blob).save("d".repeat(43))
+        assertEquals("d".repeat(43), BlobDeviceTokenStore(blob).load())
+        BlobDeviceTokenStore(blob).save("not a token"); assertEquals("d".repeat(43), BlobDeviceTokenStore(blob).load())
+        blob.failWrite = true; BlobDeviceTokenStore(blob).save("e".repeat(43))
+        blob.bytes = byteArrayOf(1, 2); assertNull(BlobDeviceTokenStore(blob).load())
+    }
     @Test fun markerAndNewCredentialAreAtomicReplacements() {
         val blob = Blob(); val store = EncryptedSessionStore(blob, Keys())
         store.save(saved.withRecovery(Recovery.ROTATING))

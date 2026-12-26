@@ -99,6 +99,13 @@ fun emailBody(email: String): String = buildJsonObject { put("email", email.trim
 
 fun codeBody(email: String, code: String): String = buildJsonObject { put("email", email.trim()); put("code", code) }.toString()
 
+/** The server says how long to wait; without it the message stays general. */
+fun rateLimitedText(retryAfterMillis: Long): String {
+    if (retryAfterMillis <= 0) return "Príliš veľa pokusov. Skúste to neskôr."
+    val minutes = (retryAfterMillis + 59_999) / 60_000
+    return "Príliš veľa pokusov. Skúste to znova o $minutes ${if (minutes == 1L) "minútu" else if (minutes < 5) "minúty" else "minút"}."
+}
+
 fun registrationError(failure: Failure) = when (failure) {
     Failure.NETWORK -> "Pripojenie zlyhalo. Skontrolujte sieť a skúste to znova."
     Failure.RATE_LIMITED -> "Príliš veľa pokusov. Skúste to neskôr."

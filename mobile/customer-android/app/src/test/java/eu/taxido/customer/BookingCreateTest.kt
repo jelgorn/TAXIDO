@@ -46,8 +46,8 @@ internal class BookingApi(private val base: CustomerApi = CustomerApi()) : AuthA
     override suspend fun login(email: String, password: String, epoch: Long): Tokens =
         tag(base.login(email, password, epoch), "initial-$epoch")
 
-    override suspend fun refresh(token: String, epoch: Long): Tokens =
-        tag(base.refresh(token, epoch), "rotated-$epoch")
+    override suspend fun refresh(token: String, attempt: String, epoch: Long): Tokens =
+        tag(base.refresh(token, attempt, epoch), "rotated-$epoch")
 
     var reply: suspend (BookingRequest) -> String = { request -> if (request is BookingRequest.List) bookingPage(false) else bookingBody() }
     val paymentCalls = mutableListOf<PaymentIntentRequest>()

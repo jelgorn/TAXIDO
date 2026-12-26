@@ -8,11 +8,13 @@ import eu.taxido.backend.identity.application.IdentityService;
 import eu.taxido.backend.identity.application.RefreshSessionService;
 import eu.taxido.backend.identity.application.IdentityRateLimiter;
 import eu.taxido.backend.identity.application.IdentityException;
+import eu.taxido.backend.identity.application.LoginSource;
 import eu.taxido.backend.identity.domain.SessionTransport;
 import eu.taxido.backend.identity.domain.Account;
 import eu.taxido.backend.identity.domain.AccountRole;
 import eu.taxido.backend.identity.domain.AuthenticatedIdentity;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -31,6 +33,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/auth")
 class IdentityController {
+
+    /** Mobile counterpart of the known-device cookie, both in the request and in the response. */
+    static final String DEVICE_HEADER = "X-Device-Token";
+    /** See RefreshSessionService.rotate: lets the same client repeat a rotation whose response was lost. */
+    static final String REFRESH_ATTEMPT_HEADER = "X-Refresh-Attempt";
 
     private final IdentityService identity;
     private final RefreshSessionService refresh;
@@ -64,14 +71,15 @@ class IdentityController {
     }
 
     @PostMapping(value = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
-    LoginResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
-        var result = identity.login(request.email(), request.password(), http.getRemoteAddr(), SessionTransport.MOBILE, Boolean.TRUE.equals(request.resumeVerification()));
+    LoginResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http, HttpServletResponse response) {
+        var result = identity.login(request.email(), request.password(), source(http), SessionTransport.MOBILE, Boolean.TRUE.equals(request.resumeVerification()));
+        response.setHeader(DEVICE_HEADER, result.device());
         return new LoginResponse(result.token(), "Bearer", result.expiresAt(), result.refreshToken(), result.refreshExpiresAt());
     }
 
     @PostMapping(value = "/verification/change-email", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<RegistrationResponse> correctEmail(@Valid @RequestBody EmailCorrection request, HttpServletRequest http) {
-        identity.correctPendingEmail(request.email(), request.password(), request.newEmail(), http.getRemoteAddr());
+        identity.correctPendingEmail(request.email(), request.password(), request.newEmail(), source(http));
         return ResponseEntity.accepted().body(new RegistrationResponse("If this correction is available, a verification email will be sent."));
     }
 
@@ -85,8 +93,22 @@ class IdentityController {
     @PostMapping(value = "/refresh", consumes = MediaType.APPLICATION_JSON_VALUE)
     LoginResponse refresh(@Valid @RequestBody RefreshRequest request, HttpServletRequest http) {
         limiter.checkRefresh(http.getRemoteAddr());
-        var result = refresh.rotate(request.refreshToken(), SessionTransport.MOBILE);
+        var result = rotate(refresh, limiter, request.refreshToken(), SessionTransport.MOBILE, http);
         return new LoginResponse(result.token(), "Bearer", result.expiresAt(), result.refreshToken(), result.refreshExpiresAt());
+    }
+
+    static RefreshSessionService.SessionResult rotate(RefreshSessionService refresh, IdentityRateLimiter limiter,
+            String token, SessionTransport transport, HttpServletRequest http) {
+        try {
+            return refresh.rotate(token, transport, http.getHeader(REFRESH_ATTEMPT_HEADER));
+        } catch (IdentityException rejected) {
+            limiter.refreshFailed(http.getRemoteAddr());
+            throw rejected;
+        }
+    }
+
+    private static LoginSource source(HttpServletRequest http) {
+        return new LoginSource(http.getRemoteAddr(), http.getHeader(DEVICE_HEADER));
     }
 
     @PostMapping("/logout")

@@ -17,8 +17,9 @@ Pomoc aj na prihlasovacích obrazovkách.
 ## Session a obnova príkazov
 
 - Po návrate do popredia dočasná chyba `/auth/me` (NETWORK/UNAVAILABLE/RATE_LIMITED) nezruší údaje ani epoch;
-  čítania a príkazy naďalej vyžadujú server. Odmietnuté oprávnenie, neplatný protokol alebo neúspešná rotácia
-  zostávajú fail-closed; neistý refresh token sa neopakuje.
+  čítania a príkazy naďalej vyžadujú server. Odmietnuté oprávnenie, neplatný protokol alebo odmietnutá rotácia
+  zostávajú fail-closed. Rotácia bez odpovede sa zopakuje iba s uloženým tajomstvom, aj po zabití procesu
+  ([pravidlá servera](../../docs/architecture/backend.md#login-protection)).
 - `DriverCommands` beží na `Dispatchers.IO` a pod jedným mutexom (čítanie, Keystore, atómový zápis, čistenie).
 - Journal nedokončeného príkazu je per účet: spoločný súbor patrí účtu, ktorý v ňom má zápis, ďalší účet používa
   vlastný `driver-command-<accountId>.v1`. Cudzí zápis sa nečíta, neblokuje ani nemaže.

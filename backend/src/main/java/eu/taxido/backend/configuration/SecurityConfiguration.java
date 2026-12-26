@@ -5,16 +5,20 @@ import org.springframework.context.annotation.Configuration;
 import java.time.Clock;
 
 import eu.taxido.backend.identity.api.IdentityErrorWriter;
+import eu.taxido.backend.identity.domain.AuthenticatedIdentity;
 import eu.taxido.backend.identity.infrastructure.OpaqueTokenAuthenticationFilter;
 import eu.taxido.backend.identity.infrastructure.TokenSecrets;
 import eu.taxido.backend.identity.infrastructure.WebCookiePolicy;
 import eu.taxido.backend.identity.infrastructure.GoogleOidcSecurity;
 import eu.taxido.backend.identity.repository.IdentityRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfException;
@@ -23,6 +27,8 @@ import org.springframework.security.web.context.NullSecurityContextRepository;
 
 @Configuration(proxyBeanMethods = false)
 class SecurityConfiguration {
+
+    private static final Logger log = LoggerFactory.getLogger(SecurityConfiguration.class);
 
     @Bean
     @Order(-1)
@@ -144,9 +150,13 @@ class SecurityConfiguration {
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint((request, response, exception) -> errors.write(
                                 response, 401, "UNAUTHENTICATED", "A valid session is required."))
-                        .accessDeniedHandler((request, response, exception) -> errors.write(
-                                response, 403, exception instanceof CsrfException ? "CSRF_INVALID" : "FORBIDDEN",
-                                "Access is denied.")))
+                        .accessDeniedHandler((request, response, exception) -> {
+                            if (request.getServletPath().startsWith("/api/v1/admin/") && request.getUserPrincipal() instanceof Authentication user
+                                    && user.getPrincipal() instanceof AuthenticatedIdentity identity)
+                                log.warn("Security event ADMIN_ACCESS_DENIED account={}", identity.accountId());
+                            errors.write(response, 403, exception instanceof CsrfException ? "CSRF_INVALID" : "FORBIDDEN",
+                                    "Access is denied.");
+                        }))
                 .addFilterBefore(new OpaqueTokenAuthenticationFilter(identities, tokens, clock, errors,
                                 cookies, cookieTransport), CsrfFilter.class)
                 .sessionManagement(sessions -> sessions

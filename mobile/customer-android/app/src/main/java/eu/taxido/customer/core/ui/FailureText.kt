@@ -2,6 +2,13 @@ package eu.taxido.customer.core.ui
 
 import eu.taxido.customer.core.network.Failure
 
+/** The server says how long to wait; without it the message stays general. */
+fun rateLimitedText(retryAfterMillis: Long): String {
+    if (retryAfterMillis <= 0) return Failure.RATE_LIMITED.message()
+    val minutes = (retryAfterMillis + 59_999) / 60_000
+    return "Príliš veľa pokusov. Skúste to znova o $minutes ${if (minutes == 1L) "minútu" else if (minutes < 5) "minúty" else "minút"}."
+}
+
 fun Failure.message(): String = when (this) {
     Failure.BAD_REQUEST, Failure.UNPROCESSABLE -> "Skontrolujte zadané údaje. Služba ich neprijala."
     Failure.UNAUTHORIZED -> "Prihlásenie alebo overenie sa nepodarilo. Skontrolujte údaje a platnosť kódu."

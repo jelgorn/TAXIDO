@@ -73,7 +73,7 @@ class RuntimeLeastPrivilegeIntegrationTest {
         flyway=migration("20");assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);legacyAfter=legacy.data();
         assertThat(migration("57").migrate().migrationsExecuted).isEqualTo(37);
         var v57 = owner.queryForObject("SELECT checksum FROM taxido.flyway_schema_history WHERE version='57'", Integer.class);
-        flyway=migration(null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(21);codeSchema=true;
+        flyway=migration(null);assertThat(flyway.migrate().migrationsExecuted).isEqualTo(22);codeSchema=true;
         assertThat(owner.queryForObject("SELECT checksum FROM taxido.flyway_schema_history WHERE version='57'", Integer.class)).isEqualTo(v57);
         try(var c=DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword())) {
             sql(c,"CREATE ROLE taxido_test_provisioner LOGIN PASSWORD '"+PROVISION+"' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS IN ROLE taxido_admin_provisioner");
@@ -144,9 +144,9 @@ class RuntimeLeastPrivilegeIntegrationTest {
     void immutableIdentityColumnCannotBeUpdated(String table,String column)throws Exception {denied("42501",c->sql(c,"UPDATE taxido."+table+" SET "+column+"="+column));}
     static Stream<Arguments> mutableColumns(){return Stream.of(
             new String[]{"identity_account","state,email_verified_at"},new String[]{"identity_credentials","password_hash"},
-            new String[]{"identity_session","revoked_at"},new String[]{"identity_refresh_family","revoked_at"},new String[]{"identity_refresh_credential","consumed_at"},
+            new String[]{"identity_session","revoked_at"},new String[]{"identity_refresh_family","revoked_at"},new String[]{"identity_refresh_credential","consumed_at,attempt_hash,successor_id"},
             new String[]{"identity_email_verification","token_hash,created_at,expires_at,consumed_at,failed_attempts,send_attempts,next_attempt_at,last_sent_at"},
-            new String[]{"identity_rate_limit","attempts,expires_at"},new String[]{"identity_password_reset","token_hash,consumed_at,failed_attempts,send_attempts,next_attempt_at"},
+            new String[]{"identity_rate_limit","attempts,expires_at,retry_at"},new String[]{"identity_password_reset","token_hash,consumed_at,failed_attempts,send_attempts,next_attempt_at"},
             new String[]{"identity_password_reset_notice","send_attempts,next_attempt_at,delivered_at"})
             .flatMap(row->Arrays.stream(row[1].split(",")).map(column->Arguments.of(row[0],column)));}
     @ParameterizedTest @MethodSource("mutableColumns")
@@ -181,7 +181,7 @@ class RuntimeLeastPrivilegeIntegrationTest {
             assertThat(j.queryForObject("SELECT has_table_privilege('taxido_role_writer','taxido.identity_credentials','SELECT') OR has_table_privilege('taxido_role_writer','taxido.identity_session','SELECT') OR has_table_privilege('taxido_role_writer','taxido.identity_account','UPDATE') OR has_column_privilege('taxido_role_writer','taxido.identity_account','email_normalized','UPDATE')",Boolean.class)).isFalse();
             assertThat(j.queryForObject("SELECT has_column_privilege('taxido_role_writer','taxido.identity_account','state','UPDATE') AND has_table_privilege('taxido_role_writer','taxido.identity_account_role','INSERT') AND has_table_privilege('taxido_role_writer','taxido.identity_role_grant_audit','INSERT')",Boolean.class)).isTrue();
         }
-        assertThat(legacyAfter).isEqualTo(legacyBefore);assertThat(flyway.info().current().getVersion().toString()).isEqualTo("79");assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
+        assertThat(legacyAfter).isEqualTo(legacyBefore);assertThat(flyway.info().current().getVersion().toString()).isEqualTo("83");assertThat(flyway.migrate().migrationsExecuted).isZero();assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
     }
     @Test void customerRoleFunctionCannotBeRedirectedToAdminBySessionVariables()throws Exception {
         UUID pending=account(null,"PENDING_VERIFICATION");try(var c=runtime()){c.setAutoCommit(false);sql(c,"SET LOCAL search_path=pg_temp,public");sql(c,"SET LOCAL taxido.requested_role='ADMIN'");sql(c,"SELECT taxido.grant_customer_role(?)",pending);c.commit();}
@@ -228,9 +228,12 @@ class RuntimeLeastPrivilegeIntegrationTest {
     }
     @Test void realTechnicalCleanupAndRateLimitUpsertRetainRequiredPrivileges()throws Exception {
         try(var c=runtime()){c.setAutoCommit(false);var j=jdbc(c);var ids=new IdentityRepository(j);
-            assertThat(ids.consumeLimit("LOGIN_IP",hash(5),CREATED.plusSeconds(1),CREATED.plusSeconds(901))).isEqualTo(2);
+            var attempts=new eu.taxido.backend.identity.repository.AttemptRepository(j);
+            assertThat(attempts.count("LOGIN_IP",hash(5),CREATED.plusSeconds(1),CREATED.plusSeconds(901)).attempts()).isEqualTo(2);
+            attempts.delay("LOGIN_IP",hash(5),CREATED.plusSeconds(60),CREATED.plusSeconds(901));attempts.rememberDevice(target,hash(9),CREATED,CREATED.plusSeconds(900));
+            attempts.rememberDevice(target,hash(9),CREATED,CREATED.plusSeconds(1800));assertThat(attempts.knownDevice(target,hash(9),CREATED.plusSeconds(1000))).isTrue();
             ids.cleanup(CREATED.plusSeconds(40L*86400));new PasswordResetRepository(j).cleanup(CREATED.plusSeconds(40L*86400));c.commit();}
-        for(String t:List.of("identity_session","identity_refresh_family","identity_refresh_credential","identity_email_verification","identity_rate_limit","identity_password_reset","identity_password_reset_notice"))assertThat(owner.queryForObject("SELECT count(*) FROM taxido."+t,Integer.class)).isZero();
+        for(String t:List.of("identity_session","identity_refresh_family","identity_refresh_credential","identity_email_verification","identity_rate_limit","identity_known_device","identity_password_reset","identity_password_reset_notice"))assertThat(owner.queryForObject("SELECT count(*) FROM taxido."+t,Integer.class)).isZero();
         assertThat(owner.queryForObject("SELECT count(*) FROM taxido.identity_account",Integer.class)).isEqualTo(2);
     }
     private Map<String,String> provisioningEnvironment(int port){return Map.of("TAXIDO_LOCAL_ADMIN_BOOTSTRAP","confirm-local-initial-admin","TAXIDO_LOCAL_ADMIN_EMAIL",target+"@example.test","TAXIDO_DB_NAME",POSTGRES.getDatabaseName(),"TAXIDO_DB_PORT",Integer.toString(port),"TAXIDO_ADMIN_PROVISIONING_USERNAME","taxido_test_provisioner","TAXIDO_ADMIN_PROVISIONING_PASSWORD",PROVISION);}

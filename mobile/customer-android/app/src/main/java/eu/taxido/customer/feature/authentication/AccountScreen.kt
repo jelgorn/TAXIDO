@@ -31,6 +31,7 @@ import eu.taxido.customer.core.network.Failure
 import eu.taxido.customer.core.ui.design.*
 import eu.taxido.customer.core.ui.SupportContact
 import eu.taxido.customer.core.ui.onBlur
+import eu.taxido.customer.core.ui.rateLimitedText
 import eu.taxido.customer.feature.registration.VerificationScreen
 import kotlinx.coroutines.delay
 
@@ -109,14 +110,16 @@ fun AccountScreen(form: AccountForm, session: SessionState, model: AccountViewMo
                     else -> Unit
                 }
                 val failure = form.failure ?: session.failure.takeIf { form.page == AccountPage.LOGIN }
+                val retryAfter = if (form.failure != null) form.retryAfterMillis else session.retryAfterMillis
                 val notice = if (form.message != null) form.message.takeIf { it != form.page.supporting() } else when (failure) {
                     null -> null
                     Failure.NETWORK -> R.string.auth_network_error
                     Failure.RATE_LIMITED -> R.string.auth_rate_error
                     Failure.UNAUTHORIZED -> R.string.auth_credentials_error
+                    Failure.UNAVAILABLE -> R.string.auth_unavailable_error
                     else -> R.string.auth_service_error
                 }
-                TaxidoFormFeedback(notice?.let { stringResource(it) }, if (form.message == null || form.failure != null || form.errors.isNotEmpty() ||
+                TaxidoFormFeedback(notice?.let { if (it == R.string.auth_rate_error) rateLimitedText(retryAfter) else stringResource(it) }, if (form.message == null || form.failure != null || form.errors.isNotEmpty() ||
                     form.message == R.string.auth_invalid_link) TaxidoFeedbackTone.ERROR else TaxidoFeedbackTone.INFO)
                 TaxidoFormFeedback(if (mailUnavailable) stringResource(R.string.auth_mail_unavailable) else null)
                 if (form.page != AccountPage.RESET_CONFIRM || AccountValidation.resetToken(form.token)) {

@@ -1,4 +1,4 @@
-import { feedback } from "../feedback.ts";
+import { feedback, rateLimitedText } from "../feedback.ts";
 /** Contracts: WebIdentityController, IdentityController, PasswordResetController.
  * No bearer credentials, cookie rewriting, or automatic mutation replay. */
 export type Identity = {
@@ -72,6 +72,24 @@ function recordSharedRefresh() {
   if (typeof window === "undefined" || !navigator.locks) return;
   // This is a coordination hint only. Spring still verifies the cookie and owner.
   try { window.localStorage.setItem(refreshRevisionKey, crypto.randomUUID()); } catch {}
+}
+const refreshAttemptKey = "taxido.web-refresh-attempt.v1";
+let refreshAttempt: string | null = null;
+/** Secret of the rotation in progress. The refresh cookie is single-use, so when its response is lost only the
+ * same secret lets this browser repeat it; a stolen cookie alone still ends the session. It signs nobody in. */
+function currentRefreshAttempt(): string {
+  try {
+    const stored = window.localStorage.getItem(refreshAttemptKey);
+    if (stored && /^[A-Za-z0-9_-]{43}$/.test(stored)) return stored;
+  } catch {}
+  refreshAttempt ??= btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
+    .replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+  try { window.localStorage.setItem(refreshAttemptKey, refreshAttempt); } catch {}
+  return refreshAttempt;
+}
+function finishRefreshAttempt() {
+  refreshAttempt = null;
+  try { window.localStorage.removeItem(refreshAttemptKey); } catch {}
 }
 export function identityFrom(value: unknown): Identity {
   if (!value || typeof value !== "object")
@@ -204,7 +222,7 @@ export class SpringClient {
     body: unknown,
     expected: number | readonly number[],
     method: "POST" | "PATCH" = "POST",
-    options: { current?: () => boolean; signal?: AbortSignal; idempotencyKey?: string; beforeSend?: () => void } = {},
+    options: { current?: () => boolean; signal?: AbortSignal; idempotencyKey?: string; refreshAttempt?: string; beforeSend?: () => void } = {},
   ) {
     if (options.idempotencyKey !== undefined && (path !== "/api/v1/payment-intents" && !/^\/api\/v1\/payment-intents\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\/reconcile$/.test(path) || method !== "POST" || !/^[A-Za-z0-9_-]{16,128}$/.test(options.idempotencyKey)))
       throw new ApiError(0, "INVALID_IDEMPOTENCY_KEY");
@@ -220,7 +238,8 @@ export class SpringClient {
       {
         method,
         signal: options.signal,
-        headers: { ...headers, "Content-Type": "application/json", ...(options.idempotencyKey === undefined ? {} : { "Idempotency-Key": options.idempotencyKey }) },
+        headers: { ...headers, "Content-Type": "application/json", ...(options.idempotencyKey === undefined ? {} : { "Idempotency-Key": options.idempotencyKey }),
+          ...(options.refreshAttempt === undefined ? {} : { "X-Refresh-Attempt": options.refreshAttempt }) },
         ...(payload === undefined ? {} : { body: payload }),
       },
       expected,
@@ -267,7 +286,13 @@ export class SpringClient {
           if (!(error instanceof ApiError) || error.status !== 401) throw error;
         }
       }
-      await this.mutate("/api/v1/web/auth/refresh", undefined, 204, "POST", { current });
+      try {
+        await this.mutate("/api/v1/web/auth/refresh", undefined, 204, "POST", { current, refreshAttempt: currentRefreshAttempt() });
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) finishRefreshAttempt();
+        throw error;
+      }
+      finishRefreshAttempt();
       recordSharedRefresh();
       if (!current()) throw new ApiError(0, "SESSION_CHANGED");
       await this.csrf();
@@ -397,13 +422,21 @@ export function apiMessage(error: unknown) {
     return "Otvorte odkaz na obnovu hesla z emailu. Platný token zatiaľ chýba.";
   if (error.code === "GOOGLE_UNAVAILABLE")
     return "Prihlásenie cez Google zatiaľ nie je na serveri nakonfigurované.";
+  if (error.code === "INVALID_VERIFICATION")
+    return feedback.codeRejected.text;
+  if (error.code === "INVALID_RESET")
+    return feedback.resetRejected.text;
+  if (error.code === "UNAUTHENTICATED" || error.code === "INVALID_REFRESH")
+    return feedback.sessionExpired.text;
   if (error.status === 401)
     return feedback.loginRejected.text;
   if (error.status === 403)
     return feedback.forbidden.text;
   if (error.status === 429)
-    return feedback.rateLimited.text;
-  if (error.status === 503 || error.status === 0)
+    return rateLimitedText(error.retryAfterMs);
+  if (error.status === 0 && typeof navigator !== "undefined" && navigator.onLine === false)
+    return feedback.offline.text;
+  if (error.status >= 500 || error.status === 0)
     return feedback.unavailable.text;
   return "Požiadavku sa nepodarilo dokončiť. Skontrolujte údaje a skúste to znova.";
 }

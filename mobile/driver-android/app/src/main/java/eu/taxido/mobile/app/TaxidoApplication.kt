@@ -67,7 +67,8 @@ class TaxidoApplication : Application() {
         super.onCreate()
         // Empty/invalid local configuration shows a setup screen, never a production fallback.
         if (BuildConfig.API_BASE_URL.isEmpty()) return
-        val api = try { MobileHttpApi(BuildConfig.API_BASE_URL, BuildConfig.LOCAL_MEASUREMENT) } catch (_: IllegalArgumentException) { return }
+        val api = try { MobileHttpApi(BuildConfig.API_BASE_URL, BuildConfig.LOCAL_MEASUREMENT,
+            device = eu.taxido.mobile.core.security.androidDeviceTokenStore(this)) } catch (_: IllegalArgumentException) { return }
         auth = AuthRepository(api, androidSessionStore(this)).also { repository ->
             scope.launch { repository.bootstrap() }
             scope.launch { repository.recoverWhenUnavailable() }

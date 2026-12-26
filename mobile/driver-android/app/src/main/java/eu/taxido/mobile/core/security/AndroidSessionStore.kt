@@ -72,3 +72,6 @@ class AndroidAtomicBlob private constructor(
 
 fun androidSessionStore(context: Context): SessionStore = EncryptedSessionStore(
     AndroidAtomicBlob { File(context.noBackupFilesDir, "refresh.v1") }, AndroidSecretKeyProvider())
+
+fun androidDeviceTokenStore(context: Context): DeviceTokenStore = BlobDeviceTokenStore(
+    AndroidAtomicBlob { File(context.noBackupFilesDir, "device.v1") })

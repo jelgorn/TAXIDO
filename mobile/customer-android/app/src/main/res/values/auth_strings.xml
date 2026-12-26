@@ -53,6 +53,7 @@
     <string name="auth_network_error">Pripojenie nie je dostupné. Skontrolujte internet a skúste to znova.</string>
     <string name="auth_rate_error">Príliš veľa pokusov. Počkajte a skúste to neskôr.</string>
     <string name="auth_credentials_error">Prihlásenie sa nepodarilo. Skontrolujte e-mail a heslo.</string>
+    <string name="auth_unavailable_error">Služba je dočasne nedostupná. Skúste to o chvíľu.</string>
     <string name="auth_service_error">Požiadavku sa nepodarilo dokončiť. Skúste to neskôr.</string>
     <string name="auth_progress_sign_in">Prihlasujeme vás…</string>
     <string name="auth_progress_register">Vytvárame účet…</string>

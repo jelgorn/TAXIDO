@@ -62,7 +62,7 @@ class AccountProfileDeviceTest {
         private val identity = Identity(UUID.fromString("23e4567e-e89b-12d3-a456-426614174000"), "synthetic@example.test", setOf(Role.CUSTOMER))
         private fun tokens() = Tokens("a".repeat(43), Instant.now().plusSeconds(900), "r".repeat(43), Instant.now().plusSeconds(3600))
         override suspend fun login(email: String, password: String, epoch: Long) = tokens()
-        override suspend fun refresh(token: String, epoch: Long) = tokens()
+        override suspend fun refresh(token: String, attempt: String, epoch: Long) = tokens()
         override suspend fun me(access: String, epoch: Long) = identity
         override suspend fun logout(refresh: String, epoch: Long) {}
         override fun cancelBefore(epoch: Long) {}

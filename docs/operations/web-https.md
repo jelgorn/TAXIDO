@@ -65,6 +65,7 @@ Gate má overovať (a tieto vlastnosti musí zachovať aj cieľový ingress):
 
 - `__Host-TAXIDO_SESSION` a `__Host-TAXIDO_REFRESH`: Secure, HttpOnly, `Path=/`, `SameSite=Lax`, bez
   `Domain`, neviditeľné pre JavaScript; `__Host-XSRF-TOKEN` je Secure a čitateľný pre JavaScript.
+- `__Host-TAXIDO_DEVICE` (známe zariadenie, 90 dní, prežije logout) má rovnaké vlastnosti ako relačné cookies.
 - Login, refresh s rotáciou a logout; po logout staré cookies vracajú 401.
 - Podvrhnuté `Forwarded`/`X-Forwarded-*`/`X-Real-IP` sa prepíšu.
 - 308 HTTP→HTTPS, cudzí Origin 403, chýbajúci CSRF 403, priveľké telo 413, neplatný Host odmietnutý.

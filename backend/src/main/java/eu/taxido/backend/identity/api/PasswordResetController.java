@@ -45,8 +45,11 @@ class PasswordResetController {
     @PostMapping(value = "/confirm", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<Void> confirm(@Valid @RequestBody ResetConfirm request, HttpServletRequest http,
                                  HttpServletResponse response) {
-        resets.confirm(request.token(), request.newPassword(), http.getRemoteAddr());
-        if (WebCookiePolicy.webAuthPath(http)) {
+        String device = resets.confirm(request.token(), request.newPassword(), http.getRemoteAddr());
+        if (!WebCookiePolicy.webAuthPath(http)) {
+            response.setHeader(IdentityController.DEVICE_HEADER, device);
+        } else {
+            response.addHeader(HttpHeaders.SET_COOKIE, cookies.deviceCookie(device).toString());
             response.addHeader(HttpHeaders.SET_COOKIE, cookies.sessionCookie("", Duration.ZERO).toString());
             response.addHeader(HttpHeaders.SET_COOKIE, cookies.refreshCookie("", Duration.ZERO).toString());
             csrfLogout.logout(http, response, null);

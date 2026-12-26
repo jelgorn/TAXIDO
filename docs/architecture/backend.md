@@ -255,6 +255,7 @@ Stateless SecurityContext znamená absenciu servletovej session autority, nie ab
   sa viaže na filter attribute; nie je to plošné vypnutie CSRF na každej API ceste.
 - [RefreshSessionService](../../backend/src/main/java/eu/taxido/backend/identity/application/RefreshSessionService.java) zamyká účet/rodinu, spotrebuje refresh,
   revokuje starý access a vydá ďalší pár. Replay spotrebovaného credential revokuje rodinu s commitom pred generickou chybou.
+  Výnimkou je zopakovanie tej istej rotácie po stratenej odpovedi, pozri [ochranu prihlásenia](#login-protection).
   Logout/password reset majú príslušné revokačné hranice.
 - [IdentityAccountAccess](../../backend/src/main/java/eu/taxido/backend/identity/application/IdentityAccountAccess.java) a doménové služby revalidujú účet/rolu
   aj po čakaní na zámky. CUSTOMER vlastní profil/quote/booking, DRIVER vlastnú ponuku a prijatú jazdu;
@@ -695,6 +696,48 @@ aktiváciu a výsledky testov vlastní [STATUS](../STATUS.md).
   Nevzniká nové automatické mazanie; finálna produkčná retenčná lehota pre nové PII objekty
   zostáva NEEDS_REVIEW vlastníkom privacy/prevádzky spolu s existujúcou retenciou bookingov.
 
+
+<a id="login-protection"></a>
+## Ochrana prihlásenia a obnova relácie (V83)
+
+Znalosť e-mailu nesmie stačiť na zablokovanie účtu. Nesprávne heslá sa preto počítajú podľa toho, kto ich zadáva,
+úspešné prihlásenie počítadlo nezvyšuje a účet sa nikdy nezablokuje natrvalo. Rozhoduje
+[PasswordAttempts](../../backend/src/main/java/eu/taxido/backend/identity/application/PasswordAttempts.java), ostatné endpointy
+[IdentityRateLimiter](../../backend/src/main/java/eu/taxido/backend/identity/application/IdentityRateLimiter.java). Počítadlá sú v PostgreSQL
+(`identity_rate_limit`), takže platia pri súbehu, po reštarte aj pre viac inštancií.
+
+| Čo sa počíta | Limit | Dôvod |
+|---|---|---|
+| Nesprávne heslo: e-mail + IP | 5 voľných, potom čakanie 1, 2, 4… min, najviac 1 h | Preklepy nevadia; hádanie z jednej siete klesne na desiatky pokusov denne. NIST SP 800-63B-4 uvádza rastúce čakanie 30 s až 1 h |
+| Nesprávne heslo: známe zariadenie | rovnako, vlastné počítadlo | Zariadenie, z ktorého sa vlastník už prihlásil, cudzie pokusy nespomalia ([OWASP Device Cookies](https://community.owasp.org/Slow_Down_Online_Guessing_Attacks_with_Device_Cookies)) |
+| Nesprávne heslo: celý účet, iba neznáme zariadenia | 10 voľných, potom 1, 2, 4… min, najviac 20 min | Brzdí útok z mnohých IP na jeden účet (asi 85 pokusov denne). Kratší strop, lebo sa týka aj nového zariadenia vlastníka |
+| Nesprávne heslo: IP, všetky účty | 30 / 15 min, neplatí pre známe zariadenia | Skúšanie uniknutých hesiel na mnohých účtoch |
+| Overenia hesla: IP | 300 / 15 min | Ochrana výkonu (hash hesla je drahý); rezerva pre firmu alebo mobilnú sieť za jednou IP |
+| Registrácia a opätovné poslanie kódu | 20 / 15 min na IP, 3 / h na e-mail + IP | Bežný človek potrebuje jednu registráciu; tri zodpovedajú najviac trom overovacím e-mailom za hodinu |
+| Overenie kódu | 60 / 15 min na IP, 5 / h na e-mail + IP, kód znesie 10 chýb | Jeden cudzí zdroj nedokáže znehodnotiť kód; 10 pokusov z milióna |
+| Žiadosť o obnovu hesla | 20 / 15 min na IP, 3 / h na e-mail + IP | Počet e-mailov na účet navyše drží samotná žiadosť (3 / 15 min, odstup 60 s) |
+| Potvrdenie obnovy hesla | 30 / 15 min na IP, 10 / 15 min na odkaz | Bez zmeny; token má 256 bitov |
+| Obnova relácie | 60 neplatných / 15 min na IP, spolu 3000 / 15 min na IP | Úspešné obnovy viacerých ľudí za jednou IP nesmú nikoho odhlásiť; 1000 zariadení po jednej obnove za 15 min s trojnásobnou rezervou |
+| Google prihlásenie | 60 / 15 min na IP | Bez zmeny |
+
+- Nesprávne pokusy sa pamätajú 24 h od posledného. Odmietnutá požiadavka nič nezapisuje, takže čakanie nepredlžuje.
+  `Retry-After` je skutočný zvyšok v sekundách. Odpovede sú rovnaké pre existujúci, neoverený aj neznámy e-mail.
+- Známe zariadenie nesie náhodný token: web HttpOnly cookie `TAXIDO_DEVICE`, aplikácie hlavičku `X-Device-Token` v požiadavke
+  aj odpovedi prihlásenia. DB drží hash (`identity_known_device`, 90 dní, najviac 10 na účet). Token nikoho neprihlasuje.
+- Obnova hesla zruší čakanie účtu aj danej siete, zabudne všetky známe zariadenia a za známe označí iba to, ktoré ju
+  potvrdilo. Je to cesta pre vlastníka, ktorý sa počas útoku prihlasuje z nového zariadenia.
+- IP je adresa spojenia; hlavičky proxy platia iba so `server.forward-headers-strategy=framework` za nginx, ktorý ich prepisuje.
+- Limity platia rovnako pre ADMIN účty. Log obsahuje `Security event` LOGIN_DELAYED, LOGIN_ADDRESS_LIMITED, ADMIN_LOGIN,
+  ADMIN_LOGIN_FAILED, ADMIN_ACCESS_DENIED a REFRESH_REUSED s ID účtu, bez e-mailu, IP, hesla, kódu a tokenu.
+
+**Stratená odpoveď obnovy.** Klient pred odoslaním uloží náhodné tajomstvo (43 znakov base64url) a pošle ho v `X-Refresh-Attempt`.
+Server k spotrebovanému tokenu uloží jeho hash a nástupcu. Rovnaký token s rovnakým tajomstvom vydá nový pár, iba kým
+nebol nástupca použitý; nepoužitý nástupca zanikne. Bez tajomstva, s iným tajomstvom alebo po použití nástupcu ide o krádež
+a celá rodina sa zruší. Klient bez hlavičky má pôvodné prísne správanie.
+
+Známe hranice: nové zariadenie vlastníka počas prebiehajúceho útoku z mnohých sietí čaká najviac 20 min alebo obnoví heslo;
+dva a viac cudzích zdrojov vedia znehodnotiť overovací kód; celkový počet registračných e-mailov z mnohých IP obmedzuje iba
+rýchlosť odosielania.
 
 <a id="ride-detail-02"></a>
 ## AUTH-UX-01 — verification a password recovery (2026-11-25)

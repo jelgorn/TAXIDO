@@ -60,9 +60,10 @@ class WebIdentityController {
     ResponseEntity<Void> login(@Valid @RequestBody IdentityController.LoginRequest request,
                                @AuthenticationPrincipal AuthenticatedIdentity previous,
                                HttpServletRequest http, HttpServletResponse response) {
-        var result = identity.login(request.email(), request.password(), http.getRemoteAddr(), SessionTransport.WEB);
+        var result = identity.login(request.email(), request.password(), cookies.loginSource(http), SessionTransport.WEB);
         if (previous != null && !previous.accountId().equals(result.accountId())) identity.logout(previous);
         google.cancel(http, response);
+        response.addHeader(HttpHeaders.SET_COOKIE, cookies.deviceCookie(result.device()).toString());
         sessions.write(result, http, response);
         return ResponseEntity.noContent().build();
     }
@@ -74,7 +75,7 @@ class WebIdentityController {
         if (supplied.size() != 1 || !supplied.getFirst().getValue().matches("[A-Za-z0-9_-]{43}")) {
             throw new IdentityException(HttpStatus.UNAUTHORIZED, "INVALID_REFRESH", "Unable to refresh this session.");
         }
-        var result = refresh.rotate(supplied.getFirst().getValue(), SessionTransport.WEB);
+        var result = IdentityController.rotate(refresh, limiter, supplied.getFirst().getValue(), SessionTransport.WEB, http);
         sessions.write(result, http, response);
         return ResponseEntity.noContent().build();
     }

@@ -18,7 +18,7 @@ enum class AccountPage { LOGIN, REGISTER, VERIFY, CHANGE_EMAIL, VERIFIED, RESET_
 data class AccountForm(
     val page: AccountPage = AccountPage.LOGIN, val email: String = "", val password: String = "",
     val code: String = "", val token: String = "", val busy: Boolean = false, val message: Int? = null,
-    val errors: Map<String, Int> = emptyMap(), val failure: Failure? = null,
+    val errors: Map<String, Int> = emptyMap(), val failure: Failure? = null, val retryAfterMillis: Long = 0,
     val confirmation: String = "", val newEmail: String = "", val resendAt: Long = 0,
 ) { override fun toString() = "AccountForm[redacted]" }
 
@@ -99,7 +99,7 @@ class AccountViewModel(private val auth: AuthRepository, private val accounts: A
                         else -> null
                     })
             } catch (error: AuthException) {
-                if (request == generation && session.value.epoch == epoch) mutable.value = mutable.value.copy(busy = false, failure = error.failure,
+                if (request == generation && session.value.epoch == epoch) mutable.value = mutable.value.copy(busy = false, failure = error.failure, retryAfterMillis = error.retryAfterMillis,
                     token = if (error.code == "INVALID_RESET") "" else mutable.value.token,
                     message = when (error.code) {
                         "INVALID_RESET" -> R.string.auth_invalid_link
@@ -129,7 +129,8 @@ class AccountViewModel(private val auth: AuthRepository, private val accounts: A
                 if (request == generation && session.value.epoch == epoch) mutable.value = mutable.value.copy(message =
                     if (current.page == AccountPage.VERIFY) R.string.auth_registration_sent else R.string.auth_reset_sent_description)
             } catch (error: AuthException) {
-                if (request == generation && session.value.epoch == epoch) mutable.value = mutable.value.copy(failure = error.failure)
+                if (request == generation && session.value.epoch == epoch) mutable.value = mutable.value.copy(failure = error.failure,
+                    retryAfterMillis = error.retryAfterMillis)
             } catch (_: java.io.IOException) {
                 if (request == generation) mutable.value = mutable.value.copy(failure = Failure.STORAGE)
             } finally { if (request == generation) mutable.value = mutable.value.copy(busy = false) }

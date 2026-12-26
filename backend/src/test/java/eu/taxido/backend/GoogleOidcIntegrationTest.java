@@ -340,7 +340,7 @@ class GoogleOidcIntegrationTest {
             jdbc.update("INSERT INTO taxido.identity_account VALUES (?,?,'ACTIVE',now(),now())", id, "upgrade@example.test");
             jdbc.update("INSERT INTO taxido.identity_credentials VALUES (?,?)", id, hash);
             var current = Flyway.configure().dataSource(db.getJdbcUrl(), "taxido_migration", MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-            assertThat(current.migrate().migrationsExecuted).isEqualTo(58);
+            assertThat(current.migrate().migrationsExecuted).isEqualTo(59);
             assertThat(current.migrate().migrationsExecuted).isZero(); assertThat(current.validateWithResult().validationSuccessful).isTrue();
             assertThat(jdbc.queryForObject("SELECT password_hash FROM taxido.identity_credentials WHERE account_id=?", String.class, id)).isEqualTo(hash);
         }
@@ -351,7 +351,7 @@ class GoogleOidcIntegrationTest {
         passwordLogin("unlink-race@example.test"); var actor = actor();
         google.link("unlink-race-sub", actor);
         google.login("unlink-race-sub", "unlink-race@example.test"); // Another session established using Google.
-        var results = race(() -> google.unlink(actor, PASSWORD, "127.0.0.1"), () -> google.unlink(actor, PASSWORD, "127.0.0.1"));
+        var results = race(() -> google.unlink(actor, PASSWORD, eu.taxido.backend.identity.application.LoginSource.of("127.0.0.1")), () -> google.unlink(actor, PASSWORD, eu.taxido.backend.identity.application.LoginSource.of("127.0.0.1")));
         assertThat(results.stream().filter(result -> result instanceof eu.taxido.backend.identity.application.IdentityService.LoginResult).count()).isEqualTo(1);
         assertThat(results.stream().filter(result -> result instanceof IdentityException).count()).isEqualTo(1);
         assertThat(owner.queryForObject("SELECT count(*) FROM taxido.identity_external_identity", Integer.class)).isZero();

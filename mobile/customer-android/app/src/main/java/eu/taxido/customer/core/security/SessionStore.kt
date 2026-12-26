@@ -4,6 +4,8 @@ import eu.taxido.customer.core.network.AuthException
 import eu.taxido.customer.core.network.Failure
 import java.time.Instant
 import java.security.GeneralSecurityException
+import java.security.SecureRandom
+import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
@@ -14,9 +16,33 @@ import kotlinx.serialization.json.jsonPrimitive
 
 enum class Recovery { READY, ROTATING, LOGOUT_PENDING }
 
-class StoredRefresh(val token: String, val expiresAt: Instant, val recovery: Recovery) {
-    fun withRecovery(value: Recovery) = StoredRefresh(token, expiresAt, value)
+/** [attempt] is the secret of a started rotation. Only its holder may repeat that rotation after a lost response. */
+class StoredRefresh(val token: String, val expiresAt: Instant, val recovery: Recovery, val attempt: String? = null) {
+    /** A rotation whose result is unknown can be repeated safely only with the secret it was sent with. */
+    val usable get() = recovery == Recovery.READY || recovery == Recovery.ROTATING && attempt != null
+    fun withRecovery(value: Recovery) = StoredRefresh(token, expiresAt, value, attempt)
+    /** The server answered that this token is over, so it must not be sent again. */
+    fun refused() = StoredRefresh(token, expiresAt, Recovery.ROTATING)
+    fun withAttempt() = if (attempt != null) this else StoredRefresh(token, expiresAt, recovery, newSecret())
     override fun toString() = "StoredRefresh[redacted]"
+}
+
+private fun newSecret(): String = ByteArray(32).also(SecureRandom()::nextBytes)
+    .let(Base64.getUrlEncoder().withoutPadding()::encodeToString)
+
+/** Marks this phone as one the user already signed in from, so guesses from elsewhere cannot slow it down.
+ * It signs nobody in and survives logout. Losing it only means the ordinary limits apply. */
+interface DeviceTokenStore {
+    fun load(): String?
+    fun save(value: String)
+}
+
+class BlobDeviceTokenStore(private val blob: AtomicBlob) : DeviceTokenStore {
+    override fun load() = try { blob.read()?.toString(Charsets.US_ASCII)?.takeIf(opaque::matches) } catch (_: Exception) { null }
+    override fun save(value: String) {
+        if (opaque.matches(value)) try { blob.replace(value.toByteArray(Charsets.US_ASCII)) } catch (_: Exception) { }
+    }
+    private companion object { val opaque = Regex("[A-Za-z0-9_-]{43}") }
 }
 
 interface SessionStore {
@@ -59,7 +85,8 @@ class EncryptedSessionStore(private val blob: AtomicBlob, private val keys: Secr
                 val token = json.getValue("refresh").jsonPrimitive.content
                 require(Regex("[A-Za-z0-9_-]{43}").matches(token))
                 return StoredRefresh(token, Instant.parse(json.getValue("expires").jsonPrimitive.content),
-                    Recovery.valueOf(json.getValue("recovery").jsonPrimitive.content))
+                    Recovery.valueOf(json.getValue("recovery").jsonPrimitive.content),
+                    json["attempt"]?.jsonPrimitive?.content?.also { require(Regex("[A-Za-z0-9_-]{43}").matches(it)) })
             } finally { plain.fill(0) }
         } catch (error: Exception) {
             // Corruption, restore without the key, or key invalidation never authorizes a session.
@@ -72,8 +99,9 @@ class EncryptedSessionStore(private val blob: AtomicBlob, private val keys: Secr
 
     override fun save(value: StoredRefresh, authorizeCommit: () -> Unit) {
         try {
-            val plain = eu.taxido.customer.core.network.AuthJson.body("refresh" to value.token,
-                "expires" to value.expiresAt.toString(), "recovery" to value.recovery.name).toByteArray()
+            val plain = eu.taxido.customer.core.network.AuthJson.body(*listOfNotNull("refresh" to value.token,
+                "expires" to value.expiresAt.toString(), "recovery" to value.recovery.name,
+                value.attempt?.let { "attempt" to it }).toTypedArray()).toByteArray()
             val encrypted = try {
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")
                 cipher.init(Cipher.ENCRYPT_MODE, keys.get()) // Provider generates a fresh random 96-bit IV.

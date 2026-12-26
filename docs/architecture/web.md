@@ -167,7 +167,9 @@ identifikátor obnovy zachytený pri začatí čítania s aktuálnym identifiká
 Po potvrdení refresh odpovede 204 uloží pod výhradným lockom náhodný identifikátor do jedného
 kľúča `localStorage`. Uloženie predchádza následnému CSRF a `/me`, ktoré overujú pripravenosť
 relácie a identitu. Novšia hodnota je podnet na serverové `/me`. Identifikátor neobsahuje účet
-ani credentials. Pri nejednoznačnej odpovedi refreshu sa signál nevytvorí. Bez použiteľného
+ani credentials. Pri nejednoznačnej odpovedi refreshu sa signál nevytvorí;
+tajomstvo rotácie `taxido.web-refresh-attempt.v1` ostane v `localStorage` a ďalší pokus ho pošle znova v `X-Refresh-Attempt`
+([pravidlá servera](backend.md#login-protection)). Samotné tajomstvo bez HttpOnly cookie nič neotvára. Bez použiteľného
 zdieľaného úložiska je spoločné zlučovanie dátových 401 medzi kartami obmedzené.
 Bez Web Locks platí lokálna serializácia, jeden retry GET a kontrola epochy v každej karte.
 BroadcastChannel oznamuje zmenu účtu a logout bez credentials. `ownedMutation` kontroluje

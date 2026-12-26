@@ -1,6 +1,6 @@
 import { session } from "@/lib/api/session";
 import { validResetPassword } from "@/lib/api/password-policy";
-import { spring, apiMessage } from "@/lib/api/client";
+import { ApiError, spring, apiMessage } from "@/lib/api/client";
 import Image from "next/image";
 import { ArrowLeft, ArrowRight } from "@phosphor-icons/react";
 import "./auth.css";
@@ -163,7 +163,7 @@ export function AuthPanel({
           setNotice({ kind: "success", message: "Heslo bolo zmenené. Prihláste sa novým heslom." });
         }
       } catch (error) {
-        setNotice({ kind: "error", message: apiMessage(error) });
+        setNotice({ kind: "error", message: apiMessage(error) + (mode === "login" && error instanceof ApiError && error.status === 429 ? " Ak ste heslo zabudli, obnovte si ho." : "") });
         if (mode === "login") setPassword("");
       } finally {
         setPending(false);

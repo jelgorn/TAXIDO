@@ -62,7 +62,8 @@ class CustomerApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         if (BuildConfig.API_BASE_URL.isEmpty()) return
-        val api = try { MobileHttpApi(BuildConfig.API_BASE_URL, BuildConfig.LOCAL_MEASUREMENT) } catch (_: IllegalArgumentException) { return }
+        val api = try { MobileHttpApi(BuildConfig.API_BASE_URL, BuildConfig.LOCAL_MEASUREMENT,
+            device = eu.taxido.customer.core.security.androidDeviceTokenStore(this)) } catch (_: IllegalArgumentException) { return }
         auth = AuthRepository(api, androidSessionStore(this)).also {
             accounts = AccountRepository(api)
             profiles = ProfileRepository(it)

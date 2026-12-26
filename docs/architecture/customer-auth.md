@@ -24,6 +24,8 @@ Backend IdentityController a PasswordResetController zostávajú autoritou. AUTH
 | POST `/api/v1/auth/password-reset/confirm` | 204 | token, newPassword |
 
 Login/refresh vracia accessToken, tokenType Bearer, expiresAt, refreshToken, refreshExpiresAt.
+Prihlásenie posiela a vracia aj `X-Device-Token` známeho zariadenia: súbor `customer-device.v1` v `noBackupFilesDir`,
+prežije odhlásenie a nikoho neprihlasuje.
 Oba opaque tokens majú43 URL-safe znakov; UUID/roles/email/timestamps sú typovo overené.
 `/me` vracia accountId, email a živé serverové roles. CUSTOMER sa vyžaduje pred workspace/profil
 requestom; DRIVER-only/ADMIN-only dostanú iba bezpečnú zamietnutú obrazovku a logout.
@@ -45,8 +47,9 @@ Backup aj device transfer sú vypnuté a explicitne vylúčené. Password, acces
 Odlišné Android UID/private storage platia aj keby používateľ prihlásil rovnaký účet v oboch APK.
 
 Mutex serializuje login/refresh/logout; concurrent401 používa jednu rotation. Durable ROTATING
-marker sa zapíše pred odoslaním one-use refresh. Po neistom výsledku alebo process death s markerom
-sa starý token znova nepoužije. READY bootstrap vykoná refresh + `/me`, až potom workspace.
+marker sa zapíše pred odoslaním one-use refresh. Spolu s ním sa uloží náhodné tajomstvo rotácie. Po neistom
+výsledku alebo process death sa rovnaká rotácia zopakuje s tým istým tajomstvom (`X-Refresh-Attempt`);
+záznam bez tajomstva zo staršej verzie sa znova nepoužije. READY bootstrap vykoná refresh + `/me`, až potom workspace.
 Account/role/email zmena posunie epoch a zruší staré HTTP calls; neskoré odpovede neobnovia starý účet.
 
 `AuthRepository` vlastní všetky operácie s refresh úložiskom. Mutex drží poradie bootstrapu,
@@ -64,9 +67,9 @@ Trvalé body prechodu a bootstrap.
 |---|---|
 | `AUTHENTICATED` | Server potvrdil aktuálny účet a rolu. Workspace a chránené požiadavky používajú tento kontext. |
 | `REVALIDATING` | Pri RESUME alebo vedomom retry prebieha čerstvé `/me`. Workspace je skrytý a nové chránené požiadavky sú zablokované. |
-| `UNAVAILABLE` | Transportný výpadok alebo timeout, HTTP 429 alebo 5xx pri `/me` ponechá epochu a kontext v pamäti bez zverejnenia identity. Ďalší RESUME alebo tlačidlo Skúsiť znova vykoná nové overenie. |
+| `UNAVAILABLE` | Transportný výpadok alebo timeout, HTTP 429 alebo 5xx pri `/me` alebo rotácii ponechá epochu a kontext v pamäti bez zverejnenia identity. Ďalší RESUME alebo tlačidlo Skúsiť znova vykoná nové overenie. |
 | `REFRESHING` | Jeden vlastník rotuje jednorazový refresh credential. Pred odoslaním zapíše `ROTATING`, prijatú náhradu uloží ako `READY` pred overením `/me`. |
-| `ROTATION_UNCERTAIN` | Stratená alebo neoveriteľná odpoveď refreshu ukončí pôvodnú epochu. Rozpracovaný refresh credential sa pri štarte nepoužije. Pokračovanie vyžaduje nové prihlásenie. |
+| `ROTATION_UNCERTAIN` | Neoveriteľná (protokolovo chybná) odpoveď refreshu ukončí pôvodnú epochu. Rovnako skončí štart so záznamom rotácie bez tajomstva. Stratená odpoveď vedie do `UNAVAILABLE`. |
 | `SESSION_EXPIRED` / `ROLE_DENIED` | Definitívne zamietnutie, protokolové zlyhanie alebo strata roly uzavrie prístup. Zmena účtu, roly alebo e-mailu zahodí kontext predchádzajúcej epochy. |
 
 Pri NETWORK môže foreground `/me` vykonať jeden ďalší GET v rovnakom kontexte. HTTP 429 a 5xx
@@ -105,8 +108,8 @@ Registrácia má generické 202, serverový PENDING_VERIFICATION a automatický 
 Natívny Verify Email zobrazuje adresu read-only a šesť vizuálnych buniek nad jedným logickým vstupom:
 ASCII kód, numerická IME, full paste/selection a jeden TalkBack focus. OTP trvá 10 minút;
 HMAC-SHA256 je viazaný na account/challenge/purpose so serverovým secretom.
-Zostáva prísnejší existujúci limit 5 chybných pokusov a 3 odoslaní v hodinovom okne,
-60-sekundový resend cooldown a spoločné email/IP rozpočty naprieč registráciou/resend.
+Platí 10 chybných pokusov na kód (5 z jednej siete), 3 odoslania v hodinovom okne a
+60-sekundový resend cooldown. [Všetky limity a dôvody](backend.md#login-protection).
 Nový kód zneplatní predchádzajúci; verify spotrebuje challenge pod account lockom.
 Úspech otvorí potvrdenie, potom login; neudeľuje sessions ani business oprávnenia.
 

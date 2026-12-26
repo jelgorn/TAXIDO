@@ -564,7 +564,7 @@ class DriverWorkspaceDeviceTest {
         @Volatile var declineGate: CompletableDeferred<Unit>? = null
         fun tokens()=Tokens("a".repeat(43),time.plusSeconds(900),"r".repeat(43),time.plusSeconds(86400))
         override suspend fun login(email:String,password:String,epoch:Long)=tokens()
-        override suspend fun refresh(token:String,epoch:Long)=tokens()
+        override suspend fun refresh(token: String, attempt: String, epoch: Long)=tokens()
         override suspend fun me(access:String,epoch:Long)=identity
         override suspend fun logout(refresh:String,epoch:Long) {}
         override fun cancelBefore(epoch:Long) {}

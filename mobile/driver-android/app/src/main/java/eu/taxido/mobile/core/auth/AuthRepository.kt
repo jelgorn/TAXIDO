@@ -38,6 +38,7 @@ data class SessionState(
     val failure: Failure? = null,
     val logoutResult: LogoutResult? = null,
     val revision: Long = 0,
+    val retryAfterMillis: Long = 0,
 )
 
 /** Authority for data captured under a specific session and credential revision. */
@@ -63,7 +64,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
     val state = mutable.asStateFlow()
 
     private fun checkEpoch(expected: Long) { if (epoch != expected) throw AuthException(Failure.STALE) }
-    // A rotation that provably kept a usable stored token is retried; nobody is signed out for an outage.
+    // An interrupted rotation that this device can repeat is retried; nobody is signed out for an outage.
     private var waiting = false
     private var interrupted: Active? = null
     private fun await(expected: Long, old: Active?, failure: Failure): Unit = synchronized(guard) {
@@ -139,7 +140,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
                     saved.recovery == Recovery.LOGOUT_PENDING -> update(expected) {
                         mutable.value = SessionState(SessionStatus.LOGOUT_UNCONFIRMED, epoch = epoch)
                     }
-                    saved.recovery == Recovery.ROTATING || !saved.expiresAt.isAfter(Instant.now()) -> {
+                    !saved.usable || !saved.expiresAt.isAfter(Instant.now()) -> {
                         storage(expected, store::clear)
                         expire(expected, Failure.UNAUTHORIZED)
                     }
@@ -152,7 +153,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
         }
     }
 
-    /** One more attempt at an interrupted rotation, from the token that is known to be unused. */
+    /** One more attempt at an interrupted rotation, from the stored token and its secret. */
     suspend fun retryInterrupted() {
         val expected = synchronized(guard) { if (!waiting) return; epoch }
         operations.withLock {
@@ -160,7 +161,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
             withContext(NonCancellable) {
                 try {
                     val saved = storage(expected, store::load)
-                    if (saved == null || saved.recovery != Recovery.READY || !saved.expiresAt.isAfter(Instant.now())) {
+                    if (saved == null || !saved.usable || !saved.expiresAt.isAfter(Instant.now())) {
                         expire(expected, Failure.UNAUTHORIZED)
                     } else rotate(saved, expected, interrupted)
                 } catch (error: Exception) {
@@ -211,7 +212,8 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
             synchronized(guard) {
                 if (epoch == expected) {
                     active = null
-                    mutable.value = SessionState(SessionStatus.ANONYMOUS, epoch = epoch, failure = error.failure())
+                    mutable.value = SessionState(SessionStatus.ANONYMOUS, epoch = epoch, failure = error.failure(),
+                        retryAfterMillis = (error as? AuthException)?.retryAfterMillis ?: 0)
                 }
             }
             if (error is CancellationException) throw error
@@ -224,16 +226,16 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
             // A retry keeps the outage visible until it succeeds.
             mutable.value = SessionState(SessionStatus.REFRESHING, epoch = epoch, failure = mutable.value.failure)
         }
-        // This durable record MUST succeed before the one-use token is sent.
-        storage(expected) { store.save(saved.withRecovery(Recovery.ROTATING)) }
-        val tokens = try { http { api.refresh(saved.token, expected) } }
+        // This durable record MUST succeed before the one-use token is sent. Its secret stays the same for every repeat.
+        val pending = saved.withAttempt()
+        storage(expected) { store.save(pending.withRecovery(Recovery.ROTATING)) }
+        val tokens = try { http { api.refresh(pending.token, checkNotNull(pending.attempt), expected) } }
         catch (error: AuthException) {
-            if (error.unsent) {
-                // The one-use token never left the device, so it stays usable.
-                storage(expected) { store.save(saved.withRecovery(Recovery.READY)) }
-                await(expected, old, error.failure)
-            }
-            // Otherwise it may be consumed: the caller ends the session and asks to sign in again.
+            // Unsent, the token is still unused. Sent, the stored secret lets this device repeat the rotation.
+            if (error.unsent) storage(expected) { store.save(pending.withRecovery(Recovery.READY)) }
+            if (error.unsent || error.failure.temporary()) await(expected, old, error.failure)
+            if (error.failure == Failure.UNAUTHORIZED) try { storage(expected) { store.save(pending.refused()) } } catch (_: AuthException) { }
+            // Any other answer is final: the caller ends the session and asks to sign in again.
             throw error
         }
         saveReady(tokens, expected)
@@ -267,7 +269,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
         withContext(NonCancellable) {
             try {
                 val saved = storage(original.epoch, store::load)
-                if (saved == null || saved.recovery != Recovery.READY || !saved.expiresAt.isAfter(Instant.now())) {
+                if (saved == null || !saved.usable || !saved.expiresAt.isAfter(Instant.now())) {
                     throw AuthException(Failure.UNAUTHORIZED)
                 }
                 rotate(saved, original.epoch, original)

@@ -62,7 +62,7 @@ public class GoogleOidcFlow implements AuthorizationRequestRepository<OAuth2Auth
         limiter.checkGoogle(request.getRemoteAddr());
         if (linking) {
             if (actor == null) throw new IdentityException(HttpStatus.UNAUTHORIZED, "REAUTH_REQUIRED", "Sign in before linking.");
-            identity.reauthenticate(actor, password, request.getRemoteAddr());
+            identity.reauthenticate(actor, password, cookies.loginSource(request));
         } else if (actor != null) {
             throw new IdentityException(HttpStatus.CONFLICT, "ALREADY_AUTHENTICATED", "Sign out before changing account.");
         }

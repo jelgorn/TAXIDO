@@ -22,8 +22,8 @@ from private_config import PrivateFileError, open_private
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-SCHEMA_VERSION = 79
-MIGRATIONS = (*range(1, 78), 79)  # V78 is reserved and not used yet
+SCHEMA_VERSION = 83
+MIGRATIONS = (*range(1, 78), 79, 83)  # V78 stays unused; V80-V82 belong to branches not merged yet
 
 
 class InvalidConfig(Exception):

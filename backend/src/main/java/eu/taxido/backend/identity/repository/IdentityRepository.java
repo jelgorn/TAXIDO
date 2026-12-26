@@ -202,7 +202,7 @@ public class IdentityRepository {
     public void recordVerificationFailure(UUID challengeId) {
         jdbc.update("""
                 UPDATE taxido.identity_email_verification SET failed_attempts = failed_attempts + 1
-                WHERE id = ? AND failed_attempts < 5
+                WHERE id = ? AND failed_attempts < 10
                 """, challengeId);
     }
 
@@ -255,22 +255,11 @@ public class IdentityRepository {
         return jdbc.queryForObject("SELECT clock_timestamp()", (rs, row) -> rs.getTimestamp(1).toInstant());
     }
 
-    public int consumeLimit(String scope, byte[] subject, Instant now, Instant expiresAt) {
-        return jdbc.queryForObject("""
-                INSERT INTO taxido.identity_rate_limit AS r(scope, subject_hash, attempts, expires_at)
-                VALUES (?, ?, 1, ?)
-                ON CONFLICT (scope, subject_hash) DO UPDATE SET
-                    attempts = CASE WHEN r.expires_at <= ? THEN 1 ELSE LEAST(r.attempts + 1, 10000) END,
-                    expires_at = CASE WHEN r.expires_at <= ? THEN EXCLUDED.expires_at ELSE r.expires_at END
-                RETURNING attempts
-                """, Integer.class, scope, subject, ts(expiresAt), ts(now), ts(now));
-    }
-
     public Optional<EmailDelivery> claimDelivery(VerificationCodes codes, Instant now) {
         var delivery = jdbc.query("""
                 SELECT c.id,c.account_id,c.issued_hashes, a.email_normalized FROM taxido.identity_email_verification c
                 JOIN taxido.identity_account a ON a.id = c.account_id
-                WHERE c.consumed_at IS NULL AND c.window_expires_at > ? AND c.failed_attempts < 5
+                WHERE c.consumed_at IS NULL AND c.window_expires_at > ? AND c.failed_attempts < 10
                     AND c.send_attempts < 3 AND c.next_attempt_at <= ? AND a.state = 'PENDING_VERIFICATION'
                 ORDER BY c.next_attempt_at, c.id LIMIT 1 FOR UPDATE OF c SKIP LOCKED
                 """, (rs, row) -> {
@@ -301,6 +290,7 @@ public class IdentityRepository {
     public void cleanup(Instant now) {
         jdbc.update("DELETE FROM taxido.identity_rate_limit WHERE expires_at < ?",
                 ts(now.minusSeconds(86400)));
+        jdbc.update("DELETE FROM taxido.identity_known_device WHERE expires_at < ?", ts(now));
         jdbc.update("DELETE FROM taxido.identity_email_verification WHERE window_expires_at < ?",
                 ts(now.minusSeconds(86400)));
         jdbc.update("DELETE FROM taxido.identity_refresh_family WHERE expires_at < ?",

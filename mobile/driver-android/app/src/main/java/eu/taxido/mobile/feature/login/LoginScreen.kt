@@ -94,7 +94,7 @@ fun LoginScreen(state: SessionState, onLogin: (String,String) -> Unit,
                         Failure.NETWORK -> "Pripojenie zlyhalo. Skontrolujte sieť a skúste to znova."
                         Failure.UNAVAILABLE -> "Služba je dočasne nedostupná. Skúste to o chvíľu."
                         Failure.STORAGE -> "Prihlásenie sa nepodarilo bezpečne uložiť. Skúste to znova."
-                        Failure.RATE_LIMITED -> "Príliš veľa pokusov. Skúste to neskôr."
+                        Failure.RATE_LIMITED -> rateLimitedText(state.retryAfterMillis) + " Ak ste heslo zabudli, obnovte si ho."
                         else -> "Prihlásenie sa nepodarilo dokončiť. Skúste to znova."
                     })
                 }
