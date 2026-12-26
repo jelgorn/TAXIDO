@@ -326,3 +326,9 @@ Po úprave aj rollbacku vykonať `systemctl daemon-reload` a riadený restart; s
 
 Pri aplikačnom rollbacku použiť posledný overený JAR kompatibilný so schémou databázy a jeho web artefakt. Žiadny down migration, reset, mazanie histórie ani restore
 nad novými committed jazdami bez incident rozhodnutia. Vypnutie workerov vyžaduje skutočný restart.
+
+## TAXIDO Operations (vypnuté v predvolenom stave)
+
+Backend: `TAXIDO_OPERATIONS_ENABLED=true`. Web: `TAXIDO_OPERATIONS_PANEL=true` pri builde aj behu, adresa `/prevadzka`.
+Účet potrebuje rolu ADMIN (žiadna verejná registrácia, žiadne zdieľané účty). Pred produkciou je povinné MFA a
+obmedzenie sieťového prístupu; panel ich sám neposkytuje.

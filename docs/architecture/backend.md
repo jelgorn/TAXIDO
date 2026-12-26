@@ -278,9 +278,10 @@ WAITING_PAYMENT enum/historický stav nie je aktívna implementovaná payment f�
 
 Offer je samostatný stav: OFFERED môže skončiť DECLINED/EXPIRED/REVOKED/ACCEPTED.
 Decline platí pred prijatím; nie je stornom prijatej jazdy.
-Customer cancel je SEARCHING operácia; prijatá jazda sa nezaraďuje automaticky znovu do dispatchu.
-Schéma baseline po V30 povoľuje najviac jednu capacity reservation na Booking vrátane RELEASED histórie.
-Uvoľnenie kapacity dovolí vodičovi/vozidlu ďalší Booking, nie druhé priradenie toho istého Bookingu.
+Customer cancel platí do začiatku jazdy; uvoľnená prijatá jazda sa do dispatchu vráti iba na rozhodnutie zákazníka
+(V80, [pravidlá](../product/booking-rules.md#uvoľnenie-priradenia-náhradný-vodič-a-obnova)).
+Booking má najviac jednu aktívnu capacity reservation; od V80 môžu pred ňou zostať uvoľnené pokusy
+(`ASSIGNMENT_RELEASED`). Ukončená jazda druhé priradenie nedostane.
 
 Vlastníctvo quote, jednorazový Booking z quote, snapshoty, receipts a historické uzavretia chránia spoločne
 application pravidlá a DB obmedzenia. Presná FK/UNIQUE/trigger vrstva je v data-model a migráciách;
