@@ -61,6 +61,9 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
     val shift: DriverShift? = null, private val navigation: DriverNavigationOwner? = null,
     sessionCoordinator: DriverSessionCoordinator? = null) : ViewModel() {
     private val mutable = MutableStateFlow(DriverState())
+    /** A best-effort explanation only; an unreadable answer shows nothing. */
+    suspend fun releasedBy(bookingId: java.util.UUID): String? = try { repository.releasedBy(bookingId) }
+        catch (_: eu.taxido.mobile.core.network.AuthException) { null }
     val state = mutable.asStateFlow()
     private val coordinator = shift?.coordinator ?: sessionCoordinator ?: DriverSessionCoordinator(repository, clock, viewModelScope, polling)
     internal val readState get() = coordinator.state

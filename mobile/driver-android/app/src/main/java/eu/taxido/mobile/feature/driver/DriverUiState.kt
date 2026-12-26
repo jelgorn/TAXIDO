@@ -43,7 +43,7 @@ data class DriverUiState(val page: DriverPage, val name: String = "—", val ema
     val availabilityNotice: String? = null,
     val routePreview: Boolean = false, val profilePhoto: android.graphics.Bitmap? = null,
     val driverRating: String? = null, val tripEstimate: String? = null,
-    val canAbort: Boolean = false, val abortBookingId: UUID? = null,
+    val canAbort: Boolean = false, val abortBookingId: UUID? = null, val endRequested: Boolean = false,
     val rideStale: Boolean = false, val contactStatus: String? = null, val rideBookingId: UUID? = null,
     val offerLocationReady: Boolean = true, val offerLocationMessage: String? = null,
     val offerLocationAction: String? = null, val arrivalOutcome: ArrivalOutcome = ArrivalOutcome.GPS_UNAVAILABLE,

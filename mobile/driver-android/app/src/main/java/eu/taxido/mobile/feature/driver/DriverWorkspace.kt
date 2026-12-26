@@ -286,6 +286,15 @@ fun DriverWorkspace(auth: AuthRepository, identity: Identity, epoch: Long, comma
     var availabilityNotice by remember(epoch) { mutableStateOf<String?>(null) }
     val requestedOffline = remember(epoch) { booleanArrayOf(false) }
     val wasOnline = remember(epoch) { booleanArrayOf(false) }
+    // A ride that disappears without this driver's own completion or cancellation was ended by someone else.
+    LaunchedEffect(state.active?.bookingId) {
+        val gone = rideBookingId
+        if (state.active == null && gone != null && state.completion?.bookingId != gone && state.aborted?.bookingId != gone)
+            when (model.releasedBy(gone)) {
+                "CUSTOMER" -> availabilityNotice = "Zákazník zrušil jazdu."
+                "ADMIN", "SYSTEM" -> availabilityNotice = "Priradenie jazdy ukončila služba TAXIDO."
+            }
+    }
     LaunchedEffect(epoch, state.profile?.online) {
         val online = state.profile?.online ?: return@LaunchedEffect
         if (online) {
