@@ -5,6 +5,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
+import eu.taxido.backend.identity.application.LoginSource;
+import eu.taxido.backend.identity.application.PasswordAttempts;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.env.Environment;
@@ -38,6 +40,19 @@ public record WebCookiePolicy(boolean secure) {
 
     public String refreshCookieName() {
         return secure ? "__Host-TAXIDO_REFRESH" : "TAXIDO_DEV_REFRESH";
+    }
+
+    /** Recognises a browser that has already signed in; it is not a credential and signs nobody in. */
+    public String deviceCookieName() { return secure ? "__Host-TAXIDO_DEVICE" : "TAXIDO_DEV_DEVICE"; }
+
+    public ResponseCookie deviceCookie(String token) {
+        return ResponseCookie.from(deviceCookieName(), token).httpOnly(true).secure(secure)
+                .sameSite("Lax").path("/").maxAge(PasswordAttempts.DEVICE_REMEMBERED).build();
+    }
+
+    public LoginSource loginSource(HttpServletRequest request) {
+        return new LoginSource(request.getRemoteAddr(), request.getCookies() == null ? null : Arrays.stream(request.getCookies())
+                .filter(cookie -> deviceCookieName().equals(cookie.getName())).map(Cookie::getValue).findFirst().orElse(null));
     }
 
     public String oidcCookieName() { return secure ? "__Host-TAXIDO_OIDC" : "TAXIDO_DEV_OIDC"; }

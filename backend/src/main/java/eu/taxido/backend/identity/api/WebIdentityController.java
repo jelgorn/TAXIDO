@@ -5,6 +5,7 @@ import java.time.Duration;
 import eu.taxido.backend.identity.application.IdentityService;
 import eu.taxido.backend.identity.application.RefreshSessionService;
 import eu.taxido.backend.identity.application.IdentityRateLimiter;
+import eu.taxido.backend.identity.application.RegistrationService;
 import eu.taxido.backend.identity.application.IdentityException;
 import eu.taxido.backend.identity.domain.SessionTransport;
 import eu.taxido.backend.identity.domain.AuthenticatedIdentity;
@@ -38,9 +39,11 @@ class WebIdentityController {
     private final CsrfLogoutHandler csrfLogout;
     private final RefreshSessionService refresh;
     private final IdentityRateLimiter limiter;
+    private final RegistrationService registrations;
 
     WebIdentityController(IdentityService identity, WebCookiePolicy cookies, WebSessionWriter sessions,
-                          CookieCsrfTokenRepository csrfTokens, RefreshSessionService refresh, IdentityRateLimiter limiter, GoogleOidcFlow google) {
+                          CookieCsrfTokenRepository csrfTokens, RefreshSessionService refresh, IdentityRateLimiter limiter, GoogleOidcFlow google,
+                          RegistrationService registrations) {
         this.identity = identity;
         this.cookies = cookies;
         this.sessions = sessions;
@@ -48,6 +51,7 @@ class WebIdentityController {
         this.csrfLogout = new CsrfLogoutHandler(csrfTokens);
         this.refresh = refresh;
         this.limiter = limiter;
+        this.registrations = registrations;
     }
 
     @GetMapping("/csrf")
@@ -60,11 +64,25 @@ class WebIdentityController {
     ResponseEntity<Void> login(@Valid @RequestBody IdentityController.LoginRequest request,
                                @AuthenticationPrincipal AuthenticatedIdentity previous,
                                HttpServletRequest http, HttpServletResponse response) {
-        var result = identity.login(request.email(), request.password(), http.getRemoteAddr(), SessionTransport.WEB);
+        signIn(identity.login(request.email(), request.password(), cookies.loginSource(http), SessionTransport.WEB), previous, http, response);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping(value = "/registration/complete", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<Void> register(@Valid @RequestBody RegistrationController.CompletionRequest request,
+                                  @AuthenticationPrincipal AuthenticatedIdentity previous,
+                                  HttpServletRequest http, HttpServletResponse response) {
+        signIn(registrations.complete(request.registrationToken(), request.completionToken(), request.email(),
+                request.password(), http.getRemoteAddr(), SessionTransport.WEB), previous, http, response);
+        return ResponseEntity.noContent().build();
+    }
+
+    private void signIn(IdentityService.LoginResult result, AuthenticatedIdentity previous,
+                        HttpServletRequest http, HttpServletResponse response) {
         if (previous != null && !previous.accountId().equals(result.accountId())) identity.logout(previous);
         google.cancel(http, response);
+        response.addHeader(HttpHeaders.SET_COOKIE, cookies.deviceCookie(result.device()).toString());
         sessions.write(result, http, response);
-        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/refresh")
@@ -74,7 +92,7 @@ class WebIdentityController {
         if (supplied.size() != 1 || !supplied.getFirst().getValue().matches("[A-Za-z0-9_-]{43}")) {
             throw new IdentityException(HttpStatus.UNAUTHORIZED, "INVALID_REFRESH", "Unable to refresh this session.");
         }
-        var result = refresh.rotate(supplied.getFirst().getValue(), SessionTransport.WEB);
+        var result = IdentityController.rotate(refresh, limiter, supplied.getFirst().getValue(), SessionTransport.WEB, http);
         sessions.write(result, http, response);
         return ResponseEntity.noContent().build();
     }

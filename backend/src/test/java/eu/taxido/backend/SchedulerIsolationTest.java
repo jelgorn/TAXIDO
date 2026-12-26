@@ -30,6 +30,8 @@ import eu.taxido.backend.identity.infrastructure.PasswordResetLinks;
 import eu.taxido.backend.identity.infrastructure.TokenSecrets;
 import eu.taxido.backend.identity.infrastructure.VerificationCodes;
 import eu.taxido.backend.identity.repository.IdentityRepository;
+import eu.taxido.backend.identity.repository.RegistrationRepository;
+import eu.taxido.backend.identity.application.IdentityRateLimiter;
 import eu.taxido.backend.identity.repository.PasswordResetRepository;
 import eu.taxido.backend.payments.application.GoPayLifecycle;
 import eu.taxido.backend.payments.infrastructure.GoPayWorker;
@@ -259,8 +261,9 @@ class SchedulerIsolationTest {
             var repository = mock(IdentityRepository.class);
             var codes = mock(VerificationCodes.class);
             when(codes.available()).thenReturn(true);
-            when(repository.claimDelivery(any(), any())).thenReturn(
-                    Optional.of(new IdentityRepository.EmailDelivery(UUID.randomUUID(), "fixture@example.test", "123456", new byte[32])),
+            var registrations = mock(RegistrationRepository.class);
+            when(registrations.claim(any())).thenReturn(
+                    Optional.of(new RegistrationRepository.Delivery(UUID.randomUUID(), "fixture@example.test", false)),
                     Optional.empty());
             when(mail.createMimeMessage()).thenAnswer(call -> new MimeMessage((Session) null));
             doAnswer(call -> {
@@ -272,7 +275,8 @@ class SchedulerIsolationTest {
             when(manager.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus());
             context.registerBean(IdentityEmailDispatcher.class, () -> new IdentityEmailDispatcher(repository,
                     mock(TokenSecrets.class), new TransactionTemplate(manager), mail, Clock.systemUTC(), true,
-                    resets, codes, "fixture@example.test", new PasswordResetLinks("")));
+                    resets, codes, "fixture@example.test", new PasswordResetLinks(""),
+                    registrations, mock(IdentityRateLimiter.class)));
         }
 
         ThreadPoolTaskScheduler scheduler(String name) { return context.getBean(name, ThreadPoolTaskScheduler.class); }

@@ -13,6 +13,24 @@ test("customer messages resolve known outcomes without leaking a technical code"
   assert.equal(feedback.cancelRide.placement, "dialog");
 });
 
+test("each sign-in problem has its own message", t => {
+  const text = (status: number, code: string, retryAfterMs?: number) => apiMessage(Object.assign(new ApiError(status, code), { retryAfterMs }));
+  assert.match(text(401, "INVALID_CREDENTIALS"), /^Prihlásenie sa nepodarilo/);
+  assert.equal(text(401, "INVALID_REFRESH"), feedback.sessionExpired.text);
+  assert.equal(text(400, "INVALID_VERIFICATION"), feedback.codeRejected.text);
+  assert.equal(text(400, "INVALID_RESET"), feedback.resetRejected.text);
+  assert.equal(text(429, "RATE_LIMITED"), feedback.rateLimited.text);
+  assert.match(text(429, "RATE_LIMITED", 20_000), /o 1 minútu\.$/);
+  assert.match(text(429, "RATE_LIMITED", 61_000), /o 2 minúty\.$/);
+  assert.match(text(429, "RATE_LIMITED", 900_000), /o 15 minút\.$/);
+  assert.equal(text(500, "INTERNAL_ERROR"), feedback.unavailable.text);
+  assert.equal(text(0, "NETWORK"), feedback.unavailable.text);
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { onLine: false } });
+  t.after(() => Reflect.deleteProperty(globalThis, "navigator"));
+  assert.equal(text(0, "NETWORK"), feedback.offline.text);
+  assert.equal(text(503, "AUTHENTICATION_UNAVAILABLE"), feedback.unavailable.text);
+});
+
 test("correlation survives read wrapping and unknown header values are discarded", () => {
   const id = "12345678-1234-1234-1234-123456789abc";
   const error = ApiError.fromResponse(new Response(null, {status: 429, headers: {"X-Request-ID":id}}), "LIMIT");

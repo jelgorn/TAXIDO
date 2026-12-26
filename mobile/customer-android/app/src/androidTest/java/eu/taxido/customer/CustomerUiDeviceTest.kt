@@ -48,14 +48,15 @@ class CustomerUiDeviceTest {
         var registrations = 0
         private val id = UUID.fromString("23e4567e-e89b-12d3-a456-426614174000")
         override suspend fun login(email: String, password: String, epoch: Long) = Tokens("a".repeat(43), Instant.now().plusSeconds(900), "r".repeat(43), Instant.now().plusSeconds(3600))
-        override suspend fun refresh(token: String, epoch: Long) = login("", "", epoch)
+        override suspend fun refresh(token: String, attempt: String, epoch: Long) = login("", "", epoch)
         override suspend fun me(access: String, epoch: Long) = Identity(id, "synthetic@example.test", setOf(Role.CUSTOMER))
         override suspend fun logout(refresh: String, epoch: Long) { }
         override suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long): String = throw AuthException(Failure.NOT_FOUND, "CUSTOMER_NOT_FOUND")
         override fun cancelBefore(epoch: Long) { }
-        override suspend fun register(email: String, password: String, epoch: Long) { registrations++ }
-        override suspend fun verify(email: String, code: String, epoch: Long) { }
-        override suspend fun resend(email: String, epoch: Long) { }
+        override suspend fun startRegistration(email: String, epoch: Long): StartedRegistration { registrations++; return StartedRegistration("s".repeat(43), Instant.now().plusSeconds(3600)) }
+        override suspend fun verify(token: String, email: String, code: String, epoch: Long) = "c".repeat(43)
+        override suspend fun completeRegistration(token: String, completionToken: String, email: String, password: String, epoch: Long) = login("", "", epoch)
+        override suspend fun resend(token: String, email: String, epoch: Long) { }
         override suspend fun requestReset(email: String, epoch: Long) { }
         override suspend fun confirmReset(token: String, password: String, epoch: Long) { }
     }
@@ -81,18 +82,24 @@ class CustomerUiDeviceTest {
                 AccountScreen(form, SessionState(SessionStatus.ANONYMOUS), model)
             }
         }
-        compose.onNodeWithText("Zaregistrovať sa").performScrollTo().performClick()
+        compose.onNodeWithText("Poslať overovací kód").performScrollTo().performClick()
         compose.onNodeWithText("Skontrolujte označené údaje.").assertExists()
         snapshot("i23-registration-light.png")
         assertEquals(0, api.registrations)
         compose.onNode(hasSetTextAction() and hasText("E-mail")).performTextInput("synthetic@example.test")
-        compose.onNode(hasSetTextAction() and hasText("Heslo")).performTextInput("synthetic-password")
-        compose.onNodeWithContentDescription("Zobraziť heslo").performClick()
-        compose.onNodeWithText("synthetic-password").assertExists()
-        compose.onNodeWithText("Zaregistrovať sa").performScrollTo().performClick()
+        compose.onNode(hasSetTextAction() and hasText("Heslo")).assertDoesNotExist()
+        compose.onNodeWithText("Poslať overovací kód").performScrollTo().performClick()
         compose.waitUntil(10000) { model.form.value.page == AccountPage.VERIFY }
         compose.onNodeWithText("Overovací kód").assertExists()
         compose.onNodeWithText("Poslať znova o", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNode(hasSetTextAction() and hasContentDescription("Overovací kód")).performScrollTo().performTextInput("012345")
+        compose.onNode(hasText("Overiť e-mail") and hasClickAction()).performScrollTo().performClick()
+        compose.waitUntil(10000) { model.form.value.page == AccountPage.FINISH }
+        compose.onNode(hasSetTextAction() and hasText("Heslo")).performTextInput("synthetic-password")
+        compose.onNodeWithContentDescription("Zobraziť heslo").performClick()
+        compose.onNodeWithText("synthetic-password").assertExists()
+        compose.onNodeWithText("Vytvoriť účet").performScrollTo().performClick()
+        compose.waitUntil(10000) { auth.state.value.status == SessionStatus.AUTHENTICATED && !model.form.value.busy }
         assertEquals("", model.form.value.password)
     }
     @Test fun darkTwoHundredPercentFontProfileValidationAndControlsFitScrollableScreen() = runBlocking {

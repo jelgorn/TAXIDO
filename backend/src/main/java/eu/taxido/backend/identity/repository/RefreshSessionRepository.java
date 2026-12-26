@@ -25,21 +25,26 @@ public class RefreshSessionRepository {
                 """, id, accountId, transport.name(), Timestamp.from(now), Timestamp.from(expiry));
     }
 
-    public void insertCredential(UUID family, byte[] hash, Instant now, Instant expiry) {
+    public UUID insertCredential(UUID family, byte[] hash, Instant now, Instant expiry) {
+        UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO taxido.identity_refresh_credential(id, family_id, token_hash, created_at, expires_at)
                 VALUES (?, ?, ?, ?, ?)
-                """, UUID.randomUUID(), family, hash, Timestamp.from(now), Timestamp.from(expiry));
+                """, id, family, hash, Timestamp.from(now), Timestamp.from(expiry));
+        return id;
     }
 
     public Optional<Credential> credential(byte[] hash) {
         return jdbc.query("""
-                SELECT c.id, c.family_id, f.account_id, c.expires_at, c.consumed_at
+                SELECT c.id, c.family_id, f.account_id, c.expires_at, c.consumed_at, c.attempt_hash,
+                    CASE WHEN s.consumed_at IS NULL THEN s.id END AS unused_successor
                 FROM taxido.identity_refresh_credential c JOIN taxido.identity_refresh_family f ON f.id = c.family_id
+                LEFT JOIN taxido.identity_refresh_credential s ON s.id = c.successor_id
                 WHERE c.token_hash = ?
                 """, (rs, row) -> new Credential(rs.getObject("id", UUID.class),
                 rs.getObject("family_id", UUID.class), rs.getObject("account_id", UUID.class),
-                rs.getTimestamp("expires_at").toInstant(), rs.getTimestamp("consumed_at") != null), hash)
+                rs.getTimestamp("expires_at").toInstant(), rs.getTimestamp("consumed_at") != null,
+                rs.getBytes("attempt_hash"), rs.getObject("unused_successor", UUID.class)), hash)
                 .stream().findFirst();
     }
 
@@ -67,6 +72,11 @@ public class RefreshSessionRepository {
                 Timestamp.from(now), credential);
     }
 
+    public void succeed(UUID credential, UUID successor, byte[] attempt) {
+        jdbc.update("UPDATE taxido.identity_refresh_credential SET successor_id = ?, attempt_hash = ? WHERE id = ?",
+                successor, attempt, credential);
+    }
+
     public void revoke(UUID family, Instant now) {
         jdbc.update("UPDATE taxido.identity_refresh_family SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL",
                 Timestamp.from(now), family);
@@ -85,6 +95,7 @@ public class RefreshSessionRepository {
                 + "WHERE account_id = ? AND revoked_at IS NULL", Timestamp.from(now), account);
     }
 
-    public record Credential(UUID id, UUID familyId, UUID accountId, Instant expiresAt, boolean consumed) { }
+    public record Credential(UUID id, UUID familyId, UUID accountId, Instant expiresAt, boolean consumed,
+            byte[] attempt, UUID unusedSuccessor) { }
     public record Family(SessionTransport transport, Instant expiresAt, boolean revoked) { }
 }

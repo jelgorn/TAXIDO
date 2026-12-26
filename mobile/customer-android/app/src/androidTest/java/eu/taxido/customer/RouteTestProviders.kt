@@ -59,7 +59,7 @@ internal class RouteDeviceApi : AuthApi {
     var delayMillis = 0L
     var sessionRejected = false
     override suspend fun login(email: String, password: String, epoch: Long) = Tokens("a".repeat(43), Instant.now().plusSeconds(900), "r".repeat(43), Instant.now().plusSeconds(3600))
-    override suspend fun refresh(token: String, epoch: Long): Tokens {
+    override suspend fun refresh(token: String, attempt: String, epoch: Long): Tokens {
         if (sessionRejected) throw AuthException(Failure.UNAUTHORIZED)
         return login("", "", epoch)
     }

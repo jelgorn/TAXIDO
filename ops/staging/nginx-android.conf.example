@@ -2,10 +2,10 @@
 # Match the original path to avoid broadening the API through URI normalization.
 map "$request_method:$request_uri" $taxido_android_route {
     default 0;
-    "~^POST:/api/v1/auth/(login|register|verify-email|refresh|logout|verification/(resend|change-email)|password-reset/(request|confirm))$" 1;
+    "~^POST:/api/v1/auth/(login|registration(/(resend|verify|complete))?|refresh|logout|password-reset/(request|confirm))$" 1;
     "~^GET:/api/v1/auth/me$" 1;
     "~^(GET|POST|PATCH):/api/v1/customers/me$" 1;
-    "~^POST:/api/v1/driver-registration/(account|complete)$" 1;
+    "~^POST:/api/v1/driver-registration/complete$" 1;
     "~^GET:/api/v1/driver-registration$" 1;
     "~^PUT:/api/v1/driver-registration/(personal|vehicle)$" 1;
     "~^(GET|PUT):/api/v1/driver-registration/files/(PROFILE|LICENCE_FRONT|LICENCE_BACK|VEHICLE)$" 1;

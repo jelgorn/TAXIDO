@@ -1,7 +1,5 @@
 package eu.taxido.backend.identity.repository;
 
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Optional;
@@ -12,9 +10,6 @@ import java.util.stream.Collectors;
 import eu.taxido.backend.identity.domain.Account;
 import eu.taxido.backend.identity.domain.AccountRole;
 import eu.taxido.backend.identity.domain.AuthenticatedIdentity;
-import eu.taxido.backend.identity.domain.EmailVerificationChallenge;
-import eu.taxido.backend.identity.infrastructure.VerificationCodes;
-import java.security.MessageDigest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -27,17 +22,10 @@ public class IdentityRepository {
         this.jdbc = jdbc;
     }
 
+    /** Only for an address whose owner has just proved it. */
     public boolean insertAccount(UUID id, String email, String passwordHash, Instant now) {
-        int inserted = jdbc.update("""
-                INSERT INTO taxido.identity_account(id, email_normalized, state, created_at)
-                VALUES (?, ?, 'PENDING_VERIFICATION', ?) ON CONFLICT (email_normalized) DO NOTHING
-                """, id, email, ts(now));
-        if (inserted == 0) {
-            return false;
-        }
+        if (!insertExternalAccount(id, email, now)) return false;
         jdbc.update("INSERT INTO taxido.identity_credentials VALUES (?, ?)", id, passwordHash);
-        // Role is deliberately a server constant, never a request parameter.
-        jdbc.query("SELECT taxido.grant_customer_role(?)", (rs, row) -> 0, id);
         return true;
     }
 
@@ -49,11 +37,11 @@ public class IdentityRepository {
 
     public boolean insertExternalAccount(UUID id, String email, Instant now) {
         int inserted = jdbc.update("""
-                INSERT INTO taxido.identity_account(id,email_normalized,state,created_at)
-                VALUES (?,?,'PENDING_VERIFICATION',?) ON CONFLICT (email_normalized) DO NOTHING
-                """, id, email, ts(now));
+                INSERT INTO taxido.identity_account(id,email_normalized,state,created_at,email_verified_at)
+                VALUES (?,?,'ACTIVE',?,?) ON CONFLICT (email_normalized) DO NOTHING
+                """, id, email, ts(now), ts(now));
         if (inserted == 0) return false;
-        jdbc.update("UPDATE taxido.identity_account SET state='ACTIVE',email_verified_at=? WHERE id=?", ts(now), id);
+        // Role is deliberately a server constant, never a request parameter.
         jdbc.query("SELECT taxido.grant_customer_role(?)", (rs, row) -> 0, id);
         return true;
     }
@@ -164,58 +152,6 @@ public class IdentityRepository {
                 Account.State.valueOf(rs.getString("state")), rs.getString("password_hash")), id).stream().findFirst();
     }
 
-    public Optional<EmailVerificationChallenge> lockChallenge(UUID accountId) {
-        return jdbc.query("""
-                SELECT * FROM taxido.identity_email_verification WHERE account_id = ? FOR UPDATE
-                """, (rs, row) -> new EmailVerificationChallenge(rs.getObject("id", UUID.class),
-                rs.getBytes("token_hash"), instant(rs, "expires_at"), instant(rs, "consumed_at"),
-                rs.getInt("failed_attempts"), rs.getInt("send_attempts"),
-                instant(rs, "next_attempt_at"), instant(rs, "last_sent_at"), instant(rs, "issued_at"),
-                instant(rs, "last_requested_at"), instant(rs, "window_expires_at")), accountId)
-                .stream().findFirst();
-    }
-
-    public void replaceChallenge(UUID accountId, byte[] hash, Instant now, Instant expiresAt) {
-        jdbc.update("""
-                INSERT INTO taxido.identity_email_verification
-                    (id, account_id, token_hash, created_at, expires_at, next_attempt_at,last_requested_at,window_expires_at)
-                VALUES (?, ?, ?, ?, ?, ?,?,?)
-                ON CONFLICT (account_id) DO UPDATE SET token_hash = EXCLUDED.token_hash,
-                    created_at = EXCLUDED.created_at, expires_at = EXCLUDED.expires_at,
-                    consumed_at = NULL, failed_attempts = 0, send_attempts = 0,
-                    next_attempt_at = EXCLUDED.next_attempt_at, last_sent_at = NULL,issued_at=NULL,
-                    last_requested_at=EXCLUDED.last_requested_at,window_expires_at=EXCLUDED.window_expires_at,
-                    issued_hashes=CASE WHEN cardinality(taxido.identity_email_verification.issued_hashes)>0
-                        THEN ARRAY[taxido.identity_email_verification.issued_hashes[cardinality(taxido.identity_email_verification.issued_hashes)]] ELSE '{}'::bytea[] END
-                """, UUID.randomUUID(), accountId, hash, ts(now), ts(expiresAt), ts(now),ts(now),ts(now.plusSeconds(3600)));
-    }
-
-    public void queueChallenge(UUID challengeId, Instant now) {
-        jdbc.update("UPDATE taxido.identity_email_verification SET next_attempt_at=?,last_requested_at=?,issued_at=NULL WHERE id=?",
-                ts(now),ts(now),challengeId);
-    }
-
-    public boolean correctPendingEmail(UUID account, String email) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT taxido.correct_pending_email(?,?)", Boolean.class, account, email));
-    }
-
-    public void recordVerificationFailure(UUID challengeId) {
-        jdbc.update("""
-                UPDATE taxido.identity_email_verification SET failed_attempts = failed_attempts + 1
-                WHERE id = ? AND failed_attempts < 5
-                """, challengeId);
-    }
-
-    public void verifyAccount(UUID accountId, UUID challengeId, Instant now) {
-        jdbc.update("""
-                UPDATE taxido.identity_email_verification SET consumed_at = ?, next_attempt_at = NULL
-                WHERE id = ?
-                """, ts(now), challengeId);
-        jdbc.update("""
-                UPDATE taxido.identity_account SET state = 'ACTIVE', email_verified_at = ? WHERE id = ?
-                """, ts(now), accountId);
-    }
-
     public void insertSession(UUID id, UUID accountId, UUID familyId, byte[] tokenHash, Instant now, Instant expiry) {
         jdbc.update("""
                 INSERT INTO taxido.identity_session(id, account_id, family_id, token_hash, created_at, expires_at)
@@ -255,54 +191,10 @@ public class IdentityRepository {
         return jdbc.queryForObject("SELECT clock_timestamp()", (rs, row) -> rs.getTimestamp(1).toInstant());
     }
 
-    public int consumeLimit(String scope, byte[] subject, Instant now, Instant expiresAt) {
-        return jdbc.queryForObject("""
-                INSERT INTO taxido.identity_rate_limit AS r(scope, subject_hash, attempts, expires_at)
-                VALUES (?, ?, 1, ?)
-                ON CONFLICT (scope, subject_hash) DO UPDATE SET
-                    attempts = CASE WHEN r.expires_at <= ? THEN 1 ELSE LEAST(r.attempts + 1, 10000) END,
-                    expires_at = CASE WHEN r.expires_at <= ? THEN EXCLUDED.expires_at ELSE r.expires_at END
-                RETURNING attempts
-                """, Integer.class, scope, subject, ts(expiresAt), ts(now), ts(now));
-    }
-
-    public Optional<EmailDelivery> claimDelivery(VerificationCodes codes, Instant now) {
-        var delivery = jdbc.query("""
-                SELECT c.id,c.account_id,c.issued_hashes, a.email_normalized FROM taxido.identity_email_verification c
-                JOIN taxido.identity_account a ON a.id = c.account_id
-                WHERE c.consumed_at IS NULL AND c.window_expires_at > ? AND c.failed_attempts < 5
-                    AND c.send_attempts < 3 AND c.next_attempt_at <= ? AND a.state = 'PENDING_VERIFICATION'
-                ORDER BY c.next_attempt_at, c.id LIMIT 1 FOR UPDATE OF c SKIP LOCKED
-                """, (rs, row) -> {
-                    UUID id=rs.getObject("id", UUID.class), account=rs.getObject("account_id", UUID.class);
-                    Object[] previous=(Object[])rs.getArray("issued_hashes").getArray();
-                    String code; byte[] hash; boolean repeated;
-                    do {
-                        code=codes.generate(); hash=codes.hash(account,id,code); repeated=false;
-                        for(Object old:previous) if(MessageDigest.isEqual((byte[])old,hash)) repeated=true;
-                    } while(repeated);
-                    return new EmailDelivery(id,rs.getString("email_normalized"),code,hash);
-                }, ts(now), ts(now)).stream().findFirst();
-        delivery.ifPresent(value -> jdbc.update("""
-                UPDATE taxido.identity_email_verification SET token_hash=?,issued_at=?,expires_at=?,
-                    issued_hashes=issued_hashes || ARRAY[?::bytea],
-                    send_attempts=send_attempts+1,next_attempt_at=CASE WHEN send_attempts<2 THEN ?::timestamptz ELSE NULL END WHERE id=?
-                """, value.hash(),ts(now),ts(now.plusSeconds(600)),value.hash(),ts(now.plusSeconds(60)),value.challengeId()));
-        return delivery;
-    }
-
-    public void confirmDelivery(UUID id, byte[] hash, Instant now) {
-        jdbc.update("""
-                UPDATE taxido.identity_email_verification SET last_sent_at = ?, next_attempt_at = NULL
-                WHERE id = ? AND token_hash = ? AND consumed_at IS NULL AND issued_at IS NOT NULL AND expires_at>?
-                """, ts(now), id, hash,ts(now));
-    }
-
     public void cleanup(Instant now) {
         jdbc.update("DELETE FROM taxido.identity_rate_limit WHERE expires_at < ?",
                 ts(now.minusSeconds(86400)));
-        jdbc.update("DELETE FROM taxido.identity_email_verification WHERE window_expires_at < ?",
-                ts(now.minusSeconds(86400)));
+        jdbc.update("DELETE FROM taxido.identity_known_device WHERE expires_at < ?", ts(now));
         jdbc.update("DELETE FROM taxido.identity_refresh_family WHERE expires_at < ?",
                 ts(now.minusSeconds(7 * 86400)));
         jdbc.update("DELETE FROM taxido.identity_session WHERE expires_at < ?",
@@ -311,14 +203,5 @@ public class IdentityRepository {
 
     private static Timestamp ts(Instant value) {
         return Timestamp.from(value);
-    }
-
-    private static Instant instant(ResultSet rs, String column) throws SQLException {
-        Timestamp value = rs.getTimestamp(column);
-        return value == null ? null : value.toInstant();
-    }
-
-    public record EmailDelivery(UUID challengeId, String email, String code, byte[] hash) {
-        @Override public String toString() { return "EmailDelivery[redacted]"; }
     }
 }

@@ -161,7 +161,7 @@ class RegistrationUiDeviceTest {
             "lastName":${if (personal) "\"Vodič\"" else null},"phone":${if (personal) "\"+421900000000\"" else null},
             "termsAccepted":$personal,"vehicle":$vehicle,"files":{${files.joinToString { "\"$it\":\"${it.ordinal}\"" }}},"completed":$completed}"""
         override suspend fun login(email: String, password: String, epoch: Long) = tokens()
-        override suspend fun refresh(token: String, epoch: Long) = tokens()
+        override suspend fun refresh(token: String, attempt: String, epoch: Long) = tokens()
         override suspend fun me(access: String, epoch: Long) = identity
         override suspend fun logout(refresh: String, epoch: Long) = Unit
         override fun cancelBefore(epoch: Long) = Unit

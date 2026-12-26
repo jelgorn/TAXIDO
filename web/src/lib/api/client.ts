@@ -1,4 +1,5 @@
-import { feedback } from "../feedback.ts";
+import type { PendingRegistration, RegistrationProof } from "./registration";
+import { feedback, rateLimitedText } from "../feedback.ts";
 /** Contracts: WebIdentityController, IdentityController, PasswordResetController.
  * No bearer credentials, cookie rewriting, or automatic mutation replay. */
 export type Identity = {
@@ -72,6 +73,24 @@ function recordSharedRefresh() {
   if (typeof window === "undefined" || !navigator.locks) return;
   // This is a coordination hint only. Spring still verifies the cookie and owner.
   try { window.localStorage.setItem(refreshRevisionKey, crypto.randomUUID()); } catch {}
+}
+const refreshAttemptKey = "taxido.web-refresh-attempt.v1";
+let refreshAttempt: string | null = null;
+/** Secret of the rotation in progress. The refresh cookie is single-use, so when its response is lost only the
+ * same secret lets this browser repeat it; a stolen cookie alone still ends the session. It signs nobody in. */
+function currentRefreshAttempt(): string {
+  try {
+    const stored = window.localStorage.getItem(refreshAttemptKey);
+    if (stored && /^[A-Za-z0-9_-]{43}$/.test(stored)) return stored;
+  } catch {}
+  refreshAttempt ??= btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
+    .replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+  try { window.localStorage.setItem(refreshAttemptKey, refreshAttempt); } catch {}
+  return refreshAttempt;
+}
+function finishRefreshAttempt() {
+  refreshAttempt = null;
+  try { window.localStorage.removeItem(refreshAttemptKey); } catch {}
 }
 export function identityFrom(value: unknown): Identity {
   if (!value || typeof value !== "object")
@@ -204,7 +223,7 @@ export class SpringClient {
     body: unknown,
     expected: number | readonly number[],
     method: "POST" | "PATCH" = "POST",
-    options: { current?: () => boolean; signal?: AbortSignal; idempotencyKey?: string; beforeSend?: () => void } = {},
+    options: { current?: () => boolean; signal?: AbortSignal; idempotencyKey?: string; refreshAttempt?: string; beforeSend?: () => void } = {},
   ) {
     if (options.idempotencyKey !== undefined && (path !== "/api/v1/payment-intents" && !/^\/api\/v1\/admin\/operations\/rides\/[0-9a-fA-F-]{36}\/actions$/.test(path) && !/^\/api\/v1\/payment-intents\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\/reconcile$/.test(path) || method !== "POST" || !/^[A-Za-z0-9_-]{16,128}$/.test(options.idempotencyKey)))
       throw new ApiError(0, "INVALID_IDEMPOTENCY_KEY");
@@ -220,7 +239,8 @@ export class SpringClient {
       {
         method,
         signal: options.signal,
-        headers: { ...headers, "Content-Type": "application/json", ...(options.idempotencyKey === undefined ? {} : { "Idempotency-Key": options.idempotencyKey }) },
+        headers: { ...headers, "Content-Type": "application/json", ...(options.idempotencyKey === undefined ? {} : { "Idempotency-Key": options.idempotencyKey }),
+          ...(options.refreshAttempt === undefined ? {} : { "X-Refresh-Attempt": options.refreshAttempt }) },
         ...(payload === undefined ? {} : { body: payload }),
       },
       expected,
@@ -251,9 +271,11 @@ export class SpringClient {
       await readContractJson(await this.response("/api/v1/web/auth/me", { signal })),
     );
   }
-  login(email: string, password: string, current: () => boolean = () => true) {
+  /** With a proof this is the end of a registration: the server creates the account and signs it in like a login. */
+  login(email: string, password: string, current: () => boolean = () => true, proof?: RegistrationProof) {
     return this.serial(async () => {
-      await this.mutate("/api/v1/web/auth/login", { email, password }, 204, "POST", { current });
+      await this.mutate(proof ? "/api/v1/web/auth/registration/complete" : "/api/v1/web/auth/login",
+        { ...proof, email, password }, 204, "POST", { current });
       await this.csrf();
       return this.me();
     });
@@ -275,7 +297,13 @@ export class SpringClient {
           if (!(error instanceof ApiError) || error.status !== 401) throw error;
         }
       }
-      await this.mutate("/api/v1/web/auth/refresh", undefined, 204, "POST", { current });
+      try {
+        await this.mutate("/api/v1/web/auth/refresh", undefined, 204, "POST", { current, refreshAttempt: currentRefreshAttempt() });
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) finishRefreshAttempt();
+        throw error;
+      }
+      finishRefreshAttempt();
       recordSharedRefresh();
       if (!current()) throw new ApiError(0, "SESSION_CHANGED");
       await this.csrf();
@@ -300,14 +328,20 @@ export class SpringClient {
       }
     }
   }
-  async register(email: string, password: string) {
-    await this.mutate("/api/v1/auth/register", { email, password }, 202);
+  async startRegistration(email: string): Promise<PendingRegistration> {
+    const started = await readContractJson(await this.mutate("/api/v1/auth/registration", { email }, 202)) as Partial<PendingRegistration>;
+    if (!started || !secret(started.registrationToken) || Number.isNaN(Date.parse(String(started.expiresAt))))
+      throw new ApiError(502, "INVALID_RESPONSE");
+    return { email, registrationToken: started.registrationToken, expiresAt: String(started.expiresAt) };
   }
-  async verifyEmail(email: string, code: string) {
-    await this.mutate("/api/v1/auth/verify-email", { email, code }, 204);
+  async resendCode({ registrationToken, email }: PendingRegistration) {
+    await this.mutate("/api/v1/auth/registration/resend", { registrationToken, email }, 202);
   }
-  async resendVerification(email: string) {
-    await this.mutate("/api/v1/auth/verification/resend", { email }, 202);
+  async verifyEmail({ registrationToken, email }: PendingRegistration, code: string): Promise<string> {
+    const verified = await readContractJson(await this.mutate("/api/v1/auth/registration/verify",
+      { registrationToken, email, code }, 200)) as { completionToken?: unknown };
+    if (!verified || !secret(verified.completionToken)) throw new ApiError(502, "INVALID_RESPONSE");
+    return verified.completionToken;
   }
   async requestPasswordReset(email: string) {
     await this.mutate(
@@ -397,6 +431,7 @@ export class SpringClient {
     return value;
   }
 }
+const secret = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value);
 export const spring = new SpringClient();
 export function apiMessage(error: unknown) {
   if (!(error instanceof ApiError))
@@ -405,13 +440,25 @@ export function apiMessage(error: unknown) {
     return "Otvorte odkaz na obnovu hesla z emailu. Platný token zatiaľ chýba.";
   if (error.code === "GOOGLE_UNAVAILABLE")
     return "Prihlásenie cez Google zatiaľ nie je na serveri nakonfigurované.";
+  if (error.code === "INVALID_VERIFICATION")
+    return feedback.codeRejected.text;
+  if (error.code === "INVALID_REGISTRATION")
+    return feedback.registrationRejected.text;
+  if (error.code === "EMAIL_ALREADY_REGISTERED")
+    return feedback.alreadyRegistered.text;
+  if (error.code === "INVALID_RESET")
+    return feedback.resetRejected.text;
+  if (error.code === "UNAUTHENTICATED" || error.code === "INVALID_REFRESH")
+    return feedback.sessionExpired.text;
   if (error.status === 401)
     return feedback.loginRejected.text;
   if (error.status === 403)
     return feedback.forbidden.text;
   if (error.status === 429)
-    return feedback.rateLimited.text;
-  if (error.status === 503 || error.status === 0)
+    return rateLimitedText(error.retryAfterMs);
+  if (error.status === 0 && typeof navigator !== "undefined" && navigator.onLine === false)
+    return feedback.offline.text;
+  if (error.status >= 500 || error.status === 0)
     return feedback.unavailable.text;
   return "Požiadavku sa nepodarilo dokončiť. Skontrolujte údaje a skúste to znova.";
 }

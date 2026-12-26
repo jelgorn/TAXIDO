@@ -70,7 +70,7 @@ object DriverFixtures {
         var onRefresh: (suspend () -> Unit)? = null
         fun tokens() = Tokens("a".repeat(43), Instant.now().plusSeconds(900), "r".repeat(43), Instant.now().plusSeconds(86400))
         override suspend fun login(email: String, password: String, epoch: Long) = tokens()
-        override suspend fun refresh(token: String, epoch: Long): Tokens { onRefresh?.invoke(); return tokens() }
+        override suspend fun refresh(token: String, attempt: String, epoch: Long): Tokens { onRefresh?.invoke(); return tokens() }
         override suspend fun me(access: String, epoch: Long) = identity
         override suspend fun logout(refresh: String, epoch: Long) {}
         override fun cancelBefore(epoch: Long) {}

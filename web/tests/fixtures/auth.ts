@@ -56,15 +56,26 @@ export async function fixture(page: Page) {
       logged = false;
       return route.fulfill({ status: 204 });
     }
+    const registrationToken = "r".repeat(43), completionToken = "c".repeat(43), expiresAt = new Date(Date.now() + 3600000).toISOString();
+    if (path.endsWith("/auth/registration")) {
+      expect(body).toEqual({ email: "fixture@example.test" });
+      return route.fulfill({ status: 202, json: { registrationToken, expiresAt } });
+    }
+    if (path.endsWith("/registration/complete")) {
+      expect(body).toEqual({ registrationToken, completionToken, email: "fixture@example.test", password: "ValidPassword123!" });
+      logged = true;
+      return route.fulfill({ status: 204 });
+    }
     if (
-      path.endsWith("/register") ||
       path.endsWith("/resend") ||
       path.endsWith("/request")
     )
       return route.fulfill({ status: 202, json: { message: "Accepted" } });
-    if (path.endsWith("/verify-email")) {
-      expect(body).toEqual({ email: "fixture@example.test", code: "123456" });
-      return route.fulfill({ status: 204 });
+    if (path.endsWith("/registration/verify")) {
+      expect(body).toMatchObject({ registrationToken, email: "fixture@example.test" });
+      return (body as { code: string }).code === "123456"
+        ? route.fulfill({ json: { completionToken, expiresAt } })
+        : route.fulfill({ status: 400, json: { code: "INVALID_VERIFICATION" } });
     }
     if (path.endsWith("/google"))
       return route.fulfill({ json: { enabled: false } });

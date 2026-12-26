@@ -21,7 +21,8 @@ class IdentityExceptionHandler {
     ResponseEntity<ApiError> identityFailure(IdentityException exception) {
         var response = ResponseEntity.status(exception.status()).header("Cache-Control", "no-store");
         if (exception.status().value() == 429) {
-            response.header("Retry-After", "3600");
+            var wait = exception.retryAfter();
+            response.header("Retry-After", wait == null ? "3600" : Long.toString(wait.toSeconds() + 1));
         }
         return response.body(new ApiError(exception.status().value(), exception.code(), exception.getMessage()));
     }

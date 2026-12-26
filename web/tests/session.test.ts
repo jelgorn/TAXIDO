@@ -251,14 +251,53 @@ for (const boundary of ["logout","changed"] as const) test("queued refresh respe
   assert.equal(owner.snapshot().identity?.accountId,boundary==="logout"?undefined:active.accountId);
 });
 
+const attemptKey="taxido.web-refresh-attempt.v1";
+test("a lost refresh response is repeated with the same secret, also after a reload, and a rejected one is dropped",async t=>{
+  const store=new Map<string,string>();
+  Object.defineProperty(globalThis,"window",{configurable:true,value:{localStorage:{
+    getItem:(key:string)=>store.get(key)??null,
+    setItem:(key:string,value:string)=>{store.set(key,value);},
+    removeItem:(key:string)=>{store.delete(key);},
+  }}});
+  t.after(()=>{Reflect.deleteProperty(globalThis,"window");});
+  const secrets:string[]=[];
+  let outcome:"lost"|"unavailable"|"accepted"|"rejected"="lost", expired=true;
+  const page=()=>new WebSession(new SpringClient({cookie:()=>"X=fixture",fetch:async(input,init)=>{
+    const path=String(input);
+    if(path.endsWith("/me"))return Response.json(identity);
+    if(path.endsWith("/csrf"))return Response.json({headerName:"X-XSRF-TOKEN",cookieName:"X"});
+    if(path.endsWith("/refresh")){
+      const secret=new Headers(init?.headers).get("X-Refresh-Attempt")??"";
+      secrets.push(secret);
+      assert.equal(store.get(attemptKey),secret,"the secret must survive a reload before the request leaves");
+      if(outcome==="lost")throw new TypeError("response lost");
+      if(outcome==="unavailable")return Response.json({code:"AUTHENTICATION_UNAVAILABLE"},{status:503});
+      if(outcome==="rejected")return Response.json({code:"INVALID_REFRESH"},{status:401});
+      expired=false;return new Response(null,{status:204});
+    }
+    return expired?Response.json({code:"UNAUTHENTICATED"},{status:401}):Response.json({items:[]});
+  }}));
+  const read=async()=>{const owner=page();await owner.restore();const value=await owner.get("/api/v1/bookings").catch(()=>null);return{owner,value};};
+  assert.equal((await read()).owner.snapshot().status,"unavailable");
+  outcome="unavailable";assert.equal((await read()).owner.snapshot().status,"unavailable");
+  outcome="accepted";assert.deepEqual((await read()).value,{items:[]});
+  assert.match(secrets[0],/^[A-Za-z0-9_-]{43}$/);
+  assert.deepEqual(secrets,[secrets[0],secrets[0],secrets[0]]);
+  assert.equal(store.has(attemptKey),false);
+  expired=true;outcome="rejected";
+  assert.equal((await read()).owner.snapshot().status,"expired");
+  assert.notEqual(secrets[3],secrets[0]);assert.equal(store.has(attemptKey),false);
+});
+
 for(const boundary of ["lost response","failed write","invalid identity","account changes"] as const) {
   test("confirmed rotation keeps its marker and server authority separate during "+boundary,async t=>{
     const old="11111111-2222-4333-8444-555555555555";
     let marker=boundary==="failed write"?"invalid-marker":old, writes=0, refreshes=0, reads=0;
     const started=deferred<void>(), release=deferred<void>();
     Object.defineProperty(globalThis,"window",{configurable:true,value:{localStorage:{
-      getItem:()=>marker,
-      setItem:(_key:string,value:string)=>{writes++;if(boundary==="failed write")throw new Error("storage");marker=value;},
+      getItem:(key:string)=>key===attemptKey?null:marker,
+      setItem:(key:string,value:string)=>{if(key===attemptKey)return;writes++;if(boundary==="failed write")throw new Error("storage");marker=value;},
+      removeItem:()=>{},
     }}});
     t.after(()=>{Reflect.deleteProperty(globalThis,"window");});
     const other={...identity,accountId:"22222222-2222-4222-8222-222222222222"};

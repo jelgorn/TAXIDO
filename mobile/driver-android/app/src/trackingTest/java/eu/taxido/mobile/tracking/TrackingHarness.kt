@@ -59,7 +59,7 @@ class TrackingHarness(storageDispatcher: CoroutineDispatcher = Dispatchers.IO) {
     private val api = object : AuthApi {
         fun tokens() = Tokens("a".repeat(43), Instant.now().plusSeconds(900), "r".repeat(43), Instant.now().plusSeconds(86400))
         override suspend fun login(email: String, password: String, epoch: Long) = tokens()
-        override suspend fun refresh(token: String, epoch: Long): Tokens {
+        override suspend fun refresh(token: String, attempt: String, epoch: Long): Tokens {
             refreshes++; onRefresh?.invoke(); refreshFailure?.let { throw AuthException(it) }; return tokens()
         }
         override suspend fun me(access: String, epoch: Long): Identity {

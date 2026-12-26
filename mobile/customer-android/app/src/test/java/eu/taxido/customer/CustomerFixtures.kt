@@ -25,7 +25,12 @@ internal class CustomerApi : AuthApi {
     val bodies = mutableListOf<String?>()
     private fun tokens() = Tokens("a".repeat(43), Instant.now().plusSeconds(900), "r".repeat(43), Instant.now().plusSeconds(86400))
     override suspend fun login(email: String, password: String, epoch: Long) = tokens()
-    override suspend fun refresh(token: String, epoch: Long): Tokens { refreshes++; return tokens() }
+    var completions = 0
+    var completionFailure: AuthException? = null
+    override suspend fun completeRegistration(token: String, completionToken: String, email: String, password: String, epoch: Long): Tokens {
+        completions++; completionFailure?.let { throw it }; return tokens()
+    }
+    override suspend fun refresh(token: String, attempt: String, epoch: Long): Tokens { refreshes++; return tokens() }
     override suspend fun me(access: String, epoch: Long): Identity { onMe?.invoke(); return identity }
     override suspend fun logout(refresh: String, epoch: Long) { }
     override suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long): String {

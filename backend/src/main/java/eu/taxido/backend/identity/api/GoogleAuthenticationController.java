@@ -5,6 +5,7 @@ import eu.taxido.backend.identity.application.IdentityException;
 import eu.taxido.backend.identity.domain.AuthenticatedIdentity;
 import eu.taxido.backend.identity.infrastructure.GoogleOidcClient;
 import eu.taxido.backend.identity.infrastructure.GoogleOidcFlow;
+import eu.taxido.backend.identity.infrastructure.WebCookiePolicy;
 import eu.taxido.backend.identity.infrastructure.WebSessionWriter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -27,8 +28,10 @@ class GoogleAuthenticationController {
     private final GoogleOidcFlow flow;
     private final GoogleIdentityService identities;
     private final WebSessionWriter sessions;
-    GoogleAuthenticationController(GoogleOidcClient client, GoogleOidcFlow flow, GoogleIdentityService identities, WebSessionWriter sessions) {
-        this.client = client; this.flow = flow; this.identities = identities; this.sessions = sessions;
+    private final WebCookiePolicy cookies;
+    GoogleAuthenticationController(GoogleOidcClient client, GoogleOidcFlow flow, GoogleIdentityService identities,
+            WebSessionWriter sessions, WebCookiePolicy cookies) {
+        this.client = client; this.flow = flow; this.identities = identities; this.sessions = sessions; this.cookies = cookies;
     }
     @GetMapping("/google") Capability capability() { return new Capability(client.enabled()); }
 
@@ -47,7 +50,7 @@ class GoogleAuthenticationController {
 
     @PostMapping("/google/unlink") ResponseEntity<Void> unlink(@AuthenticationPrincipal AuthenticatedIdentity actor,
             @Valid @RequestBody PasswordProof body, HttpServletRequest request, HttpServletResponse response) {
-        sessions.write(identities.unlink(actor, body.password(), request.getRemoteAddr()), request, response);
+        sessions.write(identities.unlink(actor, body.password(), cookies.loginSource(request)), request, response);
         return ResponseEntity.noContent().build();
     }
 

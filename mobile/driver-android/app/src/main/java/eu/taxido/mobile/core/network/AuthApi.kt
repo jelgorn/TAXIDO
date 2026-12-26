@@ -34,7 +34,11 @@ sealed class DriverRealtimeRequest(val path: String, val cursor: String?) {
 
 interface AuthApi {
     suspend fun login(email: String, password: String, epoch: Long): Tokens
-    suspend fun refresh(token: String, epoch: Long): Tokens
+    /** Creates the account of a proven address and signs in. */
+    suspend fun completeRegistration(token: String, completionToken: String, email: String, password: String, epoch: Long): Tokens =
+        throw AuthException(Failure.PROTOCOL)
+    /** [attempt] is the stored secret of this rotation. It lets this device repeat the call when the response is lost. */
+    suspend fun refresh(token: String, attempt: String, epoch: Long): Tokens
     suspend fun me(access: String, epoch: Long): Identity
     suspend fun logout(refresh: String, epoch: Long)
     suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long, query: OfferQuery? = null): String
@@ -44,8 +48,8 @@ interface AuthApi {
         return request(method, path, body, access, epoch, query)
     }
     suspend fun profileImage(access: String, epoch: Long): ByteArray = throw AuthException(Failure.PROTOCOL)
-    /** Registration and recovery calls that need no session; the path is allow-listed by the transport. */
-    suspend fun anonymous(path: String, body: String, epoch: Long): Unit = throw AuthException(Failure.PROTOCOL)
+    /** Registration and recovery calls that need no session; the path is allow-listed by the transport. Returns the JSON, if there is any. */
+    suspend fun anonymous(path: String, body: String, epoch: Long): String = throw AuthException(Failure.PROTOCOL)
     /** A prepared JPEG of the signed-in account's own driver registration; [progress] is 0..1. */
     suspend fun upload(path: String, jpeg: ByteArray, access: String, epoch: Long, progress: (Float) -> Unit): String =
         throw AuthException(Failure.PROTOCOL)

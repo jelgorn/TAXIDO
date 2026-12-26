@@ -223,6 +223,8 @@ for (const dark of [false, true]) {
 
   test(`${theme} keeps vehicle selection neutral and stable across viewport widths`, async ({page}) => {
     await page.goto("/jazda/vyber");
+    // The screen moves focus to its heading once it is interactive. An earlier key press would lose the focus ring.
+    await expect(page.locator("h1")).toBeFocused();
     await applyThemeClass(page, dark);
     const surface = dark ? "rgb(28, 28, 28)" : "rgb(255, 255, 255)";
     const foreground = dark ? "rgb(250, 250, 250)" : "rgb(17, 17, 17)";

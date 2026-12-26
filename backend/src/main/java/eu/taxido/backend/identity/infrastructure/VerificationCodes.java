@@ -31,12 +31,12 @@ public class VerificationCodes {
         if (!available()) throw new IdentityException(HttpStatus.SERVICE_UNAVAILABLE, "VERIFICATION_UNAVAILABLE", "Email verification is unavailable.");
     }
     public String generate() { return String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000)); }
-    public byte[] hash(UUID account, UUID challenge, String code) {
+    public byte[] hash(UUID registration, String email, String code) {
         requireAvailable();
         try {
             var mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(key, "HmacSHA256"));
-            return mac.doFinal(("TAXIDO:EMAIL_VERIFICATION:v1:" + account + ":" + challenge + ":" + code).getBytes(StandardCharsets.UTF_8));
+            return mac.doFinal(("TAXIDO:REGISTRATION:v2:" + registration + ":" + email + ":" + code).getBytes(StandardCharsets.UTF_8));
         } catch (GeneralSecurityException exception) { throw new IllegalStateException("HmacSHA256 is required", exception); }
     }
 }

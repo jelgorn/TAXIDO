@@ -71,7 +71,7 @@ class AuthRepositoryTest {
         override suspend fun login(email: String, password: String, epoch: Long): Tokens {
             loginCalls++; onLogin?.invoke(); loginFailure?.let { throw AuthException(it) }; return issued
         }
-        override suspend fun refresh(token: String, epoch: Long): Tokens {
+        override suspend fun refresh(token: String, attempt: String, epoch: Long): Tokens {
             refreshes++; onRefresh?.invoke(); refreshFailure?.let { throw AuthException(it) }; issued = tokens(2); return issued
         }
         override suspend fun me(access: String, epoch: Long): Identity { meCalls++; onMe?.invoke(); return currentIdentity }
@@ -500,12 +500,14 @@ class AuthRepositoryTest {
             assertEquals(1, api.mutations); assertEquals(1, api.refreshes)
         }
     }
-    @Test fun responseLossLeavesDurableMarkerAndRestartDoesNotReuseToken() = runTest {
+    @Test fun responseLossKeepsTheOwnerAndARotationWithoutItsSecretIsNotRepeated() = runTest {
         val api = Api(); val store = MemoryStore(); val repo = AuthRepository(api, store)
         repo.login(identity.email, "password"); api.refreshFailure = Failure.NETWORK
         failure(Failure.NETWORK) { repo.request("GET", "/api/v1/customers/me") }
         assertEquals(Recovery.ROTATING, store.value!!.recovery)
-        assertEquals(SessionStatus.ROTATION_UNCERTAIN, repo.state.value.status)
+        assertEquals(SessionStatus.UNAVAILABLE, repo.state.value.status)
+        // A record written by an older version has no secret, so its token may already be used.
+        store.value = store.value!!.refused()
         val restarted = AuthRepository(api, store); restarted.bootstrap()
         assertEquals(1, api.refreshes); assertEquals(SessionStatus.ROTATION_UNCERTAIN, restarted.state.value.status)
     }

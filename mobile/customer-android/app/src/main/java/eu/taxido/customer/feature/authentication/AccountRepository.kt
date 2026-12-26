@@ -11,10 +11,9 @@ object AccountValidation {
 }
 
 class AccountRepository(private val api: AccountApi) {
-    suspend fun correctEmail(email: String, password: String, replacement: String, epoch: Long) = api.correctEmail(email.trim(), password, replacement.trim(), epoch)
-    suspend fun register(email: String, password: String, epoch: Long) = api.register(email.trim(), password, epoch)
-    suspend fun verify(email: String, code: String, epoch: Long) = api.verify(email.trim(), code, epoch)
-    suspend fun resend(email: String, epoch: Long) = api.resend(email.trim(), epoch)
+    suspend fun startRegistration(email: String, epoch: Long) = api.startRegistration(email.trim(), epoch)
+    suspend fun verify(registration: PendingRegistration, code: String, epoch: Long) = api.verify(registration.token, registration.email, code, epoch)
+    suspend fun resend(registration: PendingRegistration, epoch: Long) = api.resend(registration.token, registration.email, epoch)
     suspend fun requestReset(email: String, epoch: Long) = api.requestReset(email.trim(), epoch)
     suspend fun confirmReset(token: String, password: String, epoch: Long) = api.confirmReset(token, password, epoch)
 }

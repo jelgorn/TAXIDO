@@ -8,7 +8,7 @@ s lokálnymi HTTP odpoveďami mimo produkčného JAR. [Runbook](sandbox-candidat
 <a id="aktuálny-android-baseline-v46"></a>
 ## Staging kandidát
 
-Aktuálna schéma je V82 (V78 je rezervované a nepoužité). Predchádzajúca verzia aplikácie na schéme V82 nebeží; návrat vyžaduje obnovu DB.
+Aktuálna schéma je V83 (V78 je rezervované a nepoužité). Predchádzajúca verzia aplikácie na schéme V81 a vyššej nebeží; návrat vyžaduje obnovu DB.
 
 ### Google API
 
@@ -35,7 +35,7 @@ vyžadujú vlastný dôkaz pri schválenom nasadení. [STAGING-COMPAT-01](../STA
 | Prostredie | Konfigurácia a hranica |
 | --- | --- |
 | DEV | Lokálny Spring `local` alebo `test`, lokálny PostgreSQL/PostGIS alebo jednorazový Testcontainers, controlled provider adaptéry a fixture identities. Next lokálny controlled preview, debug APK s lokálnym originom. |
-| STAGING | Jeden Spring s čistým profilom `staging`, oddelená PostgreSQL 17/PostGIS V82 s TLS, vlastné účty a secrets, nginx HTTPS, dva debug staging buildy s rovnakým API originom. Po prvom provider-OFF nasadení majú GoPay Sandbox a Google vlastné aktivačné brány. |
+| STAGING | Jeden Spring s čistým profilom `staging`, oddelená PostgreSQL 17/PostGIS V83 s TLS, vlastné účty a secrets, nginx HTTPS, dva debug staging buildy s rovnakým API originom. Po prvom provider-OFF nasadení majú GoPay Sandbox a Google vlastné aktivačné brány. |
 | PROD | Samostatné dáta, host/config, credentials, signery a schválenia. Produkčný profil, merchant, routing a účty zostávajú mimo staging runtime. |
 
 **V43, V46 a V47.** Provider-OFF je štandardný staging aj CD. Samostatne autorizovaný čistý
@@ -66,7 +66,7 @@ URI, query, identitu a headers. Backend vlastní bearer/RBAC, ownership, idempot
 ### Príprava a overenie runtime
 
 1. DBA schváli nový cieľ DB, PostGIS, TLS CA a role. Flyway z adresára presne zhodného s JAR
-   spustiť účtom `taxido_migration` v poradí validate → migrate → validate pre všetky migrácie zabalené v JAR (aktuálne V1–V77 a V79–V82; zoznam musí zodpovedať `MIGRATIONS` v `ops/staging/preflight.py`).
+   spustiť účtom `taxido_migration` v poradí validate → migrate → validate pre všetky migrácie zabalené v JAR (aktuálne V1–V77 a V79–V83; zoznam musí zodpovedať `MIGRATIONS` v `ops/staging/preflight.py`).
    Použiť `createSchemas=false`, `cleanDisabled=true`. Runtime používa iba `taxido_app`,
    `sslmode=verify-full`, CA read-only a `ddl-auto=validate`. Spring nespúšťa migrácie.
 2. Priradiť presný JAR, digest image/DB CA a súbory konfigurácie k checkoutu. Použiť
@@ -155,8 +155,8 @@ samostatnými overovacími krokmi.
 1. DBA dodá auditovaného syntetického ADMIN cez schválený provisioning postup. Lokálny
    `bootstrap_initial_admin` je viazaný na `_local`. Operátor potrebuje autentifikovaný
    privátny prístup a izolované staging identity.
-2. Pre dva rôzne schválené testovacie účty použiť `POST /api/v1/auth/register`, privátne
-   doručenie kódu a `POST /api/v1/auth/verify-email`. Overiť login a `GET /api/v1/auth/me`.
+2. Pre dva rôzne schválené testovacie účty prejsť [registráciu](../architecture/backend.md#registration)
+   s privátnym doručením kódu. Overiť login a `GET /api/v1/auth/me`.
    Customer dokončí vlastný profil cez `POST /api/v1/customers/me` a overí ho cez GET.
 3. ADMIN použije `POST /api/v1/admin/drivers` s verifikovaným account ID a schváleným
    testovacím menom, potom `POST /api/v1/admin/drivers/{id}/approve`. Cez

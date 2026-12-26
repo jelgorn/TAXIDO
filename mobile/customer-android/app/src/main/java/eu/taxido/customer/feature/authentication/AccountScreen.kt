@@ -31,6 +31,7 @@ import eu.taxido.customer.core.network.Failure
 import eu.taxido.customer.core.ui.design.*
 import eu.taxido.customer.core.ui.SupportContact
 import eu.taxido.customer.core.ui.onBlur
+import eu.taxido.customer.core.ui.rateLimitedText
 import eu.taxido.customer.feature.registration.VerificationScreen
 import kotlinx.coroutines.delay
 
@@ -65,7 +66,7 @@ fun AccountScreen(form: AccountForm, session: SessionState, model: AccountViewMo
         val errors = form.visibleErrors(left)
         // After a rejected submit the first wrong field may be off screen; focus stays free, so the keyboard does not reopen.
         val firstError = remember { BringIntoViewRequester() }
-        val rejected = listOf("email", "newEmail", "code", "password", "confirmation").firstOrNull { it in form.errors }
+        val rejected = listOf("email", "code", "password", "confirmation").firstOrNull { it in form.errors }
         LaunchedEffect(form.message) { if (form.message == R.string.auth_check_fields && rejected != null) firstError.bringIntoView() }
         @Composable fun field(name: String) = Modifier.onBlur { left += name }
             .then(if (name == rejected) Modifier.bringIntoViewRequester(firstError) else Modifier)
@@ -81,24 +82,16 @@ fun AccountScreen(form: AccountForm, session: SessionState, model: AccountViewMo
                     TaxidoTextField(form.email, { left -= "email"; model.email(it) }, stringResource(R.string.auth_email),
                         modifier = field("email").semantics { contentType = ContentType.EmailAddress }, enabled = enabled, singleLine = true,
                         error = errors["email"]?.let { stringResource(it) }, leadingIcon = TaxidoIcons.Email,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = if (form.page == AccountPage.RESET_REQUEST) ImeAction.Done else ImeAction.Next),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = if (form.page == AccountPage.LOGIN) ImeAction.Next else ImeAction.Done),
                         keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) }, onDone = { submit() }))
-                } else if (form.page in setOf(AccountPage.VERIFY, AccountPage.CHANGE_EMAIL, AccountPage.RESET_SENT)) {
+                } else if (form.page in setOf(AccountPage.VERIFY, AccountPage.FINISH, AccountPage.RESET_SENT)) {
                     Text(form.email, color = LocalTaxidoColors.current.foreground)
                 }
                 when (form.page) {
-                    AccountPage.LOGIN, AccountPage.REGISTER -> AccountPasswordField(R.string.auth_password, form.password, enabled,
-                        errors["password"], form.page == AccountPage.REGISTER, { left -= "password"; model.password(it) }, submit, field("password"))
+                    AccountPage.LOGIN, AccountPage.FINISH -> AccountPasswordField(R.string.auth_password, form.password, enabled,
+                        errors["password"], form.page == AccountPage.FINISH, { left -= "password"; model.password(it) }, submit, field("password"))
                     AccountPage.VERIFY -> Column(field("code"), verticalArrangement = Arrangement.spacedBy(TaxidoSpacing.base)) {
                         VerificationScreen(form.code, enabled, { left -= "code"; model.code(it) }, errors["code"]?.let { stringResource(it) }, submit)
-                    }
-                    AccountPage.CHANGE_EMAIL -> {
-                        TaxidoTextField(form.newEmail, { left -= "newEmail"; model.newEmail(it) }, stringResource(R.string.auth_new_email), field("newEmail"), enabled = enabled, singleLine = true,
-                            error = errors["newEmail"]?.let { stringResource(it) }, leadingIcon = TaxidoIcons.Email,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
-                            keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) }))
-                        AccountPasswordField(R.string.auth_password, form.password, enabled, errors["password"], false,
-                            { left -= "password"; model.password(it) }, submit, field("password"))
                     }
                     AccountPage.RESET_CONFIRM -> if (AccountValidation.resetToken(form.token)) {
                         AccountPasswordField(R.string.auth_new_password, form.password, enabled, errors["password"], true,
@@ -109,14 +102,16 @@ fun AccountScreen(form: AccountForm, session: SessionState, model: AccountViewMo
                     else -> Unit
                 }
                 val failure = form.failure ?: session.failure.takeIf { form.page == AccountPage.LOGIN }
+                val retryAfter = if (form.failure != null) form.retryAfterMillis else session.retryAfterMillis
                 val notice = if (form.message != null) form.message.takeIf { it != form.page.supporting() } else when (failure) {
                     null -> null
                     Failure.NETWORK -> R.string.auth_network_error
                     Failure.RATE_LIMITED -> R.string.auth_rate_error
                     Failure.UNAUTHORIZED -> R.string.auth_credentials_error
+                    Failure.UNAVAILABLE -> R.string.auth_unavailable_error
                     else -> R.string.auth_service_error
                 }
-                TaxidoFormFeedback(notice?.let { stringResource(it) }, if (form.message == null || form.failure != null || form.errors.isNotEmpty() ||
+                TaxidoFormFeedback(notice?.let { if (it == R.string.auth_rate_error) rateLimitedText(retryAfter) else stringResource(it) }, if (form.message == null || form.failure != null || form.errors.isNotEmpty() ||
                     form.message == R.string.auth_invalid_link) TaxidoFeedbackTone.ERROR else TaxidoFeedbackTone.INFO)
                 TaxidoFormFeedback(if (mailUnavailable) stringResource(R.string.auth_mail_unavailable) else null)
                 if (form.page != AccountPage.RESET_CONFIRM || AccountValidation.resetToken(form.token)) {
@@ -138,10 +133,10 @@ fun AccountScreen(form: AccountForm, session: SessionState, model: AccountViewMo
                 if (form.page == AccountPage.LOGIN) {
                     TaxidoButton(stringResource(R.string.auth_create_account), { navigate(AccountPage.REGISTER) }, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY, enabled)
                     TaxidoButton(stringResource(R.string.auth_forgot), { navigate(AccountPage.RESET_REQUEST) }, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT, enabled)
-                } else if (form.page !in setOf(AccountPage.VERIFIED, AccountPage.RESET_SUCCESS)) {
-                    if (form.page == AccountPage.VERIFY) TaxidoButton(stringResource(R.string.auth_change_email), { navigate(AccountPage.CHANGE_EMAIL) }, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT, enabled)
+                } else if (form.page != AccountPage.RESET_SUCCESS) {
+                    if (form.page == AccountPage.VERIFY) TaxidoButton(stringResource(R.string.auth_change_email), { navigate(AccountPage.REGISTER) }, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT, enabled)
                     if (form.page == AccountPage.RESET_CONFIRM) TaxidoButton(stringResource(R.string.auth_new_link), { navigate(AccountPage.RESET_REQUEST) }, Modifier.fillMaxWidth(), TaxidoButtonVariant.SECONDARY, enabled)
-                    TaxidoButton(stringResource(if (form.page == AccountPage.CHANGE_EMAIL) R.string.auth_back_verification else R.string.auth_back_login), back, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT, enabled)
+                    TaxidoButton(stringResource(R.string.auth_back_login), back, Modifier.fillMaxWidth(), TaxidoButtonVariant.TEXT, enabled)
                 }
                 // Support stays reachable when signing in, registering or recovering does not work.
                 SupportContact()

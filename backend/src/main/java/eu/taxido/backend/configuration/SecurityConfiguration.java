@@ -5,16 +5,20 @@ import org.springframework.context.annotation.Configuration;
 import java.time.Clock;
 
 import eu.taxido.backend.identity.api.IdentityErrorWriter;
+import eu.taxido.backend.identity.domain.AuthenticatedIdentity;
 import eu.taxido.backend.identity.infrastructure.OpaqueTokenAuthenticationFilter;
 import eu.taxido.backend.identity.infrastructure.TokenSecrets;
 import eu.taxido.backend.identity.infrastructure.WebCookiePolicy;
 import eu.taxido.backend.identity.infrastructure.GoogleOidcSecurity;
 import eu.taxido.backend.identity.repository.IdentityRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfException;
@@ -23,6 +27,8 @@ import org.springframework.security.web.context.NullSecurityContextRepository;
 
 @Configuration(proxyBeanMethods = false)
 class SecurityConfiguration {
+
+    private static final Logger log = LoggerFactory.getLogger(SecurityConfiguration.class);
 
     @Bean
     @Order(-1)
@@ -71,10 +77,10 @@ class SecurityConfiguration {
             TokenSecrets tokens, Clock clock, IdentityErrorWriter errors, WebCookiePolicy cookies) throws Exception {
         return common(http, identities, tokens, clock, errors, cookies, false)
                 .csrf(csrf -> csrf
-                        .ignoringRequestMatchers("/api/v1/auth/register", "/api/v1/auth/verify-email", "/api/v1/auth/verification/resend", "/api/v1/auth/verification/change-email",
+                        .ignoringRequestMatchers("/api/v1/auth/registration", "/api/v1/auth/registration/resend",
+                                "/api/v1/auth/registration/verify", "/api/v1/auth/registration/complete",
                                 "/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/auth/refresh",
-                                "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm",
-                                "/api/v1/driver-registration/account")
+                                "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm")
                         .ignoringRequestMatchers(request -> Boolean.TRUE.equals(
                                 request.getAttribute(OpaqueTokenAuthenticationFilter.VERIFIED_BEARER))))
                 .build();
@@ -87,12 +93,12 @@ class SecurityConfiguration {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/v1/web/auth/csrf", "/api/v1/web/auth/google",
                                 "/api/v1/web/auth/google/authorize", "/api/v1/web/auth/google/callback").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/register",
-                                "/api/v1/auth/verify-email", "/api/v1/auth/verification/resend", "/api/v1/auth/verification/change-email", "/api/v1/auth/login",
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/registration", "/api/v1/auth/registration/resend",
+                                "/api/v1/auth/registration/verify", "/api/v1/auth/registration/complete",
+                                "/api/v1/web/auth/registration/complete", "/api/v1/auth/login",
                                 "/api/v1/web/auth/login", "/api/v1/web/auth/google/login", "/api/v1/auth/refresh", "/api/v1/web/auth/refresh",
                                 "/api/v1/web/auth/logout", "/api/v1/auth/logout",
                                 "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/confirm",
-                                "/api/v1/driver-registration/account",
                                 "/api/v1/web/auth/password-reset/request", "/api/v1/web/auth/password-reset/confirm").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/me", "/api/v1/web/auth/me", "/api/v1/web/auth/methods").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/web/auth/google/link", "/api/v1/web/auth/google/unlink").authenticated()
@@ -145,9 +151,13 @@ class SecurityConfiguration {
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint((request, response, exception) -> errors.write(
                                 response, 401, "UNAUTHENTICATED", "A valid session is required."))
-                        .accessDeniedHandler((request, response, exception) -> errors.write(
-                                response, 403, exception instanceof CsrfException ? "CSRF_INVALID" : "FORBIDDEN",
-                                "Access is denied.")))
+                        .accessDeniedHandler((request, response, exception) -> {
+                            if (request.getServletPath().startsWith("/api/v1/admin/") && request.getUserPrincipal() instanceof Authentication user
+                                    && user.getPrincipal() instanceof AuthenticatedIdentity identity)
+                                log.warn("Security event ADMIN_ACCESS_DENIED account={}", identity.accountId());
+                            errors.write(response, 403, exception instanceof CsrfException ? "CSRF_INVALID" : "FORBIDDEN",
+                                    "Access is denied.");
+                        }))
                 .addFilterBefore(new OpaqueTokenAuthenticationFilter(identities, tokens, clock, errors,
                                 cookies, cookieTransport), CsrfFilter.class)
                 .sessionManagement(sessions -> sessions

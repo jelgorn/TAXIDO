@@ -318,7 +318,8 @@ class DriverOnboardingIntegrationTest {
     @Test void customerCannotOnboardOrChooseRoleThroughPublicRegistration() throws Exception {
         assertThat(request("POST",DRIVERS,Map.of("accountId",customer.id()),customer.token(),null,new LinkedHashMap<>()).statusCode()).isEqualTo(403);
         for (String role:List.of("DRIVER","ADMIN")) {
-            assertThat(request("POST","/api/v1/auth/register",Map.of("email","attempt@example.test","password",PASSWORD,"roles",List.of(role)),
+            assertThat(request("POST","/api/v1/auth/registration/complete",Map.of("registrationToken","A".repeat(43),"completionToken","A".repeat(43),
+                    "email","attempt@example.test","password",PASSWORD,"roles",List.of(role)),
                     null,null,new LinkedHashMap<>()).statusCode()).isEqualTo(400);
         }
         assertThat(roles(customer)).containsExactly("CUSTOMER");
@@ -326,9 +327,10 @@ class DriverOnboardingIntegrationTest {
         assertThat(count("identity_role_grant_audit")).isZero();
     }
 
-    @ParameterizedTest @ValueSource(strings={"PENDING_VERIFICATION","DISABLED"})
-    void onboardingRejectsUnverifiedOrDisabledAccount(String state) throws Exception {
-        migration.update("UPDATE taxido.identity_account SET state=?,email_verified_at=NULL WHERE id=?",state,customer.id());
+    @Test void onboardingRejectsDisabledAccountAndAnUnverifiedOneCannotBeActive() throws Exception {
+        assertThatThrownBy(()->migration.update("UPDATE taxido.identity_account SET email_verified_at=NULL WHERE id=?",customer.id()))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        migration.update("UPDATE taxido.identity_account SET state='DISABLED',email_verified_at=NULL WHERE id=?",customer.id());
         assertThat(post(DRIVERS,Map.of("accountId",customer.id())).statusCode()).isEqualTo(400);
         assertThat(roles(customer)).containsExactly("CUSTOMER");
         assertThat(count("driver_profile")).isZero();
@@ -617,7 +619,7 @@ class DriverOnboardingIntegrationTest {
         assertThat(roles(customer)).containsExactly("CUSTOMER");
     }
 
-    @ParameterizedTest @ValueSource(strings={"PENDING_VERIFICATION","DISABLED","MISSING"})
+    @ParameterizedTest @ValueSource(strings={"DISABLED","MISSING"})
     void bootstrapCannotPromoteIneligibleAccount(String state) {
         removeInitialAdmin();
         var env=bootstrapEnvironment(customer);

@@ -15,11 +15,9 @@ public final class AndroidAuthenticationDeviceFixture {
         try (var environment = new FullRideTestEnvironment();
              var hop = new FullRideTestEnvironment.Hop(18130, "127.0.0.1", URI.create(environment.origin).getPort())) {
             String email = "i20-device-" + environment.suffix + "@example.test";
-            AndroidAuthenticationHttpIntegrationTest.call(environment, "POST", "/register", Map.of("email", email, "password", environment.password), null, 202);
-            AndroidAuthenticationHttpIntegrationTest.call(environment, "POST", "/verify-email", Map.of("email", email, "code", environment.code(email)), null, 204);
+            environment.register(email);
             String otherEmail = "i20-other-" + environment.suffix + "@example.test";
-            AndroidAuthenticationHttpIntegrationTest.call(environment, "POST", "/register", Map.of("email", otherEmail, "password", environment.password), null, 202);
-            AndroidAuthenticationHttpIntegrationTest.call(environment, "POST", "/verify-email", Map.of("email", otherEmail, "code", environment.code(otherEmail)), null, 204);
+            environment.register(otherEmail);
             Files.writeString(ready, environment.mapper.writeValueAsString(Map.of("email", email, "otherEmail", otherEmail, "password", environment.password)));
             var stop = new CountDownLatch(1);
             Runtime.getRuntime().addShutdownHook(new Thread(stop::countDown));

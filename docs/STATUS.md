@@ -37,8 +37,7 @@ inak sa riadok skryje; žiadne ďalšie platené volania Google len kvôli hist�
 názvov a GDPR základ a lehoty vrátane už uložených dát.
 
 **Android (P1):** plynulosť prepínania sekcií nad 17 ms na snímku; živé overenie navigácie, straty GPS a
-internetu vodiča a tém; proces prebudený na pozadí rotuje refresh token a pri zabití počas rotácie sa
-používateľ musí prihlásiť znova (rozhodnutie vlastníka).
+internetu vodiča a tém; výpadok siete a zabitie aplikácie počas obnovy prihlásenia (pokryté iba unit testami).
 
 **Android (P2):** pri STORAGE chybe projekcia prepíše chybu; sledovanie polohy sa po reštarte Driver
 aplikácie počas jazdy samo neobnoví; TalkBack, haptika, veľké písmo a GPS vonku iba manuálne.

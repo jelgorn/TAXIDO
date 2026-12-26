@@ -26,7 +26,7 @@ class CustomerTrackingDeviceTest {
         var reply: suspend () -> String = { point() }
         override suspend fun login(email: String, password: String, epoch: Long) =
             Tokens("a".repeat(43), Instant.now().plusSeconds(900), "r".repeat(43), Instant.now().plusSeconds(86400))
-        override suspend fun refresh(token: String, epoch: Long) = login("", "", epoch)
+        override suspend fun refresh(token: String, attempt: String, epoch: Long) = login("", "", epoch)
         override suspend fun me(access: String, epoch: Long) = identity
         override suspend fun logout(refresh: String, epoch: Long) { }
         override suspend fun request(method: String, path: String, body: String?, access: String, epoch: Long): String = error("Unexpected API")

@@ -66,13 +66,12 @@ class CustomerE2eDeviceTest {
     @Test fun registerDeliveredCodeLoginCreateUpdateAndPrepareRealProcessDeath() = runBlocking<Unit> {
         val c = fixture(); privacy.stage = "registration"
         waitText("Prihlásenie"); click("Vytvoriť účet")
-        fill("E-mail", c.getString("email")); fill("Heslo", c.getString("password")); click("Zaregistrovať sa")
+        fill("E-mail", c.getString("email")); click("Poslať overovací kód")
         waitText("Overte svoj e-mail")
         fill("Overovací kód", control(c, "/code").getString("code")); click("Overiť e-mail")
-        waitText("E-mail bol overený. Teraz sa prihláste.")
-        click("Prihlásiť sa"); waitText("Prihlásenie"); fill("E-mail", c.getString("email"))
+        waitText("E-mail je overený")
         privacy.stage = "login"
-        fill("Heslo", c.getString("password")); click("Prihlásiť sa"); waitHome()
+        fill("Heslo", c.getString("password")); click("Vytvoriť účet"); waitHome()
         assertEquals(SessionStatus.AUTHENTICATED, auth.state.value.status)
         assertTrue(auth.state.value.identity!!.roles.any { it.name == "CUSTOMER" })
         control(c, "/assert-onboarding")
@@ -182,13 +181,13 @@ class CustomerE2eDeviceTest {
         signOut(); waitText("Odhlásenie je potvrdené.")
         privacy.stage = "ap01-verification-rate-limit"
         // The verification page is reached through registration; the UI enforces a 60 s resend cooldown, so a real 429 is not reachable from it.
-        click("Vytvoriť účet"); fill("E-mail", "ap01-rate-" + c.getString("email")); fill("Heslo", c.getString("password")); click("Zaregistrovať sa")
+        click("Vytvoriť účet"); fill("E-mail", "ap01-rate-" + c.getString("email")); click("Poslať overovací kód")
         waitText("Overte svoj e-mail")
         fill("Overovací kód", "000000"); click("Overiť e-mail"); waitText("Kód je nesprávny, expirovaný alebo už použitý.", true)
-        val beforeResend = control(c, "/counts").optInt("POST /api/v1/auth/verification/resend")
+        val beforeResend = control(c, "/counts").optInt("POST /api/v1/auth/registration/resend")
         compose.waitUntil(75000) { compose.onAllNodes(hasText("Poslať znova") and hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         click("Poslať znova"); waitText("Ak je registrácia dostupná, odošleme overovací e-mail.")
-        assertEquals(beforeResend + 1, control(c, "/counts").optInt("POST /api/v1/auth/verification/resend"))
+        assertEquals(beforeResend + 1, control(c, "/counts").optInt("POST /api/v1/auth/registration/resend"))
         click("Späť na prihlásenie") // leave the cooldown page so the activity can stop cleanly at teardown
         // No token/password/PII is written into this receipt or a screenshot.
         File(context.noBackupFilesDir, "i23-ap01-recovery-results.json").writeText("{\"status\":\"PASS\",\"wrongLogin\":true,\"postResponseLoss\":true,\"patchResponseLoss\":true,\"cancelEdit\":true,\"logoutResponseLoss\":true,\"deliveredResetToken\":true,\"invalidResetToken\":true,\"invalidVerification\":true,\"realResend\":true}")

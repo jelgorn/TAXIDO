@@ -129,21 +129,27 @@ test("registration/verification/reset contracts preserve exact payloads and stat
         path: p,
         body: init?.body ? JSON.parse(String(init.body)) : null,
       });
-      return ["/register", "/resend", "/request"].some((s) => p.endsWith(s))
+      if (p.endsWith("/auth/registration")) return json({ registrationToken: "r".repeat(43), expiresAt: "2099-01-01T00:00:00Z" }, 202);
+      if (p.endsWith("/verify")) return json({ completionToken: "c".repeat(43), expiresAt: "2099-01-01T00:00:00Z" });
+      if (p.endsWith("/me")) return json(me);
+      return ["/resend", "/request"].some((s) => p.endsWith(s))
         ? json({ message: "accepted" }, 202)
         : new Response(null, { status: 204 });
     },
   });
-  await client.register("a@b.test", "ValidPassword123!");
-  await client.verifyEmail("a@b.test", "123456");
-  await client.resendVerification("a@b.test");
+  const registration = await client.startRegistration("a@b.test");
+  await client.resendCode(registration);
+  const completionToken = await client.verifyEmail(registration, "123456");
+  await client.login("a@b.test", "ValidPassword123!", undefined, { registrationToken: registration.registrationToken, completionToken });
   await client.requestPasswordReset("a@b.test");
   await client.confirmPasswordReset("a".repeat(43), "ValidPassword123!");
-  assert.deepEqual(calls[0].body, {
-    email: "a@b.test",
-    password: "ValidPassword123!",
-  });
-  assert.deepEqual(calls[1].body, { email: "a@b.test", code: "123456" });
+  const registrationToken = "r".repeat(43);
+  assert.deepEqual(calls.filter((call) => call.path.includes("/registration")), [
+    { path: "/api/v1/auth/registration", body: { email: "a@b.test" } },
+    { path: "/api/v1/auth/registration/resend", body: { registrationToken, email: "a@b.test" } },
+    { path: "/api/v1/auth/registration/verify", body: { registrationToken, email: "a@b.test", code: "123456" } },
+    { path: "/api/v1/web/auth/registration/complete", body: { registrationToken, completionToken: "c".repeat(43), email: "a@b.test", password: "ValidPassword123!" } },
+  ]);
   await assert.rejects(
     () => client.confirmPasswordReset("invalid", "ValidPassword123!"),
     ApiError,

@@ -7,10 +7,6 @@ import eu.taxido.backend.drivers.application.DriverUploadImage;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Size;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -24,13 +20,6 @@ class DriverRegistrationController {
     private static final Semaphore UPLOADS = new Semaphore(8);
     private final DriverRegistration registrations;
     DriverRegistrationController(DriverRegistration registrations) { this.registrations = registrations; }
-
-    @PostMapping(value = "/account", consumes = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<Void> account(@Valid @RequestBody AccountRequest request, HttpServletRequest http) {
-        registrations.createAccount(request.email(), request.password(), request.firstName(), request.lastName(),
-                request.phone(), http.getRemoteAddr());
-        return ResponseEntity.accepted().build();
-    }
 
     @GetMapping
     ResponseEntity<DriverRegistration.View> view() { return ok(registrations.view()); }
@@ -70,11 +59,6 @@ class DriverRegistrationController {
 
     private static <T> ResponseEntity<T> ok(T body) { return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body); }
 
-    record AccountRequest(@NotBlank @Email @Size(max = 254) @Pattern(regexp = "[\\x21-\\x7E]+") String email,
-                          @NotBlank @Size(min = 12, max = 128) String password,
-                          String firstName, String lastName, String phone, @AssertTrue boolean acceptedTerms) {
-        @Override public String toString() { return "AccountRequest[redacted]"; }
-    }
     record PersonalRequest(String firstName, String lastName, String phone, @AssertTrue boolean acceptedTerms) {
         @Override public String toString() { return "PersonalRequest[redacted]"; }
     }

@@ -16,8 +16,8 @@ export const abortReasons: Record<string, string> = { DRIVER_UNAVAILABLE: "Vodi�
 export const paymentFilters: Record<string, string> = { UNRESOLVED: "Nevyriešené", AUTHORIZED: "Autorizácia", CAPTURED: "Capture",
   VOIDED: "Uvoľnenie", REFUNDED: "Refund", REVIEW: "REVIEW", UNKNOWN: "Neznámy výsledok",
   LOST: "Zrušené rezervácie", CAPTURE_FAILED: "Neúspešné stiahnutie", RECOVERY: "Nedokončená obnova", UNPAID: "Dokončené bez platby", ALL: "Všetky" };
-export const errors: Record<string, string> = { AUTHENTICATION_REQUIRED: "Prihláste sa znova.", ACCESS_DENIED: "Účet nemá oprávnenie administrátora.",
-  RATE_LIMITED: "Priveľa požiadaviek. Skúste to o minútu.", EVIDENCE_REQUIRED: "Jazdu možno ukončiť až po zaznamenaní incidentu.",
+export const errors: Record<string, string> = { UNAUTHENTICATED: "Prihláste sa znova.", FORBIDDEN: "Účet nemá oprávnenie administrátora.",
+  EVIDENCE_REQUIRED: "Jazdu možno ukončiť až po zaznamenaní incidentu.",
   INCIDENT_STATE_CONFLICT: "Incident sa medzitým zmenil.", OPERATION_CONFLICT: "Jazda sa medzitým zmenila. Načítajte ju znova.",
   BOOKING_STATE_CONFLICT: "Stav jazdy sa medzitým zmenil.", INCIDENT_SETTLEMENT_UNAVAILABLE: "Finančné vyrovnanie tejto jazdy zatiaľ nie je podporené.",
   NETWORK_UNAVAILABLE: "Server nie je dostupný.",

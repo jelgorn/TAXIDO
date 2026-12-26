@@ -22,11 +22,12 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import eu.taxido.mobile.feature.registration.rateLimitedText
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
 
-/** DRIVER-RECOVERY-02: an outage never signs the driver out; a possibly consumed token is never replayed. */
+/** DRIVER-RECOVERY-02: an outage never signs the driver out; a possibly consumed token is repeated only with its secret. */
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class AuthRecoveryTest {
     private val driver = Identity(UUID.randomUUID(), "driver@example.test", setOf(Role.DRIVER))
@@ -43,10 +44,12 @@ class AuthRecoveryTest {
         var requestUnauthorized = false
         var me = driver
         val sent = mutableListOf<String>()
+        val attempts = mutableListOf<String>()
         private fun tokens() = (++issued).let { Tokens("a".repeat(40) + it.toString().padStart(3, '0'), Instant.now().plusSeconds(900),
             "r".repeat(40) + it.toString().padStart(3, '0'), Instant.now().plusSeconds(86_400)) }
         override suspend fun login(email: String, password: String, epoch: Long) = tokens()
-        override suspend fun refresh(token: String, epoch: Long): Tokens {
+        override suspend fun refresh(token: String, attempt: String, epoch: Long): Tokens {
+            attempts += attempt
             refreshFailure?.let { if (!it.unsent) sent += token; throw it }
             sent += token
             return tokens()
@@ -98,16 +101,23 @@ class AuthRecoveryTest {
         assertEquals(epoch, auth.state.value.epoch)
     }
 
-    @Test fun aLostRefreshReplyAsksToSignInAndNeverReplaysTheToken() = runTest {
-        val api = Api(); val store = Store(); val auth = signedIn(api, store)
-        api.requestUnauthorized = true; api.refreshFailure = AuthException(Failure.NETWORK)
-        try { auth.request("GET", "/api/v1/drivers/me"); fail() } catch (_: AuthException) { }
-        assertEquals(SessionStatus.SESSION_EXPIRED, auth.state.value.status)
-        // The consumed token stays marked; a later start discards it without sending it.
-        assertEquals(Recovery.ROTATING, store.value?.recovery)
-        api.refreshFailure = null
-        auth.retryInterrupted()
-        assertEquals(1, api.sent.size)
+    @Test fun aLostRefreshReplyKeepsTheSessionAndRepeatsWithTheSameSecret() = runTest {
+        for (failure in listOf(Failure.NETWORK, Failure.UNAVAILABLE, Failure.RATE_LIMITED)) {
+            val api = Api(); val store = Store(); val auth = signedIn(api, store)
+            val epoch = auth.state.value.epoch
+            api.requestUnauthorized = true; api.refreshFailure = AuthException(failure)
+            try { auth.request("GET", "/api/v1/drivers/me"); fail() } catch (_: AuthException) { }
+            assertEquals(SessionStatus.REFRESHING, auth.state.value.status)
+            assertEquals(Recovery.ROTATING, store.value?.recovery)
+            auth.retryInterrupted()
+            assertEquals(SessionStatus.REFRESHING, auth.state.value.status)
+            api.refreshFailure = null
+            auth.retryInterrupted()
+            assertEquals(SessionStatus.AUTHENTICATED, auth.state.value.status)
+            assertEquals(epoch, auth.state.value.epoch)
+            assertEquals(3, api.sent.size); assertEquals(1, api.sent.toSet().size); assertEquals(1, api.attempts.toSet().size)
+            assertEquals(Recovery.READY, store.value?.recovery); assertNull(store.value?.attempt)
+        }
     }
 
     @Test fun profileFailureAfterRotationKeepsTheNewToken() = runTest {
@@ -122,13 +132,28 @@ class AuthRecoveryTest {
         assertEquals(api.sent.size, api.sent.toSet().size)
     }
 
-    @Test fun processDeathDuringRotationRequiresSigningIn() = runTest {
+    @Test fun processDeathDuringRotationRepeatsItButOnlyWithItsSecret() = runTest {
         val api = Api(); val store = Store(); signedIn(api, store)
-        store.value = store.value!!.withRecovery(Recovery.ROTATING)
-        val auth = restarted(api, store, currentCoroutineContext()[ContinuationInterceptor] as CoroutineDispatcher)
+        val dispatcher = currentCoroutineContext()[ContinuationInterceptor] as CoroutineDispatcher
+        store.value = store.value!!.withAttempt().withRecovery(Recovery.ROTATING)
+        val secret = store.value!!.attempt
+        val auth = restarted(api, store, dispatcher)
         auth.bootstrap()
-        assertEquals(SessionStatus.SESSION_EXPIRED, auth.state.value.status)
-        assertTrue(api.sent.isEmpty())
+        assertEquals(SessionStatus.AUTHENTICATED, auth.state.value.status)
+        assertEquals(listOf(secret), api.attempts)
+        // A record written by an older version has no secret, so its token may already be used.
+        store.value = store.value!!.refused()
+        val older = restarted(api, store, dispatcher); older.bootstrap()
+        assertEquals(SessionStatus.SESSION_EXPIRED, older.state.value.status)
+        assertEquals(1, api.sent.size)
+    }
+
+    @Test fun signInErrorsNameTheWait() {
+        val text = ::rateLimitedText
+        assertEquals("Príliš veľa pokusov. Skúste to znova o 1 minútu.", text(20_000))
+        assertEquals("Príliš veľa pokusov. Skúste to znova o 2 minúty.", text(61_000))
+        assertEquals("Príliš veľa pokusov. Skúste to znova o 15 minút.", text(900_000))
+        assertEquals("Príliš veľa pokusov. Skúste to neskôr.", text(0))
     }
 
     @Test fun concurrentRequestsRotateOnce() = runTest {

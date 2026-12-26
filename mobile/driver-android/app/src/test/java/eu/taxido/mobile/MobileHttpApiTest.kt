@@ -38,13 +38,34 @@ class MobileHttpApiTest {
         }
     }
 
+    @Test fun deviceAndRotationSecretsGoOnlyToTheirOwnEndpoints() = runBlocking {
+        val device = object : eu.taxido.mobile.core.security.DeviceTokenStore {
+            var value: String? = null
+            override fun load() = value
+            override fun save(value: String) { this.value = value }
+        }
+        MockWebServer().use { server ->
+            server.start(); val api = MobileHttpApi(server.url("/").toString(), true, device = device)
+            repeat(2) {
+                server.enqueue(json(tokens()).newBuilder().addHeader("X-Device-Token", "d".repeat(43)).build())
+                api.login("test@example.test", "synthetic-password", 1)
+            }
+            server.enqueue(json(tokens())); api.refresh(refresh, "s".repeat(43), 1)
+            server.enqueue(json(me)); api.me(access, 1)
+            val first = server.takeRequest(); val second = server.takeRequest(); val rotate = server.takeRequest(); val identity = server.takeRequest()
+            assertNull(first.headers["X-Device-Token"]); assertEquals("d".repeat(43), second.headers["X-Device-Token"])
+            assertEquals("s".repeat(43), rotate.headers["X-Refresh-Attempt"]); assertNull(rotate.headers["X-Device-Token"])
+            assertNull(identity.headers["X-Device-Token"]); assertNull(identity.headers["X-Refresh-Attempt"])
+        }
+    }
+
     @Test fun exactMobileTransportNeverMixesCredentialsCookiesOrCsrf() = runBlocking {
         MockWebServer().use { server ->
             server.start(); val api = MobileHttpApi(server.url("/").toString(), true)
             server.enqueue(json(tokens()).newBuilder().addHeader("Set-Cookie", "session=must-not-return; Path=/").build())
             api.login("test@example.test", "synthetic-password", 1)
             server.enqueue(json(me)); api.me(access, 1)
-            server.enqueue(json(tokens())); api.refresh(refresh, 1)
+            server.enqueue(json(tokens())); api.refresh(refresh, "s".repeat(43), 1)
             server.enqueue(MockResponse(code = 204)); api.logout(refresh, 1)
             val login = server.takeRequest(); val identity = server.takeRequest(); val rotate = server.takeRequest(); val logout = server.takeRequest()
             assertEquals("/api/v1/auth/login", login.url.encodedPath)
@@ -166,7 +187,7 @@ class MobileHttpApiTest {
         MockWebServer().use { server ->
             server.start(); val api = MobileHttpApi(server.url("/").toString(), true)
             server.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build())
-            expect(Failure.NETWORK) { api.refresh(refresh, 1) }
+            expect(Failure.NETWORK) { api.refresh(refresh, "s".repeat(43), 1) }
             assertEquals(1, server.requestCount)
         }
     }
@@ -174,7 +195,7 @@ class MobileHttpApiTest {
         MockWebServer().use { server ->
             server.start(); val api = MobileHttpApi(server.url("/").toString(), true, requestTimeoutMillis = 1_000)
             server.enqueue(json(tokens()).newBuilder().headersDelay(30, TimeUnit.SECONDS).build())
-            expect(Failure.NETWORK) { api.refresh(refresh, 1) }
+            expect(Failure.NETWORK) { api.refresh(refresh, "s".repeat(43), 1) }
             assertEquals(1, server.requestCount)
         }
     }
@@ -183,7 +204,7 @@ class MobileHttpApiTest {
             server.start(); val api = MobileHttpApi(server.url("/").toString(), true)
             server.enqueue(json("{}", 503).newBuilder().addHeader("Retry-After", "0").build())
             server.enqueue(json(tokens()))
-            expect(Failure.UNAVAILABLE) { api.refresh(refresh, 1) }
+            expect(Failure.UNAVAILABLE) { api.refresh(refresh, "s".repeat(43), 1) }
             assertEquals(1, server.requestCount)
         }
     }

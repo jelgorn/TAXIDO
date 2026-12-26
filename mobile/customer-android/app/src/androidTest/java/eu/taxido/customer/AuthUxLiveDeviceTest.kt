@@ -90,7 +90,7 @@ class AuthUxLiveDeviceTest {
         input("Nové heslo",replacement); input("Potvrďte nové heslo",replacement); click("Zmeniť heslo")
         waitFor("Heslo je zmenené"); privacy.stage="session-revocation-and-new-login"
         try { api.me(old.access,0); fail("Old access survived reset") } catch(error:AuthException) { assertEquals(Failure.UNAUTHORIZED,error.failure) }
-        try { api.refresh(old.refresh,0); fail("Old refresh survived reset") } catch(error:AuthException) { assertEquals(Failure.UNAUTHORIZED,error.failure) }
+        try { api.refresh(old.refresh,"s".repeat(43),0); fail("Old refresh survived reset") } catch(error:AuthException) { assertEquals(Failure.UNAUTHORIZED,error.failure) }
         try { api.login(config.getString("email"),config.getString("password"),0); fail("Old password survived reset") } catch(error:AuthException) { assertEquals(Failure.UNAUTHORIZED,error.failure) }
         val fresh=api.login(config.getString("email"),replacement,0); api.logout(fresh.refresh,0)
         click("Prihlásiť sa"); waitFor("Prihlásenie")

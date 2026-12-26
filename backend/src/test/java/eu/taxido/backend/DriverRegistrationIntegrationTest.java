@@ -111,7 +111,7 @@ class DriverRegistrationIntegrationTest {
     @BeforeEach void clean() {
         migration=new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD));
         migration.execute("TRUNCATE taxido.identity_account CASCADE");
-        migration.execute("TRUNCATE taxido.identity_rate_limit");
+        migration.execute("TRUNCATE taxido.identity_rate_limit,taxido.identity_registration");
         doReturn("123456").when(codes).generate();
         doReturn(new jakarta.mail.internet.MimeMessage((jakarta.mail.Session)null)).when(mail).createMimeMessage();
     }
@@ -121,19 +121,10 @@ class DriverRegistrationIntegrationTest {
     }
 
     @Test void newDriverRegistersResumesAndCompletesWithoutGainingAnyRightToDrive() throws Exception {
-        var account=Map.of("email","new.driver@example.test","password",PASSWORD,"firstName","Test",
-                "lastName","Vodič","phone","00421 900 000 000","acceptedTerms",true);
-        assertThat(json("POST",BASE+"/account",account,null).statusCode()).isEqualTo(202);
-        // Unverified: no session, and the app can tell it has to resume verification.
-        assertThat(json("POST","/api/v1/auth/login",Map.of("email","new.driver@example.test","password",PASSWORD,
-                "resumeVerification",true),null).statusCode()).isEqualTo(403);
-        assertThat(dispatcher.deliverNext()).isTrue();
-        assertThat(json("POST","/api/v1/auth/verify-email",Map.of("email","new.driver@example.test","code","123456"),null)
-                .statusCode()).isEqualTo(204);
-        // The same request for a taken address answers the same and changes nothing.
-        var other=new java.util.HashMap<String,Object>(account);other.put("firstName","Intruder");
-        assertThat(json("POST",BASE+"/account",other,null).statusCode()).isEqualTo(202);
-        String token=login("new.driver@example.test");
+        String token=verified("new.driver@example.test");
+        // The account is an ordinary one until its owner fills in the driver profile while signed in.
+        assertThat(json("PUT",BASE+"/personal",Map.of("firstName","Test","lastName","Vodič","phone","00421 900 000 000",
+                "acceptedTerms",true),token).statusCode()).isEqualTo(200);
         var draft=body(send("GET",BASE,null,null,token));
         assertThat(draft.get("firstName").asString()).isEqualTo("Test");
         assertThat(draft.get("phone").asString()).isEqualTo("+421900000000");
@@ -345,10 +336,14 @@ class DriverRegistrationIntegrationTest {
     }
 
     private String verified(String email) throws Exception {
-        assertThat(json("POST","/api/v1/auth/register",Map.of("email",email,"password",PASSWORD),null).statusCode()).isEqualTo(202);
+        String registration=body(json("POST","/api/v1/auth/registration",Map.of("email",email),null)).get("registrationToken").asString();
         assertThat(dispatcher.deliverNext()).isTrue();
-        assertThat(json("POST","/api/v1/auth/verify-email",Map.of("email",email,"code","123456"),null).statusCode()).isEqualTo(204);
-        return login(email);
+        String completion=body(json("POST","/api/v1/auth/registration/verify",Map.of("registrationToken",registration,
+                "email",email,"code","123456"),null)).get("completionToken").asString();
+        var completed=json("POST","/api/v1/auth/registration/complete",Map.of("registrationToken",registration,
+                "completionToken",completion,"email",email,"password",PASSWORD),null);
+        assertThat(completed.statusCode()).isEqualTo(200);
+        return body(completed).get("accessToken").asString();
     }
     private String login(String email) throws Exception {
         var response=json("POST","/api/v1/auth/login",Map.of("email",email,"password",PASSWORD),null);

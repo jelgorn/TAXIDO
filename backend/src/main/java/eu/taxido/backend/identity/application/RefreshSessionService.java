@@ -1,5 +1,6 @@
 package eu.taxido.backend.identity.application;
 
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -10,6 +11,8 @@ import eu.taxido.backend.identity.domain.SessionTransport;
 import eu.taxido.backend.identity.infrastructure.TokenSecrets;
 import eu.taxido.backend.identity.repository.IdentityRepository;
 import eu.taxido.backend.identity.repository.RefreshSessionRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -18,6 +21,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class RefreshSessionService {
 
+    private static final Logger log = LoggerFactory.getLogger(RefreshSessionService.class);
     private final RefreshSessionRepository refresh;
     private final IdentityRepository identities;
     private final TokenSecrets tokens;
@@ -50,6 +54,16 @@ public class RefreshSessionService {
     }
 
     public SessionResult rotate(String token, SessionTransport transport) {
+        return rotate(token, transport, null);
+    }
+
+    /**
+     * @param attempt a secret the client made up and stored before sending this one-use token. When the response is
+     *     lost, the same token with the same secret replaces the undelivered successor. A used token without it, or
+     *     after its successor was used, is still a replay and ends the whole session.
+     */
+    public SessionResult rotate(String token, SessionTransport transport, String attempt) {
+        byte[] attemptHash = attempt == null || !attempt.matches("[A-Za-z0-9_-]{43}") ? null : tokens.hash("attempt:" + attempt);
         var result = transactions.execute(status -> {
             var found = refresh.credential(tokens.hash(token));
             if (found.isEmpty()) return null;
@@ -62,18 +76,22 @@ public class RefreshSessionService {
             if (family.get().revoked()) return null;
             // Re-read after the account lock: another refresh may have consumed this verifier.
             var current = refresh.credential(tokens.hash(token)).orElseThrow();
-            if (!active || current.consumed() || !family.get().expiresAt().isAfter(now)) {
+            boolean lostResponse = current.consumed() && attemptHash != null && current.attempt() != null
+                    && MessageDigest.isEqual(current.attempt(), attemptHash) && current.unusedSuccessor() != null;
+            if (!active || current.consumed() && !lostResponse || !family.get().expiresAt().isAfter(now)) {
+                if (current.consumed()) log.warn("Security event REFRESH_REUSED account={} family={}", first.accountId(), first.familyId());
                 refresh.revoke(first.familyId(), now);
                 return null; // Commit replay revocation before returning the generic 401.
             }
             if (!current.expiresAt().isAfter(now)) return null;
-            refresh.consume(current.id(), now);
+            refresh.consume(lostResponse ? current.unusedSuccessor() : current.id(), now);
             refresh.revokeAccess(first.familyId(), now);
             UUID session = UUID.randomUUID();
             String access = tokens.generate();
             Instant accessExpiry = now.plus(Duration.ofMinutes(15));
             identities.insertSession(session, first.accountId(), first.familyId(), tokens.hash(access), now, accessExpiry);
             var next = issue(first.familyId(), now, family.get().expiresAt());
+            refresh.succeed(current.id(), next.id(), attemptHash);
             return new SessionResult(access, accessExpiry, next.token(), next.expiresAt());
         });
         if (result == null) throw invalidRefresh();
@@ -117,15 +135,15 @@ public class RefreshSessionService {
     private RefreshResult issue(UUID family, Instant now, Instant absoluteExpiry) {
         Instant expiry = now.plus(tokenTtl).isBefore(absoluteExpiry) ? now.plus(tokenTtl) : absoluteExpiry;
         String token = tokens.generate();
-        refresh.insertCredential(family, tokens.hash(token), now, expiry);
-        return new RefreshResult(family, token, expiry);
+        UUID id = refresh.insertCredential(family, tokens.hash(token), now, expiry);
+        return new RefreshResult(id, family, token, expiry);
     }
 
     private IdentityException invalidRefresh() {
         return new IdentityException(HttpStatus.UNAUTHORIZED, "INVALID_REFRESH", "Unable to refresh this session.");
     }
 
-    public record RefreshResult(UUID familyId, String token, Instant expiresAt) {
+    public record RefreshResult(UUID id, UUID familyId, String token, Instant expiresAt) {
         @Override public String toString() { return "RefreshResult[expiresAt=" + expiresAt + "]"; }
     }
     public record SessionResult(String token, Instant expiresAt, String refreshToken, Instant refreshExpiresAt) {

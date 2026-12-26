@@ -21,7 +21,8 @@ import okio.BufferedSink
 import kotlinx.serialization.json.jsonObject
 
 /** The only HTTP adapter. No cookies/authenticator/logging; unsafe request bodies cannot repeat. */
-class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutMillis: Long = 25_000) : AuthApi, AccountApi, eu.taxido.customer.feature.rideoptions.RideOptionsTransport {
+class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutMillis: Long = 25_000,
+    private val device: eu.taxido.customer.core.security.DeviceTokenStore? = null) : AuthApi, AccountApi, eu.taxido.customer.feature.rideoptions.RideOptionsTransport {
     private val epochGuard = Any()
     private var minimumEpoch = Long.MIN_VALUE
     private val base = baseUrl.toHttpUrl().also {
@@ -50,12 +51,12 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
         .writeTimeout(15, TimeUnit.SECONDS).callTimeout(requestTimeoutMillis, TimeUnit.MILLISECONDS).build()
 
     override suspend fun login(email: String, password: String, epoch: Long) = AuthJson.tokens(
-        send("POST", "/api/v1/auth/login", AuthJson.body("email" to email, "password" to password).dropLast(1) + ",\"resumeVerification\":true}", null, epoch, setOf(200)))
-    override suspend fun correctEmail(email: String, password: String, newEmail: String, epoch: Long) {
-        accepted(send("POST", "/api/v1/auth/verification/change-email", AuthJson.body("email" to email, "password" to password, "newEmail" to newEmail), null, epoch, setOf(202)))
-    }
-    override suspend fun refresh(token: String, epoch: Long) = AuthJson.tokens(
-        send("POST", "/api/v1/auth/refresh", AuthJson.body("refreshToken" to token), null, epoch, setOf(200)))
+        send("POST", "/api/v1/auth/login", AuthJson.body("email" to email, "password" to password), null, epoch, setOf(200)))
+    override suspend fun completeRegistration(token: String, completionToken: String, email: String, password: String, epoch: Long) = AuthJson.tokens(
+        send("POST", "/api/v1/auth/registration/complete", AuthJson.body("registrationToken" to token, "completionToken" to completionToken,
+            "email" to email, "password" to password), null, epoch, setOf(200)))
+    override suspend fun refresh(token: String, attempt: String, epoch: Long) = AuthJson.tokens(
+        exchange("POST", "/api/v1/auth/refresh", AuthJson.body("refreshToken" to token), null, epoch, attempt = attempt) { read(it, setOf(200)) })
     override suspend fun me(access: String, epoch: Long) = AuthJson.identity(send("GET", "/api/v1/auth/me", null, access, epoch, setOf(200)))
     // Always the refresh-only logout form, including when the access token has expired.
     override suspend fun logout(refresh: String, epoch: Long) {
@@ -70,14 +71,17 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
     /** Public, credential-free estimate call: no Authorization header and no cookies (CookieJar.NO_COOKIES). One call = four estimates. */
     override suspend fun rideOptions(body: String): String =
         send("POST", "/api/v1/public/ride-options", body, null, Long.MAX_VALUE, setOf(200))
-    override suspend fun register(email: String, password: String, epoch: Long) {
-        accepted(send("POST", "/api/v1/auth/register", AuthJson.body("email" to email, "password" to password), null, epoch, setOf(202)))
-    }
-    override suspend fun verify(email: String, code: String, epoch: Long) {
-        send("POST", "/api/v1/auth/verify-email", AuthJson.body("email" to email, "code" to code), null, epoch, setOf(204))
-    }
-    override suspend fun resend(email: String, epoch: Long) {
-        accepted(send("POST", "/api/v1/auth/verification/resend", AuthJson.body("email" to email), null, epoch, setOf(202)))
+    override suspend fun startRegistration(email: String, epoch: Long) =
+        AuthJson.grant(send("POST", "/api/v1/auth/registration", AuthJson.body("email" to email), null, epoch, setOf(202)), "registrationToken")
+            .let { (token, expiresAt) -> StartedRegistration(token, expiresAt) }
+    override suspend fun verify(token: String, email: String, code: String, epoch: Long) =
+        AuthJson.grant(send("POST", "/api/v1/auth/registration/verify", AuthJson.body("registrationToken" to token, "email" to email, "code" to code),
+            null, epoch, setOf(200)), "completionToken").first
+    override suspend fun resend(token: String, email: String, epoch: Long) {
+        exchange("POST", "/api/v1/auth/registration/resend", AuthJson.body("registrationToken" to token, "email" to email), null, epoch) {
+            // An accepted request carries no data the app needs.
+            if (!it.isSuccessful) read(it, setOf(202)) else if (it.code != 202) throw AuthException(Failure.PROTOCOL)
+        }
     }
     override suspend fun requestReset(email: String, epoch: Long) {
         accepted(send("POST", "/api/v1/auth/password-reset/request", AuthJson.body("email" to email), null, epoch, setOf(202)))
@@ -189,7 +193,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
 
     private suspend fun <T> exchange(method: String, path: String, body: String?, access: String?, epoch: Long,
         bookingKey: String? = null, list: BookingRequest.List? = null, accept: String = "application/json",
-        eventCursor: String? = null, trackingBooking: java.util.UUID? = null, decode: (Response) -> T): T {
+        eventCursor: String? = null, trackingBooking: java.util.UUID? = null, attempt: String? = null, decode: (Response) -> T): T {
         val url = base.newBuilder().encodedPath(path).apply {
             trackingBooking?.let { addQueryParameter("trackingBooking", it.toString()) }
             list?.let { addQueryParameter("scope", it.scope.name); addQueryParameter("limit", "20"); it.cursor?.let { cursor -> addQueryParameter("cursor", cursor) } }
@@ -201,6 +205,9 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
         val streaming = accept == "text/event-stream"
         if (eventCursor != null) request.header(if (streaming) "Last-Event-ID" else "X-Realtime-Cursor", eventCursor)
         if (bookingKey != null) request.header("Idempotency-Key", bookingKey)
+        if (attempt != null) request.header("X-Refresh-Attempt", attempt)
+        val identifiesDevice = path in DEVICE_PATHS
+        if (identifiesDevice) withContext(Dispatchers.IO) { device?.load() }?.let { request.header(DEVICE_HEADER, it) }
         val requestBody = if (method == "GET") null else {
             val delegate = (body ?: "").toRequestBody("application/json".toMediaType())
             object : RequestBody() {
@@ -230,7 +237,9 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
                         response.use {
                             if (!continuation.isActive) return
                             if (isStale()) throw AuthException(Failure.STALE)
-                            Result.success(decode(it))
+                            Result.success(decode(it).also { _ ->
+                                if (identifiesDevice) it.header(DEVICE_HEADER)?.let { token -> device?.save(token) }
+                            })
                         }
                     } catch (error: Exception) {
                         Result.failure(if (error is AuthException) error else AuthException(Failure.NETWORK))
@@ -255,6 +264,10 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
     }
 
     private class Sent { @Volatile var started = false }
+    private companion object {
+        const val DEVICE_HEADER = "X-Device-Token"
+        val DEVICE_PATHS = setOf("/api/v1/auth/login", "/api/v1/auth/registration/complete", "/api/v1/auth/password-reset/confirm")
+    }
 
     private fun read(response: Response, expected: Set<Int>, limit: Long = 64L * 1024): String {
         if (!response.isSuccessful) {
@@ -264,7 +277,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
                 if (response.body.contentLength() > 65536 || source.request(65537)) null
                 else kotlinx.serialization.json.Json.parseToJsonElement(source.readUtf8()).jsonObject["code"]
                     ?.let { it as? kotlinx.serialization.json.JsonPrimitive }?.takeIf { it.isString && it.content in setOf(
-                        "EMAIL_VERIFICATION_REQUIRED", "INVALID_VERIFICATION", "INVALID_RESET", "INVALID_EMAIL_CORRECTION",
+                        "INVALID_VERIFICATION", "INVALID_REGISTRATION", "EMAIL_ALREADY_REGISTERED", "INVALID_RESET",
                         "CUSTOMER_NOT_FOUND", "INVALID_REQUEST", "ROUTE_NOT_FOUND", "ROUTE_POINT_SOURCE_UNSUPPORTED",
                         "ROUTING_TIMEOUT", "ROUTING_UPSTREAM_LIMITED", "ROUTING_RATE_LIMITED", "ROUTING_BUSY",
                         "ROUTING_UNAVAILABLE", "ROUTING_INVALID", "ROUTING_UPSTREAM_ERROR", "TARIFF_UNAVAILABLE",

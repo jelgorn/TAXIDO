@@ -66,3 +66,6 @@ class AndroidAtomicBlob(fileProvider: () -> File) : AtomicBlob {
 
 fun androidSessionStore(context: Context): SessionStore = EncryptedSessionStore(
     AndroidAtomicBlob { File(context.noBackupFilesDir, "customer-refresh.v1") }, AndroidSecretKeyProvider())
+
+fun androidDeviceTokenStore(context: Context): DeviceTokenStore = BlobDeviceTokenStore(
+    AndroidAtomicBlob { File(context.noBackupFilesDir, "customer-device.v1") })

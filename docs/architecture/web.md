@@ -112,7 +112,7 @@ Nasleduje funkčná mapa, nie úplný katalóg komponentov.
 | /pre-vodicov, /pomoc, /pravne/* | Driver/Help/Legal screens, marketing a informačný obsah. /pre-vodicov nie je Driver operačný workspace |
 | /jazda | RideScreen, RouteDraft a route tools; vyzdvihnutie/cieľ z overených bodov, samotný text nestačí |
 | /jazda/vyber | RideEstimates po prihlásení CUSTOMER a výber kategórie. Pri chýbajúcej trase editor; odhad nezmenenej trasy zostáva bez časovača. |
-| /prihlasenie, /registracia, /overenie-emailu | AuthScreen/[AuthPanel](../../web/src/components/design/AuthPanel.tsx); Spring login, register, verification/resend |
+| /prihlasenie, /registracia, /overenie-emailu | AuthScreen/[AuthPanel](../../web/src/components/design/AuthPanel.tsx); Spring login a [registrácia](backend.md#registration): e-mail → kód → heslo → prihlásenie. Rozpracovaný krok drží `sessionStorage` karty |
 | /obnova-hesla, /nove-heslo | Request/confirm reset cez Spring; token sa číta z URL do formulárového stavu, nie ako nová web session |
 | /ucet | [AccountScreen](../../web/src/features/screens/AccountScreen.tsx), customer profil cez customerApi; UI gate a backend ownership |
 | /jazda/potvrdenie | [ConfirmScreen](../../web/src/features/screens/ConfirmScreen.tsx), PendingRide → autorizovaný quote → explicitný súhlas → BookingCreation |
@@ -167,7 +167,9 @@ identifikátor obnovy zachytený pri začatí čítania s aktuálnym identifiká
 Po potvrdení refresh odpovede 204 uloží pod výhradným lockom náhodný identifikátor do jedného
 kľúča `localStorage`. Uloženie predchádza následnému CSRF a `/me`, ktoré overujú pripravenosť
 relácie a identitu. Novšia hodnota je podnet na serverové `/me`. Identifikátor neobsahuje účet
-ani credentials. Pri nejednoznačnej odpovedi refreshu sa signál nevytvorí. Bez použiteľného
+ani credentials. Pri nejednoznačnej odpovedi refreshu sa signál nevytvorí;
+tajomstvo rotácie `taxido.web-refresh-attempt.v1` ostane v `localStorage` a ďalší pokus ho pošle znova v `X-Refresh-Attempt`
+([pravidlá servera](backend.md#login-protection)). Samotné tajomstvo bez HttpOnly cookie nič neotvára. Bez použiteľného
 zdieľaného úložiska je spoločné zlučovanie dátových 401 medzi kartami obmedzené.
 Bez Web Locks platí lokálna serializácia, jeden retry GET a kontrola epochy v každej karte.
 BroadcastChannel oznamuje zmenu účtu a logout bez credentials. `ownedMutation` kontroluje

@@ -15,11 +15,14 @@ class AccountProfilePresentationTest {
     private class Accounts : AccountApi {
         val calls = mutableListOf<String>()
         var failure: Failure? = null
+        var code: String? = null
         var hold: CompletableDeferred<Unit>? = null
-        private suspend fun call(name: String) { synchronized(calls) { calls += name }; hold?.await(); failure?.let { throw AuthException(it) } }
-        override suspend fun register(email: String, password: String, epoch: Long) = call("register")
-        override suspend fun verify(email: String, code: String, epoch: Long) = call("verify")
-        override suspend fun resend(email: String, epoch: Long) = call("resend")
+        private suspend fun call(name: String) { synchronized(calls) { calls += name }; hold?.await(); failure?.let { throw AuthException(it, code) } }
+        override suspend fun startRegistration(email: String, epoch: Long): StartedRegistration {
+            call("start"); return StartedRegistration("s".repeat(43), java.time.Instant.now().plusSeconds(3600))
+        }
+        override suspend fun verify(token: String, email: String, code: String, epoch: Long): String { call("verify"); return "c".repeat(43) }
+        override suspend fun resend(token: String, email: String, epoch: Long) = call("resend")
         override suspend fun requestReset(email: String, epoch: Long) = call("request")
         override suspend fun confirmReset(token: String, password: String, epoch: Long) = call("confirm")
     }
@@ -51,13 +54,13 @@ class AccountProfilePresentationTest {
             assertTrue(page.title() != 0); assertTrue(page.action() != 0)
             if (page in setOf(AccountPage.LOGIN, AccountPage.REGISTER)) assertEquals(R.string.auth_empty, page.supporting())
             else assertTrue(page.supporting() != 0) // Code/reset instructions remain available.
-            assertEquals(if (page == AccountPage.LOGIN) null else if (page == AccountPage.CHANGE_EMAIL) AccountPage.VERIFY else AccountPage.LOGIN, AccountForm(page).previousPage())
+            assertEquals(if (page == AccountPage.LOGIN) null else AccountPage.LOGIN, AccountForm(page).previousPage())
             assertNull(AccountForm(page, busy = true).previousPage())
         }
     }
     @Test fun loginAndRegistrationMapDifferentPasswordRequirements() {
         val login = AccountForm(email = "a@example.test", password = "a")
-        assertTrue(login.inputErrors().isEmpty()); assertEquals(setOf("password"), login.copy(page = AccountPage.REGISTER).inputErrors().keys)
+        assertTrue(login.inputErrors().isEmpty()); assertEquals(setOf("password"), login.copy(page = AccountPage.FINISH).inputErrors().keys); assertTrue(login.copy(page = AccountPage.REGISTER, password = "").inputErrors().isEmpty())
         assertFalse(login.enabled(SessionState(busy = true))); assertFalse(login.copy(busy = true).enabled(SessionState()))
     }
     @Test fun pastedCodeIsValidatedAsOneWholeAsciiValue() = withModels { _, _, _, account, _ ->
@@ -68,11 +71,11 @@ class AccountProfilePresentationTest {
     }
     @Test fun validationAssociatesErrorsWithFieldsWithoutSubmitting() = withModels { _, _, calls, account, _ ->
         account.open(AccountPage.REGISTER); account.submit()
-        assertEquals(setOf("email", "password"), account.form.value.errors.keys)
+        assertEquals(setOf("email"), account.form.value.errors.keys)
         account.email("a@example.test"); assertFalse(account.form.value.errors.containsKey("email")); assertTrue(calls.calls.isEmpty())
     }
     @Test fun errorsShowOnlyForLeftFilledFieldsOrAfterSubmit() {
-        val typing = AccountForm(AccountPage.REGISTER, email = "a", password = "")
+        val typing = AccountForm(AccountPage.LOGIN, email = "a", password = "")
         assertTrue(typing.visibleErrors(emptySet()).isEmpty())
         assertEquals(setOf("email"), typing.visibleErrors(setOf("email", "password")).keys)
         assertEquals(setOf("password"), typing.copy(errors = mapOf("password" to R.string.auth_password_error)).visibleErrors(emptySet()).keys)
@@ -82,25 +85,72 @@ class AccountProfilePresentationTest {
         // A save marks every wrong field, including empty ones, as finished.
         assertEquals(profile.form.inputErrors(), profile.visibleErrors(profile.form.inputErrors().keys))
     }
-    @Test fun registrationIsGenericAndDoesNotLogin() = withModels { _, auth, calls, account, _ ->
-        account.open(AccountPage.REGISTER); account.email("a@example.test"); account.password("a".repeat(12)); account.confirmation("a".repeat(12)); account.submit()
+    private class Pending(@Volatile var value: PendingRegistration? = null) : PendingRegistrationStore {
+        override fun load() = value
+        override fun save(value: PendingRegistration?) { this.value = value }
+    }
+    private fun pending(completion: String? = null) = Pending(PendingRegistration("a@example.test", "s".repeat(43),
+        System.currentTimeMillis() + 3_600_000, 0, completion))
+    @Test fun registrationProvesTheEmailBeforeAskingForAPasswordAndSignsIn() = withModels { api, auth, calls, account, _ ->
+        account.open(AccountPage.REGISTER); account.email("a@example.test"); account.submit()
         until { !account.form.value.busy }; assertEquals(AccountPage.VERIFY, account.form.value.page)
-        assertEquals(R.string.auth_registration_sent, account.form.value.message); assertEquals("", account.form.value.password)
-        assertEquals(SessionStatus.ANONYMOUS, auth.state.value.status); assertEquals(listOf("register"), calls.calls)
+        account.code("012345"); account.submit()
+        until { !account.form.value.busy }; assertEquals(AccountPage.FINISH, account.form.value.page)
+        assertEquals(SessionStatus.ANONYMOUS, auth.state.value.status); assertEquals(listOf("start", "verify"), calls.calls)
+        account.submit(); assertEquals(setOf("password"), account.form.value.errors.keys); assertEquals(0, api.completions)
+        account.password("a".repeat(12)); account.submit(); assertEquals("", account.form.value.password)
+        until { !account.form.value.busy }; assertEquals(SessionStatus.AUTHENTICATED, auth.state.value.status)
+        assertEquals(1, api.completions); assertEquals(AccountForm(), account.form.value)
     }
-    @Test fun verificationReturnsToLoginOnlyAfterSuccess() = withModels { _, _, _, account, _ ->
-        account.open(AccountPage.VERIFY); account.email("a@example.test"); account.code("012345"); account.submit()
-        until { !account.form.value.busy }; assertEquals(AccountPage.VERIFIED, account.form.value.page)
-        assertEquals(R.string.auth_verified_description, account.form.value.message)
-        account.submit(); assertEquals(AccountPage.LOGIN, account.form.value.page)
+    @Test fun aRefusedPasswordStepReturnsToTheStepThatCanStillSucceed() = withModels { api, auth, calls, _, _ ->
+        for ((error, page) in listOf(AuthException(Failure.BAD_REQUEST, "INVALID_REGISTRATION") to AccountPage.VERIFY,
+            AuthException(Failure.CONFLICT, "EMAIL_ALREADY_REGISTERED") to AccountPage.LOGIN, AuthException(Failure.NETWORK) to AccountPage.FINISH)) {
+            val store = pending("c".repeat(43)); val account = AccountViewModel(auth, AccountRepository(calls), store)
+            assertEquals(AccountPage.FINISH, account.form.value.page)
+            api.completionFailure = error; account.password("a".repeat(12)); account.submit()
+            until { !account.form.value.busy }; assertEquals(page, account.form.value.page); assertEquals("a@example.test", account.form.value.email)
+            assertEquals(page == AccountPage.FINISH, store.value?.completionToken != null)
+            assertEquals(page == AccountPage.LOGIN, store.value == null)
+            assertEquals(SessionStatus.ANONYMOUS, auth.state.value.status)
+            account.viewModelScope.cancel()
+        }
     }
-    @Test fun resendIsExplicitSingleFlightAndServerRateLimitRemainsAuthoritative() = withModels { _, _, calls, account, _ ->
-        account.open(AccountPage.VERIFY); account.email("a@example.test"); runCurrent(); assertTrue(calls.calls.isEmpty())
+    @Test fun anExpiredRegistrationStartsAgainWithTheSameEmail() = withModels { _, auth, calls, _, _ ->
+        val store = pending(); val account = AccountViewModel(auth, AccountRepository(calls), store)
+        calls.failure = Failure.BAD_REQUEST; calls.code = "INVALID_REGISTRATION"
+        account.resend(); until { !account.form.value.busy }
+        assertEquals(AccountPage.REGISTER, account.form.value.page); assertEquals("a@example.test", account.form.value.email)
+        assertEquals(R.string.auth_registration_expired, account.form.value.message)
+        until { store.value == null }
+        account.viewModelScope.cancel()
+    }
+    @Test fun aStoredRegistrationIsEncryptedAndExpires() {
+        var bytes: ByteArray? = null
+        val blob = object : eu.taxido.customer.core.security.AtomicBlob {
+            override fun read() = bytes
+            override fun replace(value: ByteArray) { bytes = value }
+            override fun delete() { bytes = null }
+        }
+        val key = javax.crypto.spec.SecretKeySpec(ByteArray(32) { 1 }, "AES")
+        var now = 0L
+        val store = EncryptedPendingRegistrationStore(blob, object : eu.taxido.customer.core.security.SecretKeyProvider {
+            override fun get() = key
+            override fun delete() {}
+        }) { now }
+        val value = PendingRegistration("a@example.test", "s".repeat(43), 1000, 5, "c".repeat(43))
+        store.save(value); assertEquals(value, store.load())
+        assertFalse(bytes!!.toString(Charsets.ISO_8859_1).contains("example")); assertFalse(value.toString().contains("example"))
+        now = 1000; assertNull(store.load()); assertNull(bytes)
+    }
+    @Test fun resendIsExplicitSingleFlightAndServerRateLimitRemainsAuthoritative() = withModels { _, auth, calls, _, _ ->
+        val account = AccountViewModel(auth, AccountRepository(calls), pending())
+        runCurrent(); assertTrue(calls.calls.isEmpty())
         calls.hold = CompletableDeferred(); calls.failure = Failure.RATE_LIMITED
         account.resend(); account.resend(); account.submit(); account.open(AccountPage.LOGIN)
         until { calls.calls.isNotEmpty() }; assertEquals(AccountPage.VERIFY, account.form.value.page); assertTrue(account.form.value.busy)
         calls.hold!!.complete(Unit); until { !account.form.value.busy }
         assertEquals(listOf("resend"), calls.calls); assertEquals(Failure.RATE_LIMITED, account.form.value.failure)
+        account.viewModelScope.cancel()
     }
     @Test fun resetRequestIsGenericThenLinkConfirmClearsSecrets() = withModels { _, auth, calls, account, _ ->
         account.open(AccountPage.RESET_REQUEST); account.email("a@example.test"); account.submit(); until { !account.form.value.busy }
@@ -251,23 +301,22 @@ class AccountProfilePresentationTest {
         until { auth.state.value.status == SessionStatus.ANONYMOUS }
     }
 
-    @Test fun restartRestoresOnlyVerificationHintAndResendCooldown() = withModels { _, auth, calls, _, _ ->
-        val store = object : PendingVerificationStore {
-            var value: PendingVerification? = null
-            override fun load() = value
-            override fun save(value: PendingVerification?) { this.value = value }
-        }
+    @Test fun restartContinuesTheRegistrationAndKeepsTheResendCooldown() = withModels { _, auth, calls, _, _ ->
+        val store = Pending()
         val first = AccountViewModel(auth, AccountRepository(calls), store)
-        first.open(AccountPage.REGISTER); first.email("restore@example.test"); first.password("a".repeat(12)); first.submit()
+        first.open(AccountPage.REGISTER); first.email("restore@example.test"); first.submit()
         until { !first.form.value.busy }
         first.code("012345")
         val restored = AccountViewModel(auth, AccountRepository(calls), store)
         assertEquals(AccountPage.VERIFY, restored.form.value.page)
         assertEquals("restore@example.test", restored.form.value.email)
         assertEquals("", restored.form.value.code); assertEquals("", restored.form.value.password); assertEquals("", restored.form.value.token)
-        restored.resend(); runCurrent(); assertEquals(listOf("register"), calls.calls)
-        restored.code("012345"); restored.submit(); until { !restored.form.value.busy }; assertNull(store.value)
-        first.viewModelScope.cancel(); restored.viewModelScope.cancel()
+        restored.resend(); runCurrent(); assertEquals(listOf("start"), calls.calls)
+        restored.code("012345"); restored.submit(); until { !restored.form.value.busy }
+        val again = AccountViewModel(auth, AccountRepository(calls), store)
+        assertEquals(AccountPage.FINISH, again.form.value.page)
+        again.password("a".repeat(12)); again.submit(); until { !again.form.value.busy }; assertNull(store.value)
+        listOf(first, restored, again).forEach { it.viewModelScope.cancel() }
     }
 
     @Test fun incomingLinkCannotBeReplacedByAnOlderRequestCompletion() = withModels { _, _, calls, account, _ ->

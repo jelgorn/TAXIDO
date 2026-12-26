@@ -12,7 +12,6 @@ import eu.taxido.backend.drivers.repository.DriverCustomerProfileRepository;
 import eu.taxido.backend.drivers.repository.DriverRegistrationRepository;
 import eu.taxido.backend.drivers.repository.DriverRepository;
 import eu.taxido.backend.identity.application.IdentityAccountAccess;
-import eu.taxido.backend.identity.application.IdentityService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -44,26 +43,16 @@ public class DriverRegistration {
     private final DriverService driverService;
     private final DriverCustomerProfileRepository customerProfiles;
     private final DriverFileStore store;
-    private final IdentityService identity;
     private final IdentityAccountAccess accounts;
     private final TransactionTemplate transactions;
     private final Clock clock;
 
     public DriverRegistration(DriverRegistrationRepository registrations, DriverRepository drivers, DriverService driverService,
-                              DriverCustomerProfileRepository customerProfiles, DriverFileStore store, IdentityService identity,
+                              DriverCustomerProfileRepository customerProfiles, DriverFileStore store,
                               IdentityAccountAccess accounts, TransactionTemplate transactions, Clock clock) {
         this.registrations = registrations; this.drivers = drivers; this.driverService = driverService;
-        this.customerProfiles = customerProfiles; this.store = store; this.identity = identity;
+        this.customerProfiles = customerProfiles; this.store = store;
         this.accounts = accounts; this.transactions = transactions; this.clock = clock;
-    }
-
-    /** Same answer for a new and a taken address; an existing account is never changed here. */
-    public void createAccount(String email, String password, String firstName, String lastName, String phone, String address) {
-        String first = text(firstName, 50), last = text(lastName, 49), number = phone(phone);
-        identity.register(email, password, address).ifPresent(account -> transactions.executeWithoutResult(status -> {
-            registrations.lock(account, clock.instant());
-            registrations.personal(account, first, last, number, clock.instant());
-        }));
     }
 
     public View view() {

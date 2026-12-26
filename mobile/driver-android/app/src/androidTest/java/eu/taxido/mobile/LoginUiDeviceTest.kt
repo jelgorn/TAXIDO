@@ -20,10 +20,10 @@ import org.junit.Test
 class LoginUiDeviceTest {
     @Test fun incompleteRegistrationSendsNothing() {
         var requests=0;var posts=0
-        compose.setContent { TaxidoTheme { LoginScreen(SessionState(SessionStatus.ANONYMOUS), { _,_->requests++ }, post={ _,_->posts++ }) } }
+        compose.setContent { TaxidoTheme { LoginScreen(SessionState(SessionStatus.ANONYMOUS), { _,_->requests++ }, account=eu.taxido.mobile.feature.registration.RegistrationAccount(post={ _,_->posts++;"" })) } }
         compose.onNodeWithText("Zaregistrovať sa").performScrollTo().performClick()
-        compose.onNodeWithText("Vytvoriť účet").assertIsDisplayed().performClick()
-        compose.onNodeWithText("Zadajte meno.").assertExists()
+        compose.onNodeWithText("Poslať overovací kód").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Zadajte platný e-mail, napríklad vas@email.sk.").assertExists()
         assertEquals(0,posts);assertEquals(0,requests)
         compose.onNodeWithContentDescription("Späť").performScrollTo().performClick()
         compose.onNodeWithContentDescription("E-mail").assertExists()

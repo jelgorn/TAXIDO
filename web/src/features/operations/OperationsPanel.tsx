@@ -6,6 +6,7 @@ import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { FeedbackDialog } from "@/components/design/Feedback";
 import { ApiError, spring } from "@/lib/api/client";
 import { session } from "@/lib/api/session";
+import { rateLimitedText } from "@/lib/feedback";
 import { abortReasons, actionLabel, errors, holdDecision, holdReason, incidentKind, incidentStatus, paymentFilters, rideStatus } from "./labels";
 import styles from "./operations.module.css";
 
@@ -24,7 +25,7 @@ const remaining = (deadline: unknown, now = Date.now()) => {
   return !Number.isFinite(minutes) ? "—" : minutes < 0 ? "Lehota uplynula" : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 };
 const evidence = (row: Row) => `Nástup ${meters(row.pickupProximityMeters)} · cieľ ${meters(row.destinationProximityMeters)} · pohyb ${meters(row.movedMeters)}`;
-const message = (error: unknown) => error instanceof ApiError ? errors[error.code] ?? `Operácia zlyhala (${error.code}).` : "Operácia zlyhala.";
+const message = (error: unknown) => error instanceof ApiError ? error.status === 429 ? rateLimitedText(error.retryAfterMs) : errors[error.code] ?? `Operácia zlyhala (${error.code}).` : "Operácia zlyhala.";
 const payment = (row: Row) => row.reservationLostAt ? "Rezervácia zanikla u GoPay" : row.voidedAt ? "Uvoľnená" : Number(row.refundedCents) > 0 ? "Refundovaná" : row.capturedAt ? "Stiahnutá" : row.authorizedAt ? "Autorizovaná" : text(row.providerState);
 
 /** Reads through the same HttpOnly session as the rest of the web; one retry after the access token expired. */

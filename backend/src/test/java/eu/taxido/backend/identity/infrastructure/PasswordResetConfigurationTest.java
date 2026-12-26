@@ -3,6 +3,7 @@ package eu.taxido.backend.identity.infrastructure;
 import java.time.Clock;
 
 import eu.taxido.backend.identity.application.IdentityRateLimiter;
+import eu.taxido.backend.identity.application.PasswordAttempts;
 import eu.taxido.backend.identity.application.PasswordResetService;
 import eu.taxido.backend.identity.application.RefreshSessionService;
 import eu.taxido.backend.identity.repository.IdentityRepository;
@@ -26,6 +27,7 @@ class PasswordResetConfigurationTest {
             .withBean(IdentityRepository.class, () -> mock(IdentityRepository.class))
             .withBean(RefreshSessionService.class, () -> mock(RefreshSessionService.class))
             .withBean(IdentityRateLimiter.class, () -> mock(IdentityRateLimiter.class))
+            .withBean(PasswordAttempts.class, () -> mock(PasswordAttempts.class))
             .withBean(TokenSecrets.class, TokenSecrets::new)
             .withBean(PasswordResetLinks.class, () -> new PasswordResetLinks("https://sandbox.taxido.eu"))
             .withBean(PasswordEncoder.class, () -> mock(PasswordEncoder.class))

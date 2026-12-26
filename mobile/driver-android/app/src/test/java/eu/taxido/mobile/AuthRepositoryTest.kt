@@ -121,7 +121,7 @@ class AuthRepositoryTest {
         override suspend fun login(email: String, password: String, epoch: Long): Tokens {
             loginCalls++; onLogin?.invoke(); loginFailure?.let { throw AuthException(it) }; return issued
         }
-        override suspend fun refresh(token: String, epoch: Long): Tokens {
+        override suspend fun refresh(token: String, attempt: String, epoch: Long): Tokens {
             refreshes++; onRefresh?.invoke(); refreshFailure?.let { throw AuthException(it) }; issued = tokens(2); return issued
         }
         override suspend fun me(access: String, epoch: Long): Identity { meCalls++; onMe?.invoke(); return currentIdentity }
@@ -531,15 +531,15 @@ class AuthRepositoryTest {
         assertEquals(Recovery.READY, store.value!!.recovery)
         api.onMe = null; repo.verifyIdentity(epoch); assertEquals(identity, repo.state.value.identity)
     }
-    @Test fun shiftRead401UsesExistingRotationMarkerAndNeverReusesUncertainRefresh() = runTest {
+    @Test fun shiftRead401UsesExistingRotationMarkerAndWaitsAfterALostReply() = runTest {
         val api = Api(); val store = MemoryStore(); val repo = AuthRepository(api, store)
         repo.login(identity.email, "synthetic-password"); val epoch = repo.state.value.epoch
         api.onMe = { if (api.refreshes == 0) throw AuthException(Failure.UNAUTHORIZED) }
         api.onRefresh = { assertEquals(Recovery.ROTATING, store.value!!.recovery) }
         api.refreshFailure = Failure.NETWORK
         failure(Failure.NETWORK) { repo.verifyIdentity(epoch) }
-        assertEquals(1, api.refreshes); assertEquals(SessionStatus.SESSION_EXPIRED, repo.state.value.status)
-        failure(Failure.UNAUTHORIZED) { repo.verifyIdentity(epoch) }; assertEquals(1, api.refreshes)
+        assertEquals(1, api.refreshes); assertEquals(SessionStatus.REFRESHING, repo.state.value.status)
+        failure(Failure.NETWORK) { repo.verifyIdentity(epoch) }; assertEquals("only the recovery loop repeats it", 1, api.refreshes)
     }
     @Test fun failedLoginDoesNotAuthorize() = runTest {
         for (reason in listOf(Failure.UNAUTHORIZED, Failure.FORBIDDEN, Failure.RATE_LIMITED, Failure.UNAVAILABLE, Failure.NETWORK)) {
@@ -572,11 +572,13 @@ class AuthRepositoryTest {
         assertEquals("{}", repo.request("GET", "/api/v1/drivers/me/offers", query = query))
         assertEquals(listOf(query, query), api.queries); assertEquals(1, api.refreshes)
     }
-    @Test fun responseLossLeavesDurableMarkerAndRestartDoesNotReuseToken() = runTest {
+    @Test fun responseLossLeavesDurableMarkerAndARotationWithoutItsSecretIsNotRepeated() = runTest {
         val api = Api(); val store = MemoryStore(); val repo = AuthRepository(api, store)
         repo.login(identity.email, "password"); api.refreshFailure = Failure.NETWORK
         failure(Failure.NETWORK) { repo.request("GET", "/api/v1/customers/me") }
         assertEquals(Recovery.ROTATING, store.value!!.recovery)
+        // A record written by an older version has no secret, so its token may already be used.
+        store.value = store.value!!.refused()
         val restarted = AuthRepository(api, store); restarted.bootstrap()
         assertEquals(1, api.refreshes); assertEquals(SessionStatus.SESSION_EXPIRED, restarted.state.value.status)
     }

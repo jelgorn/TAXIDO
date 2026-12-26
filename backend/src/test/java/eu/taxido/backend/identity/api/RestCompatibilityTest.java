@@ -80,7 +80,7 @@ class RestCompatibilityTest {
                 assertThatThrownBy(() -> mapper.readValue(invalid, Command.class)).isInstanceOf(JacksonException.class);
             }
             assertThatThrownBy(() -> mapper.readValue("""
-                    {"email":"customer@example.test","password":"fixture-password","resumeVerification":"true"}
+                    {"email":"customer@example.test","password":"fixture-password","resumeVerification":true}
                     """, IdentityController.LoginRequest.class)).isInstanceOf(DatabindException.class);
         });
     }

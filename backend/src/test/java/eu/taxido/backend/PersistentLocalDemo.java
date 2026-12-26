@@ -73,18 +73,10 @@ public final class PersistentLocalDemo {
     }
     UUID account(String email,String mailpit,Runnable deliver) throws Exception {
         var states=reads.queryForList("SELECT state FROM taxido.identity_account WHERE email_normalized=?",String.class,email);
-        if(states.isEmpty()) request("POST","/auth/register",Map.of("email",email,"password",secrets.get("password")),null,202);
-        if(states.isEmpty() || states.getFirst().equals("PENDING_VERIFICATION")) {
+        if(states.isEmpty()) {
             Set<String> staleMessages=new HashSet<>();
-            if(!states.isEmpty() && !exists("""
-                    SELECT EXISTS(SELECT 1 FROM taxido.identity_email_verification v
-                      JOIN taxido.identity_account a ON a.id=v.account_id
-                      WHERE a.email_normalized=? AND v.expires_at>now() AND v.window_expires_at>now()
-                        AND v.consumed_at IS NULL)
-                    """,email)) {
-                for(var message:mailMessages(mailpit)) staleMessages.add(message.get("ID").asString());
-                request("POST","/auth/verification/resend",Map.of("email",email),null,202);
-            }
+            for(var message:mailMessages(mailpit)) staleMessages.add(message.get("ID").asString());
+            String registration=request("POST","/auth/registration",Map.of("email",email),null,202).get("registrationToken").asString();
             String code=null;
             for(int attempt=0;attempt<100 && code==null;attempt++) {
                 deliver.run();
@@ -101,7 +93,9 @@ public final class PersistentLocalDemo {
                 if(code==null) Thread.sleep(100);
             }
             require(code!=null,"Verification message not delivered to local Mailpit");
-            request("POST","/auth/verify-email",Map.of("email",email,"code",code),null,204);
+            String completion=request("POST","/auth/registration/verify",Map.of("registrationToken",registration,"email",email,"code",code),null,200).get("completionToken").asString();
+            request("POST","/auth/registration/complete",Map.of("registrationToken",registration,"completionToken",completion,
+                    "email",email,"password",secrets.get("password")),null,200);
         }
         var verified=reads.queryForList("SELECT id FROM taxido.identity_account WHERE email_normalized=? AND state='ACTIVE' AND email_verified_at IS NOT NULL",UUID.class,email);
         require(verified.size()==1,"Existing demo account is not active and verified");

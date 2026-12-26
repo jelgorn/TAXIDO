@@ -71,10 +71,10 @@ public class GoogleIdentityService {
         });
     }
 
-    public IdentityService.LoginResult unlink(AuthenticatedIdentity actor, String password, String address) {
+    public IdentityService.LoginResult unlink(AuthenticatedIdentity actor, String password, LoginSource source) {
         // Password setup for Google-only accounts is deliberately not smuggled into password reset.
         if (!methods(actor).password()) throw new IdentityException(HttpStatus.CONFLICT, "LAST_LOGIN_METHOD", "Keep another working sign-in method before disconnecting Google.");
-        identity.reauthenticate(actor, password, address);
+        identity.reauthenticate(actor, password, source);
         return transactions.execute(status -> {
             var account = requireSession(actor);
             if (!account.hasPassword()) throw new IdentityException(HttpStatus.CONFLICT, "LAST_LOGIN_METHOD", "Keep another working sign-in method.");

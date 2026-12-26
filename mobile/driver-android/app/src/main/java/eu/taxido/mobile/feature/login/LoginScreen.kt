@@ -17,20 +17,19 @@ import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.core.ui.*
 import eu.taxido.mobile.feature.driver.*
 import eu.taxido.mobile.feature.registration.*
+import kotlinx.coroutines.launch
 
 private const val INVALID_EMAIL = "Zadajte platný e-mail, napríklad vas@email.sk."
 
 @Composable
 fun LoginScreen(state: SessionState, onLogin: (String,String) -> Unit,
     modifier: Modifier = Modifier, initialRegistration: Boolean = false,
-    post: AnonymousPost = { _, _ -> }, pendingEmail: String? = null, pendingPassword: String? = null,
-    onRegistered: (String, String) -> Unit = { _, _ -> }, onVerificationClosed: () -> Unit = {}) {
+    post: AnonymousPost = { _, _ -> "" }, account: RegistrationAccount = remember { RegistrationAccount() },
+    onPassword: (String) -> Unit = {}) {
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val passwordFocus = remember { FocusRequester() }
-    // A login refused only because the e-mail is not verified continues with the code.
-    val unverified = state.failure == Failure.FORBIDDEN && pendingEmail != null && !state.busy
+    val scope = rememberCoroutineScope()
     var registration by rememberSaveable { mutableStateOf(initialRegistration) }
-    var verifying by rememberSaveable { mutableStateOf(false) }
     var recovering by rememberSaveable { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -50,16 +49,14 @@ fun LoginScreen(state: SessionState, onLogin: (String,String) -> Unit,
     }
     // The server never says which of the two is wrong, so both fields are marked and the text is shown once.
     val rejected = "Nesprávny e-mail alebo heslo.".takeIf { state.failure == Failure.UNAUTHORIZED && !state.busy }
-    if ((unverified || verifying) && pendingEmail != null) {
-        VerifyEmailScreen(pendingEmail, post, onVerified = {
-            verifying = false
-            if (pendingPassword != null) onLogin(pendingEmail, pendingPassword) else onVerificationClosed()
-        }, back = { verifying = false; onVerificationClosed() }, modifier = modifier)
-        return
-    }
-    if (registration) {
-        CreateAccountScreen(post, onCreated = { address, secret -> registration = false; verifying = true; onRegistered(address, secret) },
-            back = { registration = false; password = "" }, modifier = modifier)
+    if (registration || account.active) {
+        val close: () -> Unit = { registration = false; password = ""; scope.launch { account.forget() } }
+        val pending = account.pending
+        if (pending == null) CreateAccountScreen(account, close, modifier)
+        else if (pending.completionToken == null) VerifyEmailScreen(pending.email, account, close, modifier)
+        else SetPasswordScreen(pending.email, state.busy, state.failure?.let {
+            if (it == Failure.RATE_LIMITED) rateLimitedText(state.retryAfterMillis) else registrationError(it)
+        }, onPassword, close, modifier)
         return
     }
     if (recovering) {
@@ -88,13 +85,14 @@ fun LoginScreen(state: SessionState, onLogin: (String,String) -> Unit,
                         LogoutResult.LOCAL_ONLY -> "Toto zariadenie je odhlásené. Odhlásenie účtu sa nepodarilo potvrdiť."
                     }, 14, color = DriverStyle.muted)
                 }
-                state.failure?.takeIf { it != Failure.UNAUTHORIZED && !unverified }?.let { failure ->
+                state.failure?.takeIf { it != Failure.UNAUTHORIZED }?.let { failure ->
                     Spacer(Modifier.height(20.dp))
                     DriverFeedback(if (failure == Failure.NETWORK) "connection" else "server", when (failure) {
                         Failure.NETWORK -> "Pripojenie zlyhalo. Skontrolujte sieť a skúste to znova."
                         Failure.UNAVAILABLE -> "Služba je dočasne nedostupná. Skúste to o chvíľu."
                         Failure.STORAGE -> "Prihlásenie sa nepodarilo bezpečne uložiť. Skúste to znova."
-                        Failure.RATE_LIMITED -> "Príliš veľa pokusov. Skúste to neskôr."
+                        Failure.RATE_LIMITED -> rateLimitedText(state.retryAfterMillis) + " Ak ste heslo zabudli, obnovte si ho."
+                        Failure.CONFLICT -> "S touto adresou už máte účet. Prihláste sa."
                         else -> "Prihlásenie sa nepodarilo dokončiť. Skúste to znova."
                     })
                 }

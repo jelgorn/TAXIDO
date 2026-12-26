@@ -51,7 +51,7 @@ class SessionTransitionDeviceTest {
             if (email == accountA.email) tokens(1) else { beforeLoginB(); tokens(3) }
         override suspend fun me(access: String, epoch: Long): Identity =
             if (access.last() in "12") accountA else accountB
-        override suspend fun refresh(token: String, epoch: Long): Tokens {
+        override suspend fun refresh(token: String, attempt: String, epoch: Long): Tokens {
             refreshInputs += token
             beforeRefresh()
             return if (token.last() in "12") tokens(2) else tokens(4)

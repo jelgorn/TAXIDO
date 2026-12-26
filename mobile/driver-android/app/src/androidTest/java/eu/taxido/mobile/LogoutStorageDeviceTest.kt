@@ -26,7 +26,7 @@ class LogoutStorageDeviceTest {
         var network = false; var revoked = false; var refreshes = 0; var logouts = 0
         override suspend fun login(email: String, password: String, epoch: Long) = tokens
         override suspend fun me(access: String, epoch: Long) = identity
-        override suspend fun refresh(token: String, epoch: Long): Tokens {
+        override suspend fun refresh(token: String, attempt: String, epoch: Long): Tokens {
             refreshes++; if (revoked) throw AuthException(Failure.UNAUTHORIZED); return tokens
         }
         override suspend fun logout(refresh: String, epoch: Long) {

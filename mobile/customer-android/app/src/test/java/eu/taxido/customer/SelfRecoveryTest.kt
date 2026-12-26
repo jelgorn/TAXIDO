@@ -24,7 +24,11 @@ class SelfRecoveryTest {
     private class Api : AuthApi by BookingApi() {
         var offline = false
         var refreshes = 0
-        override suspend fun refresh(token: String, epoch: Long): Tokens {
+        var lost: AuthException? = null
+        val sent = mutableListOf<Pair<String, String>>()
+        override suspend fun refresh(token: String, attempt: String, epoch: Long): Tokens {
+            if (!offline) sent += token to attempt
+            lost?.let { throw it }
             if (offline) throw AuthException(Failure.NETWORK, unsent = true)
             refreshes++
             return Tokens("b".repeat(43), Instant.now().plusSeconds(900), "s".repeat(43), Instant.now().plusSeconds(86400))
@@ -50,15 +54,53 @@ class SelfRecoveryTest {
         job.cancel()
     }
 
+    @Test fun aLostRefreshReplyKeepsTheSessionAndRepeatsWithTheSameSecretAfterProcessDeath() = runTest {
+        for (failure in listOf(Failure.NETWORK, Failure.UNAVAILABLE, Failure.RATE_LIMITED)) {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val api = Api().apply { lost = AuthException(failure) }
+            val store = MemorySession().apply { save(StoredRefresh("r".repeat(43), Instant.now().plusSeconds(86400), Recovery.READY)) }
+            val first = AuthRepository(api, store, dispatcher); first.bootstrap()
+            assertEquals(SessionStatus.UNAVAILABLE, first.state.value.status)
+            assertEquals(Recovery.ROTATING, store.load()!!.recovery)
+            // The process dies here; a new one repeats the same rotation.
+            val auth = AuthRepository(api, store, dispatcher); auth.bootstrap()
+            assertEquals(SessionStatus.UNAVAILABLE, auth.state.value.status)
+            api.lost = null
+            val job = launch { auth.recoverWhenUnavailable() }
+            advanceTimeBy(31_000); runCurrent()
+            assertEquals(SessionStatus.AUTHENTICATED, auth.state.value.status)
+            assertEquals(3, api.sent.size); assertEquals("one token and one secret", 1, api.sent.toSet().size)
+            assertTrue(Regex("[A-Za-z0-9_-]{43}").matches(api.sent.first().second))
+            assertEquals(Recovery.READY, store.load()!!.recovery); assertNull(store.load()!!.attempt)
+            job.cancel()
+        }
+    }
+
+    @Test fun aRefusedTokenIsNotSentAgain() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val api = Api().apply { lost = AuthException(Failure.UNAUTHORIZED) }
+        val store = MemorySession().apply { save(StoredRefresh("r".repeat(43), Instant.now().plusSeconds(86400), Recovery.READY)) }
+        AuthRepository(api, store, dispatcher).bootstrap()
+        val restarted = AuthRepository(api, store, dispatcher); restarted.bootstrap()
+        assertEquals(1, api.sent.size); assertNull(restarted.state.value.identity); assertNull(store.load())
+    }
+
+    @Test fun signInErrorsNameTheWait() {
+        assertEquals("Príliš veľa pokusov. Skúste to znova o 1 minútu.", eu.taxido.customer.core.ui.rateLimitedText(20_000))
+        assertEquals("Príliš veľa pokusov. Skúste to znova o 2 minúty.", eu.taxido.customer.core.ui.rateLimitedText(61_000))
+        assertEquals("Príliš veľa pokusov. Skúste to znova o 15 minút.", eu.taxido.customer.core.ui.rateLimitedText(900_000))
+        assertEquals(eu.taxido.customer.core.ui.rateLimitedText(0), "Príliš veľa pokusov. Počkajte a skúste to neskôr.")
+    }
+
     @Test fun onlyARequestThatNeverLeftIsMarkedUnsent() = runBlocking {
         val server = MockWebServer(); server.start()
         val url = server.url("/").toString()
         server.enqueue(MockResponse.Builder().onRequestStart(mockwebserver3.SocketEffect.CloseSocket()).build())
         val api = MobileHttpApi(url, true)
-        val lost = runCatching { api.refresh("r".repeat(43), 1) }.exceptionOrNull() as AuthException
+        val lost = runCatching { api.refresh("r".repeat(43), "s".repeat(43), 1) }.exceptionOrNull() as AuthException
         assertFalse(lost.unsent)
         server.close()
-        val refused = runCatching { MobileHttpApi(url, true).refresh("r".repeat(43), 1) }.exceptionOrNull() as AuthException
+        val refused = runCatching { MobileHttpApi(url, true).refresh("r".repeat(43), "s".repeat(43), 1) }.exceptionOrNull() as AuthException
         assertTrue(refused.unsent); assertEquals(Failure.NETWORK, refused.failure)
     }
 

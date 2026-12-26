@@ -126,7 +126,8 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
         is CancellationException -> Failure.NETWORK
         else -> Failure.STORAGE
     }
-    private fun Exception.unsent() = this is AuthException && unsent
+    /** The interrupted rotation can be repeated, so the session waits instead of ending. */
+    private fun waiting(expected: Long) = synchronized(guard) { epoch == expected && mutable.value.status == SessionStatus.UNAVAILABLE }
     private fun Failure.transientMe() = this == Failure.NETWORK || this == Failure.UNAVAILABLE || this == Failure.RATE_LIMITED
 
     suspend fun bootstrap() {
@@ -143,9 +144,9 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
                     saved.recovery == Recovery.LOGOUT_PENDING -> update(expected) {
                         mutable.value = SessionState(SessionStatus.LOGOUT_UNCONFIRMED, epoch = epoch)
                     }
-                    saved.recovery == Recovery.ROTATING || !saved.expiresAt.isAfter(Instant.now()) -> {
+                    !saved.usable || !saved.expiresAt.isAfter(Instant.now()) -> {
                         storage(expected, store::clear)
-                        expire(expected, Failure.UNAUTHORIZED, if (saved.recovery == Recovery.ROTATING)
+                        expire(expected, Failure.UNAUTHORIZED, if (!saved.usable)
                             SessionStatus.ROTATION_UNCERTAIN else SessionStatus.SESSION_EXPIRED)
                     }
                     else -> withContext(NonCancellable) { rotate(saved, expected, null) }
@@ -153,11 +154,17 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
             } catch (cancelled: CancellationException) {
                 expire(expected, Failure.NETWORK)
                 throw cancelled
-            } catch (error: Exception) { if (!error.unsent()) expire(expected, error.failure()) }
+            } catch (error: Exception) { if (!waiting(expected)) expire(expected, error.failure()) }
         }
     }
 
-    suspend fun login(email: String, password: String) {
+    suspend fun login(email: String, password: String) = signIn { epoch -> api.login(email.trim(), password, epoch) }
+
+    /** The proven address becomes an account and this device is signed in to it. */
+    suspend fun completeRegistration(token: String, completionToken: String, email: String, password: String) =
+        signIn { epoch -> api.completeRegistration(token, completionToken, email, password, epoch) }
+
+    private suspend fun signIn(credentials: suspend (Long) -> Tokens) {
         currentCoroutineContext().ensureActive()
         val expected = synchronized(guard) {
             if (mutable.value.status in setOf(SessionStatus.LOGGING_OUT, SessionStatus.LOGOUT_UNCONFIRMED)) return
@@ -177,7 +184,7 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
             currentCoroutineContext().ensureActive()
             operations.withLock {
                 synchronized(guard) { checkEpoch(expected) }
-                val tokens = api.login(email.trim(), password, expected)
+                val tokens = credentials(expected)
                 // Persist only the refresh credential, before any protected content is exposed.
                 saveReady(tokens, expected)
                 val identity = api.me(tokens.access, expected)
@@ -187,7 +194,8 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
             synchronized(guard) {
                 if (epoch == expected) {
                     active = null
-                    mutable.value = SessionState(SessionStatus.ANONYMOUS, epoch = epoch, failure = error.failure(), failureCode = (error as? AuthException)?.code)
+                    mutable.value = SessionState(SessionStatus.ANONYMOUS, epoch = epoch, failure = error.failure(), failureCode = (error as? AuthException)?.code,
+                        retryAfterMillis = (error as? AuthException)?.retryAfterMillis ?: 0)
                 }
             }
             if (error is CancellationException) throw error
@@ -199,19 +207,22 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
             verification = null
             mutable.value = SessionState(SessionStatus.REFRESHING, epoch = epoch)
         }
-        // This durable record MUST succeed before the one-use token is sent.
-        storage(expected) { store.save(saved.withRecovery(Recovery.ROTATING)) }
-        val tokens = try { api.refresh(saved.token, expected) }
+        // This durable record MUST succeed before the one-use token is sent. Its secret stays the same for every repeat.
+        val pending = saved.withAttempt()
+        storage(expected) { store.save(pending.withRecovery(Recovery.ROTATING)) }
+        val tokens = try { api.refresh(pending.token, checkNotNull(pending.attempt), expected) }
         catch (error: AuthException) {
-            if (error.unsent) {
-                // The one-use token never left the device, so it stays usable once the network is back.
-                storage(expected) { store.save(saved.withRecovery(Recovery.READY)) }
+            if (error.unsent || error.failure.transientMe()) {
+                // Unsent, the token is still unused. Sent, the stored secret lets this device repeat the rotation.
+                if (error.unsent) storage(expected) { store.save(pending.withRecovery(Recovery.READY)) }
                 update(expected) {
-                    mutable.value = SessionState(SessionStatus.UNAVAILABLE, epoch = epoch, revision = revision, failure = error.failure)
+                    mutable.value = SessionState(SessionStatus.UNAVAILABLE, epoch = epoch, revision = revision, failure = error.failure,
+                        retryAfterMillis = error.retryAfterMillis)
                 }
                 throw error
             }
-            if (error.failure.transientMe() || error.failure == Failure.PROTOCOL) {
+            if (error.failure == Failure.UNAUTHORIZED) try { storage(expected) { store.save(pending.refused()) } } catch (_: AuthException) { }
+            if (error.failure == Failure.PROTOCOL) {
                 expire(expected, error.failure, SessionStatus.ROTATION_UNCERTAIN)
             }
             throw error
@@ -231,13 +242,13 @@ class AuthRepository(private val api: AuthApi, private val store: SessionStore,
         withContext(NonCancellable) {
             try {
                 val saved = storage(original.epoch, store::load)
-                if (saved == null || saved.recovery != Recovery.READY || !saved.expiresAt.isAfter(Instant.now())) {
+                if (saved == null || !saved.usable || !saved.expiresAt.isAfter(Instant.now())) {
                     throw AuthException(Failure.UNAUTHORIZED)
                 }
                 rotate(saved, original.epoch, original)
                 snapshot()
             } catch (error: Exception) {
-                if (error.failure() != Failure.STALE && !error.unsent()) expire(original.epoch, error.failure())
+                if (error.failure() != Failure.STALE && !waiting(original.epoch)) expire(original.epoch, error.failure())
                 throw error
             }
         }

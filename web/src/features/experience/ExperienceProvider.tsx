@@ -1,4 +1,5 @@
 "use client";
+import type { RegistrationProof } from "@/lib/api/registration";
 import { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { emptyRoute, routeReducer, routeLabels, routeReady, routeEstimateKey, estimateRequest, type RouteAction } from "@/features/route/draft";
 import { PendingRide, emptyCheckout } from "@/features/route/pending-ride";
@@ -122,8 +123,8 @@ function useExperienceState() {
       go("confirm");
     } catch { setNotice("Pokračovanie vyžaduje platnú session s oprávnením CUSTOMER."); }
   }
-  async function login(email: string, password: string) {
-    if (checkout.snapshot().status === "login") await checkout.login(email, password);
+  async function login(email: string, password: string, proof?: RegistrationProof) {
+    if (checkout.snapshot().status === "login") await checkout.login(email, password, proof);
     else {
       const transfer = loginRoute.current;
       if (transfer && transfer.generation === session.snapshot().generation) {
@@ -131,7 +132,7 @@ function useExperienceState() {
         transfer.generation++;
       }
       try {
-        await session.login(email, password);
+        await session.login(email, password, proof);
         if (transfer && !isCustomer()) throw new ApiError(403, "CUSTOMER_REQUIRED");
       }
       finally { if (transfer) transfer.signingIn = false; }

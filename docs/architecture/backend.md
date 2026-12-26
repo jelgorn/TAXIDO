@@ -255,6 +255,7 @@ Stateless SecurityContext znamená absenciu servletovej session autority, nie ab
   sa viaže na filter attribute; nie je to plošné vypnutie CSRF na každej API ceste.
 - [RefreshSessionService](../../backend/src/main/java/eu/taxido/backend/identity/application/RefreshSessionService.java) zamyká účet/rodinu, spotrebuje refresh,
   revokuje starý access a vydá ďalší pár. Replay spotrebovaného credential revokuje rodinu s commitom pred generickou chybou.
+  Výnimkou je zopakovanie tej istej rotácie po stratenej odpovedi, pozri [ochranu prihlásenia](#login-protection).
   Logout/password reset majú príslušné revokačné hranice.
 - [IdentityAccountAccess](../../backend/src/main/java/eu/taxido/backend/identity/application/IdentityAccountAccess.java) a doménové služby revalidujú účet/rolu
   aj po čakaní na zámky. CUSTOMER vlastní profil/quote/booking, DRIVER vlastnú ponuku a prijatú jazdu;
@@ -664,8 +665,7 @@ aktiváciu a výsledky testov vlastní [STATUS](../STATUS.md).
   snapshot aj ownera a DB trigger na COMPLETE audit bránia cudziemu/duplicitnému hodnoteniu.
   `RATING_NOT_ALLOWED` a `RATING_EXISTS` sú 409, neplatné číslo 400, cudzia jazda 404.
   Agregát je priemer a počet číselných hodnotení, nie textových recenzií.
-- Registrácia vodiča (V74): verejný `POST /api/v1/driver-registration/account` (rovnaká 202 aj pre obsadenú adresu),
-  inak len vlastné dáta prihláseného účtu: `GET /api/v1/driver-registration`, `PUT .../personal`, `.../vehicle`,
+- Registrácia vodiča (V74): účet vzniká [spoločnou registráciou](#registration), potom len vlastné dáta prihláseného účtu: `GET /api/v1/driver-registration`, `PUT .../personal`, `.../vehicle`,
   `.../files/{PROFILE|LICENCE_FRONT|LICENCE_BACK|VEHICLE}`, `GET .../files/{kind}`, `POST .../complete`.
   Dokončenie pridelí rolu DRIVER (`SELF_REGISTRATION` audit) a profil `PENDING`; ONLINE a dispatch podmienky sa nemenia.
   Vozidlo z registrácie je iba údaj profilu: záznam `vehicle`, jeho kategóriu a priradenie vytvára ADMIN.
@@ -696,6 +696,73 @@ aktiváciu a výsledky testov vlastní [STATUS](../STATUS.md).
   Nevzniká nové automatické mazanie; finálna produkčná retenčná lehota pre nové PII objekty
   zostáva NEEDS_REVIEW vlastníkom privacy/prevádzky spolu s existujúcou retenciou bookingov.
 
+
+<a id="registration"></a>
+## Registrácia: najprv e-mail (V83)
+
+Účet ani heslo neexistujú, kým vlastník schránky nepreukáže adresu. Rozpracovaná registrácia je v samostatnej tabuľke
+`identity_registration` a neprihlasuje. Pravidlá vlastní
+[RegistrationService](../../backend/src/main/java/eu/taxido/backend/identity/application/RegistrationService.java); iná cesta k účtu s heslom nie je.
+
+| Krok | Vstup | Výsledok |
+|---|---|---|
+| `POST /api/v1/auth/registration` | email | 202, `registrationToken` (1 h). Odpoveď je rovnaká, aj keď účet existuje |
+| `POST /api/v1/auth/registration/resend` | registrationToken, email | 202; starý kód platí, kým sa neodošle nový. 400 `INVALID_REGISTRATION` po vyčerpaní alebo vypršaní |
+| `POST /api/v1/auth/registration/verify` | registrationToken, email, code | 200, `completionToken` (15 min, jednorazový); inak 400 `INVALID_VERIFICATION` |
+| `POST /api/v1/auth/registration/complete` | registrationToken, completionToken, email, password | Účet s rolou CUSTOMER a prihlásenie. Web používa `/api/v1/web/auth/registration/complete` (cookies, CSRF) |
+
+- Každé začatie vytvorí vlastnú registráciu s vlastným kódom (10 min). Cudzie začatie pre tú istú adresu ju nezmení.
+- DB drží iba HMAC kódu viazaný na registráciu, adresu a účel, a hashe oboch tokenov.
+- Ak účet existuje, do schránky príde oznámenie namiesto kódu. Dokončenie nikdy nezmení existujúce heslo: 409 `EMAIL_ALREADY_REGISTERED`.
+- Súbežné dokončenia rozhodne unikátna adresa účtu; uspeje jedno. Vypršané registrácie sa mažú každú hodinu.
+- V83 zmazala nedokončené účty starého postupu bez profilu a dokumentov; ostatným neovereným zrušila heslo a relácie. Overené účty nemení.
+
+<a id="login-protection"></a>
+## Ochrana prihlásenia a obnova relácie (V83)
+
+Znalosť e-mailu nesmie stačiť na zablokovanie účtu. Nesprávne heslá sa preto počítajú podľa toho, kto ich zadáva,
+úspešné prihlásenie počítadlo nezvyšuje a účet sa nikdy nezablokuje natrvalo. Rozhoduje
+[PasswordAttempts](../../backend/src/main/java/eu/taxido/backend/identity/application/PasswordAttempts.java), ostatné endpointy
+[IdentityRateLimiter](../../backend/src/main/java/eu/taxido/backend/identity/application/IdentityRateLimiter.java). Počítadlá sú v PostgreSQL
+(`identity_rate_limit`), takže platia pri súbehu, po reštarte aj pre viac inštancií.
+
+| Čo sa počíta | Limit | Dôvod |
+|---|---|---|
+| Nesprávne heslo: e-mail + IP | 5 voľných, potom čakanie 1, 2, 4… min, najviac 1 h | Preklepy nevadia; hádanie z jednej siete klesne na desiatky pokusov denne. NIST SP 800-63B-4 uvádza rastúce čakanie 30 s až 1 h |
+| Nesprávne heslo: známe zariadenie | rovnako, vlastné počítadlo | Zariadenie, z ktorého sa vlastník už prihlásil, cudzie pokusy nespomalia ([OWASP Device Cookies](https://community.owasp.org/Slow_Down_Online_Guessing_Attacks_with_Device_Cookies)) |
+| Nesprávne heslo: celý účet, iba neznáme zariadenia | 10 voľných, potom 1, 2, 4… min, najviac 20 min | Brzdí útok z mnohých IP na jeden účet (asi 85 pokusov denne). Kratší strop, lebo sa týka aj nového zariadenia vlastníka |
+| Nesprávne heslo: IP, všetky účty | 30 / 15 min, neplatí pre známe zariadenia | Skúšanie uniknutých hesiel na mnohých účtoch |
+| Overenia hesla: IP | 300 / 15 min | Ochrana výkonu (hash hesla je drahý); rezerva pre firmu alebo mobilnú sieť za jednou IP |
+| Začatie registrácie: IP | 20 / 15 min, po minutí polovice hodinového rozpočtu 3 / 15 min; 3 / h na e-mail + IP | Bežný človek potrebuje jednu registráciu |
+| Začatie registrácie: adresa | 10 / h a 30 / deň zo všetkých sietí | Cudziu schránku nemožno zahltiť ani hádať kódy donekonečna |
+| Registračné e-maily spolu | 300 / h (`TAXIDO_IDENTITY_MAILS_PER_HOUR`); e-maily na obnovu hesla majú rovnaký, ale samostatný rozpočet | Útok z mnohých sietí nezahltí SMTP ani databázu a nezastaví obnovu hesla |
+| Oznámenie „účet už existuje“ | 1 / 24 h na adresu | Vlastník účtu nedostáva opakované správy |
+| Jedna registrácia | 1 h, najviac 5 kódov s odstupom 60 s, najviac 5 chybných pokusov na kód | Limit má každá registrácia vlastný, takže cudzie pokusy kód vlastníka neznehodnotia |
+| Overenie kódu | 60 / 15 min na IP, 15 / h na registráciu + IP | Bez spoločného limitu na adresu, ktorý by cudzí človek vyčerpal |
+| Dokončenie registrácie | 60 / 15 min na IP, 10 / h na registráciu + IP | Výpočet hashu hesla je drahý |
+| Žiadosť o obnovu hesla | 20 / 15 min na IP, 3 / h na e-mail + IP | Počet e-mailov na účet navyše drží samotná žiadosť (3 / 15 min, odstup 60 s) |
+| Potvrdenie obnovy hesla | 30 / 15 min na IP, 10 / 15 min na odkaz | Bez zmeny; token má 256 bitov |
+| Obnova relácie | 60 neplatných / 15 min na IP, spolu 3000 / 15 min na IP | Úspešné obnovy viacerých ľudí za jednou IP nesmú nikoho odhlásiť; 1000 zariadení po jednej obnove za 15 min s trojnásobnou rezervou |
+| Google prihlásenie | 60 / 15 min na IP | Bez zmeny |
+
+- Nesprávne pokusy sa pamätajú 24 h od posledného. Odmietnutá požiadavka nič nezapisuje, takže čakanie nepredlžuje.
+  `Retry-After` je skutočný zvyšok v sekundách. Odpovede sú rovnaké pre existujúci aj neznámy e-mail.
+- Známe zariadenie nesie náhodný token: web HttpOnly cookie `TAXIDO_DEVICE`, aplikácie hlavičku `X-Device-Token` v požiadavke
+  aj odpovedi prihlásenia. DB drží hash (`identity_known_device`, 90 dní, najviac 10 na účet). Token nikoho neprihlasuje.
+- Obnova hesla zruší čakanie účtu aj danej siete, zabudne všetky známe zariadenia a za známe označí iba to, ktoré ju
+  potvrdilo. Je to cesta pre vlastníka, ktorý sa počas útoku prihlasuje z nového zariadenia.
+- IP je adresa spojenia; hlavičky proxy platia iba so `server.forward-headers-strategy=framework` za nginx, ktorý ich prepisuje.
+- Limity platia rovnako pre ADMIN účty. Log obsahuje `Security event` LOGIN_DELAYED, LOGIN_ADDRESS_LIMITED, ADMIN_LOGIN,
+  ADMIN_LOGIN_FAILED, ADMIN_ACCESS_DENIED a REFRESH_REUSED s ID účtu, bez e-mailu, IP, hesla, kódu a tokenu.
+
+**Stratená odpoveď obnovy.** Klient pred odoslaním uloží náhodné tajomstvo (43 znakov base64url) a pošle ho v `X-Refresh-Attempt`.
+Server k spotrebovanému tokenu uloží jeho hash a nástupcu. Rovnaký token s rovnakým tajomstvom vydá nový pár, iba kým
+nebol nástupca použitý; nepoužitý nástupca zanikne. Bez tajomstva, s iným tajomstvom alebo po použití nástupcu ide o krádež
+a celá rodina sa zruší. Klient bez hlavičky má pôvodné prísne správanie.
+
+Známe hranice: nové zariadenie vlastníka počas prebiehajúceho útoku z mnohých sietí čaká najviac 20 min alebo obnoví heslo;
+dva a viac cudzích zdrojov vedia znehodnotiť overovací kód; celkový počet registračných e-mailov z mnohých IP obmedzuje iba
+rýchlosť odosielania.
 
 <a id="ride-detail-02"></a>
 ## AUTH-UX-01 — verification a password recovery (2026-11-25)

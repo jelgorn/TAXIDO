@@ -1,3 +1,4 @@
+import type { RegistrationProof } from "../../lib/api/registration";
 import { ApiError } from "../../lib/api/client.ts";
 import type { QuoteRequest } from "../../lib/api/contracts.ts";
 import { session, type WebSession } from "../../lib/api/session.ts";
@@ -51,13 +52,13 @@ export class PendingRide {
       : s.status === "anonymous"))) return true;
     this.clear(); return false;
   };
-  async login(email: string, password: string) {
+  async login(email: string, password: string, proof?: RegistrationProof) {
     const intent = this.state.intent;
     if (!intent || intent.accountId || this.loginGeneration !== null) throw new ApiError(0, "RIDE_INTENT_REQUIRED");
     this.loginGeneration = this.owner.snapshot().generation + 1;
     const generation = this.loginGeneration;
     try {
-      await this.owner.login(email, password); const s = this.owner.snapshot();
+      await this.owner.login(email, password, proof); const s = this.owner.snapshot();
       if (this.state.intent !== intent || s.generation !== generation || s.status !== "authenticated" || !s.identity?.roles.includes("CUSTOMER")) throw new ApiError(403, "CUSTOMER_REQUIRED");
       this.loginGeneration = null;
       this.publish({ intent: { ...intent, accountId: s.identity.accountId, generation }, status: "ready", quote: null, error: null });
