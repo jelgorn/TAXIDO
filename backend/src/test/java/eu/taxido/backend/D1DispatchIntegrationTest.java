@@ -38,6 +38,7 @@ class D1DispatchIntegrationTest {
             require(f.count("dispatch_offer","booking_id=? AND driver_id=? AND status='DECLINED'",a,f.driver.id())==1);
             require(f.count("dispatch_capacity_reservation","booking_id=? AND status='ACTIVE'",a)==1);
             require(f.customerA.call("GET","/bookings/"+a+"/assignment",null,200).get("driverId").asString().equals(f.other.id().toString()));
+            RideDriveFixture.toPickup(f.env.sql,a);
             for(String action:List.of("arrive","start","complete")) f.other.client().call("POST","/drivers/me/bookings/"+a+"/"+action,ArrivalFixture.body(action,null),200);
             f.assertCompleted(a,f.customerA);
             // Keep the same driver/vehicle for B; no GPS row is seeded or timestamp adjusted.
@@ -48,6 +49,7 @@ class D1DispatchIntegrationTest {
             require(f.count("dispatch_capacity_reservation","booking_id=? AND status='ACTIVE'",b)==1);
             require(f.count("dispatch_capacity_release_audit","booking_id=?",a)==1);
             require(f.count("dispatch_offer_audit","actor_type='ADMIN'")==0);
+            RideDriveFixture.toPickup(f.env.sql,b);
             for(String action:List.of("arrive","start","complete")) f.other.client().call("POST","/drivers/me/bookings/"+b+"/"+action,ArrivalFixture.body(action,null),200);
             f.assertCompleted(b,f.customerB);
         }

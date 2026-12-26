@@ -93,6 +93,7 @@ class DriverAbortIntegrationTest {
         driver.client().call("POST",path(second)+"/arrive",ArrivalFixture.MANUAL,200);
         driver.client().call("POST",path(second)+"/start",null,200);
         abort(second,409);
+        RideDriveFixture.toDestination(env.sql,second);
         driver.client().call("POST",path(second)+"/complete",null,200);
         abort(second,409);
         admin.call("POST","/admin/drivers/"+peer.id()+"/vehicle-assignments/current/end",null,204);
@@ -345,6 +346,7 @@ class DriverAbortIntegrationTest {
         UUID id=booking();assign(id);
         driver.client().call("POST",path(id)+"/arrive",ArrivalFixture.MANUAL,200);
         driver.client().call("POST",path(id)+"/start",null,200);
+        RideDriveFixture.toDestination(env.sql,id);
         return id;
     }
     private Map<String,?> incident() {return Map.of("driverId",driver.id(),"vehicleId",driver.vehicle(),"reason","SAFETY_INCIDENT","confirmIncident",true);}

@@ -55,7 +55,7 @@ class OfflineRideLifecycleIntegrationTest {
             var owner=UUID.fromString(customer.call("GET","/web/auth/me",null,200).path("accountId").asString());
             GoPayTestConfiguration.admit(env,List.of(owner),1000,1,1,1000,"OFFLINE_RIDE_83A");
             assertThat(env.sql.queryForList("SELECT version::int FROM taxido.flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY version::int",Integer.class))
-                    .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1,77).boxed().toList());
+                    .containsExactlyElementsOf(java.util.stream.IntStream.concat(java.util.stream.IntStream.rangeClosed(1,77),java.util.stream.IntStream.of(79)).boxed().toList());
             var roadLatitude=new BigDecimal("48.12425");
             var pickup=point(manual ? roadLatitude.doubleValue() : 48.123456,17.123456);
             var labels=List.of(manual ? Map.of("source","PLACES") : Map.of("source","PLACES","placeId","fixture-pickup"),
@@ -171,6 +171,7 @@ class OfflineRideLifecycleIntegrationTest {
             var capture=new GoPayRecoveryHttpFixture.StatusGate(new CountDownLatch(1),new CountDownLatch(1));
             provider.captureGate=capture;
             try {
+                RideDriveFixture.toDestination(env.sql,booking);
                 var completed=near.call("POST",driverPath+"/complete",null,200);
                 assertThat(completed.path("status").asString()).isEqualTo("COMPLETED");
                 assertThat(completed.path("driverId").asString()).isEqualTo(fixture.near.id().toString());

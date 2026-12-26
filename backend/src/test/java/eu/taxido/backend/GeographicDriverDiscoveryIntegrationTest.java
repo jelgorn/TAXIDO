@@ -44,7 +44,7 @@ class GeographicDriverDiscoveryIntegrationTest {
     @BeforeEach void prepare() {
         owner.execute("TRUNCATE taxido.identity_account CASCADE");owner.execute("TRUNCATE taxido.vehicle CASCADE");clock=new MutableClock();
         geo=new GeographicDriverDiscovery(runtime,LOCATION,Ad02Settings.settings(Map.of()),clock,new eu.taxido.backend.dispatch.application.GeographicDiscoverySettings(
-                false),new eu.taxido.backend.dispatch.application.ArrivalSettings(100,30,50),null);seed(200);
+                false),new eu.taxido.backend.dispatch.application.ArrivalSettings(100,30,50),null,null);seed(200);
     }
     DispatchPickup pickup(double lat,double lng) {return new DispatchPickup(UUID.randomUUID(),"ECONOMY",0,BigDecimal.valueOf(lat),BigDecimal.valueOf(lng),NOW.plusSeconds(600));}
     @Test void fullRelationTopKIncludesClosestUuidAtEndAndDoesNotUseUuidPage() {
@@ -59,7 +59,7 @@ class GeographicDriverDiscoveryIntegrationTest {
         geo=new GeographicDriverDiscovery(runtime,LOCATION,Ad02Settings.settings(Map.of(
                 "gps-freshness-reserve-seconds",Integer.toString(reserve))),clock,
                 new eu.taxido.backend.dispatch.application.GeographicDiscoverySettings(false),
-                new eu.taxido.backend.dispatch.application.ArrivalSettings(100,30,50),null);
+                new eu.taxido.backend.dispatch.application.ArrivalSettings(100,30,50),null,null);
         owner.execute("DELETE FROM taxido.driver_current_location");
         int[] ages={30,29,25,20,15,10,5,0};
         for(int i=0;i<ages.length;i++) insertLocation(i+1,48.123456+i*.00001,17.123456,10,NOW.minusSeconds(ages[i]));
@@ -117,7 +117,7 @@ class GeographicDriverDiscoveryIntegrationTest {
             public Instant instant() {return reads++==0?NOW:NOW.plusSeconds(30);}
         };
         var slow=new GeographicDriverDiscovery(runtime,LOCATION,Ad02Settings.settings(Map.of()),slowClock,new eu.taxido.backend.dispatch.application.GeographicDiscoverySettings(
-                false),new eu.taxido.backend.dispatch.application.ArrivalSettings(100,30,50),null);
+                false),new eu.taxido.backend.dispatch.application.ArrivalSettings(100,30,50),null,null);
         assertThat(slow.nearest(pickup(48.123456,17.123456),20000,List.of())).isEmpty();
     }
     @Test void reproducibleBenchmarkReportsActualPlansRowsMemoryAndLatency() throws Exception {

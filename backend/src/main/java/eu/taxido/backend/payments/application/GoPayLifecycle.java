@@ -29,10 +29,11 @@ public class GoPayLifecycle {
     private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(GoPayLifecycle.class);
     private final PaymentIntentRepository intents;private final GoPayOperationRepository operations;
     private final IdentityAccountAccess accounts;private final GoPayPaymentGateway gateway;private final GoPayConfiguration config;
-    private final BookingService bookings;private final eu.taxido.backend.bookings.application.BookingPaymentAccess bookingReads;private final PaymentRepository records;private final TransactionTemplate transactions;private final Clock clock;
+    private final PaymentHolds holds;private final BookingService bookings;private final eu.taxido.backend.bookings.application.BookingPaymentAccess bookingReads;private final PaymentRepository records;private final TransactionTemplate transactions;private final Clock clock;
     private volatile boolean stopping;
     public GoPayLifecycle(PaymentIntentRepository intents,GoPayOperationRepository operations,IdentityAccountAccess accounts,
-            GoPayPaymentGateway gateway,GoPayConfiguration config,BookingService bookings,eu.taxido.backend.bookings.application.BookingPaymentAccess bookingReads,PaymentRepository records,TransactionTemplate transactions,Clock clock) {
+            GoPayPaymentGateway gateway,GoPayConfiguration config,BookingService bookings,eu.taxido.backend.bookings.application.BookingPaymentAccess bookingReads,PaymentRepository records,TransactionTemplate transactions,Clock clock,PaymentHolds holds) {
+        this.holds=holds;
         this.intents=intents;this.operations=operations;this.accounts=accounts;this.gateway=gateway;this.config=config;this.bookings=bookings;this.bookingReads=bookingReads;this.records=records;this.transactions=transactions;this.clock=clock;
     }
     private record Work(Intent intent,Provider provider,Operation operation,String email,ReviewRequest review) {
@@ -86,6 +87,15 @@ public class GoPayLifecycle {
                 if(!i.status().equals("UNKNOWN") || operations.provider(i.id(),false).paymentId()!=null
                         || operations.queuedReview(i.id()).isPresent())return;
                 intents.change(i,"EXPIRED",null,null,null,null);intents.event(i,"EXPIRE",null,i.key(),now());
+            });
+        }
+        // A held ride never keeps the customer's reservation past its review window.
+        for(UUID booking:holds.expired(16)) {
+            if(pollingStopped())return 0;
+            transactions.executeWithoutResult(tx->{
+                var i=intents.byId(records.boundIntent(booking).orElseThrow()).orElseThrow();
+                accounts.lockExistingAccount(i.owner());bookingReads.read(booking,null,true);
+                if(holds.find(booking).orElseThrow().decision()==null)holds.decide(booking,false,null,null);
             });
         }
         if(pollingStopped())return 0;
@@ -340,9 +350,10 @@ public class GoPayLifecycle {
         if(p.paymentId()==null || p.authorized()==null)return false;
         if(op.kind().equals("VOID"))return p.captured()==null && p.voided()==null && !"PAID".equals(p.state())
                 && !operations.capturePending(i.id())
-                && (closedWithoutBooking(i) || i.booking()!=null && java.util.Set.of("CANCELLED","EXPIRED","ABORTED").contains(bookingReads.read(i.booking(),null,false).status()));
+                && (closedWithoutBooking(i) || i.booking()!=null && java.util.Set.of("CANCELLED","EXPIRED","ABORTED").contains(bookingReads.read(i.booking(),null,false).status())
+                    || i.booking()!=null && holds.find(i.booking()).filter(h->"RELEASE".equals(h.decision())).isPresent());
         if(i.booking()==null || !bookingReads.read(i.booking(),null,false).status().equals("COMPLETED"))return false;
-        if(op.kind().equals("CAPTURE"))return p.captured()==null && p.voided()==null && now().isBefore(i.created().plusSeconds(4*86400));
+        if(op.kind().equals("CAPTURE"))return holds.find(i.booking()).filter(h->!"CAPTURE".equals(h.decision())).isEmpty() && p.captured()==null && p.voided()==null && now().isBefore(i.created().plusSeconds(4*86400));
         return op.kind().equals("REFUND") && p.captured()!=null && p.refunded()==0 && op.actor()!=null && op.approval()!=null;
     }
     private static boolean closedWithoutBooking(Intent i) {

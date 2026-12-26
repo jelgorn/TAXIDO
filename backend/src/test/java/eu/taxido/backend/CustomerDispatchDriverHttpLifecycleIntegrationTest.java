@@ -102,6 +102,7 @@ class CustomerDispatchDriverHttpLifecycleIntegrationTest {
             var started=driver.client().call("POST",lifecycle+"/start",null,200);
             assertThat(driver.client().call("POST",lifecycle+"/start",null,200)).isEqualTo(started);
             driver.client().call("POST",lifecycle+"/arrive",null,409);
+            RideDriveFixture.toDestination(env.sql,UUID.fromString(id));
             var completed=driver.client().call("POST",lifecycle+"/complete",null,200);
             assertThat(driver.client().call("POST",lifecycle+"/complete",null,200)).isEqualTo(completed);
             assertThat(completed.get("completed").asBoolean()).isTrue();
@@ -174,7 +175,7 @@ class CustomerDispatchDriverHttpLifecycleIntegrationTest {
                     WHERE aggregate_id=? AND account_id NOT IN (?,?)
                     """,Integer.class,UUID.fromString(id),owner,driver.account())).isZero();
             assertThat(env.routing.calls.get()).isGreaterThan(0);
-            assertThat(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class)).isEqualTo(77);
+            assertThat(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class)).isEqualTo(79);
             assertThat(env.sql.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND usename='taxido_app'",Integer.class)).isPositive();
             if(category.equals("XXL")) {
                 var receipt=customer.cardBooking(quoteId,key);

@@ -610,8 +610,9 @@ Cestné ETA, jeho rozpočet a finálne ranking zostávajú v existujúcom dispat
 
 Ponuky vytvára len interná automatická evaluation capability. Nie sú HTTP matching spúšťače,
 admin ponuky, queue/candidates, manual takeover ani deferred admin ride abort/read endpointy.
-Jedinou výnimkou je auditované incidentové ukončenie jazdy `POST /api/v1/admin/bookings/{id}/incident-abort`
-([ADR-003](adr-003-postgis-automatic-dispatch.md)).
+Výnimkami sú auditované incidentové ukončenie jazdy `POST /api/v1/admin/bookings/{id}/incident-abort`
+([ADR-003](adr-003-postgis-automatic-dispatch.md)) a rozhodnutie o zadržanej platbe
+`POST /api/v1/admin/bookings/{id}/payment-decision` (nižšie).
 Generic ADMIN, approvals a pricing zostávajú. Flotilový modul bol odstránený; podporovaní sú iba samostatní vodiči. Pôvodné tvrdenie POSTGIS checkpointu o DEMO settlement je nahradené ADR-004: nové DEMO finančné zápisy sú vypnuté, história sa zachováva.
 V35 runtime zákaz dopĺňa odstránené application metódy. Migration owner môže obnovovať históriu.
 Existujúce MANUAL_TAKEOVER a bookingy s manuálnymi ponukami sa automaticky neprideľujú;
@@ -743,3 +744,26 @@ už prijaté záväzky. Prenos prijatého bookingu mimo izolovaného profilu zly
 a zachová retry. Aktivácia, reálna platba a nasadenie majú samostatné schválenia.
 Očakávaná schéma pre tento JAR je V43 aj pri vypnutom writere.
 [Overenie](../STATUS.md).
+
+## Integrita jazdy a zadržanie platby (V79)
+
+Dokončenie jazdy a zachytenie platby sú samostatné rozhodnutia. Server si k jazde ukladá iba vzdialenosti
+(`ride_evidence`, bez súradníc): najbližšie priblíženie k nástupu, po START najbližšie priblíženie k cieľu,
+najväčšie vzdialenie od nástupu a čas poslednej polohy. Od každej vzdialenosti sa odpočíta nahlásená presnosť GPS.
+Bod, na ktorý sa od predchádzajúceho nedalo dostať, sa ako dôkaz nepočíta.
+
+- **ARRIVE MANUAL** odmietne `409 ARRIVAL_TOO_FAR`, ak najnovšia známa poloha aj po zohľadnení presnosti a veku
+  dokazuje, že vodič nie je do `taxido.dispatch.integrity.manual-arrival-radius-meters` (500 m) od nástupu.
+  Bez akejkoľvek polohy je manuálny príchod povolený, ale sám nič nedokazuje.
+- **COMPLETE** jazdu vždy dokončí. Platbu zadrží (`payment_hold`), ak príchod nebol STANDARD a vodič nikdy nebol
+  videný pri nástupe (`PICKUP_NOT_CONFIRMED`), alebo ak je cieľ ďalej ako 500 m, vozidlo sa od nástupu nevzdialilo
+  o viac ako arrival radius a nebolo pri cieli (`NO_MOVEMENT`). Bez čerstvej polohy (výpadok GPS/internetu) stačí,
+  že od START uplynul čas, za ktorý sa vzdušná vzdialenosť dá prejsť rýchlosťou
+  `max-speed-meters-per-second` (55 m/s).
+- Zadržaná jazda nemá CAPTURE ani zárobok vodiča; DB trigger CAPTURE odmietne. ADMIN rozhodne cez
+  `payment-decision` s telom `{"decision":"CAPTURE"|"RELEASE","note":"…"}`. Bez rozhodnutia GoPay worker po
+  `taxido.payments.ride-review-window` (72 h, najviac 96 h) rezerváciu uvoľní (VOID). Otvorené prípady:
+  `SELECT booking_id,reason,review_deadline FROM taxido.payment_hold WHERE decision IS NULL`; backend ich zapisuje
+  do logu ako `RIDE_PAYMENT_HELD`. Worker musí bežať, inak rezerváciu uvoľní až GoPay.
+
+Pravidlá nechránia pred podvrhnutou (mock) GPS polohou.

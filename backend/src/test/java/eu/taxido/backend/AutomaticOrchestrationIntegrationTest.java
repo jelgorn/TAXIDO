@@ -154,7 +154,16 @@ class AutomaticOrchestrationIntegrationTest {
         return live.env.sql.queryForObject("SELECT quote_snapshot::text FROM taxido.booking WHERE id=?",String.class,booking);
     }
     private static void completeAndSettle(Ad03TestEnvironment live,Ad03TestEnvironment.Driver driver,UUID booking,String quote) throws Exception {
-        for(String action:List.of("arrive","start","complete")) driver.client().call("POST","/drivers/me/bookings/"+booking+"/"+action,ArrivalFixture.body(action,null),200);
+        java.util.Map<String,Object> before=null;
+        for(String action:List.of("arrive","start","complete")) {
+            if(action.equals("arrive")) RideDriveFixture.toPickup(live.env.sql,booking);
+            if(action.equals("complete")) before=live.env.sql.queryForMap("SELECT driver_id,latitude,longitude FROM taxido.driver_current_location WHERE driver_id=(SELECT driver_id FROM taxido.dispatch_capacity_reservation WHERE booking_id=?)",booking);
+            if(action.equals("complete")) RideDriveFixture.toDestination(live.env.sql,booking);
+            driver.client().call("POST","/drivers/me/bookings/"+booking+"/"+action,ArrivalFixture.body(action,null),200);
+        }
+        // The next scenario starts with this Driver back where the previous ride picked up.
+        live.env.sql.update("UPDATE taxido.driver_current_location SET latitude=?,longitude=?,observed_at=observed_at+interval '1 millisecond',received_at=received_at+interval '1 millisecond' WHERE driver_id=?",
+                before.get("latitude"),before.get("longitude"),before.get("driver_id"));
         live.env.app.getBean(eu.taxido.backend.payments.application.GoPayLifecycle.class).runBatch();
         assertThat(live.customer.call("GET","/bookings/"+booking+"/payment",null,200).get("status").asString()).isEqualTo("CAPTURED");
         assertThat(quoteSnapshot(live,booking)).isEqualTo(quote);

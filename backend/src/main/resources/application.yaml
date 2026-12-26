@@ -68,6 +68,8 @@ taxido:
     delivery:
       enabled: ${TAXIDO_REALTIME_DELIVERY_ENABLED:false}
   payments:
+    # A held ride is captured only by an administrator within this window, then released (at most PT96H).
+    ride-review-window: ${TAXIDO_PAYMENTS_RIDE_REVIEW_WINDOW:PT72H}
     gopay:
       enabled: ${TAXIDO_GOPAY_ENABLED:false}
       environment: ${TAXIDO_GOPAY_ENVIRONMENT:SANDBOX}
@@ -130,6 +132,11 @@ taxido:
       radius-meters: ${TAXIDO_DISPATCH_ARRIVAL_RADIUS_METERS:100}
       max-age-seconds: ${TAXIDO_DISPATCH_ARRIVAL_MAX_AGE_SECONDS:30}
       max-accuracy-meters: ${TAXIDO_DISPATCH_ARRIVAL_MAX_ACCURACY_METERS:50}
+    integrity:
+      # MANUAL arrival and capture need the Driver within this distance of the pickup (GPS accuracy deducted).
+      manual-arrival-radius-meters: ${TAXIDO_DISPATCH_INTEGRITY_MANUAL_ARRIVAL_RADIUS_METERS:500}
+      # Fastest movement treated as physically possible; 55 m/s is about 200 km/h.
+      max-speed-meters-per-second: ${TAXIDO_DISPATCH_INTEGRITY_MAX_SPEED_METERS_PER_SECOND:55}
     automatic:
       enabled: ${TAXIDO_DISPATCH_AUTOMATIC_ENABLED:false}
       provider: ${TAXIDO_DISPATCH_AUTOMATIC_PROVIDER:GOOGLE}
