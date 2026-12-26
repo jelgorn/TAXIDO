@@ -667,12 +667,19 @@ aktiváciu a výsledky testov vlastní [STATUS](../STATUS.md).
   `.../files/{PROFILE|LICENCE_FRONT|LICENCE_BACK|VEHICLE}`, `GET .../files/{kind}`, `POST .../complete`.
   Dokončenie pridelí rolu DRIVER (`SELF_REGISTRATION` audit) a profil `PENDING`; ONLINE a dispatch podmienky sa nemenia.
   Vozidlo z registrácie je iba údaj profilu: záznam `vehicle`, jeho kategóriu a priradenie vytvára ADMIN.
-- Upload je surové JPEG/PNG telo do 8 MiB; kontrola veľkosti, signatúry a rozmerov (200–6000 px, max 12,6 Mpx)
+- Upload je surové JPEG/PNG telo do 8 MiB; kontrola veľkosti, signatúry a rozmerov (200–6000 px, max 12,6 Mpx, pri
+  16-bitovom PNG polovica)
   predchádza dekódovaniu, uloží sa iba nanovo zakódovaný obraz pod serverovým UUID v
   `taxido.driver-registration.storage-dir` (`TAXIDO_DRIVER_FILES_DIR`) mimo DB; 30 uploadov za deň na účet.
+  Naraz sa prijíma najviac 8 tiel a dekódujú 2 obrazy, ďalší upload dostane 503 `UPLOAD_BUSY`.
   Profilová fotografia sa navyše zapíše do existujúcej zákazníckej cesty (`driver_profile_image`).
-  **Produkčné obmedzenie:** staging služba má `ProtectSystem=strict` a adresár nenastavený, upload tam vráti 503;
-  reálne doklady sa nesmú spracúvať pred vyriešením úložiska, právneho základu, retencie, záloh a mazania.
+- Súbor je na disku skôr než jeho referencia v DB; nahradený sa zmaže až po commite. Pri rollbacku sa nový súbor
+  odstráni, pri neznámom výsledku commitu ostáva. Osirotené a nedopísané súbory (`.part`) staršie než 24 h bez
+  referencie v DB odstraňuje hodinové čistenie; zapína ho `TAXIDO_DRIVER_FILES_CLEANUP_ENABLED`, iba keď adresár
+  patrí jedinej DB. Referencia bez súboru sa v API správa ako chýbajúca fotografia, takže ju vodič nahrá znova.
+  Staging adresár, limit ingressu a záloha: [runbook](../operations/staging-deployment.md#doklady-vodičov).
+  **Produkčné obmedzenie:** reálne doklady sa nesmú spracúvať pred vyriešením právneho základu, retencie,
+  schvaľovania, mazania a overením obnovy zo zálohy.
 - Admin onboarding vodiča má voliteľné `displayName`; admin vytvorenie vozidla voliteľné `color`.
   Existujúce requesty ostávajú platné. `GET/PUT /api/v1/admin/drivers/{id}/customer-profile`
   číta/mení display name. `PUT .../customer-profile/image` prijíma PNG/JPEG do 512 KiB a

@@ -57,6 +57,7 @@ Mobilný ingress povoľuje presné metódy a raw cesty pre bearer auth vrátane 
 Customer profil a quote, owner booking/payment, Driver profil, vozidlo, presence/GPS upload,
 ponuky a výslovný lifecycle jazdy. Iné cesty vrátia 404, browser Origin 403 a cookie/CSRF hlavičky
 sa nepreposielajú.
+Registrácia vodiča má presné cesty; iba upload fotografií prijme telo do 8 MiB.
 Driver GPS upload a Customer owner tracking majú presné cesty. Živé doručenie a fyzické meranie
 podliehajú samostatným bránam. Spring na loopbacku dôveruje len hlavičkám prepisovaným týmto priamo
 pripojeným nginx. Pri ďalšom proxy/LB treba vopred overiť trust model. Access log vynecháva
@@ -234,6 +235,30 @@ ani premenovanie aplikácie. Release signing a Play ostávajú pilotná brána.
 Proxy do overenia skrýva aj automatický upstream Spring HSTS header, aby dlhá default politika nepredbehla
 doménový gate. Cache/security headers sú v server scope a dedia sa aj v API location.
 
+## Doklady vodičov
+
+Iba syntetické dáta, kým nie sú schválené produkčné pravidlá uchovávania a schvaľovania dokladov.
+
+- systemd (`StateDirectory`) vytvorí `/var/lib/taxido-staging/driver-files` s právami 0700 pre `taxido-staging`.
+  Je to jediná zapisovateľná cesta služby popri privátnom `/tmp`, nginx ju neobsluhuje. `backend.env` ju uvádza
+  v `TAXIDO_DRIVER_FILES_DIR` a zapína čistenie osirotených súborov. Adresár smie používať iba jedna DB.
+  Preflight `DRIVER_FILES_PRIVATE` odmietne iného vlastníka, širšie práva a symlink.
+- Registrácia posiela overovací kód e-mailom. Bez schváleného SMTP a `TAXIDO_IDENTITY_DELIVERY_ENABLED=true`
+  (preflight `--allow-live-config`) sa nový vodič neoverí a registráciu nedokončí.
+- nginx počas prijímania tela dočasne zapisuje upload do svojho `client_body_temp_path`; adresár musí byť privátny.
+- Spoločná záloha DB a dokladov za behu služby, ako root do existujúceho adresára 0700:
+
+  ```bash
+  sudo python3 -B /srv/taxido-staging/ops/backup_staging.py --output /var/backups/taxido-staging
+  sudo python3 -B /srv/taxido-staging/ops/backup_staging.py --verify /var/backups/taxido-staging/<čas>
+  ```
+
+  Najprv vznikne snapshot DB, potom kópia presne tých súborov, na ktoré snapshot odkazuje. Ak vodič medzitým
+  súbor nahradil, celá záloha sa zopakuje. Exit 3 znamená, že niektorý referencovaný súbor chýba aj po treťom pokuse.
+  Výsledok obsahuje osobné údaje a nie je šifrovaný: hneď ho presuň do šifrovaného úložiska zálohy.
+- Obnova: zastav službu, obnov DB aj `driver-files/` z tej istej zálohy, nastav vlastníka `taxido-staging` a práva
+  0700/0600, až potom službu spusti. Overenie obnovy patrí do DATABASE-READINESS-01.
+
 ## Transport a runtime hranice
 
 `WebCookiePolicy` bez local/test používa `__Host-` Secure/HttpOnly session a refresh, Path=/, SameSite=Lax;
@@ -245,7 +270,7 @@ Same-origin bez Origin ostáva chránený Spring CSRF, cookie-only mutation bez 
 trusted proxy prepíše všetky forwarded headers. Nepoužiť wildcard bind ani druhý nedôveryhodný proxy hop.
 Forwarding overiť aj spoofnutým `Forwarded`/`X-Forwarded-*` na hrane. Session expiry zostáva pôvodný
 Identity kontrakt (access 15 min, refresh 7 dní/absolute 30 dní); serverová revokácia a logout sa musia overiť.
-nginx obmedzuje všetky request bodies na 64 KiB, upstream retry je off, connect/read/send 3/15/15 s.
+nginx obmedzuje request bodies na 64 KiB; výnimkou je mobilný upload fotografií vodiča s 8 MiB. Upstream retry je off, connect/read/send 3/15/15 s.
 
 Pre ADMIN použiť SSH tunel na loopback a existujúci autorizovaný bearer klient. Tunel nenahrádza ADMIN
 role/session kontrolu; bearer/heslá nepatria do shell history. Verejná ADMIN UI môže načítať statický shell,
@@ -270,6 +295,8 @@ Lokálne: backend loguje do konzoly; z `backend/` je `docker compose --env-file 
 Logy a výstupy z DB môžu obsahovať osobné údaje; neposielať ich mimo operátorov a pred zdieľaním sanitizovať.
 
 ## Backup, monitoring, rollback
+
+Zálohu DB spolu s dokladmi vodičov vytvára [`backup_staging.py`](#doklady-vodičov).
 
 DBA: šifrovaný denný backup do samostatného staging bucketu/účtu, 7-dňová retencia ako počiatočný návrh;
 obmedzené restore práva a skutočný restore test pred live E2E. RPO24h/RTO4h sú navrhnuté ciele na

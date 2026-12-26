@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import eu.taxido.mobile.core.network.AuthException
+import eu.taxido.mobile.core.network.Failure
 import eu.taxido.mobile.core.ui.*
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +40,9 @@ internal fun PhotoSlot(flow: RegistrationFlowState, kind: PhotoKind, label: Stri
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pending by remember(kind) { mutableStateOf<ByteArray?>(null) }
-    var progress by remember(kind) { mutableStateOf<Float?>(null) }
+    var uploading by remember(kind) { mutableStateOf(false) }
+    // Written by the transport thread, so a late report must not decide whether an upload is running.
+    var progress by remember(kind) { mutableFloatStateOf(0f) }
     var error by remember(kind) { mutableStateOf<String?>(null) }
     var preview by remember(kind) { mutableStateOf<Bitmap?>(null) }
     var cropping by remember(kind) { mutableStateOf<Bitmap?>(null) }
@@ -48,15 +51,17 @@ internal fun PhotoSlot(flow: RegistrationFlowState, kind: PhotoKind, label: Stri
         if (stored != null && preview == null) preview = withContext(Dispatchers.IO) { flow.image(kind) }
     }
     fun upload(bytes: ByteArray) {
-        if (progress != null) return
-        pending = bytes; error = null; progress = 0f
+        if (uploading) return
+        pending = bytes; error = null; progress = 0f; uploading = true
         scope.launch {
             try {
                 flow.upload(kind, bytes) { progress = it }
                 preview = withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
                 pending = null
-            } catch (failed: AuthException) { error = registrationError(failed.failure) }
-            finally { progress = null }
+            } catch (failed: AuthException) {
+                error = photoError(failed.failure)
+                if (failed.failure == Failure.BAD_REQUEST) pending = null
+            } finally { uploading = false }
         }
     }
     fun picked(uri: android.net.Uri) {
@@ -85,11 +90,11 @@ internal fun PhotoSlot(flow: RegistrationFlowState, kind: PhotoKind, label: Stri
                 Image(it.asImageBitmap(), "Náhľad: $label", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
             } ?: DriverText(if (stored != null) "Nahraté" else "Zatiaľ nenahraté", 14, color = DriverStyle.muted)
         }
-        progress?.let {
-            LinearProgressIndicator({ it }, Modifier.fillMaxWidth().semantics { contentDescription = "Nahrávanie: $label" },
+        if (uploading) {
+            LinearProgressIndicator({ progress }, Modifier.fillMaxWidth().semantics { contentDescription = "Nahrávanie: $label" },
                 color = DriverStyle.accent, trackColor = DriverStyle.border, drawStopIndicator = {})
         }
-        if (progress == null && stored != null && pending == null) DriverText("Nahraté", 13, color = DriverStyle.muted)
+        if (!uploading && stored != null && pending == null) DriverText("Nahraté", 13, color = DriverStyle.muted)
         error?.let {
             DriverFeedback("server", it)
             pending?.let { bytes -> DriverTextButton("Skúsiť nahrať znova", { upload(bytes) }, color = DriverStyle.accent) }
@@ -98,10 +103,10 @@ internal fun PhotoSlot(flow: RegistrationFlowState, kind: PhotoKind, label: Stri
             DriverTextButton("Odfotiť", {
                 try { camera.launch(captureUri(context)) }
                 catch (_: android.content.ActivityNotFoundException) { error = "Na zariadení nie je fotoaparát. Vyberte fotografiu z galérie." }
-            }, color = DriverStyle.accent, enabled = progress == null)
+            }, color = DriverStyle.accent, enabled = !uploading)
             DriverTextButton("Vybrať z galérie", {
                 gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            }, color = DriverStyle.accent, enabled = progress == null)
+            }, color = DriverStyle.accent, enabled = !uploading)
         }
     }
     cropping?.let { bitmap ->

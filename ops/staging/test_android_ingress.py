@@ -31,6 +31,7 @@ class Upstream(BaseHTTPRequestHandler):
     def handle_request(self):
         if self.path.split("?", 1)[0].endswith("/stream"):
             return self.stream()
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
         body = json.dumps({key: self.headers.get(key) for key in (
             "Authorization", "Cookie", "Forwarded", "X-Forwarded-For", "X-Forwarded-Host",
             "X-Forwarded-Port", "X-Forwarded-Proto", "X-Forwarded-Prefix", "X-XSRF-TOKEN",
@@ -223,6 +224,12 @@ class AndroidIngressTest(IngressTestCase):
             ("POST", f"/drivers/me/offers/{ID}/accept"), ("POST", f"/drivers/me/bookings/{ID}/complete"),
             ("POST", f"/drivers/me/bookings/{ID}/abort"), ("GET", f"/drivers/me/bookings/{ID}/abort"),
             ("GET", f"/drivers/me/bookings/{ID}/arrival-start-status"),
+            ("POST", "/driver-registration/account"), ("GET", "/driver-registration"),
+            ("PUT", "/driver-registration/personal"), ("PUT", "/driver-registration/vehicle"),
+            *[(method, f"/driver-registration/files/{kind}") for method in ("GET", "PUT")
+                for kind in ("PROFILE", "LICENCE_FRONT", "LICENCE_BACK", "VEHICLE")],
+            ("POST", "/driver-registration/complete"), ("POST", "/auth/verify-email"),
+            ("POST", "/auth/verification/resend"), ("POST", "/auth/password-reset/request"),
             ("POST", f"/realtime/driver/offers/{ID}/receipts/{ID}"),
             *[("GET", f"/realtime/{role}/{suffix}") for role in ("customer", "driver")
                 for suffix in ("snapshot", "active-v2/snapshot", f"events/{ID}", f"active-v2/events/{ID}")],
@@ -283,6 +290,15 @@ class AndroidIngressTest(IngressTestCase):
             ("PUT", f"/api/v1/drivers/me/bookings/{ID}/location?driverId=other"),
             ("GET", f"/api/v1/bookings/{ID}/driver-location/"),
             ("GET", f"/api/v1/bookings/{ID}/driver-location?trackingBooking={ID}"),
+            ("GET", "/api/v1/driver-registration/account"), ("POST", "/api/v1/driver-registration"),
+            ("GET", "/api/v1/driver-registration/"), ("GET", "/api/v1/driver-registration?accountId=other"),
+            ("GET", "/api/v1/driver-registration/files/"), ("GET", f"/api/v1/driver-registration/files/{ID}"),
+            ("DELETE", "/api/v1/driver-registration/files/PROFILE"), ("POST", "/api/v1/driver-registration/files/PROFILE"),
+            ("PUT", "/api/v1/driver-registration/files/profile"), ("PUT", "/api/v1/driver-registration/files/PROFILE/"),
+            ("GET", "/api/v1/driver-registration/files/PROFILE?accountId=other"),
+            ("GET", "/api/v1/driver-registration/files/../files/PROFILE"),
+            ("GET", "/api/v1/driver-registration/files/..%2F..%2Fpasswd"),
+            ("GET", "/var/lib/taxido-staging/driver-files/" + ID), ("GET", "/driver-files/" + ID),
             ("GET", "/api/v1/realtime/customer/stream?access_token=fixture"),
             ("GET", f"/api/v1/realtime/customer/stream?trackingBooking={ID}&trackingBooking={ID}"),
             ("GET", f"/api/v1/realtime/driver/stream?trackingBooking={ID}"),
@@ -323,6 +339,34 @@ class AndroidIngressTest(IngressTestCase):
         self.assertEqual(404,self.request("GET","/api/v1/auth/me",{"Host":"wrong.invalid"})[0])
         self.assertEqual(403,self.request("GET","/api/v1/auth/me",{"Origin":"https://other.invalid"})[0])
         self.assertEqual(413,self.request("POST","/api/v1/auth/login",body=b"0"*65537)[0])
+
+    def test_only_driver_photo_uploads_may_reach_eight_mebibytes(self):
+        photo = "/api/v1/driver-registration/files/LICENCE_FRONT"
+        headers = {"Authorization": "Bearer fixture", "Content-Type": "image/jpeg", "Cookie": "fixture=session"}
+        limit = 8 * 1024 * 1024
+        status, answer, body = self.request("PUT", photo, headers, body=b"0" * limit)
+        self.assertEqual(200, status)
+        self.assertEqual("no-store", answer["Cache-Control"])
+        self.assertNotIn("Set-Cookie", answer)
+        received = json.loads(body)
+        self.assertEqual("Bearer fixture", received["Authorization"])
+        self.assertIsNone(received["Cookie"])
+        self.assertEqual("127.0.0.1", received["X-Forwarded-For"])
+        self.assertEqual(413, self.declared_length(photo, limit + 1))
+        for path in ("personal", "vehicle"):
+            self.assertEqual(413, self.declared_length("/api/v1/driver-registration/" + path, 65537))
+
+    def declared_length(self, path, length):
+        """Sends only the headers, so the refusal must come from the declared length."""
+        conn = self.connect()
+        try:
+            conn.putrequest("PUT", path, skip_host=True)
+            for name, value in (("Host", self.host), ("Authorization", "Bearer fixture"), ("Content-Length", str(length))):
+                conn.putheader(name, value)
+            conn.endheaders()
+            return conn.getresponse().status
+        finally:
+            conn.close()
 
     def test_driver_and_customer_stream_forward_bearer_and_applied_cursor(self):
         self.assert_stream("/api/v1/realtime/driver/stream", "Bearer fixture", None)

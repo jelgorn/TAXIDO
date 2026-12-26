@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 from urllib.parse import parse_qs, urlsplit
@@ -105,6 +106,15 @@ def private_external_file(path):
         return False
 
 
+def private_driver_files(path):
+    """The service user's own 0700 directory; absent only before systemd creates it on the first start."""
+    path = Path(path)
+    if os.name == "nt" or not (path.exists() or path.is_symlink()):
+        return True
+    status = path.lstat()
+    return stat.S_ISDIR(status.st_mode) and status.st_uid != 0 and not status.st_mode & 0o077
+
+
 def native_selector(value):
     path = Path(value)
     if (not path.is_absolute() or path.name != "native-admission.json" or path.resolve() != path
@@ -153,6 +163,7 @@ def validate(env, android=None, allow_live=False, jar=None, allow_staging_sandbo
     check("DB_TLS_AND_STAGING_NAME", lambda: jdbc_parts(env["TAXIDO_DB_URL"]))
     check("DB_RUNTIME_SECRET", lambda: len(env["TAXIDO_DB_APP_PASSWORD"]) >= 24)
     check("VERIFICATION_HMAC", lambda: decoded_size(env["TAXIDO_VERIFICATION_HMAC_SECRET"], True) >= 32)
+    check("DRIVER_FILES_PRIVATE", lambda: private_driver_files(env["TAXIDO_DRIVER_FILES_DIR"]))
     # Freeze the reviewed two-driver smoke envelope, including zero transport retries.
     mutable = {"TAXIDO_DB_URL", "TAXIDO_DB_APP_PASSWORD", "TAXIDO_VERIFICATION_HMAC_SECRET",
                "TAXIDO_IDENTITY_MAIL_FROM", "TAXIDO_SMTP_HOST", "TAXIDO_SMTP_USERNAME", "TAXIDO_SMTP_PASSWORD",

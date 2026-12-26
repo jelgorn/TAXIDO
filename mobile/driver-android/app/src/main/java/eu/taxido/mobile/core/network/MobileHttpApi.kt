@@ -253,7 +253,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
 
     private fun read(response: Response, expected: Int?): String {
         if (!response.isSuccessful) throw AuthException(when (response.code) {
-            400 -> Failure.BAD_REQUEST; 401 -> Failure.UNAUTHORIZED; 403 -> Failure.FORBIDDEN
+            400, 413, 415 -> Failure.BAD_REQUEST; 401 -> Failure.UNAUTHORIZED; 403 -> Failure.FORBIDDEN
             404 -> Failure.NOT_FOUND; 409 -> Failure.CONFLICT; 422 -> Failure.UNPROCESSABLE
             429 -> Failure.RATE_LIMITED; 503 -> Failure.UNAVAILABLE
             in 500..599 -> Failure.UNAVAILABLE; else -> Failure.PROTOCOL

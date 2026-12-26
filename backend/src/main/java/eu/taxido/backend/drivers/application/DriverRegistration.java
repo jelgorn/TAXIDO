@@ -1,10 +1,12 @@
 package eu.taxido.backend.drivers.application;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Year;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import eu.taxido.backend.drivers.infrastructure.DriverFileStore;
 import eu.taxido.backend.drivers.repository.DriverCustomerProfileRepository;
 import eu.taxido.backend.drivers.repository.DriverRegistrationRepository;
@@ -25,6 +27,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class DriverRegistration {
     public enum Kind { PROFILE, LICENCE_FRONT, LICENCE_BACK, VEHICLE }
     static final int DAILY_UPLOADS = 30;
+    /** Far longer than any upload or database outage, so a file whose reference is about to be committed is never touched. */
+    static final Duration ORPHAN_AGE = Duration.ofHours(24);
 
     public record Vehicle(String brand, String model, int year, String color, String plate, int seats) {
         @Override public String toString() { return "Vehicle[redacted]"; }
@@ -98,18 +102,20 @@ public class DriverRegistration {
                 profile ? 720 : kind == Kind.VEHICLE ? 1600 : 2048, profile);
         UUID file = UUID.randomUUID();
         store.write(file, image);
-        boolean stored = false;
+        var applied = new AtomicBoolean();
         try {
-            View view = write(owner -> {
+            return write(owner -> {
                 UUID previous = registrations.files(owner).get(kind);
                 registrations.file(owner, kind, file, clock.instant());
                 if (profile) drivers.findByAccountId(owner).ifPresent(driver -> publishPhoto(driver.id(), owner, image));
                 if (previous != null) afterCommit(() -> store.delete(previous));
+                applied.set(true);
             });
-            stored = true;
-            return view;
-        } finally {
-            if (!stored) store.delete(file);
+        } catch (RuntimeException | Error failure) {
+            // A failed commit may still have reached the database, so only a change that never got there is undone
+            // here. The orphan cleanup decides about the rest from what the database really refers to.
+            if (!applied.get()) store.delete(file);
+            throw failure;
         }
     }
 
@@ -124,12 +130,12 @@ public class DriverRegistration {
     public View complete() {
         return write(account -> {
             var draft = registrations.find(account).orElseThrow();
-            var files = registrations.files(account);
+            if (draft.completed()) return;
+            var files = storedFiles(account);
             if (draft.firstName() == null || draft.vehicle() == null || !draft.termsAccepted()
                     || files.size() != Kind.values().length) {
                 throw new DriverException(HttpStatus.CONFLICT, "REGISTRATION_INCOMPLETE", "Complete every step first.");
             }
-            if (draft.completed()) return;
             byte[] photo = store.read(files.get(Kind.PROFILE)).orElseThrow(() ->
                     new DriverException(HttpStatus.CONFLICT, "REGISTRATION_INCOMPLETE", "Upload the profile photo again."));
             registrations.completed(account, clock.instant());
@@ -137,6 +143,22 @@ public class DriverRegistration {
             customerProfiles.name(driver, draft.firstName() + " " + draft.lastName(), clock.instant());
             publishPhoto(driver, account, photo);
         });
+    }
+
+    /** Removes files that no registration refers to: interrupted uploads, unknown commits and failed deletions. */
+    public int removeOrphanedFiles() {
+        var orphans = store.writtenBefore(clock.instant().minus(ORPHAN_AGE));
+        if (orphans.isEmpty()) return 0;
+        orphans.removeAll(registrations.referenced(orphans));
+        orphans.forEach(store::delete);
+        return orphans.size();
+    }
+
+    /** A photo whose file is lost counts as missing, so the driver is asked for it again instead of getting stuck. */
+    private Map<Kind, UUID> storedFiles(UUID account) {
+        var files = registrations.files(account);
+        files.values().removeIf(file -> !store.exists(file));
+        return files;
     }
 
     /** The existing path by which a customer sees the assigned driver's photo. */
@@ -157,7 +179,7 @@ public class DriverRegistration {
     private View view(UUID account) {
         var draft = registrations.find(account).orElse(new DriverRegistrationRepository.Draft(null, null, null, false, null, false));
         return new View(accounts.ownEmail(), draft.firstName(), draft.lastName(), draft.phone(), draft.termsAccepted(),
-                draft.vehicle(), registrations.files(account), draft.completed());
+                draft.vehicle(), storedFiles(account), draft.completed());
     }
 
     private static void afterCommit(Runnable action) {

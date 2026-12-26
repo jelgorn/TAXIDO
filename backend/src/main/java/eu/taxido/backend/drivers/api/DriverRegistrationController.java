@@ -1,6 +1,7 @@
 package eu.taxido.backend.drivers.api;
 
 import java.io.IOException;
+import java.util.concurrent.Semaphore;
 import eu.taxido.backend.drivers.application.DriverRegistration;
 import eu.taxido.backend.drivers.application.DriverUploadImage;
 import jakarta.servlet.http.HttpServletRequest;
@@ -19,6 +20,8 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1/driver-registration")
 class DriverRegistrationController {
+    // Bounds the memory held by request bodies; each may take 8 MB before anything about it is known.
+    private static final Semaphore UPLOADS = new Semaphore(8);
     private final DriverRegistration registrations;
     DriverRegistrationController(DriverRegistration registrations) { this.registrations = registrations; }
 
@@ -47,9 +50,12 @@ class DriverRegistrationController {
     ResponseEntity<DriverRegistration.View> upload(@PathVariable DriverRegistration.Kind kind, HttpServletRequest http) throws IOException {
         // Refuse a declared oversize before reading, and never read more than the limit of an undeclared one.
         if (http.getContentLengthLong() > DriverUploadImage.MAX_UPLOAD_BYTES) throw DriverUploadImage.tooLarge();
-        byte[] bytes = http.getInputStream().readNBytes(DriverUploadImage.MAX_UPLOAD_BYTES + 1);
-        return ok(registrations.upload(kind, bytes, MediaType.parseMediaType(http.getContentType()).getType() + "/"
-                + MediaType.parseMediaType(http.getContentType()).getSubtype()));
+        if (!UPLOADS.tryAcquire()) throw DriverUploadImage.busy();
+        try {
+            byte[] bytes = http.getInputStream().readNBytes(DriverUploadImage.MAX_UPLOAD_BYTES + 1);
+            var type = MediaType.parseMediaType(http.getContentType());
+            return ok(registrations.upload(kind, bytes, type.getType() + "/" + type.getSubtype()));
+        } finally { UPLOADS.release(); }
     }
 
     @GetMapping("/files/{kind}")

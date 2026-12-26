@@ -205,6 +205,37 @@ class PreflightTest(unittest.TestCase):
         self.env["TAXIDO_PASSWORD_RESET_PUBLIC_ORIGIN"] += "/"
         self.blocked("PASSWORD_RESET_HTTPS_ORIGIN")
 
+    def test_driver_documents_use_only_the_private_state_directory_of_the_hardened_unit(self):
+        # The unit repeats keys such as ExecStartPre, so it is read as plain lines.
+        unit = (p.HERE / "taxido-staging.service.example").read_text(encoding="utf-8").splitlines()
+        for line in ("User=taxido-staging", "NoNewPrivileges=true", "PrivateTmp=true", "ProtectSystem=strict",
+                     "ProtectHome=true", "UMask=0077", "StateDirectoryMode=0700"):
+            self.assertIn(line, unit)
+        self.assertFalse([line for line in unit if line.startswith("ReadWritePaths")])
+        state = [line.partition("=")[2] for line in unit if line.startswith("StateDirectory=")]
+        self.assertEqual(["/var/lib/" + name for name in state], [self.env["TAXIDO_DRIVER_FILES_DIR"]])
+        for ingress in p.HERE.glob("nginx*.conf.example"):
+            config = ingress.read_text(encoding="utf-8")
+            self.assertNotIn("driver-files", config)
+            self.assertNotRegex(config, r"(?m)^\s*(root|alias)\s+(?!/srv/)")
+        self.env["TAXIDO_DRIVER_FILES_DIR"] = "/srv/taxido-staging/web-current/public"
+        self.blocked("REVIEWED_SMOKE_LIMITS")
+
+    @unittest.skipIf(os.name == "nt", "POSIX ownership and modes")
+    def test_driver_document_directory_must_be_private_to_the_service_user(self):
+        documents = self.folder / "driver-files"
+        self.assertTrue(p.private_driver_files(documents))
+        documents.mkdir(mode=0o700)
+        self.assertEqual(os.geteuid() != 0, p.private_driver_files(documents))
+        documents.chmod(0o750)
+        self.assertFalse(p.private_driver_files(documents))
+        documents.rmdir()
+        documents.write_text("synthetic")
+        self.assertFalse(p.private_driver_files(documents))
+        documents.unlink()
+        documents.symlink_to(self.folder)
+        self.assertFalse(p.private_driver_files(documents))
+
     def test_secret_mount_must_be_external(self):
         self.assertFalse(p.private_external_file(p.HERE / "backend.env.example"))
 

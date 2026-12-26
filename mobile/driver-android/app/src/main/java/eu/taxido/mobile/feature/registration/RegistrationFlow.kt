@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.text.input.KeyboardType
 import eu.taxido.mobile.core.auth.AuthRepository
 import eu.taxido.mobile.core.network.AuthException
@@ -70,33 +71,46 @@ fun RegistrationFlow(auth: AuthRepository, epoch: Long, onContinue: () -> Unit, 
         return
     }
     val step = shown ?: registration.resumeStep()
+    // Fixed once chosen: a finished upload must not leave the step before the driver has seen the photo.
+    LaunchedEffect(shown) { if (shown == null) shown = step }
+    // Typed values that were not sent yet survive a visit to another step.
+    val inputs = rememberSaveableStateHolder()
     val previous = RegistrationStep.entries.getOrNull(step.ordinal - 1)
     BackHandler(previous != null) { shown = previous }
     AnimatedContent(step, transitionSpec = { fadeIn(DriverMotion.screen()) togetherWith fadeOut(DriverMotion.screen()) },
         label = "registrationStep") { current ->
-        StepContent(flow, current, number = current.ordinal + 1,
-            back = RegistrationStep.entries.getOrNull(current.ordinal - 1)?.let { { shown = it } },
-            logout = onLogout.takeIf { current == RegistrationStep.PERSONAL }) {
-            shown = RegistrationStep.entries.getOrNull(current.ordinal + 1) ?: current
+        inputs.SaveableStateProvider(current.name) {
+            StepContent(flow, current, number = current.ordinal + 1,
+                back = RegistrationStep.entries.getOrNull(current.ordinal - 1)?.let { { shown = it } },
+                logout = onLogout.takeIf { current == RegistrationStep.PERSONAL }, incomplete = { shown = null }) {
+                shown = RegistrationStep.entries.getOrNull(current.ordinal + 1) ?: current
+            }
         }
     }
 }
 
-/** One step of the registration, also used to edit a single part of a finished profile ([number] is null then). */
+/**
+ * One step of the registration, also used to edit a single part of a finished profile ([number] is null then).
+ * [incomplete] runs when the server refuses to finish because something is missing; the draft is current by then.
+ */
 @Composable
 fun StepContent(flow: RegistrationFlowState, step: RegistrationStep, number: Int?, back: (() -> Unit)?,
-    logout: (() -> Unit)? = null, next: () -> Unit) {
+    logout: (() -> Unit)? = null, incomplete: () -> Unit = {}, next: () -> Unit) {
     val registration = flow.registration ?: return
     val scope = rememberCoroutineScope()
     var busy by remember(step) { mutableStateOf(false) }
     var failure by remember(step) { mutableStateOf<String?>(null) }
     var errors by remember(step) { mutableStateOf(emptyMap<String, String>()) }
-    fun run(action: suspend () -> Unit) {
+    /** [action] returns whether the step is finished. */
+    fun run(action: suspend () -> Boolean) {
         if (busy) return
         busy = true; failure = null
         scope.launch {
-            try { action(); next() }
-            catch (error: AuthException) { failure = registrationError(error.failure) }
+            try { if (action()) next() }
+            catch (error: AuthException) {
+                failure = registrationError(error.failure)
+                if (error.failure == Failure.CONFLICT) { flow.load(); incomplete() }
+            }
             finally { busy = false }
         }
     }
@@ -107,7 +121,6 @@ fun StepContent(flow: RegistrationFlowState, step: RegistrationStep, number: Int
             val open = rememberWebPage()
             var firstName by rememberSaveable { mutableStateOf(registration.firstName) }
             var lastName by rememberSaveable { mutableStateOf(registration.lastName) }
-            // A stored number is shown whole, in the number field.
             val (storedPrefix, storedNumber) = splitPhone(registration.phone)
             var prefix by rememberSaveable { mutableStateOf(storedPrefix) }
             var phone by rememberSaveable { mutableStateOf(storedNumber) }
@@ -120,7 +133,7 @@ fun StepContent(flow: RegistrationFlowState, step: RegistrationStep, number: Int
                     if (number164 == null) put("phone", "Zadajte platné telefónne číslo.")
                     if (!accepted) put("terms", "Bez súhlasu s podmienkami nemožno pokračovať.")
                 }
-                if (errors.isEmpty() && number164 != null) run { flow.personal(firstName, lastName, number164) }
+                if (errors.isEmpty() && number164 != null) run { flow.personal(firstName, lastName, number164); true }
             }, back = back, step = number, loading = busy) {
                 DriverText(registration.email, 15, color = DriverStyle.muted)
                 Field("Meno", firstName, { firstName = it }, errors["firstName"], enabled = !busy)
@@ -156,13 +169,14 @@ fun StepContent(flow: RegistrationFlowState, step: RegistrationStep, number: Int
             StepScreen(step.title, action, {
                 val vehicle = RegistrationVehicle(brand, model, year, color, plate, seats)
                 errors = vehicle.errors(java.time.Year.now().value)
-                failure = if (PhotoKind.VEHICLE !in registration.files) "Nahrajte fotografiu vozidla." else null
-                if (errors.isEmpty() && failure == null) run {
+                val photo = PhotoKind.VEHICLE in registration.files
+                failure = if (photo) null else "Nahrajte fotografiu vozidla."
+                if (errors.isEmpty()) run {
+                    // Saved even without the photo, so closing the app now loses nothing that was typed.
                     flow.vehicle(vehicle)
-                    if (!editing) {
-                        // The server checks every step; go back to the first one that is missing.
-                        flow.complete()
-                    }
+                    if (!photo) failure = "Nahrajte fotografiu vozidla."
+                    else if (!editing) flow.complete()
+                    photo
                 }
             }, back = back, step = number, loading = busy) {
                 Field("Značka", brand, { brand = it }, errors["brand"], enabled = !busy)
