@@ -61,6 +61,10 @@ public class RideIntegrityPolicy {
         if(blind && Duration.between(route.startedAt(),now).toMillis()/1000.0>=ordered/maxSpeed) return Optional.empty();
         return Optional.of("NO_MOVEMENT");
     }
+    /** Whether anything seen after START puts the ride at its ordered destination. */
+    public boolean reachedDestination(Evidence seen) {
+        return seen.destinationProximity()!=null && seen.destinationProximity()<=manualRadius;
+    }
     private static double near(Fix fix,double latitude,double longitude) {
         return Math.max(0,distance(fix.latitude(),fix.longitude(),latitude,longitude)-fix.accuracyMeters());
     }

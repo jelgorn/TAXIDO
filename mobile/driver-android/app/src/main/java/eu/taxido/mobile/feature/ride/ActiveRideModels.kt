@@ -8,18 +8,19 @@ import java.util.UUID
 enum class RideStatus { ASSIGNED, ARRIVED, IN_PROGRESS }
 enum class ArrivalMode { STANDARD, MANUAL }
 enum class ArrivalOutcome {
-    INSIDE_ZONE, OUTSIDE_ZONE, GPS_STALE, GPS_INACCURATE, GPS_UNAVAILABLE, PICKUP_UNAVAILABLE;
+    INSIDE_ZONE, OUTSIDE_ZONE, TOO_FAR, GPS_STALE, GPS_INACCURATE, GPS_UNAVAILABLE, PICKUP_UNAVAILABLE;
 
     val mode get() = if (this == INSIDE_ZONE) ArrivalMode.STANDARD else ArrivalMode.MANUAL
     val warning get() = when (this) {
         INSIDE_ZONE -> null
         OUTSIDE_ZONE -> "Podľa GPS ste ešte nedorazili na miesto nástupu."
+        TOO_FAR -> "Ste príliš ďaleko od miesta nástupu, príchod sa zatiaľ nedá potvrdiť. Priblížte sa a skúste to znova."
         GPS_INACCURATE -> "GPS poloha nie je dostatočne presná."
         GPS_STALE -> "GPS poloha už nie je aktuálna."
         GPS_UNAVAILABLE -> "GPS poloha nie je dostupná."
         PICKUP_UNAVAILABLE -> "Poloha nástupu nie je dostupná."
     }
-    val canRecheckLocation get() = this == GPS_STALE || this == GPS_INACCURATE || this == GPS_UNAVAILABLE
+    val canRecheckLocation get() = this == TOO_FAR || this == GPS_STALE || this == GPS_INACCURATE || this == GPS_UNAVAILABLE
 
     companion object {
         fun rejection(code: String?): ArrivalOutcome? = entries.firstOrNull { it != INSIDE_ZONE && "ARRIVAL_${it.name}" == code }

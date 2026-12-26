@@ -219,8 +219,8 @@ def validate_full_app_fixture(fixture):
                         for k, limit in (('latitude', 90), ('longitude', 180))) for p in route)):
             raise RuntimeError('Approved simulated route must contain two finite WGS84 points')
     identity = fixture.get('identity', {})
-    if type(identity.get('migration')) is not int or identity['migration'] != 80:
-        raise RuntimeError('Full-app requires validated V80 database provenance')
+    if type(identity.get('migration')) is not int or identity['migration'] != 81:
+        raise RuntimeError('Full-app requires validated V81 database provenance')
     if (fixture.get('backend') != 'http://127.0.0.1:18160' or fixture.get('control') != 'http://127.0.0.1:18161'
             or fixture.get('controlledCard') != 'TEST_CLASSPATH_ONLY_NO_HOSTED_CHECKOUT'
             or identity.get('driverId') != fixture['driverId']

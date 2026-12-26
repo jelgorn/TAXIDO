@@ -20,7 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Every read and action checks the live ADMIN role. Every action needs a reason and leaves an audit row. */
 @Service
 public class OperationsService {
-    public enum Action { CANCEL, RELEASE_ASSIGNMENT, RESUME_SEARCH, END_STUCK_RIDE, MARK_REVIEW, RESOLVE_INCIDENT }
+    public enum Action { CANCEL, RELEASE_ASSIGNMENT, RESUME_SEARCH, END_STUCK_RIDE, MARK_REVIEW, RESOLVE_INCIDENT, CAPTURE_HELD, RELEASE_HELD }
     public record Command(Action action,String expectedStatus,UUID incidentId,String reason,String abortReason) { }
     public record Result(String status,UUID correlationId,boolean replayed) { }
     private static final int PAGE=50;
@@ -45,7 +45,13 @@ public class OperationsService {
     public Map<String,Object> ride(UUID id) {
         read();
         var ride=repository.rideDetail(id).orElseThrow(this::missing);
-        return Map.of("ride",ride,"timeline",repository.timeline(id),"incidents",repository.rideIncidents(id),"audit",repository.auditLog(id,0,PAGE));
+        return Map.of("ride",ride,"timeline",repository.timeline(id),"incidents",repository.rideIncidents(id),"audit",repository.auditLog(id,0,PAGE),
+                "holds",repository.hold(id));
+    }
+    public List<Map<String,Object>> holds(String state,int page) {
+        read();
+        if(!state.matches("OPEN|DECIDED|ALL")) throw invalid();
+        return repository.holds(state,offset(page),PAGE);
     }
     public List<Map<String,Object>> incidents(boolean resolved,int page) {read();return repository.incidents(resolved,offset(page),PAGE);}
     public List<Map<String,Object>> payments(String filter,int page) {read();return repository.payments(filter,offset(page),PAGE);}
@@ -88,6 +94,8 @@ public class OperationsService {
             case CANCEL -> commands.cancel(booking,expected(command));
             case RELEASE_ASSIGNMENT -> commands.releaseAssignment(booking,expected(command));
             case RESUME_SEARCH -> commands.resumeSearch(booking);
+            case CAPTURE_HELD -> commands.decideHeldPayment(booking,true,reason);
+            case RELEASE_HELD -> commands.decideHeldPayment(booking,false,reason);
             case END_STUCK_RIDE -> {
                 // Evidence first: an operator may end a ride only when something recorded says it cannot finish normally.
                 if(repository.openIncidents(booking).isEmpty())

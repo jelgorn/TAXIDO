@@ -29,6 +29,8 @@ class OperationsController {
             @RequestParam(defaultValue="0") int page) {return ok(operations.incidents(resolved,page));}
     @GetMapping("/payments") ResponseEntity<List<Map<String,Object>>> payments(@RequestParam(defaultValue="UNRESOLVED") String filter,
             @RequestParam(defaultValue="0") int page) {return ok(operations.payments(filter,page));}
+    @GetMapping("/holds") ResponseEntity<List<Map<String,Object>>> holds(@RequestParam(defaultValue="OPEN") String state,
+            @RequestParam(defaultValue="0") int page) {return ok(operations.holds(state,page));}
     @GetMapping("/audit") ResponseEntity<List<Map<String,Object>>> audit(@RequestParam(defaultValue="0") int page) {return ok(operations.audit(page));}
     @PostMapping("/rides/{bookingId}/actions")
     ResponseEntity<OperationsService.Result> act(@PathVariable UUID bookingId,@RequestHeader(value="Idempotency-Key",required=false) String key,
@@ -39,7 +41,7 @@ class OperationsController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).header("X-Correlation-Id",id.toString())
                 .body(operations.act(bookingId,command,key,id));
     }
-    record ActionRequest(@NotNull @Pattern(regexp="CANCEL|RELEASE_ASSIGNMENT|RESUME_SEARCH|END_STUCK_RIDE|MARK_REVIEW|RESOLVE_INCIDENT") String action,
+    record ActionRequest(@NotNull @Pattern(regexp="CANCEL|RELEASE_ASSIGNMENT|RESUME_SEARCH|END_STUCK_RIDE|MARK_REVIEW|RESOLVE_INCIDENT|CAPTURE_HELD|RELEASE_HELD") String action,
             @Pattern(regexp="SEARCHING|ASSIGNED|ARRIVED|IN_PROGRESS") String expectedStatus,UUID incidentId,
             @NotBlank @Size(max=500) @Pattern(regexp="[^\\p{Cntrl}]*") String reason,String abortReason) { }
     private static <T> ResponseEntity<T> ok(T body) {return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);}
