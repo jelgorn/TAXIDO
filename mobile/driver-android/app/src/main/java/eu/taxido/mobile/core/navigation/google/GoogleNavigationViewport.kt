@@ -102,8 +102,21 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
                         },
                         remove = { it.remove() })
                 } else if (activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-                    try { map.followMyLocation(GoogleMap.CameraPerspective.TILTED) }
-                    catch (_: SecurityException) { onLocationUnavailable() }
+                    // Seen after a return to the app: the one request was not honoured and the map stayed on the whole
+                    // world. It is asked again during the first seconds, unless the driver has taken the map.
+                    var touched = false
+                    map.setOnCameraMoveStartedListener { reason ->
+                        if (reason == GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE) touched = true
+                    }
+                    fun follow(again: Int) {
+                        if (destroyed || touched) return
+                        try {
+                            if (again == FOLLOW_CHECKS || !map.isCameraFollowingMyLocation)
+                                map.followMyLocation(GoogleMap.CameraPerspective.TILTED)
+                        } catch (_: SecurityException) { onLocationUnavailable(); return }
+                        if (again > 0) view.postDelayed({ follow(again - 1) }, 1_000L)
+                    }
+                    follow(FOLLOW_CHECKS)
                 } else if (!browsing) onLocationUnavailable()
             }
         }
@@ -195,6 +208,8 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
     // Browsing and guidance each have their own map view; without the key the destroyed one would stay on screen, black.
     key(view) { AndroidView(factory = { view }, modifier = modifier) }
 }
+
+private const val FOLLOW_CHECKS = 10
 
 private fun View.waitsForLayout(): Boolean = visibility != View.GONE &&
     (isLayoutRequested || this is ViewGroup && (0 until childCount).any { getChildAt(it).waitsForLayout() })
