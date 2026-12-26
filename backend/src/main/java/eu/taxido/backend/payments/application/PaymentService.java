@@ -14,9 +14,15 @@ public class PaymentService {
     private final PaymentRepository repository;private final BookingPaymentAccess bookings;private final IdentityAccountAccess accounts;
     private final eu.taxido.backend.payments.repository.GoPayOperationRepository operations;private final eu.taxido.backend.payments.infrastructure.GoPayConfiguration config;
     private final NativeCheckoutAdmission admission;
-    public PaymentService(PaymentRepository repository,BookingPaymentAccess bookings,IdentityAccountAccess accounts,eu.taxido.backend.payments.repository.GoPayOperationRepository operations,eu.taxido.backend.payments.infrastructure.GoPayConfiguration config,NativeCheckoutAdmission admission) {
+    private final java.time.Clock clock;
+    private final java.time.Duration voidAfter;
+    public PaymentService(PaymentRepository repository,BookingPaymentAccess bookings,IdentityAccountAccess accounts,eu.taxido.backend.payments.repository.GoPayOperationRepository operations,eu.taxido.backend.payments.infrastructure.GoPayConfiguration config,NativeCheckoutAdmission admission,
+            java.time.Clock clock,@org.springframework.beans.factory.annotation.Value("${taxido.payments.capture-hold.void-after:PT72H}") java.time.Duration voidAfter) {
         this.repository=repository;this.bookings=bookings;this.accounts=accounts;this.operations=operations;this.config=config;
-        this.admission=admission;
+        this.admission=admission;this.clock=clock;this.voidAfter=voidAfter;
+        // Capture is possible for four days from the intent; a later release would only follow the provider expiry.
+        if(voidAfter.compareTo(java.time.Duration.ofHours(1))<0 || voidAfter.compareTo(java.time.Duration.ofHours(95))>0)
+            throw new IllegalArgumentException("Capture hold must be released within 1 to 95 hours.");
     }
     // Provider provisioning and the durable lifecycle must be verified before this can change.
     public boolean cardEnabled() {return config.checkoutEnabled();}
@@ -36,7 +42,11 @@ public class PaymentService {
         repository.bind(b,authorization,b.createdAt());
     }
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
-    public void lifecycle(UUID booking,String status) {
+    public void lifecycle(UUID booking,String status) {lifecycle(booking,status,java.util.List.of());}
+    /** A completed ride. With hold reasons the authorization is kept for review instead of being captured. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void completed(UUID booking,java.util.List<String> holdReasons) {lifecycle(booking,"COMPLETED",holdReasons);}
+    private void lifecycle(UUID booking,String status,java.util.List<String> holdReasons) {
         var b=bookings.read(booking,null,false);
         if(!b.status().equals(status))return;
         var bound=repository.boundIntent(booking);if(bound.isEmpty())return;
@@ -48,9 +58,39 @@ public class PaymentService {
             operations.disposition(p.intent(),"REVIEW");
             return;
         }
+        if(kind.equals("CAPTURE") && !holdReasons.isEmpty()) {
+            var now=clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+            operations.hold(p.intent(),booking,String.join(",",holdReasons),now,now.plus(voidAfter));
+            operations.disposition(p.intent(),"REVIEW");
+            return;
+        }
         operations.disposition(p.intent(),kind.equals("CAPTURE")?"CAPTURE_REQUIRED":"VOID_REQUIRED");
         operations.enqueue(p.intent(),kind,p.cents(),null,GoPayLifecycle.hash(kind+":"+p.intent()),null);
     }
+    public record HoldDecision(UUID bookingId,String reasons,String decision) { }
+    /** Explicit operator decision about a held ride payment. The first decision is final. */
+    @Transactional
+    public HoldDecision decideHold(UUID booking,String decision,String approval) {
+        UUID actor=accounts.requireAdministrator();accounts.lockExistingAccount(actor);accounts.requireAdministrator();
+        if(decision==null || !java.util.Set.of("CAPTURE","VOID").contains(decision) || approval==null || !approval.matches("[A-Za-z0-9_./:-]{8,150}"))
+            throw new PaymentException(HttpStatus.BAD_REQUEST,"INVALID_HOLD_DECISION","CAPTURE or VOID and an explicit approval reference are required.");
+        bookings.read(booking,null,true);
+        var id=repository.boundIntent(booking).orElseThrow(PaymentService::noHold);
+        var p=operations.provider(id,true);
+        var hold=operations.captureHold(id,true).orElseThrow(PaymentService::noHold);
+        if(hold.decision()!=null) {
+            if(!hold.decision().equals(decision))
+                throw new PaymentException(HttpStatus.CONFLICT,"HOLD_ALREADY_DECIDED","The held payment was already decided.");
+            return new HoldDecision(booking,hold.reasons(),hold.decision());
+        }
+        if(p.captured()!=null || p.voided()!=null || !clock.instant().isBefore(hold.voidAfter()))
+            throw new PaymentException(HttpStatus.CONFLICT,"HOLD_NOT_ACTIONABLE","The held payment can no longer be decided.");
+        operations.decideHold(id,decision,clock.instant(),actor,approval);
+        operations.disposition(id,decision.equals("CAPTURE")?"CAPTURE_REQUIRED":"VOID_REQUIRED");
+        operations.enqueue(id,decision,p.cents(),null,GoPayLifecycle.hash(decision+":"+id),null);
+        return new HoldDecision(booking,hold.reasons(),decision);
+    }
+    private static PaymentException noHold() {return new PaymentException(HttpStatus.NOT_FOUND,"HOLD_NOT_FOUND","No held payment exists for this ride.");}
     public record Refund(UUID operationId,UUID bookingId,String status,long amountCents,String currency) { }
     public record Backlog(java.util.List<eu.taxido.backend.payments.repository.GoPayOperationRepository.Backlog> operations,long expiringHolds) { }
     public Backlog backlog() {accounts.requireAdministrator();return new Backlog(operations.backlog(),operations.expiringHolds());}

@@ -221,12 +221,14 @@ public class DispatchService {
     public DriverBookingView arrive(UUID id,ArrivalCheck.Mode mode) {
         var reservation=lockAssignedBooking(id);
         return driverBookingView(reservation,bookings.arrive(id,accounts.requireAuthenticatedAccount(),reservation.driverId(),reservation.id(),
-                mode,stops->geography.arrival(reservation,stops)));
+                mode,stops->geography.arrival(reservation,stops),
+                stops->geography.evidence(reservation.driverId(),reservation,stops)));
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public DriverBookingView startRide(UUID id) {
         var reservation=lockAssignedBooking(id);
-        return driverBookingView(reservation,bookings.startRide(id,accounts.requireAuthenticatedAccount(),reservation.driverId(),reservation.id()));
+        return driverBookingView(reservation,bookings.startRide(id,accounts.requireAuthenticatedAccount(),reservation.driverId(),reservation.id(),
+                stops->geography.evidence(reservation.driverId(),reservation,stops)));
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public CompletionView completeRide(UUID id) {
@@ -240,7 +242,9 @@ public class DispatchService {
         if(!repository.acceptedReceipt(reservation)) throw conflict("BOOKING_STATE_CONFLICT","Reservation has no accepted offer receipt.");
         boolean retry=booking.status().equals("COMPLETED");
         if(!(retry && reservation.status().equals("RELEASED")) && !(booking.status().equals("IN_PROGRESS") && reservation.status().equals("ACTIVE"))) throw conflict("BOOKING_STATE_CONFLICT","Booking and reservation do not allow completion.");
-        var result=bookings.completeRide(id,actor,driver,reservation.id(),reservation.createdAt());
+        var accepted=reservation;
+        var result=bookings.completeRide(id,actor,driver,reservation.id(),reservation.createdAt(),
+                stops->geography.evidence(driver,accepted,stops));
         if(!retry) {
             if(!repository.release(reservation,result.completedAt())) throw conflict("CAPACITY_STATE_CONFLICT","Reservation could not be released.");
             repository.releaseAudit(reservation,actor,result.completedAt());
@@ -395,7 +399,7 @@ public class DispatchService {
         if(offer.automatic() && !locations.hasMatchableLocation(driver,false)) throw conflict("CANDIDATE_NOT_ELIGIBLE","Driver location is no longer eligible.");
         UUID reservation=UUID.randomUUID();repository.reserve(reservation,offer,confirmed);
         close(offer,"ACCEPTED","DRIVER_ACCEPTED",confirmed);
-        bookings.assignDriver(offer.bookingId(),actor,driver,reservation,confirmed);
+        bookings.assignDriver(offer.bookingId(),actor,driver,reservation,confirmed,geography.evidence(driver,null,context.stops()));
         for(var competing:all) if(!competing.id().equals(id) && competing.status().equals("OFFERED")) close(competing,"REVOKED","BOOKING_ASSIGNED",confirmed);
         Instant checkedAt=requireResponseBeforeDeadline(offer);
         if(!locations.isLocationFreshAt(driver,checkedAt)) throw conflict("CANDIDATE_NOT_ELIGIBLE","Driver location is no longer eligible.");

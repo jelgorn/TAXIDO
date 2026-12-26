@@ -25,12 +25,16 @@ class AndroidActiveRideHttpIntegrationTest {
             f.operation("/lose-start"); lost(f, access, path(f.first, "start")); f.operation("/assert-start-loss");
             call(f, access, "GET", "/drivers/me/active-booking", null, 503); f.operation("/recover");
             assertThat(call(f, access, "GET", "/drivers/me/active-booking", null, 200).get("status").asString()).isEqualTo("IN_PROGRESS");
+            ArrivalFixture.atDropoff(f.env.sql, f.first, Instant.now());
             call(f, access, "POST", path(f.first, "complete"), null, 200); f.operation("/assert-normal");
             Thread.sleep(2100); location(f, access);
             f.operation("/book-loss"); accept(f, access);
             call(f, access, "POST", path(f.lostComplete, "arrive"), ArrivalFixture.MANUAL, 200);
             call(f, access, "POST", path(f.lostComplete, "start"), null, 200);
+            ArrivalFixture.atDropoff(f.env.sql, f.lostComplete, Instant.now());
             f.operation("/lose-complete"); lost(f, access, path(f.lostComplete, "complete")); f.operation("/assert-loss-404");
+            // Back near the next pickup before it is offered, respecting the minimum upload interval.
+            Thread.sleep(2100); location(f, access);
             call(f, access, "GET", "/drivers/me/bookings/history/" + f.lostComplete, null, 503);
             f.operation("/show-history");
             assertThat(call(f, access, "GET", "/drivers/me/bookings/history/" + f.lostComplete, null, 200).toString()).contains("COMPLETED");
@@ -40,7 +44,10 @@ class AndroidActiveRideHttpIntegrationTest {
             assertThat(replay.get("bookingId").asString()).isEqualTo(f.lostComplete.toString());
             assertThat(replay.get("status").asString()).isEqualTo("COMPLETED"); assertThat(replay.get("completed").asBoolean()).isTrue();
             f.operation("/assert-replayed-a-preserved-b");
-            for (String operation : List.of("arrive", "start", "complete")) call(f, access, "POST", path(f.next, operation), ArrivalFixture.body(operation,null), 200);
+            for (String operation : List.of("arrive", "start", "complete")) {
+                if (operation.equals("complete")) ArrivalFixture.atDropoff(f.env.sql, f.next, Instant.now());
+                call(f, access, "POST", path(f.next, operation), ArrivalFixture.body(operation,null), 200);
+            }
             f.operation("/assert-next-completed");
             assertThat(f.dropped.get()).isEqualTo(2);
         }

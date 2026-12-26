@@ -154,10 +154,16 @@ class AutomaticOrchestrationIntegrationTest {
         return live.env.sql.queryForObject("SELECT quote_snapshot::text FROM taxido.booking WHERE id=?",String.class,booking);
     }
     private static void completeAndSettle(Ad03TestEnvironment live,Ad03TestEnvironment.Driver driver,UUID booking,String quote) throws Exception {
-        for(String action:List.of("arrive","start","complete")) driver.client().call("POST","/drivers/me/bookings/"+booking+"/"+action,ArrivalFixture.body(action,null),200);
+        for(String action:List.of("arrive","start","complete")) {
+            if(action.equals("arrive")) ArrivalFixture.atPickup(live.env.sql,booking,java.time.Instant.now());
+            if(action.equals("complete")) ArrivalFixture.atDropoff(live.env.sql,booking,java.time.Instant.now());
+            driver.client().call("POST","/drivers/me/bookings/"+booking+"/"+action,ArrivalFixture.body(action,null),200);
+        }
         live.env.app.getBean(eu.taxido.backend.payments.application.GoPayLifecycle.class).runBatch();
         assertThat(live.customer.call("GET","/bookings/"+booking+"/payment",null,200).get("status").asString()).isEqualTo("CAPTURED");
         assertThat(quoteSnapshot(live,booking)).isEqualTo(quote);
+        // Back near the pickup area for the next offer, respecting the minimum upload interval.
+        Thread.sleep(2100);live.gps(driver,48.1235,17.1235);
     }
     private static Ad03TestEnvironment.Driver realDriver(Ad03TestEnvironment live,Ad03TestEnvironment.Driver third,UUID offer) {
         UUID id=live.env.sql.queryForObject("SELECT driver_id FROM taxido.dispatch_offer WHERE id=?",UUID.class,offer);

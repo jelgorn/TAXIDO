@@ -68,7 +68,7 @@ class AutomaticSystemOfferTest {
         var receipt=command.createAutomaticOffer(decision);assertThat(receipt.created()).isTrue();
         assertThat(receipt.expiresAt()).isEqualTo(receipt.createdAt().plusSeconds(15));
         verify(repository).audit(any(),eq("OFFERED"),eq("OFFER_CREATED"),eq(now));
-        verify(repository,never()).reserve(any(),any(),any());verify(bookings,never()).assignDriver(any(),any(),any(),any(),any());
+        verify(repository,never()).reserve(any(),any(),any());verify(bookings,never()).assignDriver(any(),any(),any(),any(),any(),any());
         var order=inOrder(drivers,accounts,bookings,locations,repository);order.verify(drivers).lockDispatchContext();
         for(UUID id:java.util.stream.Stream.of(owner,account).sorted().toList()) order.verify(accounts).lockExistingAccountForDispatch(id);
         order.verify(bookings).lockForDispatch(booking);order.verify(drivers).lockForDispatch(driver,"ECONOMY");order.verify(locations).lockForDispatch(driver);order.verify(repository).insert(any());

@@ -267,6 +267,7 @@ class RealtimeDeliveryIntegrationTest {
                 assertThat(secondBooking.get("cursor").asString()).isNotEqualTo(eventCursor);
                 customer.call("POST","/web/auth/logout",null,204);
                 customerStream.untilClosed();
+                ArrivalFixture.atPickup(env.sql,UUID.fromString(bookingId),Instant.now());
                 driver.client().call("POST","/drivers/me/bookings/"+bookingId+"/arrive",ArrivalFixture.MANUAL,200);
                 assertThat(secondStream.event("booking.changed").get("aggregateId").asString()).isEqualTo(bookingId);
                 driver.client().call("POST","/drivers/me/bookings/"+bookingId+"/start",null,200);
@@ -843,6 +844,8 @@ class RealtimeDeliveryIntegrationTest {
                     "observedAt",Instant.now(),"trackingGrant",ticket),200);
             long previous=generation(env,finishing);
             for (String operation:List.of("arrive","start","complete")) {
+                if("arrive".equals(operation)) ArrivalFixture.atPickup(env.sql,finishing.booking(),Instant.now());
+                if("complete".equals(operation)) ArrivalFixture.atDropoff(env.sql,finishing.booking(),Instant.now());
                 var command=request(env,"/drivers/me/bookings/"+finishing.booking()+"/"+operation,finishing.driver());
                 var body="arrive".equals(operation)
                         ? HttpRequest.BodyPublishers.ofString(env.mapper.writeValueAsString(ArrivalFixture.MANUAL))
@@ -1112,6 +1115,8 @@ class RealtimeDeliveryIntegrationTest {
             String readA="/bookings/"+bookingA+"/driver-location";
             status(env,readA,rideA.customer(),"Accept","application/json",200);
             for (String action : List.of("arrive","start","complete")) {
+                if(action.equals("arrive")) ArrivalFixture.atPickup(env.sql,bookingA,Instant.now());
+                if(action.equals("complete")) ArrivalFixture.atDropoff(env.sql,bookingA,Instant.now());
                 driver.client().call("POST","/drivers/me/bookings/"+bookingA+"/"+action,ArrivalFixture.body(action,null),200);
             }
             assertThat(env.sql.queryForObject("SELECT ticket IS NULL FROM taxido.tracking_authority WHERE booking_id=?",

@@ -11,6 +11,13 @@ class D1DispatchIntegrationTest {
         driver.client().call("PATCH","/drivers/me/presence",Map.of("online",true),200);
         driver.client().call("PUT","/drivers/me/location",Map.of("latitude",latitude,"longitude",17.1235,"accuracyMeters",10,"observedAt",Instant.now()),200);
     }
+    private void ride(AndroidActiveRideDeviceFixture f,Driver driver,UUID booking) throws Exception {
+        for(String action:List.of("arrive","start","complete")) {
+            if(action.equals("arrive")) ArrivalFixture.atPickup(f.env.sql,booking,Instant.now());
+            if(action.equals("complete")) ArrivalFixture.atDropoff(f.env.sql,booking,Instant.now());
+            driver.client().call("POST","/drivers/me/bookings/"+booking+"/"+action,ArrivalFixture.body(action,null),200);
+        }
+    }
     private UUID offer(AndroidActiveRideDeviceFixture f,UUID booking,Driver driver) throws Exception {
         await(()->f.count("dispatch_offer","booking_id=? AND driver_id=? AND status='OFFERED'",booking,driver.id())==1);
         return f.env.sql.queryForObject("SELECT id FROM taxido.dispatch_offer WHERE booking_id=? AND driver_id=?",UUID.class,booking,driver.id());
@@ -38,8 +45,10 @@ class D1DispatchIntegrationTest {
             require(f.count("dispatch_offer","booking_id=? AND driver_id=? AND status='DECLINED'",a,f.driver.id())==1);
             require(f.count("dispatch_capacity_reservation","booking_id=? AND status='ACTIVE'",a)==1);
             require(f.customerA.call("GET","/bookings/"+a+"/assignment",null,200).get("driverId").asString().equals(f.other.id().toString()));
-            for(String action:List.of("arrive","start","complete")) f.other.client().call("POST","/drivers/me/bookings/"+a+"/"+action,ArrivalFixture.body(action,null),200);
+            ride(f,f.other,a);
             f.assertCompleted(a,f.customerA);
+            // The same driver returns before the next offer, respecting the minimum upload interval.
+            Thread.sleep(2100);gps(f.other,48.13);
             // Keep the same driver/vehicle for B; no GPS row is seeded or timestamp adjusted.
             f.driver.client().call("PATCH","/drivers/me/presence",Map.of("online",false),200);
             UUID b=f.book(f.customerB),next=offer(f,b,f.other);
@@ -48,7 +57,7 @@ class D1DispatchIntegrationTest {
             require(f.count("dispatch_capacity_reservation","booking_id=? AND status='ACTIVE'",b)==1);
             require(f.count("dispatch_capacity_release_audit","booking_id=?",a)==1);
             require(f.count("dispatch_offer_audit","actor_type='ADMIN'")==0);
-            for(String action:List.of("arrive","start","complete")) f.other.client().call("POST","/drivers/me/bookings/"+b+"/"+action,ArrivalFixture.body(action,null),200);
+            ride(f,f.other,b);
             f.assertCompleted(b,f.customerB);
         }
     }

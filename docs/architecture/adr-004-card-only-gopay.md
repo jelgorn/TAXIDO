@@ -29,6 +29,10 @@ GoPay v3 is required because the requested preauthorization/capture/void lifecyc
 replacement contract. Public GET notifications are hints only; private status reads remain the
 authority. Browser returns and Android deep links cannot authorize payments or ride transitions.
 
+A completed ride whose location evidence does not support it keeps its authorization in `REVIEW` without a
+capture until an administrator decides or the release window elapses
+([ride integrity](../product/booking-rules.md#integrita-jazdy-ride-integrity-01), V78).
+
 ## Consequences and approvals still required
 
 With checkout OFF, new bookings are intentionally blocked.

@@ -93,6 +93,7 @@ class DriverAbortIntegrationTest {
         driver.client().call("POST",path(second)+"/arrive",ArrivalFixture.MANUAL,200);
         driver.client().call("POST",path(second)+"/start",null,200);
         abort(second,409);
+        ArrivalFixture.atDropoff(env.sql,second,java.time.Instant.now());
         driver.client().call("POST",path(second)+"/complete",null,200);
         abort(second,409);
         admin.call("POST","/admin/drivers/"+peer.id()+"/vehicle-assignments/current/end",null,204);
@@ -345,6 +346,7 @@ class DriverAbortIntegrationTest {
         UUID id=booking();assign(id);
         driver.client().call("POST",path(id)+"/arrive",ArrivalFixture.MANUAL,200);
         driver.client().call("POST",path(id)+"/start",null,200);
+        ArrivalFixture.atDropoff(env.sql,id,java.time.Instant.now());
         return id;
     }
     private Map<String,?> incident() {return Map.of("driverId",driver.id(),"vehicleId",driver.vehicle(),"reason","SAFETY_INCIDENT","confirmIncident",true);}
@@ -399,6 +401,20 @@ class DriverAbortIntegrationTest {
         assertThat(operations(id,"VOID")).isEqualTo(voidExpected?1:0);
         assertThat(count(id,"sandbox_driver_earning")).isZero();
         assertThat(count(id,"driver_earning")).isZero();
+    }
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void rideEvidenceSurvivesABackendRestartDuringTheRide(boolean moved) throws Exception {
+        UUID ride=booking();assign(ride);
+        driver.client().call("POST",path(ride)+"/arrive",ArrivalFixture.MANUAL,200);
+        driver.client().call("POST",path(ride)+"/start",null,200);
+        restart();
+        // Without movement the position recorded before the restart still shows the Driver at the pickup.
+        if(moved) env.sql.update("DELETE FROM taxido.driver_current_location WHERE driver_id=?",driver.id());
+        driver.client().call("POST",path(ride)+"/complete",null,200);
+        worker().runBatch();worker().runBatch();
+        assertThat(payment(ride)).isEqualTo(moved?"CAPTURED":"AUTHORIZED");
+        assertThat(count(ride,"payment_capture_hold")).isEqualTo(moved?0:1);
+        assertThat(count(ride,"sandbox_driver_earning")).isEqualTo(1);
     }
     private Driver driver() throws Exception {
         var client=env.client();String key=UUID.randomUUID().toString().substring(0,8);

@@ -35,6 +35,7 @@ class DispatchCrashRecoveryIntegrationTest {
                 if(complete) {
                     originalDriver.call("POST","/drivers/me/bookings/"+booking+"/arrive",ArrivalFixture.MANUAL,200);
                     originalDriver.call("POST","/drivers/me/bookings/"+booking+"/start",null,200);
+                    ArrivalFixture.atDropoff(f.env.sql,booking,java.time.Instant.now());
                 }
                 receipt=originalDriver.call("POST",actionPath,null,200).toString();
                 // Owner JdbcTemplate is outside the child JVM/transaction: visible receipts prove commit before kill.

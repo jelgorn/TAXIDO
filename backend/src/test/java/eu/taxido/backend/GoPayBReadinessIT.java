@@ -79,6 +79,8 @@ class GoPayBReadinessIT {
         var heartbeat=env.mapper.readTree(Files.readString(preparation.resolve("driver-location-heartbeat.json")));assertThat(heartbeat.get("updates").asInt()).isGreaterThanOrEqualTo(5);
         UUID booking=authorize(id);UUID offer=offer(booking);live.a.client().call("POST","/drivers/me/offers/"+offer+"/accept",Map.of(),200);
         for(String action:List.of("arrive","start"))live.a.client().call("POST","/drivers/me/bookings/"+booking+"/"+action,ArrivalFixture.body(action,Map.of()),200);
+        // The stationary readiness helper only covers dispatch; a captured ride ends at its destination.
+        stopGps();ArrivalFixture.atDropoff(env.sql,booking,Instant.now());
         var gateway=env.app.getBean(GoPayPaymentGateway.class);clearInvocations(gateway);
         try(var drop=new LostComplete(env.origin)) {
             var driver=env.new Client(drop.origin());driver.cookies.putAll(live.a.client().cookies);

@@ -55,7 +55,7 @@ class FullAppE2eFixtureProvenanceTest {
     void confirmedV70PreservesTheExactRunnerIdentityContract() {
         var identity = FullAppE2eFixture.verifiedIdentity(sql, POSTGRES.getContainerId(), DRIVER);
         assertThat(identity).isEqualTo(Map.of("springPid", ProcessHandle.current().pid(), "database", POSTGRES.getDatabaseName(),
-            "postgresContainer", POSTGRES.getContainerId(), "driverId", DRIVER.toString(), "migration", 77));
+            "postgresContainer", POSTGRES.getContainerId(), "driverId", DRIVER.toString(), "migration", 78));
         assertThat(identity.get("migration")).isInstanceOf(Integer.class);
         assertThat(FullAppE2eFixture.verifiedIdentity(sql, POSTGRES.getContainerId(), DRIVER)).isEqualTo(identity);
     }
@@ -85,7 +85,7 @@ class FullAppE2eFixtureProvenanceTest {
             default -> throw new IllegalArgumentException(cause);
         }
         if (cause.equals("FORGED"))
-            assertThat(sql.queryForObject("SELECT count(*) FROM taxido.flyway_schema_history WHERE success", Integer.class)).isEqualTo(77);
+            assertThat(sql.queryForObject("SELECT count(*) FROM taxido.flyway_schema_history WHERE success", Integer.class)).isEqualTo(78);
         assertThatThrownBy(() -> FullAppE2eFixture.verifiedIdentity(sql, POSTGRES.getContainerId(), DRIVER))
             .isInstanceOfAny(FlywayException.class, AssertionError.class);
     }

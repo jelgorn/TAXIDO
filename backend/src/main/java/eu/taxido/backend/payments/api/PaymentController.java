@@ -21,6 +21,11 @@ public class PaymentController {
         return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).body(payments.refund(id,PaymentIntentController.key(keys),body.approvalReference()));
     }
     public record RefundRequest(String approvalReference) { }
+    @PostMapping(value="/api/v1/admin/bookings/{id}/payment-hold",consumes=MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<PaymentService.HoldDecision> decideHold(@PathVariable UUID id,@RequestBody HoldRequest body) {
+        return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).body(payments.decideHold(id,body.decision(),body.approvalReference()));
+    }
+    public record HoldRequest(String decision,String approvalReference) { }
     @GetMapping("/api/v1/admin/payments/gopay/backlog")
     ResponseEntity<PaymentService.Backlog> backlog() {return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(payments.backlog());}
     @GetMapping("/api/v1/admin/payments/gopay/intents/{id}")

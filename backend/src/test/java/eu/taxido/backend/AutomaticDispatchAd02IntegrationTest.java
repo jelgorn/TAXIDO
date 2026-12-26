@@ -101,7 +101,7 @@ class AutomaticDispatchAd02IntegrationTest {
         var accepted=far.client().call("POST",path+"/accept",null,200);assertThat(accepted.get("status").asString()).isEqualTo("ASSIGNED");
         far.client().call("POST",path+"/accept",null,200);assertThat(count("dispatch_capacity_reservation",booking,"status='ACTIVE'")).isEqualTo(1);
         assertThat(customer.call("GET","/bookings/"+booking,null,200).get("status").asString()).isEqualTo("ASSIGNED");
-        assertThat(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class)).isEqualTo(77);
+        assertThat(env.sql.queryForObject("SELECT max(version::int) FROM taxido.flyway_schema_history WHERE success",Integer.class)).isEqualTo(78);
         complete(far,booking);
     }
     private long matrixDailyUnits() {
@@ -351,7 +351,11 @@ class AutomaticDispatchAd02IntegrationTest {
         Instant acceptedAt=env.sql.queryForObject("SELECT created_at FROM taxido.dispatch_capacity_reservation WHERE booking_id=?",
                 java.sql.Timestamp.class,booking).toInstant();
         if(clock.now.isBefore(acceptedAt)) clock.now=acceptedAt;
-        for(String action:List.of("arrive","start","complete")) driver.client().call("POST","/drivers/me/bookings/"+booking+"/"+action,ArrivalFixture.body(action,null),200);
+        for(String action:List.of("arrive","start","complete")) {
+            if(action.equals("arrive")) ArrivalFixture.atPickup(env.sql,booking,clock.now);
+            if(action.equals("complete")) ArrivalFixture.atDropoff(env.sql,booking,clock.now);
+            driver.client().call("POST","/drivers/me/bookings/"+booking+"/"+action,ArrivalFixture.body(action,null),200);
+        }
     }
     int count(String table,UUID booking,String where) {return env.sql.queryForObject("SELECT count(*) FROM taxido."+table+" WHERE booking_id=? AND "+where,Integer.class,booking);}
 }

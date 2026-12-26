@@ -226,6 +226,7 @@ class DriverLocationIntegrationTest {
                 .isEqualTo("DRIVER_ACTIVE_RESERVATION");
         clock.now=clock.now.plusSeconds(31);
         assertThat(call(driver,"GET","/drivers/me/active-booking",null,200).get("bookingId").asString()).isEqualTo(id);
+        ArrivalFixture.atPickup(owner,UUID.fromString(id),clock.now);
         call(driver,"POST","/drivers/me/bookings/"+id+"/arrive",ArrivalFixture.MANUAL,200);
     }
     @Test void runtimeGrantsAreColumnScopedAndErrorsNeverEchoGps() throws Exception {

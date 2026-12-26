@@ -68,10 +68,10 @@ class DispatchAcceptTimingTest {
         order.verify(samples).current(driver);order.verify(repository).reserve(any(),eq(offer),eq(clock.instant()));
         order.verify(repository).close(offerId,"ACCEPTED","DRIVER_ACCEPTED",clock.instant());
         order.verify(repository).audit(offer,"ACCEPTED","DRIVER_ACCEPTED",clock.instant());
-        order.verify(bookings).assignDriver(eq(booking),eq(actor),eq(driver),any(),eq(clock.instant()));
+        order.verify(bookings).assignDriver(eq(booking),eq(actor),eq(driver),any(),eq(clock.instant()),any());
         order.verify(repository).finishResponseWrites();
         order.verify(samples).current(driver);
-        verify(repository,times(1)).reserve(any(),any(),any());verify(bookings,times(1)).assignDriver(any(),any(),any(),any(),any());
+        verify(repository,times(1)).reserve(any(),any(),any());verify(bookings,times(1)).assignDriver(any(),any(),any(),any(),any(),any());
         verify(samples,times(1)).lockCurrent(driver);
     }
     @Test void gpsAlreadyAtDeadlineIsRejectedBeforeOfferLocks() {
@@ -102,7 +102,7 @@ class DispatchAcceptTimingTest {
     }
     private void assertNoAssignment() {
         verify(repository,never()).reserve(any(),any(),any());verify(repository,never()).close(any(),anyString(),anyString(),any());
-        verify(repository,never()).audit(any(),anyString(),anyString(),any());verify(bookings,never()).assignDriver(any(),any(),any(),any(),any());
+        verify(repository,never()).audit(any(),anyString(),anyString(),any());verify(bookings,never()).assignDriver(any(),any(),any(),any(),any(),any());
     }
     private void assertDenied(Object result,String code) {
         assertThat(result).isInstanceOf(DispatchException.class);assertThat(((DispatchException)result).code()).isEqualTo(code);

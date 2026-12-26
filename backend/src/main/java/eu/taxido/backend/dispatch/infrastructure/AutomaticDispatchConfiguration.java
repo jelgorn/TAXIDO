@@ -17,7 +17,7 @@ import org.springframework.core.env.Environment;
 import tools.jackson.databind.ObjectMapper;
 
 @Configuration(proxyBeanMethods=false)
-@EnableConfigurationProperties({AutomaticDispatchSettings.class,eu.taxido.backend.dispatch.application.AutomaticOrchestrationSettings.class,
+@EnableConfigurationProperties({eu.taxido.backend.bookings.application.RideIntegritySettings.class,AutomaticDispatchSettings.class,eu.taxido.backend.dispatch.application.AutomaticOrchestrationSettings.class,
         eu.taxido.backend.dispatch.application.GeographicDiscoverySettings.class,eu.taxido.backend.dispatch.application.ArrivalSettings.class})
 public class AutomaticDispatchConfiguration {
     @Bean DriverPickupEtaProvider pickupEtaProvider(AutomaticDispatchSettings settings,Clock clock,Environment environment,

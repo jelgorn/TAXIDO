@@ -2,11 +2,14 @@ package eu.taxido.backend.dispatch.application;
 
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
+import java.util.Optional;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import eu.taxido.backend.bookings.application.DispatchPickup;
 import eu.taxido.backend.bookings.application.ArrivalCheck;
+import eu.taxido.backend.bookings.application.RideEvidence;
 import eu.taxido.backend.bookings.application.BookingView;
 import eu.taxido.backend.drivers.application.DriverLocationDiscovery;
 import eu.taxido.backend.dispatch.application.DriverPickupEtaProvider.LocationSnapshot;
@@ -66,6 +69,38 @@ public class GeographicDriverDiscovery {
         var outcome=jdbc.query(sql,(rs,row)->ArrivalCheck.Outcome.valueOf(rs.getString(1)),values.toArray()).stream().findFirst()
                 .orElse(ArrivalCheck.Outcome.GPS_UNAVAILABLE);
         return new ArrivalCheck(outcome,arrival.radiusMeters());
+    }
+    /** The newest server-received position of this Driver, whatever its age, measured to the stored stops. */
+    public Optional<RideEvidence> evidence(UUID driver,DispatchRepository.Reservation reservation,List<BookingView.Stop> stops) {
+        var pickup=point(stops,"PICKUP");var dropoff=point(stops,"DROPOFF");
+        var rideSample=reservation==null?null:rideLocations.arrivalSample(reservation).orElse(null);
+        var now=clock.instant();
+        var sql="SELECT "+distance(pickup)+" AS pickup,"+distance(dropoff)+" AS dropoff,accuracy_meters,observed_at,received_at FROM ("
+                +DriverLocationDiscovery.arrivalRelationSql();
+        var values=new ArrayList<Object>();
+        for(var stop:new BookingView.Stop[]{pickup,dropoff}) if(stop!=null) {
+            values.add(stop.longitude().doubleValue());values.add(stop.latitude().doubleValue());
+        }
+        values.add(driver);
+        if(rideSample!=null) {
+            sql+=" UNION ALL SELECT taxido_geo.ST_SetSRID(taxido_geo.ST_MakePoint(?,?),4326)::taxido_geo.geography,?::timestamptz,?::timestamptz,?::double precision";
+            values.addAll(List.of(rideSample.longitude(),rideSample.latitude(),Timestamp.from(rideSample.observedAt()),
+                    Timestamp.from(rideSample.receivedAt()),rideSample.accuracyMeters()));
+        }
+        sql+=") sample WHERE received_at<=? AND observed_at<=? ORDER BY observed_at DESC, received_at DESC LIMIT 1";
+        values.add(Timestamp.from(now));values.add(Timestamp.from(now.plus(locations.futureSkew())));
+        return jdbc.query(sql,(rs,row)->{
+            var observed=rs.getTimestamp("observed_at").toInstant();var received=rs.getTimestamp("received_at").toInstant();
+            var oldest=observed.isBefore(received)?observed:received;
+            return new RideEvidence((Integer)rs.getObject("pickup"),(Integer)rs.getObject("dropoff"),
+                    (int)Math.ceil(rs.getDouble("accuracy_meters")),(int)Math.max(0,Duration.between(oldest,now).toSeconds()),received);
+        },values.toArray()).stream().findFirst();
+    }
+    private static BookingView.Stop point(List<BookingView.Stop> stops,String kind) {
+        return stops.stream().filter(s->kind.equals(s.kind()) && s.latitude()!=null && s.longitude()!=null).findFirst().orElse(null);
+    }
+    private static String distance(BookingView.Stop stop) {
+        return stop==null?"NULL::integer":"round(taxido_geo.ST_Distance(geo_point,taxido_geo.ST_SetSRID(taxido_geo.ST_MakePoint(?,?),4326)::taxido_geo.geography))::integer";
     }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public List<LocationSnapshot> nearest(DispatchPickup pickup,int radius,List<UUID> evaluated) {

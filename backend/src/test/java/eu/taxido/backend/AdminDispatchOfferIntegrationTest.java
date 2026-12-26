@@ -14,7 +14,8 @@ class AdminDispatchOfferIntegrationTest {
             assertThat(paths).doesNotContain("/admin/dispatch");
             var bookingAdminPaths=env.app.getBean("requestMappingHandlerMapping",org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class).getHandlerMethods().keySet().stream().flatMap(mapping->mapping.getPatternValues().stream()).filter(path->path.startsWith("/api/v1/admin/bookings/")).toList();
             // ADR-003 incident exception: the only ride end an administrator has; still no dispatch or takeover.
-            assertThat(bookingAdminPaths).containsExactlyInAnyOrder("/api/v1/admin/bookings/{id}/refund","/api/v1/admin/bookings/{bookingId}/incident-abort");
+            // RIDE-INTEGRITY-01 adds only the decision about a held capture, never a ride transition.
+            assertThat(bookingAdminPaths).containsExactlyInAnyOrder("/api/v1/admin/bookings/{id}/refund","/api/v1/admin/bookings/{bookingId}/incident-abort","/api/v1/admin/bookings/{id}/payment-hold");
             assertThat(paths).contains("/admin/drivers","/admin/vehicles","/admin/pricing");
             admin.call("GET","/admin/dispatch/queue",null,404);
             admin.call("POST","/admin/dispatch/offers",Map.of("bookingId",java.util.UUID.randomUUID(),"driverId",java.util.UUID.randomUUID()),404);

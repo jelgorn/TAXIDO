@@ -62,6 +62,26 @@ public class GoPayOperationRepository {
     public void insert(PaymentIntentRepository.Intent i,String environment,long merchant) {
         jdbc.update("INSERT INTO taxido.gopay_payment(intent_id,environment,merchant_goid,order_reference,owner_account_id,quote_id,tariff_version_id,amount_cents,currency,quote_expires_at) VALUES (?,?,?,?,?,?,?,?,?,?)",i.id(),environment,merchant,i.id(),i.owner(),i.quote(),i.tariff(),i.amount().movePointRight(2).longValueExact(),i.currency(),Timestamp.from(i.expires()));
     }
+    public record CaptureHold(String reasons,String decision,Instant voidAfter) { }
+    public void hold(UUID intent,UUID booking,String reasons,Instant at,Instant voidAfter) {
+        jdbc.update("INSERT INTO taxido.payment_capture_hold(intent_id,booking_id,reasons,held_at,void_after) VALUES (?,?,?,?,?)",
+                intent,booking,reasons,Timestamp.from(at),Timestamp.from(voidAfter));
+    }
+    public Optional<CaptureHold> captureHold(UUID intent,boolean lock) {
+        return jdbc.query("SELECT reasons,decision,void_after FROM taxido.payment_capture_hold WHERE intent_id=?"+(lock?" FOR UPDATE":""),
+                (r,n)->new CaptureHold(r.getString(1),r.getString(2),r.getTimestamp(3).toInstant()),intent).stream().findFirst();
+    }
+    public void decideHold(UUID intent,String decision,Instant at,UUID actor,String approval) {
+        jdbc.update("UPDATE taxido.payment_capture_hold SET decision=?,decided_at=?,decided_by=?,approval_reference=? WHERE intent_id=? AND decision IS NULL",
+                decision,Timestamp.from(at),actor,approval,intent);
+    }
+    public List<Candidate> expiredHolds(Instant now,int limit) {
+        return jdbc.query("""
+                SELECT h.intent_id,p.owner_account_id FROM taxido.payment_capture_hold h
+                JOIN taxido.gopay_payment p ON p.intent_id=h.intent_id
+                WHERE h.decision IS NULL AND h.void_after<=? ORDER BY h.void_after,h.intent_id LIMIT ?
+                """,(r,n)->new Candidate(null,r.getObject(1,UUID.class),r.getObject(2,UUID.class)),Timestamp.from(now),limit);
+    }
     public void enqueue(UUID intent,String kind,long cents,UUID actor,byte[] key,String approval) {
         jdbc.update("INSERT INTO taxido.gopay_operation(id,intent_id,kind,amount_cents,requested_by,key_hash,approval_reference) VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",UUID.randomUUID(),intent,kind,cents,actor,key,approval);
     }

@@ -22,7 +22,7 @@ from private_config import PrivateFileError, open_private
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-SCHEMA_VERSION = 77
+SCHEMA_VERSION = 78
 MIGRATIONS = tuple(range(1, SCHEMA_VERSION + 1))
 
 

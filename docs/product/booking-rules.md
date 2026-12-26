@@ -23,6 +23,39 @@ určuje [výnimka v ADR-003](../architecture/adr-003-postgis-automatic-dispatch.
 Driver API a recovery ·
 [Platby](../architecture/web-payment-intent-lifecycle.md#states-settlement-and-compensation)
 
+## Integrita jazdy (RIDE-INTEGRITY-01)
+
+Server pri ACCEPT, ARRIVE, START a COMPLETE uloží vzdialenosť poslednej prijatej polohy vodiča od nástupu
+a cieľa, jej presnosť a vek (`booking_ride_evidence`). Súradnice sa neukladajú. Poloha vodiča ostáva
+údajom od klienta: pravidlá odstraňujú zjavne fiktívne jazdy, nie sfalšované GPS.
+
+**ARRIVE.** STANDARD bez zmeny (100 m, 30 s, 50 m). MANUAL sa odmietne (`ARRIVAL_OUTSIDE_ZONE`) iba vtedy,
+keď `vzdialenosť − presnosť − maximálna rýchlosť × vek` presahuje 500 m. Bez akejkoľvek polohy je MANUAL
+povolený, jazda sa však bez ďalšieho dôkazu nezaúčtuje automaticky.
+
+**COMPLETE** jazdu vždy dokončí, uvoľní vozidlo a neurčuje minimálnu dĺžku ani trvanie. Platba sa iba zadrží
+(AUTHORIZED, disposition `REVIEW`, žiadny CAPTURE, zárobok v stave REVIEW), ak platí:
+
+| Dôvod | Podmienka |
+|---|---|
+| `PRESENCE_UNVERIFIED` | Príchod nebol STANDARD, pri ARRIVE ani START nebol vodič do 500 m od nástupu (poloha najviac 300 s) a pri COMPLETE nie je do 500 m od cieľa (poloha najviac 30 s). |
+| `IMPOSSIBLE_MOVEMENT` | Medzi ACCEPT, ARRIVE a START by vodič musel prekročiť 50 m/s (s rezervou presnosti a 30 s). Skoky po START sa neposudzujú. |
+| `NO_RIDE_MOVEMENT` | Čerstvá poloha pri COMPLETE je do 100 m od nástupu a cieľ je ďalej ako 100 m. |
+
+Zadržanú platbu rozhodne ADMIN cez `POST /api/v1/admin/bookings/{id}/payment-hold`
+(`decision` CAPTURE alebo VOID, `approvalReference`); prvé rozhodnutie je konečné. Bez rozhodnutia sa po 72 h
+rezervácia uvoľní (VOID). TAXIDO bez dôkazu alebo rozhodnutia nikdy neúčtuje.
+
+| Property / env `TAXIDO_…` | Default, rozsah | Zdôvodnenie |
+|---|---|---|
+| `taxido.rides.integrity.nearby-radius-meters` | 500, 150–2000 | Okolie nástupu pre uzávierku alebo iné miesto čakania: päťnásobok štandardného rádia. |
+| `…stationary-radius-meters` | 100, 50–150 | Zhodné s rádiom príchodu. |
+| `…max-speed-meters-per-second` | 50, 40–100 | 180 km/h, nad diaľničným limitom 130 km/h. |
+| `…sample-max-age-seconds` | 30, 1–60 | Zhodné s čerstvosťou polohy pri príchode. |
+| `taxido.payments.capture-hold.void-after` | PT72H, PT1H–PT95H | Kratšie ako 4-dňové okno CAPTURE, s rezervou na vykonanie VOID. |
+
+Hodnoty 500 m a 72 h sú návrh na potvrdenie vlastníkom produktu, nie overené prevádzkovou štatistikou.
+
 ## Deadline a konfigurovateľná politika
 
 PriceQuote expiry obmedzuje iba okamih vytvorenia Booking. Existujúci Booking nemení stav kvôli quote expiry.

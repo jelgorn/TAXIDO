@@ -57,7 +57,7 @@ class GoPayLifecycleIntegrationTest {
             return config;
         }
         @Bean @Primary PaymentService enabledTestPayments(eu.taxido.backend.payments.repository.PaymentRepository repository,eu.taxido.backend.bookings.application.BookingPaymentAccess bookings,eu.taxido.backend.identity.application.IdentityAccountAccess accounts,eu.taxido.backend.payments.repository.GoPayOperationRepository operations,GoPayConfiguration config,NativeCheckoutAdmission admission) {
-            var service=spy(new PaymentService(repository,bookings,accounts,operations,config,admission));doReturn(true).when(service).cardEnabled();return service;
+            var service=spy(new PaymentService(repository,bookings,accounts,operations,config,admission,java.time.Clock.systemUTC(),java.time.Duration.ofHours(72)));doReturn(true).when(service).cardEnabled();return service;
         }
         @Bean @Primary GoPayPaymentGateway controlledProvider() {
             var gateway=mock(GoPayPaymentGateway.class);
@@ -970,6 +970,7 @@ class GoPayLifecycleIntegrationTest {
         driver.call("POST","/drivers/me/offers/"+offer+"/accept",Map.of(),200);
         for(String step:new String[]{"arrive","start"}) {CLOCK.time=Instant.now();driver.call("POST","/drivers/me/bookings/"+booking+"/"+step,ArrivalFixture.body(step,null),200);}
         CLOCK.time=Instant.now();
+        ArrivalFixture.atDropoff(env.sql,booking,CLOCK.time);
         return driver;
     }
     void restartApplication() {

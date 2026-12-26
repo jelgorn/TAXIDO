@@ -67,6 +67,9 @@ pod zámkom rezervácie a bookingu. Ak odmietne `STANDARD`, Driver potrebuje nov
 režimu `MANUAL`. Prázdne pôvodné telo má význam `STANDARD`. Starší Driver potrebuje pre
 manuálnu výnimku aktualizáciu. APK, ktorá posiela režim `mode`, potrebuje backend s týmto kontraktom.
 
+Od V78 manuálna výnimka neplatí pre ľubovoľnú vzdialenosť a dokončenie jazdy môže platbu zadržať:
+[Integrita jazdy](../product/booking-rules.md#integrita-jazdy-ride-integrity-01).
+
 V69 do existujúceho auditu zapisuje režim, výsledok kontroly a rádius. Záznam používa
 pôvodnú transakciu a oprávnenia. V69 tiež synchronizuje dávkovú expiráciu bodu nástupu so
 zámkom bookingu. Pri expirácii sa použije `PICKUP_UNAVAILABLE` a zostáva dostupné manuálne

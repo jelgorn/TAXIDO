@@ -38,7 +38,9 @@ public class BookingService {
     private final eu.taxido.backend.payments.application.PaymentService payments;
     private final eu.taxido.backend.payments.application.AuthorizedIntentAccess intents;
     private final eu.taxido.backend.earnings.application.EarningsService earnings;
-    public BookingService(BookingRideData rideData,BookingRepository repository,CustomerService customers,QuoteService quotes,Clock clock,BookingSearchPolicy search,IdentityAccountAccess accounts,eu.taxido.backend.payments.application.PaymentService payments,eu.taxido.backend.payments.application.AuthorizedIntentAccess intents,eu.taxido.backend.earnings.application.EarningsService earnings) {
+    private final RideIntegritySettings integrity;
+    public BookingService(BookingRideData rideData,BookingRepository repository,CustomerService customers,QuoteService quotes,Clock clock,BookingSearchPolicy search,IdentityAccountAccess accounts,eu.taxido.backend.payments.application.PaymentService payments,eu.taxido.backend.payments.application.AuthorizedIntentAccess intents,eu.taxido.backend.earnings.application.EarningsService earnings,RideIntegritySettings integrity) {
+        this.integrity=integrity;
         this.rideData=rideData;this.repository=repository;this.customers=customers;this.quotes=quotes;this.clock=clock;this.search=search;this.accounts=accounts;this.payments=payments;this.intents=intents;this.earnings=earnings;
     }
     /** The only way a booking is created: the payment lifecycle binds one authorized intent, whose ID is the idempotency key. */
@@ -167,7 +169,7 @@ public class BookingService {
     /** Dispatch holds context/Accounts/Booking/Driver/Vehicle/Offers and has inserted the reservation.
      * The audit and deferred reservation constraints bind confirmedAt to the accepted offer response. */
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
-    public void assignDriver(UUID id,UUID actor,UUID driver,UUID reservation,java.time.Instant confirmedAt) {
+    public void assignDriver(UUID id,UUID actor,UUID driver,UUID reservation,java.time.Instant confirmedAt,Optional<RideEvidence> evidence) {
         if(!accounts.requireAuthenticatedAccount().equals(actor)) throw conflict("BOOKING_STATE_CONFLICT","Acceptance actor changed.");
         accounts.requireActiveDriver(actor);
         var booking=repository.lockForDispatch(id).orElseThrow(()->new BookingException(HttpStatus.NOT_FOUND,"BOOKING_NOT_FOUND","Booking was not found."));
@@ -175,6 +177,7 @@ public class BookingService {
                 || driver==null || reservation==null || !BookingStateMachine.permits(booking.status(),BookingStatus.ASSIGNED)
                 || !repository.transition(id,BookingStatus.ASSIGNED)) throw conflict("BOOKING_STATE_CONFLICT","Booking is no longer assignable.");
         repository.assignmentAudit(id,actor,driver,reservation,confirmedAt);
+        record(id,RideIntegrity.Step.ACCEPT,evidence);
     }
     /** Trusted Dispatch read: the reservation must match the immutable acceptance audit. */
     public DriverBookingContext driverBooking(UUID id,UUID driver,UUID reservation) {
@@ -186,7 +189,8 @@ public class BookingService {
     /** Caller holds Account -> Booking -> Driver and has revalidated its ACTIVE accepted reservation. */
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
     public DriverBookingContext arrive(UUID id,UUID actor,UUID driver,UUID reservation,ArrivalCheck.Mode mode,
-            java.util.function.Function<List<BookingView.Stop>,ArrivalCheck> checkArrival) {
+            java.util.function.Function<List<BookingView.Stop>,ArrivalCheck> checkArrival,
+            java.util.function.Function<List<BookingView.Stop>,Optional<RideEvidence>> locate) {
         if(!accounts.requireAuthenticatedAccount().equals(actor)) throw conflict("BOOKING_STATE_CONFLICT","Arrival actor changed.");
         accounts.requireActiveDriver(actor);
         var booking=repository.lockForDispatch(id).orElseThrow(this::missingDriverBooking);
@@ -199,13 +203,19 @@ public class BookingService {
         if(mode==ArrivalCheck.Mode.STANDARD && check.outcome()!=ArrivalCheck.Outcome.INSIDE_ZONE) {
             throw conflict("ARRIVAL_"+check.outcome().name(),"The current pickup and location require explicit manual arrival confirmation.");
         }
+        var evidence=locate.apply(stopViews(booking));
+        // The manual exception covers a waiting place nearby, not any place. Same code, so existing clients handle it.
+        if(mode==ArrivalCheck.Mode.MANUAL && evidence.filter(e->RideIntegrity.tooFarToArrive(e,integrity)).isPresent())
+            throw conflict("ARRIVAL_OUTSIDE_ZONE","You are too far from the pickup to confirm arrival.");
         if(!repository.arrive(id,now)) throw conflict("BOOKING_STATE_CONFLICT","Booking does not allow arrival in its current state.");
+        record(id,RideIntegrity.Step.ARRIVE,evidence);
         repository.arrivalAudit(id,actor,driver,reservation,now,mode,check);
         return driverContext(booking,"ARRIVED",now,null);
     }
     /** Same Account -> Booking -> Driver boundary as arrival; accepted capacity remains ACTIVE. */
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
-    public DriverBookingContext startRide(UUID id,UUID actor,UUID driver,UUID reservation) {
+    public DriverBookingContext startRide(UUID id,UUID actor,UUID driver,UUID reservation,
+            java.util.function.Function<List<BookingView.Stop>,Optional<RideEvidence>> locate) {
         if(!accounts.requireAuthenticatedAccount().equals(actor)) throw conflict("BOOKING_STATE_CONFLICT","Start actor changed.");
         accounts.requireActiveDriver(actor);
         var booking=repository.lockForDispatch(id).orElseThrow(this::missingDriverBooking);
@@ -218,7 +228,11 @@ public class BookingService {
                 || confirmed.isEmpty() || !arrived.equals(confirmed.get()) || now.isBefore(arrived)
                 || !repository.startRide(id,now)) throw conflict("BOOKING_STATE_CONFLICT","Booking does not allow starting in its current state.");
         repository.startAudit(id,actor,driver,reservation,now);
+        record(id,RideIntegrity.Step.START,locate.apply(stopViews(booking)));
         return driverContext(booking,"IN_PROGRESS",arrived,now);
+    }
+    private void record(UUID booking,RideIntegrity.Step step,Optional<RideEvidence> evidence) {
+        evidence.ifPresent(e->repository.saveRideEvidence(booking,step.name(),e));
     }
     private DriverBookingContext driverContext(Booking booking) {
         var arrived=repository.arrivedAt(booking.id());
@@ -239,7 +253,8 @@ public class BookingService {
     /** Dispatch holds Account -> Booking -> Driver -> accepted Vehicle -> Reservation, in one transaction.
      * Deferred audit FKs require the matching release and release audit at commit. */
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
-    public CompletionContext completeRide(UUID id,UUID actor,UUID driver,UUID reservation,java.time.Instant acceptedAt) {
+    public CompletionContext completeRide(UUID id,UUID actor,UUID driver,UUID reservation,java.time.Instant acceptedAt,
+            java.util.function.Function<List<BookingView.Stop>,Optional<RideEvidence>> locate) {
         if(!accounts.requireAuthenticatedAccount().equals(actor)) throw conflict("BOOKING_STATE_CONFLICT","Completion actor changed.");
         accounts.requireActiveDriver(actor);
         var booking=repository.lockForDispatch(id).orElseThrow(this::missingDriverBooking);
@@ -257,7 +272,10 @@ public class BookingService {
         if(!BookingStateMachine.permits(booking.status(),BookingStatus.COMPLETED) || completed!=null || now.isBefore(started)
                 || !repository.completeRide(id,now)) throw conflict("BOOKING_STATE_CONFLICT","Booking does not allow completion in its current state.");
         repository.completionAudit(id,actor,driver,reservation,now);
-        payments.lifecycle(id,"COMPLETED");
+        record(id,RideIntegrity.Step.COMPLETE,locate.apply(stopViews(booking)));
+        var steps=new java.util.EnumMap<RideIntegrity.Step,RideEvidence>(RideIntegrity.Step.class);
+        repository.rideEvidence(id).forEach((step,evidence)->steps.put(RideIntegrity.Step.valueOf(step),evidence));
+        payments.completed(id,RideIntegrity.holdReasons(steps,repository.standardArrival(id),integrity));
         return new CompletionContext(id,"COMPLETED",arrived,started,now);
     }
     public record CompletionContext(UUID bookingId,String status,java.time.Instant arrivedAt,java.time.Instant startedAt,java.time.Instant completedAt) { }

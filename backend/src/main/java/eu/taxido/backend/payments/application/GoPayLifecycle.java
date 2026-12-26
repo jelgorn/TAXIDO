@@ -88,6 +88,18 @@ public class GoPayLifecycle {
                 intents.change(i,"EXPIRED",null,null,null,null);intents.event(i,"EXPIRE",null,i.key(),now());
             });
         }
+        // Nobody decided in time: release the customer's money. TAXIDO never captures without evidence or a decision.
+        for(var candidate:operations.expiredHolds(now(),16)) {
+            if(pollingStopped())return 0;
+            transactions.executeWithoutResult(tx->{
+                var i=lockIntent(candidate);
+                var hold=operations.captureHold(i.id(),true).orElseThrow();
+                if(hold.decision()!=null)return;
+                operations.decideHold(i.id(),"EXPIRED_VOID",now(),null,null);
+                var p=operations.provider(i.id(),false);
+                if(p.captured()==null && p.voided()==null)voidRequired(i,p.cents());
+            });
+        }
         if(pollingStopped())return 0;
         int count=0;RuntimeException failed=null;
         for(var candidate:operations.candidates(16)) {
@@ -340,8 +352,10 @@ public class GoPayLifecycle {
         if(p.paymentId()==null || p.authorized()==null)return false;
         if(op.kind().equals("VOID"))return p.captured()==null && p.voided()==null && !"PAID".equals(p.state())
                 && !operations.capturePending(i.id())
-                && (closedWithoutBooking(i) || i.booking()!=null && java.util.Set.of("CANCELLED","EXPIRED","ABORTED").contains(bookingReads.read(i.booking(),null,false).status()));
+                && (closedWithoutBooking(i) || i.booking()!=null && java.util.Set.of("CANCELLED","EXPIRED","ABORTED").contains(bookingReads.read(i.booking(),null,false).status())
+                    || operations.captureHold(i.id(),false).filter(h->h.decision()!=null && h.decision().endsWith("VOID")).isPresent());
         if(i.booking()==null || !bookingReads.read(i.booking(),null,false).status().equals("COMPLETED"))return false;
+        if(op.kind().equals("CAPTURE") && operations.captureHold(i.id(),false).filter(h->!"CAPTURE".equals(h.decision())).isPresent())return false;
         if(op.kind().equals("CAPTURE"))return p.captured()==null && p.voided()==null && now().isBefore(i.created().plusSeconds(4*86400));
         return op.kind().equals("REFUND") && p.captured()!=null && p.refunded()==0 && op.actor()!=null && op.approval()!=null;
     }

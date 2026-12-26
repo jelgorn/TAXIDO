@@ -285,6 +285,22 @@ public class BookingRepository {
         return jdbc.update("UPDATE taxido.booking SET status='IN_PROGRESS',started_at=? WHERE id=? AND status='ARRIVED' AND started_at IS NULL AND arrived_at<=?",
                 Timestamp.from(now),id,Timestamp.from(now))==1;
     }
+    public void saveRideEvidence(UUID booking,String step,eu.taxido.backend.bookings.application.RideEvidence e) {
+        jdbc.update("INSERT INTO taxido.booking_ride_evidence(booking_id,step,pickup_meters,dropoff_meters,accuracy_meters,age_seconds,received_at) VALUES (?,?,?,?,?,?,?)",
+                booking,step,e.pickupMeters(),e.dropoffMeters(),e.accuracyMeters(),e.ageSeconds(),Timestamp.from(e.receivedAt()));
+    }
+    public java.util.Map<String,eu.taxido.backend.bookings.application.RideEvidence> rideEvidence(UUID booking) {
+        var steps=new java.util.HashMap<String,eu.taxido.backend.bookings.application.RideEvidence>();
+        jdbc.query("SELECT * FROM taxido.booking_ride_evidence WHERE booking_id=?",row->{
+            steps.put(row.getString("step"),new eu.taxido.backend.bookings.application.RideEvidence(
+                    row.getObject("pickup_meters",Integer.class),row.getObject("dropoff_meters",Integer.class),
+                    row.getInt("accuracy_meters"),row.getInt("age_seconds"),row.getTimestamp("received_at").toInstant()));
+        },booking);
+        return steps;
+    }
+    public boolean standardArrival(UUID booking) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM taxido.booking_transition_audit WHERE booking_id=? AND operation='ARRIVE' AND arrival_mode='STANDARD')",Boolean.class,booking));
+    }
     public void startAudit(UUID id,UUID actor,UUID driver,UUID reservation,Instant now) {
         jdbc.update("INSERT INTO taxido.booking_transition_audit(id,booking_id,operation,previous_state,new_state,actor_account_id,actor_driver_id,reservation_id,occurred_at,actor_type,reason_code) "
                 +"VALUES (?,?,'START','ARRIVED','IN_PROGRESS',?,?,?,?,'DRIVER','DRIVER_STARTED_RIDE')",UUID.randomUUID(),id,actor,driver,reservation,Timestamp.from(now));

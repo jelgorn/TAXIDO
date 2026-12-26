@@ -68,6 +68,8 @@ taxido:
     delivery:
       enabled: ${TAXIDO_REALTIME_DELIVERY_ENABLED:false}
   payments:
+    capture-hold:
+      void-after: ${TAXIDO_PAYMENTS_CAPTURE_HOLD_VOID_AFTER:PT72H}
     gopay:
       enabled: ${TAXIDO_GOPAY_ENABLED:false}
       environment: ${TAXIDO_GOPAY_ENVIRONMENT:SANDBOX}
@@ -125,6 +127,12 @@ taxido:
       retention: ${TAXIDO_DRIVER_LOCATION_RETENTION:PT5M}
       cleanup-enabled: ${TAXIDO_DRIVER_LOCATION_CLEANUP_ENABLED:true}
       cleanup-delay: ${TAXIDO_DRIVER_LOCATION_CLEANUP_DELAY:PT1M}
+  rides:
+    integrity:
+      nearby-radius-meters: ${TAXIDO_RIDES_INTEGRITY_NEARBY_RADIUS_METERS:500}
+      stationary-radius-meters: ${TAXIDO_RIDES_INTEGRITY_STATIONARY_RADIUS_METERS:100}
+      max-speed-meters-per-second: ${TAXIDO_RIDES_INTEGRITY_MAX_SPEED_METERS_PER_SECOND:50}
+      sample-max-age-seconds: ${TAXIDO_RIDES_INTEGRITY_SAMPLE_MAX_AGE_SECONDS:30}
   dispatch:
     arrival:
       radius-meters: ${TAXIDO_DISPATCH_ARRIVAL_RADIUS_METERS:100}
