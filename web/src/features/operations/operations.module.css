@@ -1,0 +1,53 @@
+.shell, .signin { min-height: 100dvh; background: var(--background); color: var(--foreground); font-size: 14px; }
+.header { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; padding: 10px 24px; background: #111; color: #fff; }
+.header nav { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
+.brand { font-size: 16px; }
+.brand span { background: var(--brand); color: #111; padding: 2px 8px; border-radius: 4px; margin-right: 4px; }
+.tab, .icon { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: inherit; cursor: pointer; font: inherit; }
+.tab[aria-current="page"] { background: var(--brand); color: #111; font-weight: 700; }
+.icon { padding: 0 8px; font-size: 20px; }
+.account { opacity: .7; }
+.main { max-width: 1280px; margin: 0 auto; padding: 24px; }
+.main h2 { font-size: 15px; margin: 28px 0 10px; }
+.heading { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.heading h1 { font-size: 22px; margin: 0; flex: 1; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.shell input, .shell select, .shell textarea, .signin input, .dialog select, .dialog textarea { min-height: 36px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--foreground); font: inherit; }
+.filters input { min-width: 280px; }
+.scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--card); }
+.table { width: 100%; border-collapse: collapse; }
+.table th, .table td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.table th { font-size: 12px; color: var(--muted-foreground); font-weight: 600; }
+.table tr:last-child td { border-bottom: 0; }
+.badge, .badgeAlert { display: inline-block; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); font-size: 12px; }
+.badgeAlert { background: var(--brand); border-color: var(--brand); color: #111; font-weight: 700; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.tile { display: flex; flex-direction: column; gap: 4px; padding: 18px; text-align: left; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: inherit; cursor: pointer; font: inherit; }
+.tile strong { font-size: 32px; line-height: 1; }
+.tile span { color: var(--muted-foreground); }
+.tile[data-alert="true"] { border-top: 4px solid var(--brand); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; margin-top: 16px; }
+.card { border: 1px solid var(--border); border-radius: 8px; background: var(--card); padding: 14px 16px; }
+.main .card h2 { margin: 0 0 8px; }
+.card dl { margin: 0; }
+.card dl div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
+.card dt { color: var(--muted-foreground); }
+.card dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.primary, .secondary { min-height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--border); font: inherit; font-weight: 600; cursor: pointer; }
+.primary { background: var(--brand); border-color: var(--brand); color: #111; }
+.secondary { background: var(--card); color: var(--foreground); }
+.primary:disabled, .secondary:disabled { opacity: .5; cursor: default; }
+.link { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
+.pager { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.empty, .note { color: var(--muted-foreground); }
+.error { padding: 10px 12px; border-radius: 6px; background: var(--error-background); color: var(--error); }
+.success { padding: 10px 12px; border-radius: 6px; background: var(--success-background); color: var(--success); }
+.id { font-size: 11px; }
+.signin { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 24px; }
+.signin form { display: flex; flex-direction: column; gap: 12px; width: min(320px, 100%); }
+.signin label, .dialog label { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+dialog.dialog { max-width: min(460px, 92vw); padding: 22px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--foreground); }
+.dialog h2 { margin: 0 0 8px; font-size: 18px; }
+.dialog textarea { min-height: 90px; }
+.dialog .actions { justify-content: flex-end; margin-top: 16px; }

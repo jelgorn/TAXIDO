@@ -47,6 +47,9 @@ export default function configuration(phase: string): NextConfig {
         "/api/v1/bookings/:bookingId([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/driver-image",
         "/api/v1/bookings/:bookingId([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/driver-location",
       ].map((source) => ({ source, destination: `${origin.origin}${source.replace(/:([A-Za-z]+)\([^)]*\)/g, ":$1")}` }));
+      // The operations API is reachable through this web only where the panel was explicitly switched on.
+      if (process.env.TAXIDO_OPERATIONS_PANEL === "true")
+        backend.push({ source: "/api/v1/admin/operations/:path*", destination: `${origin.origin}/api/v1/admin/operations/:path*` });
       if (phase !== PHASE_DEVELOPMENT_SERVER || process.env.TAXIDO_LOCAL_GOOGLE_MAPS !== "true") return backend;
       return {
         beforeFiles: [{ source: "/map-config.json", destination: "/local-map-config" }],

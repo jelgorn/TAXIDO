@@ -349,6 +349,7 @@ SELECT b.id AS booking_id,b.status,b.vehicle_category,b.gross_total,b.currency,b
     CASE WHEN b.status IN ('COMPLETED','CANCELLED','EXPIRED','ABORTED') THEN (SELECT max(a.occurred_at)
         FROM taxido.booking_transition_audit a WHERE a.booking_id=b.id AND a.new_state=b.status) END AS ended_at,
     b.customer_id,b.owner_account_id AS customer_account_id,b.contact_name AS customer_name,b.contact_phone AS customer_phone,
+    (SELECT a.state FROM taxido.identity_account a WHERE a.id=b.owner_account_id) AS customer_account_state,
     r.driver_id,r.vehicle_id,r.created_at AS assigned_at,d.account_id AS driver_account_id,d.display_name AS driver_name,
     d.approval_status AS driver_approval,d.online AS driver_online,v.registration_number,
     greatest(l.received_at,t.received_at,o.received_at) AS driver_seen_at,

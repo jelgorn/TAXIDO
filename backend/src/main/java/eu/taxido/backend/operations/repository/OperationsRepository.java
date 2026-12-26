@@ -53,7 +53,7 @@ public class OperationsRepository {
     }
 
     private static final String RIDE_COLUMNS = "booking_id,status,vehicle_category,gross_total,currency,created_at,assigned_at,arrived_at,started_at,"
-            +"completed_at,aborted_at,search_deadline,assignment_attempt,replacement_pending,customer_id,customer_account_id,customer_name,"
+            +"completed_at,aborted_at,search_deadline,assignment_attempt,replacement_pending,customer_id,customer_account_id,customer_name,customer_account_state,"
             +"'***'||right(customer_phone,3) AS customer_phone,driver_id,driver_account_id,driver_name,driver_approval,driver_online,"
             +"registration_number,driver_seen_at,provider_state,payment_disposition,payment_environment,authorized_at,captured_at,voided_at,"
             +"refunded_cents,open_payment_operation,open_incidents";
