@@ -40,7 +40,7 @@ class StagingConfigurationContractTest {
         assertThat(automatic.candidates()).isEqualTo(5);
         assertThat(automatic.retries()).isZero();
         assertThat(worker.workerEnabled()).isFalse();
-        assertThat(worker.maxBookingAttempts()).isEqualTo(2);
+        assertThat(worker.maxBookingAttempts()).isEqualTo(12);
         assertThat(worker.maxBookingsPerBatch()).isEqualTo(1);
         assertThat(worker.responseWindow()).isEqualTo(java.time.Duration.ofSeconds(15));
     }

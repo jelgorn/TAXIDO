@@ -23,6 +23,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -170,6 +171,11 @@ public class BookingService {
             transition(booking,BookingStatus.EXPIRED,null);
         }
         return due.size();
+    }
+    /** Trusted Dispatch command: ends a search that spent its offer or provider budget. Releases the hold like a timeout. */
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void expireSearch(UUID id) {
+        transition(repository.lockForDispatch(id).orElseThrow(),BookingStatus.EXPIRED,null);
     }
     @Scheduled(fixedDelay=60_000,initialDelay=60_000,scheduler="taskScheduler")
     @Transactional
