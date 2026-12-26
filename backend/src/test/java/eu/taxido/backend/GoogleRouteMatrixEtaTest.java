@@ -47,10 +47,24 @@ class GoogleRouteMatrixEtaTest {
             for(int i=0;i<2;i++) {assertThat(batch.results().get(i).origin()).isEqualTo(origins.get(i));assertThat(batch.results().get(i).pickup()).isEqualTo(pickup);}
             assertThat(batch.results().get(1).durationSeconds()).isEqualByComparingTo("90");
             var request=stub.requests.getFirst();assertThat(request.get("origins")).hasSize(2);assertThat(request.get("destinations")).hasSize(1);
-            assertThat(request.get("routingPreference").asString()).isEqualTo("TRAFFIC_AWARE");assertThat(request.get("travelMode").asString()).isEqualTo("DRIVE");
+            assertThat(request.get("routingPreference").asString()).isEqualTo("TRAFFIC_UNAWARE");assertThat(request.get("travelMode").asString()).isEqualTo("DRIVE");
             assertThat(request.get("destinations").get(0).path("waypoint").path("location").path("latLng").get("latitude").asDouble()).isEqualTo(48);
             assertThat(stub.masks).containsExactly(GoogleRouteMatrixEtaProvider.FIELD_MASK);
             assertThat(batch.results().getFirst().validUntil()).isBeforeOrEqualTo(batch.results().getFirst().computedAt().plusSeconds(5));
+        }
+    }
+    @ParameterizedTest @org.junit.jupiter.params.provider.CsvSource({"TRAFFIC_UNAWARE,ROUTE_MATRIX_ESSENTIALS,0.01","TRAFFIC_AWARE,ROUTE_MATRIX_PRO,0.02"})
+    void routingPreferenceDecidesTheBilledSkuAndDoublesThePrice(String preference,String sku,double usd) {
+        var meters=new SimpleMeterRegistry();
+        try(var stub=new MatrixHttpStub();var provider=new GoogleRouteMatrixEtaProvider(
+                Ad02Settings.settings(new java.util.HashMap<>(Map.of("endpoint",stub.endpoint(),"routing-preference",preference))),
+                clock,new ObjectMapper(),new SimpleMeterRegistry(),new GoogleUsageTelemetry(meters))) {
+            assertThat(estimate(provider,pickup(),List.of(location(),location()),clock.instant().plusSeconds(4)).outcome()).isEqualTo(Outcome.SUCCESS);
+            var request=stub.requests.getFirst();
+            assertThat(request.propertyNames()).containsExactlyInAnyOrder("origins","destinations","travelMode","routingPreference");
+            assertThat(request.get("routingPreference").asString()).isEqualTo(preference);
+            assertThat(meters.get("taxido.google.sku.units").tags("sku",sku,"purpose","DISPATCH","attempt","initial").counter().count()).isEqualTo(2);
+            assertThat(meters.get("taxido.google.sku.list.cost.usd").tags("sku",sku).counter().count()).isEqualTo(usd);
         }
     }
     @Test void slowPersistentReservationCannotExtendTheHttpRoundDeadline() {

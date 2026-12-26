@@ -16,7 +16,7 @@ public record AutomaticDispatchSettings(@DefaultValue("false") boolean enabled,
         @DefaultValue("PT30S") Duration breakerWindow,@DefaultValue("PT30S") Duration breakerOpen,
         @DefaultValue("GOOGLE") String provider,
         @DefaultValue("") String apiKey,@DefaultValue("https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix") String endpoint,
-        @DefaultValue("false") boolean isolatedTest,@DefaultValue("TRAFFIC_AWARE") String routingPreference,
+        @DefaultValue("false") boolean isolatedTest,@DefaultValue("TRAFFIC_UNAWARE") String routingPreference,
         @DefaultValue("-1") int gpsFreshnessReserveSeconds) {
     public AutomaticDispatchSettings {
         if(candidates<1 || candidates>5 || radiiMeters==null || radiiMeters.isEmpty() || radiiMeters.size()>3

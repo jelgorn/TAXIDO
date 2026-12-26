@@ -25,16 +25,13 @@ test("malformed, incomplete or fabricated positive guarantees never become an es
       .map(option => ({ categories: rideOptionsFixture().categories.map((item, i) => i ? item : { ...item, ...option }) })),
   ]) assert.throws(() => rideOptionsFrom({ ...rideOptionsFixture(), ...change }), ApiError);
 });
-test("price validity accepts 90/120 seconds and a shorter tariff deadline without extending it", async t => {
+test("price validity accepts 90/120 seconds and a shorter tariff deadline, and rejects a malformed offer token", () => {
   for (const ttl of [2000, 90_000, 120_000]) {
     const result = rideOptionsFixture(1000); result.expiresAt = new Date(1000 + ttl).toISOString();
     assert.deepEqual(rideOptionsFrom(result), result);
-    let now = 1000, calls = 0;
-    const store = new RideEstimates(async () => { calls++; return result; }, () => now); t.after(() => store.invalidate(""));
-    await store.load("route", request); store.select("route", "ECONOMY");
-    now += ttl - 1; assert.ok(store.selected("route")); now++;
-    assert.equal(store.selected("route"), null); assert.equal(store.snapshot().status, "expired"); assert.equal(calls, 1);
   }
+  assert.equal(rideOptionsFrom({ ...rideOptionsFixture(1000), offerToken: "A".repeat(43) }).offerToken, "A".repeat(43));
+  for (const offerToken of ["", "short", 1, "A".repeat(42) + "="]) assert.throws(() => rideOptionsFrom({ ...rideOptionsFixture(1000), offerToken }), ApiError);
 });
 test("only validated coordinates of a single A to B transfer leave the adapter", () => {
   assert.deepEqual(rideOptionsRequest({ ...request, ...{ tariffId: "ignored", price: 1 } }), { pickup: request.pickup, dropoff: request.dropoff });
@@ -70,35 +67,40 @@ test("success is decoded; all public error statuses and network failures fail on
   await assert.rejects(requestRideOptions({ ...request, pickup: { latitude: NaN, longitude: 0 } }, new AbortController().signal, async () => { calls++; return json({}); }));
   assert.equal(calls, 0);
 });
-test("selection is explicit, priced, fresh and invalidated by expiry or a new calculation", async t => {
-  let now = 1000; const fixture = rideOptionsFixture(now);
+test("selection is explicit and priced, and category changes, waiting and re-entry never ask for a new route", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: 1000 });
+  let requests = 0; const fixture = { ...rideOptionsFixture(1000), offerToken: "t".repeat(43) };
   fixture.categories[0] = { category: "ECONOMY", grossTotal: null, currency: null, availability: "UNPRICED" };
-  const store = new RideEstimates(async () => fixture, () => now); t.after(() => store.invalidate(""));
+  const store = new RideEstimates(async () => { requests++; return fixture; }); t.after(() => store.invalidate(""));
   await store.load("route", request); assert.equal(store.selected("route"), null);
   store.select("route", "ECONOMY"); assert.equal(store.selected("route"), null);
-  store.select("route", "BUSINESS"); assert.equal(store.selected("route")?.category, "BUSINESS");
+  for (const wait of [0, 90_000, 30 * 60_000]) {
+    t.mock.timers.tick(wait);
+    for (const category of ["BUSINESS", "FIRST_CLASS", "XXL"] as const) {
+      store.select("route", category); assert.equal(store.selected("route")?.category, category);
+    }
+    assert.equal(store.snapshot().status, "ready"); assert.equal(store.snapshot().result?.offerToken, fixture.offerToken);
+  }
+  assert.equal(requests, 1);
   assert.equal(store.selected("other-route"), null);
-  await store.load("route", request); assert.equal(store.selected("route"), null);
-  store.select("route", "XXL"); now += 90_000;
-  assert.equal(store.selected("route"), null); assert.equal(store.snapshot().status, "expired"); assert.equal(store.snapshot().result, null);
+  store.invalidate("other-route"); assert.equal(store.snapshot().result, null);
+  await store.load("route", request); assert.equal(store.selected("route"), null); assert.equal(requests, 2);
 });
 test("late responses cannot overwrite edits, session changes, navigation or newer request generations even if fetch ignores abort", async t => {
   for (const scope of ["edited-revision", "stops-revision", "account-change", "session-change", "navigation"]) {
     const task = deferred<RideOptions>(); let signal!: AbortSignal;
-    const store = new RideEstimates(async (_, s) => { signal = s; return task.promise; }, () => 1000); t.after(() => store.invalidate(""));
+    const store = new RideEstimates(async (_, s) => { signal = s; return task.promise; }); t.after(() => store.invalidate(""));
     const pending = store.load("old-route", request); store.invalidate(scope); assert.equal(signal.aborted, true);
     task.resolve(rideOptionsFixture(1000)); await pending; assert.equal(store.snapshot().status, "idle"); assert.equal(store.selected(scope), null);
   }
   const old = deferred<RideOptions>(); let count = 0;
-  const store = new RideEstimates(async () => ++count === 1 ? old.promise : rideOptionsFixture(1000), () => 1000); t.after(() => store.invalidate(""));
+  const store = new RideEstimates(async () => ++count === 1 ? old.promise : rideOptionsFixture(1000)); t.after(() => store.invalidate(""));
   const pending = store.load("same-route", request); await store.load("same-route", request); store.select("same-route", "FIRST_CLASS");
   old.resolve(rideOptionsFixture(1000)); await pending; assert.equal(store.selected("same-route")?.category, "FIRST_CLASS");
 });
-test("already expired responses and failed requests never retain previous prices or selection", async t => {
-  const store = new RideEstimates(async () => rideOptionsFixture(1000), () => 91_000); t.after(() => store.invalidate(""));
-  await store.load("route", request); assert.equal(store.snapshot().status, "expired"); assert.equal(store.snapshot().result, null);
+test("failed requests never retain previous prices or selection", async t => {
   let unavailable = false;
-  const failed = new RideEstimates(async () => { if (unavailable) throw new ApiError(503, "PUBLIC_ESTIMATES_DISABLED"); return rideOptionsFixture(1000); }, () => 1000);
+  const failed = new RideEstimates(async () => { if (unavailable) throw new ApiError(503, "PUBLIC_ESTIMATES_DISABLED"); return rideOptionsFixture(1000); });
   t.after(() => failed.invalidate(""));
   await failed.load("route", request); failed.select("route", "ECONOMY"); assert.ok(failed.selected("route"));
   unavailable = true; await failed.load("route", request);

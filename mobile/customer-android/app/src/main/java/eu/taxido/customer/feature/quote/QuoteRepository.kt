@@ -4,6 +4,7 @@ import eu.taxido.customer.core.auth.AuthRepository
 import eu.taxido.customer.core.auth.SessionStatus
 import eu.taxido.customer.core.network.AuthException
 import eu.taxido.customer.core.network.Failure
+import eu.taxido.customer.feature.rideoptions.RideRouteSummary
 import eu.taxido.customer.feature.route.*
 import java.math.BigDecimal
 import java.time.Instant
@@ -18,13 +19,17 @@ class QuoteView(val quoteId: UUID, val owner: UUID, val category: VehicleCategor
     val availability: QuoteAvailability? = null, val googleRoute: Boolean = false,
     val operationalPoints: List<Coordinates>? = null) {
     fun expired(now: Instant) = !now.isBefore(expiresAt)
+    /** A quote made from a held estimate carries no Google metrics; the estimate of the same route already has them on this device. */
+    fun withRoute(held: RideRouteSummary) = if (distanceMeters != null) this else QuoteView(quoteId, owner, category, held.distanceMeters,
+        held.durationSeconds, grossTotal, netTotal, vatTotal, vatPercent, createdAt, expiresAt, held.road, availability,
+        held.googleRoute, operationalPoints ?: held.operationalPoints)
     override fun toString() = "QuoteView[redacted]"
 }
 
 enum class QuoteAvailability { SERVICE_NOT_READY, NO_NEARBY_DRIVER, CANDIDATE_DETECTED, AVAILABILITY_UNKNOWN }
 
 object QuoteJson {
-    fun parse(body: String, draft: RouteDraft, owner: UUID, now: Instant = Instant.now(), restoring: Boolean = false): QuoteView = try {
+    fun parse(body: String, draft: RouteDraft, owner: UUID, now: Instant = Instant.now(), withoutMetrics: Boolean = false): QuoteView = try {
         require(draft.error() == null)
         val root = Json.parseToJsonElement(body).jsonObject
         fun JsonObject.obj(name: String) = getValue(name).jsonObject
@@ -71,7 +76,7 @@ object QuoteJson {
             require(operational.size == entries.size && operational.zipWithNext().none { (a, b) -> a == b })
             require(operational.indices.all { i -> operational[i] == requested[i] || entries[i].googlePlace })
         }
-        val transient = restoring && (provider.startsWith("google_") || provider == "fixture_google_nationwide")
+        val transient = withoutMetrics && (provider.startsWith("google_") || provider == "fixture_google_nationwide")
             && route["distanceMeters"] == JsonNull && route["durationSeconds"] == JsonNull
             && (route["encodedPolyline"] == null || route["encodedPolyline"] == JsonNull)
         val distance = if (transient) null else route.decimal("distanceMeters", "10000000", 3, true)
@@ -97,16 +102,16 @@ object QuoteJson {
 }
 
 class QuoteRepository(private val auth: AuthRepository) {
-    suspend fun obtain(draft: RouteDraft, epoch: Long, existing: UUID? = null): QuoteView {
+    suspend fun obtain(draft: RouteDraft, epoch: Long, existing: UUID? = null, offerToken: String? = null): QuoteView {
         val session = auth.state.value
         if (session.status != SessionStatus.AUTHENTICATED || session.epoch != epoch) throw AuthException(Failure.STALE)
         val owner = requireNotNull(session.identity).accountId
         val path = "/api/v1/quotes" + (existing?.let { "/$it" } ?: "")
-        val body = auth.request(if (existing == null) "POST" else "GET", path, if (existing == null) draft.request() else null, epoch)
+        val body = auth.request(if (existing == null) "POST" else "GET", path, if (existing == null) draft.request(offerToken) else null, epoch)
         // Foreground /me may overlap an already-sent POST. Await its verdict without replaying POST.
         val verified = auth.state.first { it.epoch != epoch || !it.status.checking }
         if (verified.epoch != epoch || verified.status != SessionStatus.AUTHENTICATED || verified.identity?.accountId != owner) throw AuthException(Failure.STALE)
-        return QuoteJson.parse(body, draft, owner, restoring = existing != null).also { if (existing != null && it.quoteId != existing) throw AuthException(Failure.PROTOCOL) }
+        return QuoteJson.parse(body, draft, owner, withoutMetrics = existing != null || offerToken != null).also { if (existing != null && it.quoteId != existing) throw AuthException(Failure.PROTOCOL) }
     }
 }
 

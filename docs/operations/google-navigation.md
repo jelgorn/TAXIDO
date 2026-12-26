@@ -98,6 +98,11 @@ SKU v Cloud Console/billing exporte, projekt/variant a časové okno bez PII. Kl
 | PICKUP + 8 VIA + DROPOFF | 2 | 10 |
 | Explicitný nový štart journey s N zostávajúcimi bodmi | +1 | +N |
 | Refresh, recomposition, explicitné VIA continue | +0 | +0 |
+| Návrat z pozadia do 10 minút na rovnakú časť jazdy | +0 | +0 |
+
+Na pozadí a počas príkazu sa navádzanie iba stíši (`DriverNavigationOwner.suspend`) a destinácia zostáva v Navigatore. Po 10 minútach,
+pri inej časti jazdy, konci relácie, strate presnej polohy alebo ručnom zastavení sa uvoľní a ďalší štart sa účtuje znova.
+Na zariadení zatiaľ neoverené.
 
 Žiadny background bootstrap request, automatický retry loop alebo klientsky odhad cesty z Haversine.
 Po STOP/process death sa VIA progress neobnovuje a nový štart môže účtovať všetky VIA znova.

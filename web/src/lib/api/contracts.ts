@@ -21,5 +21,7 @@ export type QuoteRequest = {
   serviceType: "TAXI";
   vehicleCategory: "ECONOMY" | "BUSINESS" | "FIRST_CLASS" | "XXL";
   labels?: {name: string | null; formattedAddress: string | null; placeId: string | null; source: string}[];
+  /** Token of the shown estimate: an unchanged route is quoted without a second Google route. */
+  offerToken?: string;
 };
 export type BookingScope = "ACTIVE" | "HISTORY";

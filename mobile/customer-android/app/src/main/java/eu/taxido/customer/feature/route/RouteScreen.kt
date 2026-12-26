@@ -43,9 +43,9 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
     val session by model.session.collectAsStateWithLifecycle()
     val search by model.search.state.collectAsStateWithLifecycle()
     val offers by model.offers.collectAsStateWithLifecycle()
-    // Estimate and quote validity are server instants; a one-second tick lets the panel notice expiry without any request.
+    // A held offer ends at a server instant; the tick lets the panel notice it without any request.
     var clock by remember { mutableStateOf(java.time.Instant.now()) }
-    if (state.step >= 2) LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); clock = java.time.Instant.now() } }
+    if (offers.offer != null) LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); clock = java.time.Instant.now() } }
     val priceChangePending = offers.priceChange != null && state.quote != null
     val lifecycle = LocalLifecycleOwner.current
     val shown = LocalContentShown.current
@@ -96,7 +96,6 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
     val formOnly = state.step == 1
     val vehicleAction: (eu.taxido.customer.feature.rideoptions.VehicleAction) -> Unit = { action -> when (action) {
         eu.taxido.customer.feature.rideoptions.VehicleAction.REQUEST_OFFER -> model.requestOffer()
-        eu.taxido.customer.feature.rideoptions.VehicleAction.REFRESH_PRICE,
         eu.taxido.customer.feature.rideoptions.VehicleAction.RETRY -> model.refreshEstimates()
         eu.taxido.customer.feature.rideoptions.VehicleAction.CONFIRM_PRICE_CHANGE -> model.confirmPriceChange()
         eu.taxido.customer.feature.rideoptions.VehicleAction.CONTINUE -> book?.invoke() ?: Unit
@@ -132,7 +131,8 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
                     else -> TaxidoButton("Skontrolovať trasu a cenu", { model.step(3) }, Modifier.fillMaxWidth())
                 }
                 priceChangePending -> Unit // The price-change card below owns the single confirm action.
-                else -> TaxidoButton(if (state.quote != null || state.message != null) "Vyžiadať novú cenu" else "Potvrdiť výpočet ceny",
+                state.quote != null -> Unit // The review below owns the way to the order.
+                else -> TaxidoButton(if (state.message != null) "Skúsiť znova" else "Potvrdiť výpočet ceny",
                     { model.price() }, Modifier.fillMaxWidth(), loading = state.busy, loadingLabel = "Overujeme cenu…")
             }
         }) {
@@ -180,7 +180,7 @@ fun RouteScreen(model: RouteViewModel, map: CustomerMapAdapter, book: (() -> Uni
                     model::declinePriceChange)
                 QuoteReview(state, { model.price(it) }, model::changeCategory, { model.step(1) }, book != null)
                 book?.let { TaxidoButton("Pokračovať k objednávke", it, Modifier.fillMaxWidth(),
-                    enabled = state.quote != null && !state.expired && !state.busy && !priceChangePending) }
+                    enabled = state.quote != null && !state.busy && !priceChangePending) }
                 RouteAttributions(state.draft)
             }
         }

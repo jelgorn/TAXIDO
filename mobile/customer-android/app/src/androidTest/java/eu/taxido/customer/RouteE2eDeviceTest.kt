@@ -94,12 +94,10 @@ class RouteE2eDeviceTest {
         assertNotEquals(economy, model().state.value.quote!!.quoteId)
         assertEquals(2, control(config, "/counts").getInt("posts"))
         privacy.stage = "i24-expiry"
-        compose.waitUntil(35000) { model().state.value.expired }; waitText("Cenová ponuka už neplatí.")
-        compose.onNodeWithText("Pokračovať k platbe").assertDoesNotExist(); compose.onNodeWithText("Obnoviť cenu").assertExists()
-        click("Späť"); waitText("Vyberte vozidlo"); waitText("Cenová ponuka už neplatí.")
-        compose.onNodeWithText("Pokračovať").assertDoesNotExist(); assertEquals(2, control(config, "/counts").getInt("posts"))
-        // Refreshing after expiry is explicit, keeps the category and never creates a quote by itself.
-        click("Obnoviť ceny"); waitText("Vybrať Business"); assertEquals(2, control(config, "/counts").getInt("posts"))
+        compose.waitUntil(35000) { model().state.value.expired }
+        compose.onNodeWithText("Pokračovať k platbe").assertExists(); compose.onNodeWithText("Obnoviť cenu").assertDoesNotExist()
+        // The prices and the category stay after expiry; no quote is created by itself.
+        click("Späť"); waitText("Vyberte vozidlo"); waitText("Vybrať Business"); assertEquals(2, control(config, "/counts").getInt("posts"))
         privacy.stage = "i24-response-loss"; control(config, "/loss"); click("Vybrať Business")
         waitText("Odpoveď neprišla."); val counts = control(config, "/counts")
         assertEquals(3, counts.getInt("posts")); assertEquals(3, counts.getInt("quotes")); assertNull(model().state.value.quote)
@@ -115,7 +113,6 @@ class RouteE2eDeviceTest {
         click("Späť"); click("Nástup"); fixturePoint("47.1", "17.1"); assertNull(model().state.value.quote)
         click("Pokračovať ku kategórii"); compose.waitUntil(30000) { model().offers.value.failure != null }
         control(config, "/ok"); click("Skontrolovať trasu a cenu"); waitText("Zhrnutie jazdy"); quote(); waitText("€ s DPH")
-        click("Overiť existujúcu ponuku"); compose.waitUntil(30000) { !model().state.value.busy }
         assertEquals(6, control(config, "/counts").getInt("posts"))
         // Approved product invariant: the service has no coverage-area rejection.
         // Changing the pickup invalidates the previous quote and the server issues a fresh, server-priced quote for the new route.

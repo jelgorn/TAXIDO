@@ -142,6 +142,8 @@ taxido:
       provider: ${TAXIDO_DISPATCH_AUTOMATIC_PROVIDER:GOOGLE}
       worker-enabled: ${TAXIDO_DISPATCH_AUTOMATIC_WORKERENABLED:false}
       api-key: ${TAXIDO_DISPATCH_AUTOMATIC_APIKEY:}
+      # TRAFFIC_UNAWARE is billed as Matrix Essentials, TRAFFIC_AWARE as Pro (twice the price per element).
+      routing-preference: ${TAXIDO_DISPATCH_AUTOMATIC_ROUTINGPREFERENCE:TRAFFIC_UNAWARE}
       # Experiment: -1 is off; 0, 2 or 5 require GPS to outlive the 15 s offer by that many seconds.
       gps-freshness-reserve-seconds: ${TAXIDO_DISPATCH_AUTOMATIC_GPS_FRESHNESS_RESERVE_SECONDS:-1}
     geography:
@@ -162,6 +164,8 @@ taxido:
     quote-ttl: ${TAXIDO_QUOTE_TTL:PT5M}
     public:
       ttl: ${TAXIDO_PUBLIC_ESTIMATES_TTL:PT90S}
+      # How long a customer can order an unchanged route without a second Google route; prices only, in memory.
+      offer-ttl: ${TAXIDO_PUBLIC_OFFER_TTL:PT60M}
       enabled: ${TAXIDO_PUBLIC_ESTIMATES_ENABLED:false}
       requests-per-minute: ${TAXIDO_PUBLIC_ESTIMATES_REQUESTS_PER_MINUTE:60}
       client-requests-per-minute: ${TAXIDO_PUBLIC_ESTIMATES_CLIENT_REQUESTS_PER_MINUTE:3}

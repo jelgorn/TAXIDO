@@ -55,8 +55,6 @@ import eu.taxido.customer.core.ui.design.TaxidoType
 import eu.taxido.customer.core.ui.design.taxidoFocusRing
 import eu.taxido.customer.core.ui.design.taxidoPressScale
 import eu.taxido.customer.feature.route.VehicleCategory
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /** Approved WebP vehicle photos (same set as the web picker). */
 @DrawableRes
@@ -66,8 +64,6 @@ fun VehicleCategory.rideOptionImage(): Int = when (this) {
     VehicleCategory.FIRST_CLASS -> R.drawable.vehicle_first_class_v2
     VehicleCategory.XXL -> R.drawable.vehicle_xxl_v2
 }
-
-private val validityFormat = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault())
 
 /**
  * Compact vehicle-selection content for a bottom panel: category rows, prominent price, state message and one contextual
@@ -148,10 +144,6 @@ private fun VehiclePriceBlock(ui: VehicleSelectionUi) {
     Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
         ui.priceCaption?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.mutedForeground) }
         Text(ui.priceText.orEmpty(), style = TaxidoType.price)
-        val until = ui.validUntil
-        if (until != null) Text(
-            (if (ui.binding || ui.stage == VehicleSelectionStage.PRICE_CHANGED) "Platí do " else "Odhad platí do ") + validityFormat.format(until),
-            style = MaterialTheme.typography.bodySmall, color = c.mutedForeground)
     }
 }
 

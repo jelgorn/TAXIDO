@@ -85,6 +85,8 @@ class GoogleRoutesQuoteIntegrationTest {
         registry.add("taxido.pricing.google-routes.connect-timeout",()->"PT0.5S");
         registry.add("taxido.pricing.google-routes.response-timeout",()->"PT1S");
         registry.add("taxido.pricing.quote-rate-limit.max-requests",()->5);
+        registry.add("taxido.pricing.public.enabled",()->true);
+        registry.add("taxido.pricing.public.client-requests-per-minute",()->60);
     }
     @Autowired private JdbcTemplate runtime;
     @Autowired private PasswordEncoder passwords;
@@ -172,6 +174,83 @@ class GoogleRoutesQuoteIntegrationTest {
         assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isEqualTo(1);
         assertThat(runtime.queryForObject("SELECT owner_account_id FROM taxido.pricing_quote",UUID.class)).isEqualTo(customer.id());
     }
+    @Test void oneGoogleRouteServesFourCategoriesReentryAndAThirtyMinuteWait() throws Exception {
+        longSessions();
+        var estimate=estimate(body(false));String token=estimate.path("offerToken").asString();
+        assertThat(token).matches("[A-Za-z0-9_-]{43}");
+        var prices=new HashMap<String,BigDecimal>();
+        estimate.path("categories").forEach(option->prices.put(option.path("category").asString(),option.path("grossTotal").asDecimal()));
+        assertThat(prices.keySet()).containsExactlyInAnyOrder("ECONOMY","BUSINESS","FIRST_CLASS","XXL");
+        double reused=meter("taxido.google.quote.route","source","reused");
+        for(int wait:new int[] {0,30}) {
+            clock.now=clock.now.plus(Duration.ofMinutes(wait));
+            for(var category:prices.keySet()) {
+                var response=post(QUOTES,offered(body(false),category,token),customer);
+                assertThat(response.statusCode()).isEqualTo(201);var quote=tree(response);
+                assertThat(quote.at("/breakdown/grossTotal").asDecimal()).isEqualByComparingTo(prices.get(category));
+                assertThat(quote.at("/tariff/vehicleCategory").asString()).isEqualTo(category);
+                assertThat(Instant.parse(quote.path("expiresAt").asString())).isEqualTo(clock.now.plus(Duration.ofMinutes(5)));
+                // Google metrics and geometry are not kept, so they are absent here and in the database.
+                assertThat(quote.at("/route/distanceMeters").isNull()).isTrue();assertThat(quote.at("/route/encodedPolyline").isNull()).isTrue();
+                var id=UUID.fromString(quote.path("quoteId").asString());
+                var booking=transactions.execute(status->quotes.lockForBookingCreation(id,customer.id()));
+                assertThat(booking.grossTotal()).isEqualByComparingTo(prices.get(category));assertThat(booking.stops()).hasSize(2);
+            }
+        }
+        assertThat(GOOGLE.calls.get()).isOne();
+        assertThat(meter("taxido.google.quote.route","source","reused")-reused).isEqualTo(8);
+        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote_route",Integer.class)).isZero();
+    }
+    @Test void aHeldPriceIsUsableDuringAGoogleOutageButNotForAnotherRouteOrAccount() throws Exception {
+        longSessions();
+        String token=estimate(body(false)).path("offerToken").asString();
+        assertThat(post(QUOTES,offered(body(false),"ECONOMY",token),customer).statusCode()).isEqualTo(201);
+        GOOGLE.mode="HTTP403";
+        assertThat(post(QUOTES,offered(body(false),"BUSINESS",token),customer).statusCode()).isEqualTo(201);
+        assertThat(GOOGLE.calls.get()).isOne();
+        var changed=offered(body(false),"ECONOMY",token);changed.put("dropoff",Map.of("latitude",new BigDecimal("48.41"),"longitude",new BigDecimal("17.4")));
+        assertThat(post(QUOTES,changed,customer).statusCode()).as("a changed route is always routed again").isEqualTo(503);
+        assertThat(post(QUOTES,offered(body(false),"ECONOMY",token),other).statusCode()).as("a token belongs to its first account").isEqualTo(503);
+        assertThat(post(QUOTES,offered(body(false),"ECONOMY","A".repeat(43)),customer).statusCode()).as("an unknown token is only a miss").isEqualTo(503);
+        assertThat(post(QUOTES,offered(body(false),"ECONOMY","not a token"),customer).statusCode()).isEqualTo(400);
+        assertThat(GOOGLE.calls.get()).isEqualTo(4);
+        clock.now=clock.now.plus(Duration.ofMinutes(60));
+        assertThat(post(QUOTES,offered(body(false),"ECONOMY",token),customer).statusCode()).as("the offer ends after its lifetime").isEqualTo(503);
+        assertThat(GOOGLE.calls.get()).isEqualTo(5);
+    }
+    @Test void aNewTariffIsNeverSoldAtTheHeldPrice() throws Exception {
+        String token=estimate(body(false)).path("offerToken").asString();
+        var dearer=tariff(2);dearer.put("perKmNet",new BigDecimal("2"));dearer.put("outsidePerKmNet",new BigDecimal("2"));
+        assertThat(post(TARIFFS+"/"+currentTariff+"/retire",null,admin).statusCode()).isEqualTo(200);
+        assertThat(post(TARIFFS+"/"+tariffSet(dearer)+"/activate",null,admin).statusCode()).isEqualTo(200);
+        var response=post(QUOTES,offered(body(false),"ECONOMY",token),customer);
+        assertThat(response.statusCode()).isEqualTo(201);
+        assertThat(tree(response).at("/breakdown/grossTotal").asDecimal()).isEqualByComparingTo("2.46");
+        assertThat(GOOGLE.calls.get()).isEqualTo(2);
+        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.pricing_quote",Integer.class)).isOne();
+    }
+    @Test void placesEstimateIsReusedWithItsGoogleOperationalPoints() throws Exception {
+        var pickup=new RouteRequest.Point(new BigDecimal("48.1"),new BigDecimal("17.1"));
+        var dropoff=new RouteRequest.Point(new BigDecimal("48.4"),new BigDecimal("17.4"));
+        GOOGLE.placeLocations=Map.of("p-id",pickup,"d-id",dropoff);
+        var body=body(false);body.put("labels",List.of(Map.of("source","PLACES","placeId","p-id"),Map.of("source","PLACES","placeId","d-id")));
+        String token=estimate(body).path("offerToken").asString();
+        var quote=tree(post(QUOTES,offered(body,"XXL",token),customer));
+        assertThat(quote.path("placesPositions").toString()).isEqualTo("[0,1]");assertThat(GOOGLE.calls.get()).isOne();
+        body.put("labels",List.of(Map.of("source","PLACES","placeId","p-id"),Map.of("source","MAP")));
+        assertThat(post(QUOTES,offered(body,"XXL",token),customer).statusCode()).isEqualTo(201);
+        assertThat(GOOGLE.calls.get()).as("another point source is another route").isEqualTo(2);
+    }
+    private void longSessions() {migration.update("UPDATE taxido.identity_session SET expires_at=now()+interval '3 hours'");}
+    private JsonNode estimate(Map<String,Object> quoteBody) throws Exception {
+        var input=new HashMap<>(quoteBody);input.keySet().removeAll(List.of("serviceType","vehicleCategory"));
+        var response=request("POST","/api/v1/public/ride-options",input,null,null,new LinkedHashMap<>());
+        assertThat(response.statusCode()).isEqualTo(200);return tree(response);
+    }
+    private Map<String,Object> offered(Map<String,Object> quoteBody,String category,String token) {
+        var input=new HashMap<>(quoteBody);input.put("vehicleCategory",category);input.put("offerToken",token);return input;
+    }
+
     @Test void transientGoogleQuoteCanBeReadAndLockedForBookingWithoutAStoredRoute() throws Exception {
         var created=post(QUOTES,body(false),customer);
         assertThat(created.statusCode()).isEqualTo(201);

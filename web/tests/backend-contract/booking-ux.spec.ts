@@ -37,8 +37,7 @@ for (const [width, height, dark, baseline] of [
     await capture(page, info, { ...evidence, id: `booking-route-${suffix}` });
     await setRoute(page);
     await choose(page, "Economy").click();
-    await expect(page.getByRole("timer")).toContainText("Odhad platí ešte");
-    await expect(page.getByRole("timer")).toHaveAttribute("aria-live", "off");
+    await expect(page.getByRole("timer")).toHaveCount(0);
     await page.evaluate(() => scrollTo(0, 0));
     if (width < 768) await expect(advance(page)).toBeInViewport({ ratio: 1 });
     if (width <= 768) {
@@ -94,14 +93,9 @@ for (const [width, height, dark, baseline] of [
     await expect(choose(page, "Economy")).toHaveAttribute("aria-pressed", "true");
     expect(calls).toEqual({ estimate: 1, quote: 1 });
     console.log("BOOKING UX", width, dark, JSON.stringify({ selectionHeight, action, calls }));
-    await page.clock.setSystemTime(visualTime + 87_500);
-    await page.clock.fastForward(1000);
-    await expect(page.getByRole("timer")).toContainText(/ešte [12] s\./);
-    await page.clock.fastForward(2000);
+    await page.clock.fastForward(30 * 60_000);
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await expect(page.getByText("Platnosť odhadu vypršala.", { exact: true })).toBeVisible();
-    await expect(advance(page)).toHaveCount(0);
-    await capture(page, info, { ...evidence, id: `booking-expired-${suffix}`, state: "Expired estimate" });
+    await expect(advance(page)).toBeEnabled();
     expect(calls).toEqual({ estimate: 1, quote: 1 });
   });
 }
@@ -131,24 +125,19 @@ for (const field of ["pickup", "dest"] as const) {
 }
 
 test("booking estimate recovers on demand and a rapid retry sends one request", async ({ page }) => {
-  await page.clock.install();
   await routeFixture(page);
   let calls = 0;
-  await page.route("**/api/v1/public/ride-options", async route => ++calls === 2
+  await page.route("**/api/v1/public/ride-options", async route => ++calls === 1
     ? route.fulfill({ status: 503, json: { code: "ROUTING_UNAVAILABLE" } })
     : route.fulfill({ json: rideOptionsFixture(await page.evaluate(() => Date.now())) }));
   await page.goto("/jazda");
   await setRoute(page);
-  await expect(choose(page, "Economy")).toBeEnabled();
-  await page.clock.fastForward(91_000);
-  const refresh = page.getByRole("button", { name: "Obnoviť cenu", exact: true });
-  await refresh.dblclick();
   await expect(page.locator("p[role=alert]")).toContainText("Trasu sa momentálne nepodarilo vypočítať");
-  expect(calls).toBe(2);
+  expect(calls).toBe(1);
   await page.locator(".feedback").filter({hasText: "Trasu sa momentálne"}).getByRole("button", { name: "Skúsiť znova", exact: true }).dblclick();
   await expect(choose(page, "Economy")).toBeEnabled();
   await expect(advance(page)).toBeDisabled();
-  expect(calls).toBe(3);
+  expect(calls).toBe(2);
 });
 
 test("returning to route with the same points reuses the estimate; a real edit invalidates it", async ({ page }) => {

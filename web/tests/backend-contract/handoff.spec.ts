@@ -74,8 +74,7 @@ for (const status of [401, 403, 409, 422, 429, 503]) test(`QUOTE FIXTURE ${statu
 for (const kind of ["wrongOwner", "expired", "network"] as const) test(`QUOTE FIXTURE ${kind} blocks price and acceptance`, async ({ page }) => {
   const state = await fixture(page, true); state[kind] = true; await choose(page, true); await calculate(page).click();
   await expect.poll(() => state.quotePosts).toBe(1); await expect(page.getByText("Overujeme aktuálnu cenu…", { exact: true })).toHaveCount(0);
-  if (kind === "expired") await expect(page.getByText("Ponuka vypršala. Overte cenu znova.", { exact: true })).toBeVisible();
-  else await expect(page.locator(".payment-panel > [role=alert]")).toHaveCount(1);
+  await expect(page.locator(".payment-panel > [role=alert]")).toHaveCount(1);
   await expect(page.getByRole("button", { name: /Odsúhlasiť aktuálnu cenu/ })).toHaveCount(0); expect(state.quotePosts).toBe(1);
 });
 test("QUOTE FIXTURE delayed response after cross-tab account switch is erased", async ({ page }) => {

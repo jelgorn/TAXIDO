@@ -116,6 +116,46 @@ class GoogleRoutesRoutingTest {
             assertThatThrownBy(()->provider.route(request())).isInstanceOf(PricingException.class).satisfies(error->assertThat(((PricingException)error).code()).isEqualTo("ROUTING_BUSY"));pending.get(2,TimeUnit.SECONDS);
         }
     }
+    @Test void overlappingIdenticalRequestsShareOneGoogleCallPerCallerScope() throws Exception {
+        var meters=new SimpleMeterRegistry();
+        try(var mock=new GoogleRoutesMock();var provider=new GoogleRoutesRoutingProvider(settings(mock.endpoint(),0,4),mapper,
+                org.mockito.Mockito.mock(QuoteRateLimiter.class),new GoogleUsageTelemetry(meters),true);var pool=Executors.newFixedThreadPool(8)) {
+            var release=new java.util.concurrent.CountDownLatch(1);
+            mock.beforeResponse=()->{try {release.await(1500,TimeUnit.MILLISECONDS);} catch(InterruptedException stop) {Thread.currentThread().interrupt();}};
+            var pending=new java.util.ArrayList<java.util.concurrent.Future<?>>();
+            for(int i=0;i<6;i++) pending.add(pool.submit(()->provider.publicRoute(request())));
+            await(()->deduplicated(meters,"PUBLIC_ESTIMATE")==5);release.countDown();
+            for(var result:pending) assertThat(result.get(2,TimeUnit.SECONDS)).isEqualTo(pending.getFirst().get());
+            assertThat(mock.calls.get()).isOne();
+            // Nothing is kept once the call has ended, and another account never shares a quote route.
+            provider.publicRoute(request());provider.ownedQuoteRoute(request(),java.util.UUID.randomUUID());provider.ownedQuoteRoute(request(),java.util.UUID.randomUUID());
+            assertThat(mock.calls.get()).isEqualTo(4);
+            assertThat(meters.get("taxido.google.sku.units").tags("sku","COMPUTE_ROUTES_ESSENTIALS","purpose","QUOTE").counter().count()).isEqualTo(2);
+            assertThat(meters.get("taxido.google.sku.list.cost.usd").tags("purpose","PUBLIC_ESTIMATE").counter().count()).isEqualTo(0.01);
+        }
+    }
+    @Test void overlappingRequestsShareAFailureAndTheNextRequestRecovers() throws Exception {
+        var meters=new SimpleMeterRegistry();
+        try(var mock=new GoogleRoutesMock();var provider=new GoogleRoutesRoutingProvider(settings(mock.endpoint(),0,4),mapper,
+                org.mockito.Mockito.mock(QuoteRateLimiter.class),new GoogleUsageTelemetry(meters),true);var pool=Executors.newFixedThreadPool(2)) {
+            var release=new java.util.concurrent.CountDownLatch(1);mock.mode="HTTP503";
+            mock.beforeResponse=()->{try {release.await(1500,TimeUnit.MILLISECONDS);} catch(InterruptedException stop) {Thread.currentThread().interrupt();}};
+            var pending=java.util.List.of(pool.submit(()->provider.publicRoute(request())),pool.submit(()->provider.publicRoute(request())));
+            await(()->deduplicated(meters,"PUBLIC_ESTIMATE")==1);release.countDown();
+            for(var result:pending) assertThatThrownBy(()->result.get(2,TimeUnit.SECONDS)).cause()
+                    .isInstanceOfSatisfying(PricingException.class,error->assertThat(error.code()).isEqualTo("ROUTING_UNAVAILABLE"));
+            assertThat(mock.calls.get()).isOne();
+            mock.mode="OK";assertThat(provider.publicRoute(request()).validFor(request())).isTrue();
+        }
+    }
+    private static double deduplicated(SimpleMeterRegistry meters,String purpose) {
+        var counter=meters.find("taxido.google.deduplicated").tags("purpose",purpose).counter();return counter==null?0:counter.count();
+    }
+    private static void await(java.util.function.BooleanSupplier condition) throws InterruptedException {
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(1);
+        while(!condition.getAsBoolean() && System.nanoTime()<deadline) Thread.sleep(5);
+        assertThat(condition.getAsBoolean()).isTrue();
+    }
     @Test void pointsOutsideTheFormerCoverageAndNearbySnapsAreAccepted() throws Exception {
         try(var mock=new GoogleRoutesMock();var provider=provider(settings(mock.endpoint(),0,4),mapper)) {
             var route=new RouteRequest(point("49.0794","19.3075"),point("49.086","19.310"));

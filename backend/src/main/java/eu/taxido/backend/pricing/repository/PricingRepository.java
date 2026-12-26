@@ -96,7 +96,7 @@ public class PricingRepository {
                 """,actor,ts(now),id);
     }
     public void insertQuote(PriceQuote quote,List<PlaceLabel> labels,Instant routeAcquiredAt) {
-        boolean transientRoute=quote.route().provider().regionMatches(true,0,"google",0,"google".length())
+        boolean transientRoute=quote.route().distanceMeters()==null || quote.route().provider().regionMatches(true,0,"google",0,"google".length())
                 || labels.stream().anyMatch(PlaceLabel::temporaryPlace);
         jdbc.update("""
                 INSERT INTO taxido.pricing_quote(id,owner_account_id,tariff_version_id,created_at,expires_at,currency,

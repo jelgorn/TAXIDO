@@ -51,15 +51,14 @@ test("REAL HTTPS/nginx/Next/Spring/PG17: anonymous route survives explicit login
   for (const k of ["booking", "dispatch_offer", "dispatch_capacity_reservation"] as const) expect(after[k]).toBe(before[k]); expect(unexpected).toEqual([]);
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toMatch(/48\.1|17\.1|quoteId|grossTotal/);
 });
-test("REAL tariff change is shown, must be accepted explicitly, quote expiry blocks acceptance and manual recalculation is fresh", async ({ page }) => {
+test("REAL tariff change is shown, must be accepted explicitly, and accepting a lapsed quote verifies a fresh one first", async ({ page }) => {
   await choose(page); await login(page); await selectVehicle(page); await control("reprice");
   const quote = await calculate(page); expect(quote.breakdown.grossTotal).toBe(24.6); await expect(page.getByRole("heading", { name: "Cena jazdy sa zmenila." })).toBeVisible();
   const before = await control(); await page.clock.fastForward(301000); await control("expire-quotes");
-  await expect(page.getByText("Platnosť ponuky vypršala.", { exact: false })).toBeVisible(); await expect(page.getByRole("button", { name: /Odsúhlasiť aktuálnu cenu/ })).toBeDisabled();
   expect((await control()).routeCalls).toBe(before.routeCalls);
   const next = page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/quotes" && r.request().method() === "POST");
-  await page.getByRole("button", { name: "Overiť cenu znova", exact: true }).click(); const renewed = await (await next).json(); expect(renewed.quoteId).not.toBe(quote.quoteId);
-  await expect(page.getByRole("button", { name: /Odsúhlasiť aktuálnu cenu/ })).toBeEnabled(); expect((await control()).booking).toBe(before.booking);
+  await page.getByRole("button", { name: /Odsúhlasiť aktuálnu cenu/ }).click(); const renewed = await (await next).json(); expect(renewed.quoteId).not.toBe(quote.quoteId);
+  expect((await control()).booking).toBe(before.booking);
 });
 test("REAL existing CUSTOMER skips login; delayed quote is discarded after Back and cannot revive via Forward or reload", async ({ page }) => {
   await page.goto("/prihlasenie"); await login(page); await expect(page).toHaveURL(/ucet$/); await choose(page, true);

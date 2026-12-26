@@ -37,6 +37,14 @@ public interface RoutingProvider {
         public boolean nationwide() {
             return "google_nationwide".equals(provider) || "fixture_google_nationwide".equals(provider);
         }
+        /** A real Google route or its isolated fixture; its metrics and geometry must not be kept. */
+        public boolean google() {
+            return provider.startsWith("google_") || "fixture_google_nationwide".equals(provider);
+        }
+        public VerifiedRoute withoutMetrics() {
+            return new VerifiedRoute(request,null,null,pickupRegionCode,pickupMunicipalityCode,
+                    dropoffMunicipalityCode,provider,null,operationalRequest);
+        }
         public RouteRequest operationalPoints() {
             return operationalRequest==null?request:operationalRequest;
         }

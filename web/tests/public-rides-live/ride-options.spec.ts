@@ -52,7 +52,7 @@ test("LIVE HTTPS/nginx → Next exact rewrite → Spring/PostgreSQL: credential-
     ["FIRST_CLASS", 36.9, "EUR", "SERVICE_NOT_READY"], ["XXL", 49.2, "EUR", "SERVICE_NOT_READY"],
   ]);
   await expect(page.locator(".vehicle-amount")).toHaveText(["18,45 €", "24,60 €", "36,90 €", "49,20 €"]);
-  await expect(page.getByRole("timer")).toContainText("Odhad platí ešte");
+  await expect(page.getByRole("timer")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Vybrať Economy", exact: true })).toHaveAccessibleDescription(/Objednávky momentálne nie sú dostupné/);
   expect(result.acceptanceGuaranteed).toBe(false); expect(JSON.stringify(result)).not.toMatch(/tariff|quoteId|driverId|vehicleId|latitude|longitude/);
   const after = await control(); expect(after.routeCalls - before.routeCalls).toBe(1); expect(after.credentialRequests).toBe(before.credentialRequests);
@@ -85,24 +85,24 @@ test("LIVE Spring rejects invalid payloads, credentials, coverage and protected 
   }
   const after = await control(); expect(after.routeCalls - before.routeCalls).toBe(1); expect(counts(after)).toEqual(counts(before));
 });
-test("LIVE price survives 30 seconds, expires at 90 seconds and never refreshes automatically", async ({ page }) => {
+test("LIVE price of an unchanged route stays for thirty minutes and never refreshes automatically", async ({ page }) => {
   const response = estimateResponse(page);
   await entry(page); await readEstimate(response); const before = await control();
   await page.clock.fastForward(31_000); await expect(page.locator(".vehicle-amount").first()).toHaveText("18,45 €");
   await page.getByRole("button", { name: "Vybrať Economy", exact: true }).click();
-  await page.clock.fastForward(60_000); await expect(page.getByText("Platnosť odhadu vypršala.", { exact: false })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Pokračovať", exact: false })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Obnoviť cenu", exact: true })).toBeEnabled();
+  await page.clock.fastForward(30 * 60_000); await expect(page.locator(".vehicle-amount").first()).toHaveText("18,45 €");
+  await expect(page.getByRole("button", { name: "Pokračovať", exact: false })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Obnoviť cenu", exact: true })).toHaveCount(0);
   expect((await control()).routeCalls).toBe(before.routeCalls); expect(counts(await control())).toEqual(counts(before));
 });
-test("LIVE nearest tariff expiry shortens price to two seconds; explicit refresh uses the new tariff snapshot", async ({ page }) => {
+test("LIVE nearest tariff change shortens the server estimate to two seconds; a new route uses the new tariff snapshot", async ({ page }) => {
   const near = await control("near"), response = estimateResponse(page);
   await entry(page, "48.3"); const result = await readEstimate(response);
   expect(Date.parse(result.expiresAt)).toBe(Date.parse(near.nearExpiry)); expect(Date.parse(result.expiresAt) - Date.parse(result.calculatedAt)).toBe(2000);
-  await page.clock.fastForward(3000); await expect(page.getByText("Platnosť odhadu vypršala.", { exact: false })).toBeVisible();
+  await page.clock.fastForward(3000);
   const before = await control(); await control("advance");
   const next = estimateResponse(page);
-  await page.getByRole("button", { name: "Obnoviť cenu", exact: true }).click();
+  await entry(page, "48.31");
   const refreshed = await readEstimate(next);
   expect(refreshed.categories[0].grossTotal).toBe(12.3); expect(Date.parse(refreshed.expiresAt) - Date.parse(refreshed.calculatedAt)).toBe(90_000);
   expect((await control()).routeCalls - before.routeCalls).toBe(1); expect(counts(await control())).toEqual(counts(before));

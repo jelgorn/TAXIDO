@@ -48,7 +48,7 @@ class RideOptionsCoordinator(private val scope: CoroutineScope, private val clie
         else if (route != null) mutable.update { it.estimateRequested(revision).estimateFailed(revision, RideOptionsFailure.REJECTED) }
     }
 
-    /** User-initiated price refresh (also after expiry). Ignored while a refresh is already running. */
+    /** Retry after a failed estimate. The estimate of an unchanged route is never recalculated because of its age. */
     fun refresh() {
         if (request == null) return
         // An expired offer would otherwise outrank the refreshed estimates forever; a still-valid one is kept.
@@ -74,7 +74,7 @@ class RideOptionsCoordinator(private val scope: CoroutineScope, private val clie
 
     fun select(category: VehicleCategory) {
         val before = mutable.value
-        mutable.update { it.select(category, now()) }
+        mutable.update { it.select(category) }
         if (mutable.value.selected != before.selected) { offerJob?.cancel(); offerJob = null }
     }
 
@@ -85,7 +85,7 @@ class RideOptionsCoordinator(private val scope: CoroutineScope, private val clie
         val model = mutable.value
         val category = model.selected ?: return
         val revision = model.routeRevision
-        mutable.update { it.offerRequested(category, now()) }
+        mutable.update { it.offerRequested(category) }
         if (mutable.value.offerPhase != OfferPhase.REQUESTING) return
         offerJob = scope.launch {
             val outcome = try { source.obtain(category).toAuthoritativeOffer() } catch (cancelled: CancellationException) { throw cancelled }
@@ -106,7 +106,7 @@ class RideOptionsCoordinator(private val scope: CoroutineScope, private val clie
     /** Maps the panel's single contextual action onto the coordinator. */
     fun perform(action: VehicleAction) {
         when (action) {
-            VehicleAction.RETRY, VehicleAction.REFRESH_PRICE -> refresh()
+            VehicleAction.RETRY -> refresh()
             VehicleAction.REQUEST_OFFER -> requestOffer()
             VehicleAction.CONFIRM_PRICE_CHANGE -> confirmPriceChange()
             VehicleAction.EDIT_ROUTE, VehicleAction.CONTINUE, VehicleAction.NONE -> Unit // owned by navigation

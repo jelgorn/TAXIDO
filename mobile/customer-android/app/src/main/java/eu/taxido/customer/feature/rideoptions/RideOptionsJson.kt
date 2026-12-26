@@ -22,6 +22,7 @@ import kotlinx.serialization.json.jsonPrimitive
 object RideOptionsJson {
     private val MAX_LIFETIME: Duration = Duration.ofSeconds(120)
     private val MONEY_MAX = BigDecimal("9999999999999999.99")
+    private val token = Regex("[A-Za-z0-9_-]{43}")
     private val provider = Regex("[A-Za-z0-9_-]{1,64}")
 
     fun parse(body: String): RideOptionsEstimate = try {
@@ -44,7 +45,8 @@ object RideOptionsJson {
         require(raw.size == VehicleCategory.entries.size)
         val parsed = raw.map { option(it.jsonObject) }
         require(parsed.map { it.category }.toSet().size == VehicleCategory.entries.size)
-        RideOptionsEstimate(calculated, expires, summary, VehicleCategory.entries.map { c -> parsed.first { it.category == c } })
+        RideOptionsEstimate(calculated, expires, summary, VehicleCategory.entries.map { c -> parsed.first { it.category == c } },
+            root.optionalText("offerToken")?.also { require(it.matches(token)) })
     } catch (_: Exception) { throw AuthException(Failure.PROTOCOL) }
 
     private fun option(value: JsonObject): RideOptionEstimate {

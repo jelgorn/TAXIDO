@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import eu.taxido.backend.pricing.domain.PriceCalculator;
@@ -26,20 +27,24 @@ public class PublicRideOptionsService {
     public record Option(Category category,BigDecimal grossTotal,String currency,PublicAvailability.State availability) { }
     public record Metrics(BigDecimal distanceMeters,BigDecimal durationSeconds,String provider,String encodedPolyline,
                           @JsonInclude(JsonInclude.Include.NON_NULL) RouteRequest operationalRequest) { }
-    public record Result(Instant calculatedAt,Instant expiresAt,Metrics route,List<Option> categories,boolean acceptanceGuaranteed) { }
+    public record Result(Instant calculatedAt,Instant expiresAt,Metrics route,List<Option> categories,boolean acceptanceGuaranteed,
+                         @JsonInclude(JsonInclude.Include.NON_NULL) String offerToken) {
+        @Override public String toString() {return "Result[redacted]";}
+    }
     private final PricingRepository repository;
     private final RoutingProvider routing;
     private final PublicAvailability availability;
+    private final PricedOffers offers;
     private final Clock clock;
     private final TransactionTemplate transactions;
     private final Duration ttl;
     private final PriceCalculator calculator=new PriceCalculator();
-    public PublicRideOptionsService(PricingRepository repository,RoutingProvider routing,PublicAvailability availability,
+    public PublicRideOptionsService(PricingRepository repository,RoutingProvider routing,PublicAvailability availability,PricedOffers offers,
             Clock clock,PlatformTransactionManager manager,@Value("${taxido.pricing.public.ttl:PT90S}") Duration ttl) {
         if(ttl==null || ttl.isZero() || ttl.isNegative() || ttl.compareTo(Duration.ofSeconds(120))>0 || ttl.toNanosPart()%1000!=0)
             throw new IllegalArgumentException("Public estimate TTL must be positive, at most 120 seconds and use microsecond precision");
         this.ttl=ttl;
-        this.repository=repository;this.routing=routing;this.availability=availability;this.clock=clock;
+        this.repository=repository;this.routing=routing;this.availability=availability;this.offers=offers;this.clock=clock;
         transactions=new TransactionTemplate(manager);transactions.setTimeout(2);
         transactions.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
     }
@@ -55,6 +60,7 @@ public class PublicRideOptionsService {
         catch(PricingException expected) {throw expected;}
         catch(RuntimeException failure) {throw unavailable();}
         if(route==null || !route.validFor(request)) throw unavailable();
+        var prices=new HashMap<String,PricedOffers.Price>();
         var priced=transactions.execute(status->{
             repository.boundPublicReads();
             var now=clock.instant().truncatedTo(ChronoUnit.MICROS);
@@ -65,15 +71,19 @@ public class PublicRideOptionsService {
                 BigDecimal gross=null;
                 if(tariff.isPresent()) {
                     var t=tariff.orElseThrow();
-                    try {gross=calculator.calculate(t,route).grossTotal();}
+                    try {
+                        var breakdown=calculator.calculate(t,route);
+                        if(breakdown.grossTotal().signum()>0) {
+                            gross=breakdown.grossTotal();prices.put(category.name(),new PricedOffers.Price(t.id(),breakdown));
+                        }
+                    }
                     catch(IllegalArgumentException unsupported) {gross=null;}
-                    if(gross!=null && gross.signum()<=0) gross=null;
                     if(t.validUntil().isBefore(expires)) expires=t.validUntil();
                 }
                 options.add(new Option(category,gross,gross==null?null:"EUR",PublicAvailability.State.UNPRICED));
             }
             return new Result(now,expires,new Metrics(route.distanceMeters(),route.durationSeconds(),route.provider(),
-                    route.encodedPolyline(),route.operationalRequest()),List.copyOf(options),false);
+                    route.encodedPolyline(),route.operationalRequest()),List.copyOf(options),false,null);
         });
         var options=new ArrayList<Option>();
         for(var option:priced.categories()) {
@@ -86,7 +96,8 @@ public class PublicRideOptionsService {
             options.add(new Option(option.category(),option.grossTotal(),option.currency(),state));
         }
         if(!clock.instant().isBefore(priced.expiresAt())) throw unavailable();
-        return new Result(priced.calculatedAt(),priced.expiresAt(),priced.route(),List.copyOf(options),false);
+        return new Result(priced.calculatedAt(),priced.expiresAt(),priced.route(),List.copyOf(options),false,
+                offers.hold(route,placeIds,prices));
     }
     private PricingException unavailable() {return new PricingException(HttpStatus.SERVICE_UNAVAILABLE,"ESTIMATE_UNAVAILABLE","A verified estimate is unavailable.");}
 }

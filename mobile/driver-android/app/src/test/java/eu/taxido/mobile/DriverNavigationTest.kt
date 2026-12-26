@@ -117,6 +117,46 @@ class DriverNavigationTest {
         assertEquals(1, fake.requests)
         owner.stop()
     }
+    @Test fun suspendedGuidanceContinuesTheSameLegWithoutAnotherDestination() = runTest {
+        val fake = FakeDriverNavigationEngine()
+        val owner = DriverNavigationOwner(fake, backgroundScope, { true }, { testScheduler.currentTime })
+        owner.start(plan()); owner.mute(); val cleanups = fake.cleanups
+        repeat(5) {
+            owner.suspend(); assertNull(owner.state.value.plan); assertEquals(NavigationStatus.STOPPED, owner.state.value.status)
+            fake.arrival!!(0); fake.progress!!(5, 5); assertNull("a silenced leg reports nothing", owner.state.value.plan)
+            advanceTimeBy(120_000); owner.reconcile(plan(generation = it + 2L)); owner.start(plan(generation = it + 2L))
+            assertEquals(NavigationStatus.GUIDING, owner.state.value.status)
+        }
+        assertEquals("one billed destination", 1, fake.requests); assertEquals(6, fake.starts); assertEquals(cleanups, fake.cleanups)
+        assertTrue(owner.state.value.muted)
+        fake.progress!!(100, 50); assertEquals(50, owner.state.value.seconds)
+        fake.arrival!!(0); assertEquals(NavigationStatus.ARRIVED_AT_WAYPOINT, owner.state.value.status)
+        owner.suspend(); owner.start(plan(generation = 9)); assertEquals(NavigationStatus.ARRIVED_AT_WAYPOINT, owner.state.value.status)
+        assertEquals(1, fake.requests); owner.stop()
+    }
+    @Test fun suspendedGuidanceIsReleasedByTimeSessionAnotherLegOrAnEndedRide() = runTest {
+        for (end in listOf("time", "session", "ride", "leg", "stop", "gps")) {
+            val fake = FakeDriverNavigationEngine(); var valid = true; var gps: NavigationStatus? = null
+            val owner = DriverNavigationOwner(fake, backgroundScope, { valid }, { testScheduler.currentTime }, { gps })
+            owner.start(plan()); owner.suspend(); val cleanups = fake.cleanups
+            when (end) {
+                "time" -> advanceTimeBy(601_001)
+                "session" -> { valid = false; advanceTimeBy(1_001); valid = true }
+                "ride" -> owner.reconcile(null)
+                "leg" -> owner.reconcile(plan("IN_PROGRESS", generation = 2))
+                "stop" -> owner.stop()
+                else -> { gps = NavigationStatus.LOCATION_UNAVAILABLE; owner.start(plan()); gps = null }
+            }
+            assertTrue(end, fake.cleanups > cleanups); assertNull(end, fake.plan)
+            owner.start(plan(generation = 3)); assertEquals(end, 2, fake.requests); owner.stop()
+        }
+    }
+    @Test fun suspendingAnUnfinishedStartReleasesIt() = runTest {
+        val fake = FakeDriverNavigationEngine().also { it.deferRoute = true }
+        val owner = DriverNavigationOwner(fake, backgroundScope, { true }, { testScheduler.currentTime })
+        owner.start(plan()); val late = fake.routeCallback!!; owner.suspend(); late(NavigationStatus.ROUTE_READY)
+        assertEquals(0, fake.starts); assertNull(fake.plan); assertNull(owner.state.value.plan)
+    }
     @Test fun progressReroutingMuteAndCancellationHaveNoExtraRequests() = runTest {
         val fake = FakeDriverNavigationEngine()
         val owner = DriverNavigationOwner(fake, backgroundScope, { true }, { testScheduler.currentTime })

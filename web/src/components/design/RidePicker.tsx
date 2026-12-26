@@ -5,7 +5,6 @@ import { RouteFields, RouteStops } from "./RouteControls";
 import { useEffect, useRef, useState } from "react";
 import { BookingSteps } from "./BookingSteps";
 import { GoogleRouteAttribution } from "./GoogleRouteAttribution";
-import { OfferValidity } from "./OfferValidity";
 import { availabilityLabel, rideOptionsMessage, type RideCategory } from "@/lib/api/ride-options";
 import { initialEstimate, type EstimateState } from "@/features/route/ride-options";
 import { feedback } from "@/lib/feedback";
@@ -106,7 +105,7 @@ export function RidePicker({
 }: Props) {
   const step = backendEnabled ? 2 : requestedStep;
   const showOffers = backendEnabled && logged && verifiedRoute;
-  const showActions = showOffers && (estimate.status === "ready" || estimate.status === "expired");
+  const showActions = showOffers && estimate.status === "ready";
   const [error, setError] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [step]);
@@ -124,7 +123,6 @@ export function RidePicker({
   const v = vehicles[car];
   const result = estimate.status === "ready" ? estimate.result : null;
   const selected = result?.categories.find(option => option.category === estimate.selected && option.grossTotal !== null);
-  const expired = estimate.status === "expired";
   function changeStep(n: number) {
     if (n === step) return;
     if (
@@ -214,7 +212,7 @@ export function RidePicker({
                   </> : <><span>Odhad trasy · 3,2 km</span><span>Odhad času · 12 min</span></>}
                 </div>
               </div>}
-              {backendEnabled && !result && !expired && <div>
+              {backendEnabled && !result && <div>
                 {estimate.status === "error" ? <Feedback tone="error" urgent
                   action={{ label: feedback.route.action!, run: () => onRequestPrices?.() }}>{rideOptionsMessage(estimate.error)}</Feedback>
                 : <p role="status">Počítame trasu a ceny…</p>}
@@ -293,20 +291,14 @@ export function RidePicker({
         </section>}
         {!backendEnabled && <div className="ride-map" id="route-map">{map}</div>}
         {showActions && <section ref={actionPanel} className="ride-choice-footer booking-selection-actions" aria-label="Pokračovanie objednávky">
-          {expired ? <>
-            <p role="status">Platnosť odhadu vypršala.</p>
-            <button type="button" className="btn" onClick={event => { if (event.detail <= 1) onRequestPrices?.(); }}>Obnoviť cenu</button>
-          </> : <>
             <div className="booking-selection-summary" role="status">
               {selected ? <><b>{vehicles.find(vehicle => vehicle.category === selected.category)?.name} · {euros.format(selected.grossTotal!)}</b>
                 {selected.availability === "NO_NEARBY_DRIVER" && <span className="small">Vodiča začneme hľadať po objednaní.</span>}</>
                 : <b>Vyberte jazdu</b>}
             </div>
-            {result && <OfferValidity key={estimate.validUntil} validUntil={estimate.validUntil} label="Odhad" />}
             <button className="btn" disabled={!selected || paymentLocked} onClick={event => { if (event.detail <= 1) changeStep(3); }}>
               Pokračovať <ArrowRight size={20} weight="bold" aria-hidden="true" />
             </button>
-          </>}
         </section>}
       </div>
       </div>
