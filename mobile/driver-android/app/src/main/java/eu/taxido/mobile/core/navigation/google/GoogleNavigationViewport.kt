@@ -135,7 +135,7 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
         }
         onDispose { disposed = true }
     }
-    val position = remember(view) { DriverPosition(activity, ownsCamera = browsing) }
+    val position = remember(view) { DriverPosition(activity) }
     DisposableEffect(view, locationAllowed, browsing) {
         var disposed = false
         val observer = LifecycleEventObserver { _, event ->
@@ -143,10 +143,10 @@ fun GoogleNavigationViewport(activity: ComponentActivity, modifier: Modifier = M
         }
         view.getMapAsync { map ->
             map.uiSettings.isMyLocationButtonEnabled = false // the app's own recenter button is the only one
-            // Our own arrow replaces the provider's dot and chevron, during guidance too.
+            val shown = ownPosition(browsing, locationAllowed)
             @Suppress("MissingPermission")
-            if (locationAllowed) map.isMyLocationEnabled = false
-            if (!disposed && locationAllowed) {
+            if (shown != OwnPosition.NONE) map.isMyLocationEnabled = shown == OwnPosition.NAVIGATION_SDK
+            if (!disposed && shown == OwnPosition.VEHICLE) {
                 position.attach(map)
                 activity.lifecycle.addObserver(observer)
             }

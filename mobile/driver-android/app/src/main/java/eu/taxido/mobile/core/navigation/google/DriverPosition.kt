@@ -19,19 +19,41 @@ import com.google.android.gms.maps.model.Marker
 import com.google.android.gms.maps.model.MarkerOptions
 import eu.taxido.mobile.R
 
-/** The last direction the car was really driving in, and when that was. */
-internal data class Heading(val degrees: Float, val confirmedNanos: Long)
-
 /**
- * GPS bearing is noise while standing, so the marker keeps pointing where the car last drove.
- * It takes a clear movement to get a direction and only a crawl to keep it, so slow traffic does not
- * flip between arrow and dot. Null (a dot) before the first movement and after a long stand:
+ * GPS bearing is noise while standing, so the vehicle keeps pointing where it last drove, however long it stands.
+ * It takes a clear movement to get a direction and only a crawl to turn it. Null (a dot) before the first movement:
  * an unknown heading is never drawn as north. The phone's compass is deliberately not used.
  */
-internal fun heading(previous: Heading?, hasBearing: Boolean, bearing: Float, speedMetersPerSecond: Float, nowNanos: Long): Heading? {
-    val known = previous?.takeIf { nowNanos - it.confirmedNanos < 180_000_000_000L }
-    val needed = if (known == null) 2f else 1f
-    return if (hasBearing && speedMetersPerSecond >= needed) Heading(bearing, nowNanos) else known
+internal fun heading(previous: Float?, hasBearing: Boolean, bearing: Float, speedMetersPerSecond: Float): Float? {
+    val needed = if (previous == null) 2f else 1f
+    return if (hasBearing && bearing.isFinite() && speedMetersPerSecond >= needed) bearing else previous
+}
+
+/**
+ * A fix without a speed still shows which way the car drives, once it moved clearly further than both fixes may be off.
+ * A fix that does say the car stands is believed, so jitter never turns it.
+ */
+internal fun showsDirection(hasSpeed: Boolean, movedMeters: Float, accuracyMeters: Float): Boolean =
+    !hasSpeed && movedMeters >= maxOf(5f, accuracyMeters)
+
+/** Without positions for a while the car may have turned unseen, unless it still stands in the same place. */
+internal fun sameDirectionAfterGap(movedMeters: Float, accuracyMeters: Float): Boolean =
+    movedMeters < maxOf(10f, accuracyMeters)
+
+/** The vehicle arrives about when the next fix does, so it does not stop between fixes a second apart. */
+internal fun glideMillis(betweenFixesNanos: Long): Long = (betweenFixesNanos / 1_000_000L).coerceIn(300L, 1_500L)
+
+/** What shows the driver's own position; never two things at once. */
+internal enum class OwnPosition { NONE, VEHICLE, NAVIGATION_SDK }
+
+/**
+ * The Navigation SDK draws and road-snaps its own indicator during guidance and has no way to change its look
+ * (checked for 8.0.0), so guidance keeps it and the TAXIDO vehicle belongs to the browsing map only.
+ */
+internal fun ownPosition(browsing: Boolean, locationAllowed: Boolean): OwnPosition = when {
+    !locationAllowed -> OwnPosition.NONE
+    browsing -> OwnPosition.VEHICLE
+    else -> OwnPosition.NAVIGATION_SDK
 }
 
 /** Turns the shorter way round, also across north. [fraction] 0..1, result 0 until 360. */
@@ -53,29 +75,26 @@ internal fun positionAge(ageNanos: Long): PositionAge = when {
  * The driver's own position on the browsing map, drawn instead of the SDK's blue dot.
  * Display only: it listens while the screen is resumed and never stores, uploads or starts a shift.
  */
-internal class DriverPosition(
-    private val activity: ComponentActivity,
-    /** False during guidance: the navigation camera follows the car by itself. */
-    private val ownsCamera: Boolean = true,
-) : LocationListener {
+internal class DriverPosition(private val activity: ComponentActivity) : LocationListener {
     private val manager = activity.getSystemService(LocationManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private val ageing = Runnable { latest?.let(::draw) }
-    private val arrow by lazy { icon(R.drawable.driver_position) }
+    private val vehicle by lazy { icon(R.drawable.navigation_vehicle) }
     private val still by lazy { icon(R.drawable.driver_position_still) }
     private var map: GoogleMap? = null
     private var marker: Marker? = null
     private var directed = false
     private var moving: ValueAnimator? = null
     private var latest: Location? = null
-    private var bearing: Heading? = null
+    private var bearing: Float? = null
+    private var glide = 0L
     private var follow = true
     private var cameraAt: Location? = null
     private var listening = false
 
     fun attach(map: GoogleMap) {
         this.map = map
-        if (ownsCamera) map.setOnCameraMoveStartedListener { reason ->
+        map.setOnCameraMoveStartedListener { reason ->
             if (reason == GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE) follow = false
         }
         if (latest == null) latest = cached()
@@ -84,11 +103,7 @@ internal class DriverPosition(
 
     fun listen() {
         if (listening) return
-        // After a pause the car may stand elsewhere and point elsewhere.
-        latest?.let {
-            if (age(it) == PositionAge.LOST) bearing = null
-            draw(it)
-        }
+        latest?.let(::draw)
         try {
             manager?.getProviders(false)?.filter { it == LocationManager.GPS_PROVIDER || it == LocationManager.NETWORK_PROVIDER }
                 ?.forEach { manager.requestLocationUpdates(it, 1_000L, 0f, this, Looper.getMainLooper()) }
@@ -119,16 +134,22 @@ internal class DriverPosition(
 
     override fun onLocationChanged(location: Location) {
         val previous = latest
+        // A late fix would drive the car backwards.
+        if (previous != null && location.elapsedRealtimeNanos < previous.elapsedRealtimeNanos) return
         // A coarse network fix must not pull the marker away from a recent satellite fix.
         if (location.provider == LocationManager.NETWORK_PROVIDER && previous?.provider == LocationManager.GPS_PROVIDER &&
             location.elapsedRealtimeNanos - previous.elapsedRealtimeNanos < 10_000_000_000L) return
         latest = location
-        // After a gap in the positions the car may have turned unseen.
-        if (previous != null && age(previous) != PositionAge.CURRENT) bearing = null
-        bearing = heading(bearing, location.hasBearing(), location.bearing, location.speed, location.elapsedRealtimeNanos)
-        // Some fixes carry no speed; a move clearly longer than the inaccuracy still shows which way the car drives.
-        if (location.speed < 1f && previous != null && previous.distanceTo(location) >= maxOf(5f, location.accuracy))
-            bearing = Heading(previous.bearingTo(location), location.elapsedRealtimeNanos)
+        if (previous != null) {
+            val moved = previous.distanceTo(location)
+            val between = location.elapsedRealtimeNanos - previous.elapsedRealtimeNanos
+            val accuracy = maxOf(previous.accuracy, location.accuracy)
+            glide = glideMillis(between)
+            if (positionAge(between) != PositionAge.CURRENT) {
+                if (!sameDirectionAfterGap(moved, accuracy)) bearing = null
+            } else if (showsDirection(location.hasSpeed(), moved, accuracy)) bearing = (previous.bearingTo(location) + 360f) % 360f
+        }
+        bearing = heading(bearing, location.hasBearing(), location.bearing, location.speed)
         draw(location)
         if (follow && map != null) move(location, animate = true)
     }
@@ -146,7 +167,6 @@ internal class DriverPosition(
 
     /** The first move sets the zoom; later ones keep the zoom and skip movements too small to see. */
     private fun move(location: Location, animate: Boolean) {
-        if (!ownsCamera) return
         val previous = cameraAt
         if (previous != null && previous.distanceTo(location) < 10f) return
         cameraAt = location
@@ -156,7 +176,7 @@ internal class DriverPosition(
         else map?.moveCamera(update)
     }
 
-    /** Fresh with a heading: arrow. Standing since the start, or stale: a dot without direction, faded when stale. Lost: nothing. */
+    /** Known direction: the vehicle, flat on the map, so the SDK turns and tilts it with the road. Unknown: a dot. Faded when stale. Lost: nothing. */
     private fun draw(location: Location) {
         val map = map ?: return
         main.removeCallbacks(ageing)
@@ -169,8 +189,8 @@ internal class DriverPosition(
         }
         main.postDelayed(ageing, 5_000L)
         val position = LatLng(location.latitude, location.longitude)
-        val heading = bearing?.degrees?.takeIf { age == PositionAge.CURRENT }
-        val shown = marker ?: map.addMarker(MarkerOptions().position(position).icon(if (heading == null) still else arrow)
+        val heading = bearing
+        val shown = marker ?: map.addMarker(MarkerOptions().position(position).icon(if (heading == null) still else vehicle)
             .anchor(0.5f, 0.5f).flat(true).rotation(heading ?: 0f).zIndex(2f))?.also { marker = it; directed = heading != null } ?: return
         moving?.cancel()
         shown.alpha = if (age == PositionAge.STALE) .55f else 1f
@@ -178,7 +198,7 @@ internal class DriverPosition(
         val hadDirection = directed
         if (hadDirection != (heading != null)) {
             directed = heading != null
-            shown.setIcon(if (heading == null) still else arrow)
+            shown.setIcon(if (heading == null) still else vehicle)
         }
         val from = shown.position
         val fromRotation = shown.rotation
@@ -188,7 +208,7 @@ internal class DriverPosition(
         if (distance > 200f || distance == 0f && fromRotation == rotation || !ValueAnimator.areAnimatorsEnabled()) {
             shown.position = position
             shown.rotation = rotation
-        } else moving = ValueAnimator.ofFloat(0f, 1f).setDuration(600).apply {
+        } else moving = ValueAnimator.ofFloat(0f, 1f).setDuration(glide.coerceAtLeast(300L)).apply {
             interpolator = LinearInterpolator()
             addUpdateListener {
                 if (marker !== shown) return@addUpdateListener

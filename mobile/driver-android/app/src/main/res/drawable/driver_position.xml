@@ -1,6 +1,0 @@
-<!-- The driver's own position: a heading arrow in TAXIDO ink with a yellow core. Faces north at 0 degrees. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
-    <path android:pathData="M24,2a22,22 0,1 1,0 44a22,22 0,1 1,0 -44z" android:fillColor="#2EFFC400" />
-    <path android:pathData="M24,5 L39,39.5 Q39.8,42.4 37,41.3 L24,34.5 L11,41.3 Q8.2,42.4 9,39.5 Z" android:fillColor="@color/marker_fill" android:strokeColor="@color/marker_ring" android:strokeWidth="3" android:strokeLineJoin="round" />
-    <path android:pathData="M24,16 L30,31 L24,28 L18,31 Z" android:fillColor="@color/marker_ink" />
-</vector>

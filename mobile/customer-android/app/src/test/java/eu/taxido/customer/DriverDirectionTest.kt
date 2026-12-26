@@ -2,6 +2,7 @@ package eu.taxido.customer
 
 import eu.taxido.customer.core.maps.DriverTrack
 import eu.taxido.customer.core.maps.driverTrack
+import eu.taxido.customer.core.maps.turnFraction
 import eu.taxido.customer.core.maps.turned
 import eu.taxido.customer.feature.booking.DriverLocationSnapshot
 import java.time.Instant
@@ -60,6 +61,31 @@ class DriverDirectionTest {
         assertNull(driverTrack(moving, at(120.0, 0.0, 61)).heading)
         assertNull(driverTrack(moving, at(5_000.0, 0.0, 30)).heading)
         assertDirection(0f, driverTrack(moving, at(120.0, 0.0, 60)))
+    }
+
+    @Test fun aCarStandingInTheSamePlaceKeepsItsDirectionThroughAGap() {
+        val parked = driverTrack(drive(at(0.0, 0.0, 0), at(50.0, 0.0, 15)), at(53.0, 2.0, 300))
+        assertDirection(0f, parked)
+        assertEquals(0, parked.glideMillis)
+    }
+
+    @Test fun theMarkerGlidesForTheTimeBetweenPointsAndJumpsToANewPlace() {
+        val first = drive(at(0.0, 0.0, 0))
+        assertEquals(0, first.glideMillis)
+        val moving = driverTrack(first, at(50.0, 0.0, 8))
+        assertEquals(8_000, moving.glideMillis)
+        assertEquals(10_000, driverTrack(moving, at(200.0, 0.0, 30)).glideMillis)
+        assertEquals(1_000, driverTrack(moving, at(52.0, 0.0, 8)).glideMillis)
+        assertEquals(0, driverTrack(moving, at(5_000.0, 0.0, 16)).glideMillis)
+        assertEquals(0, driverTrack(moving, at(200.0, 0.0, 60)).glideMillis)
+    }
+
+    @Test fun theCarFinishesItsTurnEarlyOnTheWay() {
+        assertEquals(.5f, turnFraction(.05f, 8_000), .001f)
+        assertEquals(1f, turnFraction(.1f, 8_000), .001f)
+        assertEquals(1f, turnFraction(1f, 8_000), .001f)
+        assertEquals(0f, turnFraction(0f, 8_000), .001f)
+        assertEquals(.5f, turnFraction(.5f, 500), .001f)
     }
 
     @Test fun theSameOrAnOlderReadingChangesNothing() {

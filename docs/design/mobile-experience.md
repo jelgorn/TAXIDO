@@ -31,10 +31,15 @@ a nesignalizuje úspech na serveri.
 - Obe mapy sa otvoria na uloženej systémovej polohe (iba na zacielenie kamery, neukladá sa), po čerstvej polohe sa
   plynulo posunú. Ak používateľ mapu medzitým posunie, kamera mu ju neprevezme. Bez polohy: Bratislava, zoom 12.
   Zoom: Customer 16 (približná poloha 12), Driver 15.
-- Driver v prehliadacej mape kreslí vlastný marker (variant B, schválený 2026-12-22) namiesto modrej bodky SDK.
-  Šípka sa ukáže len pri známom smere (od 1,5 m/s), inak bodka; otáča sa kratšou cestou cez 0/360 a poloha sa
-  posúva plynulo. Po 15 s bez GPS marker vybledne („Posledná známa poloha“), po 120 s zmizne. Kamera vodiča sleduje,
-  kým mapu neposunie; vycentrovanie sledovanie obnoví. Počas navigácie zostáva ukazovateľ Navigation SDK.
+- Obe appky kreslia rovnaké vozidlo TAXIDO: Customer priradeného vodiča (44 dp), Driver vlastnú polohu v prehliadacej
+  mape (52 dp) namiesto modrej bodky SDK. Je to render zhora ako `flat` marker so stredom v strede vozidla, takže ho
+  mapa sama otáča a nakláňa s vozovkou. Naklonené rendery sa nepoužívajú: sú len pre jeden smer jazdy voči kamere a
+  na `flat` markeri by sa perspektíva zdvojila. Zdroje a postup: `mobile/branding/generate_navigation_vehicle.py`.
+- Vozidlo sa ukáže len pri známom smere (Driver od 2 m/s), inak neutrálna bodka (Driver) alebo odznak (Customer).
+  Otáča sa kratšou cestou cez 0/360, státie a chvenie GPS smer nemenia. Driver: po 15 s bez GPS vybledne
+  („Posledná známa poloha“), po 120 s zmizne. Kamera vodiča sleduje, kým mapu neposunie; vycentrovanie sledovanie obnoví.
+- Počas navigácie zostáva ukazovateľ Navigation SDK. SDK 8.0.0 nemá API na zmenu jeho vzhľadu, iba zapnutie a
+  vypnutie vrstvy polohy; vlastný marker by nešiel spolu s kamerou a prichytením na cestu, ktoré vlastní SDK.
 - Tmavá mapa vodiča používa podporovaný nočný režim Navigation SDK (`setForceNightMode`, `mapColorScheme`);
   živé tmavé dlaždice počas vedenia nie sú overené.
 - Uber, Bolt ani Lyft presné správanie mapy verejne nedokumentujú; pravidlá vychádzajú zo zaužívaného vzoru a
