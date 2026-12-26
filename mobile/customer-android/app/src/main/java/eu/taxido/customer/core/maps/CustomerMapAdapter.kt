@@ -206,6 +206,7 @@ private fun DriverMarker(track: DriverTrack, stale: Boolean, car: BitmapDescript
         val heading = track.heading
         // A first direction is shown at once; there is no earlier one to turn from.
         val from = if (directed) rotation else heading ?: 0f
+        rotation = from
         directed = heading != null
         if (track.glideMillis == 0) {
             marker.position = target
@@ -229,7 +230,8 @@ private fun DriverMarker(track: DriverTrack, stale: Boolean, car: BitmapDescript
     }
     Marker(state = marker, title = if (stale) "Staršia potvrdená poloha vodiča" else "Potvrdená poloha vodiča",
         alpha = if (stale) 0.55f else 1f, icon = if (track.heading == null) badge else car, anchor = Offset(0.5f, 0.5f),
-        rotation = if (track.heading == null) 0f else rotation, flat = track.heading != null, zIndex = 1f)
+        // The badge turns into the car before the effect runs, so its first frame takes the direction from the track.
+        rotation = if (track.heading == null) 0f else if (directed) rotation else track.heading, flat = track.heading != null, zIndex = 1f)
 }
 
 internal fun pinBitmap(context: android.content.Context, @androidx.annotation.DrawableRes id: Int): android.graphics.Bitmap {
