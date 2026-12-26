@@ -9,6 +9,7 @@ export async function fixture(page: Page, now = Date.now) {
     csrfGate: null as Promise<void> | null, csrfHoldAt: 0, csrfRequests: 0, readGate: null as Promise<void> | null,
     retryAfter: null as string | null, retryStatus:429, intentData401: false, profileData401: false, quoteId: quoteFixture().quoteId,
     quoteNowOffset: 0, quoteLifetime: 300_000, refreshRejected: false,
+    quoteGross: undefined as number | undefined, offerToken: null as string | null, estimates: 0, quoteTokens: [] as (string | undefined)[],
   };
   const quotes = new Map<string, ReturnType<typeof quoteFixture>>();
   await page.addInitScript(()=>localStorage.setItem("taxido.privacy-notice.v1",JSON.stringify({version:1,savedAt:Date.now()})));
@@ -53,10 +54,17 @@ export async function fixture(page: Page, now = Date.now) {
       if (control.profileData401) { control.profileData401 = false; state.ownerExpired = true; return route.fulfill({status:401,json:{code:"UNAUTHENTICATED"}}); }
       return route.fulfill({status:state.missingProfile?404:200,json:state.missingProfile?{code:"CUSTOMER_NOT_FOUND"}:{customerId:bookingCustomer,accountId:quoteOwner,firstName:"Fixture",lastName:"Customer",phoneNumber:"+421900123456",preferredLanguage:"sk",createdAt:new Date(now()).toISOString(),updatedAt:new Date(now()).toISOString()}});
     }
-    if(path==="/api/v1/public/ride-options") return route.fulfill({json:rideOptionsFixture(now())});
+    if(path==="/api/v1/public/ride-options") {
+      control.estimates++;
+      return route.fulfill({json:{...rideOptionsFixture(now()),...(control.offerToken?{offerToken:control.offerToken}:{})}});
+    }
     if(path==="/api/v1/quotes") {
       const created = now() + control.quoteNowOffset;
-      const quote = {...quoteFixture(req.postDataJSON(),undefined,created),
+      const input = req.postDataJSON(), base = quoteFixture(input,undefined,created,control.quoteGross);
+      control.quoteTokens.push(input.offerToken);
+      // Spring returns no Google metrics for a quote made from a held estimate.
+      if (control.offerToken && input.offerToken === control.offerToken) Object.assign(base.route,{distanceMeters:null,durationSeconds:null,provider:"google_nationwide"});
+      const quote = {...base,
         expiresAt:new Date(created + control.quoteLifetime).toISOString(),quoteId:control.quoteId};
       quotes.set(quote.quoteId, quote);
       return route.fulfill({status:201,json:quote});

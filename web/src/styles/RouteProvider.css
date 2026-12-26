@@ -25,3 +25,4 @@
 
 .tax .route-input-content :is(.point-feedback,.point-status) { margin:4px 0;font-size:13px; }
 .tax .route-input-content .textbtn { min-height:44px; }
+.tax .google-map-canvas,.tax .driver-map-canvas,.tax .pickup-map>[role=region]{display:flex}.tax .google-map-host{flex:1;min-width:0}

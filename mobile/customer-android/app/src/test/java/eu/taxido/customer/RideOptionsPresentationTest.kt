@@ -40,7 +40,7 @@ class RideOptionsPresentationTest {
     }
 
     @Test fun availableEstimateShowsFourRowsAndIsNeverBinding() {
-        val ui = ready().select(VehicleCategory.BUSINESS, rideNow).presentation(rideNow)
+        val ui = ready().select(VehicleCategory.BUSINESS).presentation(rideNow)
         assertEquals(VehicleSelectionStage.READY, ui.stage)
         assertEquals(4, ui.rows.size)
         assertFalse(ui.binding)
@@ -78,12 +78,11 @@ class RideOptionsPresentationTest {
         RideAvailability.entries.filter { it != RideAvailability.UNPRICED }.forEach { assertTrue(note(it).selectable) }
     }
 
-    @Test fun noDriversMarkNeedsAFreshAnswerWithoutADriverInEveryCategory() {
+    @Test fun noDriversMarkNeedsAnAnswerWithoutADriverInEveryCategory() {
         val all = VehicleCategory.entries.map { it to "8.90" }.toTypedArray()
         val none = ready(estimateOf(*all, availability = RideAvailability.NO_NEARBY_DRIVER))
         val ui = none.presentation(rideNow)
         assertTrue(ui.noDrivers); assertEquals(4, ui.rows.count { it.selectable })
-        assertFalse(none.presentation(rideNow.plusSeconds(90)).noDrivers) // expired
         assertFalse(ready(estimateOf(*all)).presentation(rideNow).noDrivers) // unknown is not "none"
         assertFalse(ready(estimateOf(VehicleCategory.ECONOMY to "8.90", availability = RideAvailability.NO_NEARBY_DRIVER)).presentation(rideNow).noDrivers)
         for (failure in listOf(RideOptionsFailure.OFFLINE, RideOptionsFailure.SERVER_UNAVAILABLE))
@@ -97,24 +96,18 @@ class RideOptionsPresentationTest {
         assertTrue(ui.rows.none { it.selectable })
     }
 
-    @Test fun expiredEstimateHidesPricesAndOffersRefreshKeepingTheChoice() {
-        val model = ready().select(VehicleCategory.BUSINESS, rideNow)
-        val ui = model.presentation(rideNow.plusSeconds(90))
-        assertEquals(VehicleSelectionStage.EXPIRED, ui.stage)
-        assertTrue(ui.rows.all { it.priceText == null && !it.selectable && !it.selected })
-        assertNull(ui.priceText); assertEquals(VehicleAction.REFRESH_PRICE, ui.cta.action); assertFalse(ui.binding)
-        assertEquals(VehicleCategory.BUSINESS, model.selected)
+    @Test fun anOldEstimateKeepsPricesAndChoiceAndMentionsNoValidity() {
+        val ui = ready().select(VehicleCategory.BUSINESS).presentation(rideNow.plusSeconds(1800))
+        assertEquals(VehicleSelectionStage.READY, ui.stage)
+        assertEquals("12,40${nbsp}€", ui.priceText); assertTrue(row(ui, VehicleCategory.BUSINESS).selected)
+        assertEquals(VehicleAction.REQUEST_OFFER, ui.cta.action); assertFalse(ui.binding)
+        assertFalse(ui.message!!.contains("plat") || ui.message!!.contains("vyprš"))
     }
 
     @Test fun refreshingStateIsBusyAndKeepsTheSelectionVisible() {
-        val ui = ready().select(VehicleCategory.ECONOMY, rideNow).estimateRequested(1).presentation(rideNow)
+        val ui = ready().select(VehicleCategory.ECONOMY).estimateRequested(1).presentation(rideNow)
         assertEquals(VehicleSelectionStage.REFRESHING, ui.stage); assertTrue(ui.cta.busy); assertFalse(ui.cta.enabled)
         assertTrue(row(ui, VehicleCategory.ECONOMY).selected); assertTrue(ui.rows.none { it.selectable })
-    }
-
-    @Test fun refreshingAnAlreadyExpiredEstimateStaysBusyWithoutStalePrices() {
-        val ui = ready().estimateRequested(1).presentation(rideNow.plusSeconds(100))
-        assertEquals(VehicleSelectionStage.EXPIRED, ui.stage); assertTrue(ui.cta.busy); assertTrue(ui.rows.all { it.priceText == null })
     }
 
     @Test fun failureStatesHaveDistinctTextsAndActions() {
@@ -132,29 +125,28 @@ class RideOptionsPresentationTest {
     }
 
     @Test fun requestingOfferIsBusyAndStillMarkedAsEstimate() {
-        val ui = ready().select(VehicleCategory.ECONOMY, rideNow).offerRequested(VehicleCategory.ECONOMY, rideNow).presentation(rideNow)
+        val ui = ready().select(VehicleCategory.ECONOMY).offerRequested(VehicleCategory.ECONOMY).presentation(rideNow)
         assertEquals(VehicleSelectionStage.REQUESTING_OFFER, ui.stage); assertTrue(ui.cta.busy); assertFalse(ui.binding)
         assertEquals("Odhad ceny", ui.priceCaption)
     }
 
     @Test fun changedPriceShowsBothAmountsAndRequiresExplicitConfirmation() {
         val offer = AuthoritativeOffer(UUID.randomUUID(), VehicleCategory.ECONOMY, BigDecimal("9.40"), rideNow.plusSeconds(300))
-        val ui = ready().select(VehicleCategory.ECONOMY, rideNow).offerRequested(VehicleCategory.ECONOMY, rideNow)
+        val ui = ready().select(VehicleCategory.ECONOMY).offerRequested(VehicleCategory.ECONOMY)
             .offerLoaded(1, offer, rideNow).presentation(rideNow)
         assertEquals(VehicleSelectionStage.PRICE_CHANGED, ui.stage); assertFalse(ui.binding)
         assertEquals("9,40${nbsp}€", ui.priceText)
         assertTrue(ui.message!!.contains("8,90${nbsp}€") && ui.message!!.contains("9,40${nbsp}€"))
         assertEquals(VehicleAction.CONFIRM_PRICE_CHANGE, ui.cta.action); assertTrue(ui.cta.label.contains("9,40"))
-        assertNotNull(ui.priceChange); assertNotNull(ui.validUntil)
+        assertNotNull(ui.priceChange)
     }
 
     @Test fun onlyAConfirmedValidOfferIsBinding() {
         val offer = AuthoritativeOffer(UUID.randomUUID(), VehicleCategory.ECONOMY, BigDecimal("8.90"), rideNow.plusSeconds(300))
-        val ui = ready().select(VehicleCategory.ECONOMY, rideNow).offerRequested(VehicleCategory.ECONOMY, rideNow)
+        val ui = ready().select(VehicleCategory.ECONOMY).offerRequested(VehicleCategory.ECONOMY)
             .offerLoaded(1, offer, rideNow).presentation(rideNow)
         assertEquals(VehicleSelectionStage.OFFER_READY, ui.stage); assertTrue(ui.binding)
         assertEquals("Potvrdená cena", ui.priceCaption); assertEquals(VehicleAction.CONTINUE, ui.cta.action)
-        assertEquals(rideNow.plusSeconds(300), ui.validUntil)
         assertTrue("Availability is still not promised", ui.message!!.contains("nie je zaručená"))
         // Every non-offer stage is non-binding and never offers CONTINUE.
         val others = listOf(ready().presentation(rideNow), ready().presentation(rideNow.plusSeconds(500)),

@@ -75,18 +75,17 @@ class RideOfferModel(
         return copy(estimatePhase = EstimatePhase.FAILED, refreshing = false, failure = reason)
     }
 
-    /** Selects a priced category of a still-valid estimate. Changing category voids an incompatible offer. */
-    fun select(category: VehicleCategory, now: Instant): RideOfferModel {
+    /** Selects a priced category of the held estimate. Changing category voids an incompatible offer. */
+    fun select(category: VehicleCategory): RideOfferModel {
         val held = snapshot ?: return this
-        if (held.expired(now) || refreshing || !held.estimate.option(category).priced) return this
+        if (refreshing || !held.estimate.option(category).priced) return this
         if (category == selected) return this
         val base = copy(selected = category)
         return if (offer != null && offer.category == category) base else base.clearedOffer()
     }
 
-    fun offerRequested(category: VehicleCategory, now: Instant): RideOfferModel {
-        val held = snapshot ?: return this
-        if (category != selected || held.expired(now) || offerPhase == OfferPhase.REQUESTING) return this
+    fun offerRequested(category: VehicleCategory): RideOfferModel {
+        if (snapshot == null || category != selected || offerPhase == OfferPhase.REQUESTING) return this
         return clearedOffer().copy(offerPhase = OfferPhase.REQUESTING)
     }
 
@@ -107,7 +106,7 @@ class RideOfferModel(
 
     /**
      * Records a binding quote that the route ViewModel obtained through its existing authorized quote flow. The price is compared
-     * with the estimate the customer saw (even if that estimate has meanwhile expired); a difference requires an explicit confirmation.
+     * with the estimate the customer saw, however old it is; a difference requires an explicit confirmation.
      */
     fun offerAcquired(revision: Long, loaded: AuthoritativeOffer, now: Instant): RideOfferModel {
         if (revision != routeRevision || loaded.expired(now)) return this
@@ -129,9 +128,6 @@ class RideOfferModel(
     /** The only value checkout may receive: confirmed, for the selected category, not expired. */
     fun checkoutOffer(now: Instant): AuthoritativeOffer? =
         offer?.takeIf { priceChange == null && it.category == selected && !it.expired(now) }
-
-    /** True when a fresh estimate is needed (nothing held, or the held one has run out). */
-    fun needsEstimate(now: Instant): Boolean = snapshot?.expired(now) ?: (estimatePhase != EstimatePhase.LOADING)
 
     fun presentation(now: Instant): VehicleSelectionUi = buildVehicleSelectionUi(this, now)
 

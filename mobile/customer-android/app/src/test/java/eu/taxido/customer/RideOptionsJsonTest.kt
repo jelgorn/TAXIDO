@@ -65,7 +65,6 @@ class RideOptionsJsonTest {
         assertEquals("12000.5", estimate.route.distanceMeters.toPlainString())
         assertEquals("google_routes", estimate.route.provider); assertTrue(estimate.route.googleRoute)
         assertNull(estimate.route.road); assertNull(estimate.route.operationalPoints)
-        assertEquals(90, estimate.lifetime.seconds)
     }
 
     @Test fun missingUnpricedFieldsAndRoadGeometryAreAccepted() {
@@ -140,15 +139,10 @@ class RideOptionsJsonTest {
         assertEquals("RideOptionsRequest[redacted]", RideOptionsRequest(ridePickup, rideDropoff).toString())
     }
 
-    @Test fun snapshotValidityFollowsServerExpiryAndNeverExtendsIt() {
-        val estimate = RideOptionsJson.parse(rideOptionsBody())
-        val onTime = RideEstimateSnapshot(estimate, rideNow.plusSeconds(1))
-        assertEquals(rideNow.plusSeconds(90), onTime.validUntil)
-        assertFalse(onTime.expired(rideNow.plusSeconds(89))); assertTrue(onTime.expired(rideNow.plusSeconds(90)))
-        // Device clock behind the server: arrival time + lifetime must not outlive the server expiry.
-        val early = RideEstimateSnapshot(estimate, rideNow.minusSeconds(600))
-        assertEquals(rideNow.minusSeconds(510), early.validUntil)
-        // Device clock ahead of the server: already expired on arrival (safe).
-        assertTrue(RideEstimateSnapshot(estimate, rideNow.plusSeconds(200)).expired(rideNow.plusSeconds(200)))
+    @Test fun offerTokenIsOptionalAndStrict() {
+        val token = "a".repeat(43)
+        assertNull(RideOptionsJson.parse(rideOptionsBody()).offerToken)
+        assertEquals(token, RideOptionsJson.parse(rideOptionsBody(offerToken = token)).offerToken)
+        for (bad in listOf("", "short", "a".repeat(44), "a".repeat(42) + "/")) rejected(rideOptionsBody(offerToken = bad))
     }
 }

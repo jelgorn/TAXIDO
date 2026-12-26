@@ -188,7 +188,7 @@ test("quote expiry while profile GET refreshes the session prevents a journal en
   await started.promise; now = Date.parse(price.expiresAt); rotated.resolve(identity);
   await pending;
   assert.equal(reads, 2); assert.equal(posts, 0); assert.equal(memory.value, null);
-  assert.match(flow.snapshot().message, /platná/);
+  assert.match(flow.snapshot().message, /overiť znova/);
 });
 test("quote expiry during the final create preflight leaves checkout reusable", async t => {
   const started = deferred<void>(), release = deferred<void>();

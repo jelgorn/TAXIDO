@@ -6,6 +6,7 @@ import { Feedback } from "../../components/design/Feedback";
 import { feedback } from "../../lib/feedback";
 import { decodePolyline } from "./polyline";
 import { readGoogleOverlayColors } from "./google-overlay-colors";
+import { keepMap, takeMap } from "./map-instance";
 const loadingMessage = "Načítavame mapu…";
 const defaultCenter = { lat: 48.1486, lng: 17.1077 };
 export type MapEdit = { field: RouteField; revision: number; returnFocus: HTMLElement | null };
@@ -15,6 +16,7 @@ export function GoogleRouteMap({ runtime, draft, dispatch, encodedPolyline, oper
   edit: MapEdit | null; onClose: () => void; onReady: (ready: boolean) => void; onRetry: () => void;
 }) {
   const container = useRef<HTMLDivElement>(null), instance = useRef<google.maps.Map | null>(null);
+  const markers = useRef<(google.maps.marker.AdvancedMarkerElement | null)[]>([null, null]), line = useRef<google.maps.Polyline | null>(null);
   const [overview, setOverview] = useState(false);
   const expanded = !!edit || overview;
   const [pending, setPending] = useState<{ field: RouteField; point: { latitude: number; longitude: number }; revision: number } | null>(null);
@@ -62,15 +64,18 @@ export function GoogleRouteMap({ runtime, draft, dispatch, encodedPolyline, oper
     if (!maps || !marker || !config || !container.current) return;
     const element = container.current;
     failed.current = false;
-    let map: google.maps.Map;
+    let taken: ReturnType<typeof takeMap>;
     try {
-      map = new maps.Map(element, { mapId: config.mapId, center: defaultCenter, zoom: 13,
-        keyboardShortcuts: true, gestureHandling: "cooperative", mapTypeControl: false,
-        streetViewControl: false, fullscreenControl: false, zoomControl: true, clickableIcons: false });
-      instance.current = map;
+      taken = takeMap(maps, config, element, { center: defaultCenter, zoom: 13,
+        mapTypeControl: false, fullscreenControl: false, clickableIcons: false });
+      instance.current = taken.map;
     } catch { element.replaceChildren(); queueMicrotask(() => { failed.current = true; onReady(false); setMessage("Mapu sa nepodarilo zobraziť. Použite polohu zariadenia."); }); return; }
-    const timeout = setTimeout(() => { failed.current = true; onReady(false); setMessage("Mapa momentálne nie je dostupná. Použite polohu zariadenia."); }, 15_000);
-    const tiles = map.addListener("tilesloaded", () => { clearTimeout(timeout); if (!failed.current) { setMessage(""); onReady(true); } });
+    const { map } = taken;
+    const shownMarkers = markers.current;
+    let working = taken.reused;
+    if (working) queueMicrotask(() => { if (instance.current === map) { setMessage(""); onReady(true); } });
+    const timeout = working ? undefined : setTimeout(() => { failed.current = true; onReady(false); setMessage("Mapa momentálne nie je dostupná. Použite polohu zariadenia."); }, 15_000);
+    const tiles = map.addListener("tilesloaded", () => { clearTimeout(timeout); if (!failed.current) { working = true; setMessage(""); onReady(true); } });
     const capabilities = map.addListener("mapcapabilities_changed", () => {
       if (!map.getMapCapabilities().isAdvancedMarkersAvailable) { failed.current = true; onReady(false); setMessage("Mapa momentálne nie je dostupná. Použite polohu zariadenia."); }
     });
@@ -91,7 +96,11 @@ export function GoogleRouteMap({ runtime, draft, dispatch, encodedPolyline, oper
       }
     });
     const observer = new ResizeObserver(() => { if (!current.current.edit) fit.current(); }); observer.observe(element);
-    return () => { clearTimeout(timeout); observer.disconnect(); tiles.remove(); capabilities.remove(); click.remove(); center.remove(); google.maps.event.clearInstanceListeners(map); instance.current = null; fit.current = () => {}; element.replaceChildren(); };
+    return () => { clearTimeout(timeout); observer.disconnect(); tiles.remove(); capabilities.remove(); click.remove(); center.remove(); instance.current = null; fit.current = () => {};
+      line.current?.setMap(null); line.current = null;
+      shownMarkers.forEach((item, index) => { if (item) { item.map = null; item.remove(); } shownMarkers[index] = null; });
+      if (working && !failed.current) keepMap(taken);
+      element.replaceChildren(); };
   }, [maps, marker, config, onReady]);
   useEffect(() => {
     if (!edit || !startingPoint) return;
@@ -103,35 +112,39 @@ export function GoogleRouteMap({ runtime, draft, dispatch, encodedPolyline, oper
     if (!map || !marker) return;
     const points = [edit ? draft.pickup.coordinates : operational?.pickup ?? draft.pickup.coordinates,
       edit ? draft.dest.coordinates : operational?.dropoff ?? draft.dest.coordinates];
-    const markers: google.maps.marker.AdvancedMarkerElement[] = [];
     const bounds = new google.maps.LatLngBounds();
-    let line: google.maps.Polyline | undefined;
+    let shown = 0;
     try {
       const colors = readGoogleOverlayColors();
       if (encodedPolyline && !edit) {
         const path = decodePolyline(encodedPolyline);
         path.forEach(point => bounds.extend(point));
-        line = new maps!.Polyline({ map, path, strokeColor: colors.route, strokeWeight: 5, clickable: false });
-      }
+        line.current ??= new maps!.Polyline({ strokeWeight: 5, clickable: false });
+        line.current.setOptions({ map, path, strokeColor: colors.route });
+      } else line.current?.setMap(null);
+      const hasLine = !!encodedPolyline && !edit;
       points.forEach((point, index) => {
-        if (!point || edit?.field === (index === 0 ? "pickup" : "dest")) return;
+        let item = markers.current[index];
+        if (!point || edit?.field === (index === 0 ? "pickup" : "dest")) { if (item) item.map = null; return; }
         const position = { lat: point.latitude, lng: point.longitude };
         bounds.extend(position);
-        const item = new marker.AdvancedMarkerElement({ map, position, title: index === 0 ? "Miesto vyzdvihnutia" : "Cieľ cesty" });
+        shown++;
+        if (item) { item.position = position; item.map = map; return; }
+        item = new marker.AdvancedMarkerElement({ map, position, title: index === 0 ? "Miesto vyzdvihnutia" : "Cieľ cesty" });
         const pin = document.createElement("span");
         pin.className = "booking-map-marker " + (index === 0 ? "pickup" : "destination");
         pin.setAttribute("aria-hidden", "true");
         item.append(pin);
-        markers.push(item);
+        markers.current[index] = item;
       });
       fit.current = () => {
-        if (line || markers.length > 1) map.fitBounds(bounds, { top: 48, right: 28, bottom: 48, left: 28 });
-        else if (markers.length === 1) { map.setCenter(bounds.getCenter()); map.setZoom(15); }
+        if (hasLine || shown > 1) map.fitBounds(bounds, { top: 48, right: 28, bottom: 48, left: 28 });
+        else if (shown === 1) { map.setCenter(bounds.getCenter()); map.setZoom(15); }
         else { map.setCenter(defaultCenter); map.setZoom(13); }
       };
       if (!edit) fit.current();
     } catch { failed.current = true; queueMicrotask(() => { onReady(false); setMessage("Mapa momentálne nie je dostupná. Použite polohu zariadenia."); }); }
-    return () => { line?.setMap(null); markers.forEach(item => { item.map = null; item.remove(); }); fit.current = () => {}; };
+    return () => { fit.current = () => {}; };
   }, [draft.pickup.coordinates, draft.dest.coordinates, maps, marker, config, encodedPolyline, operational, edit, onReady]);
   const title = edit?.field === "pickup" ? "Vyberte miesto nástupu" : edit ? "Vyberte cieľ cesty" : "Mapa trasy";
   const currentPoint = edit && edit.revision === draft.revision && !message

@@ -224,7 +224,8 @@ INT-04: v kroku výberu kategórie `RouteViewModel` pošle pre potvrdenú trasu 
 (cez `MobileHttpApi`, bez Authorization a bez cookies) a dostane orientačné ceny štyroch kategórií (ECONOMY, BUSINESS, FIRST_CLASS,
 XXL). `RideOptionsCoordinator` drží najviac jednu požiadavku, zahadzuje neskoré odpovede podľa revízie trasy a nič neopakuje sám.
 Záväzný quote sa naďalej vyžiada len pre vybranú kategóriu existujúcim `POST /api/v1/quotes`; ak sa jeho cena líši od odhadu, zákazník ju musí
-explicitne potvrdiť skôr, než ho kontextové CTA pustí do checkoutu. Zmena trasy zneplatní odhady aj quote, zmena kategórie len quote. Ak sú odhady
+explicitne potvrdiť skôr, než ho kontextové CTA pustí do checkoutu. Odhad nezmenenej trasy nemá časovač ani obnovu a jeho `offerToken` v quote
+šetrí druhý výpočet trasy. Prepadnutý quote obnoví až „Pokračovať k platbe“; inú cenu musí zákazník znova potvrdiť. Zmena trasy zneplatní odhady aj quote, zmena kategórie len quote. Ak sú odhady
 nedostupné (vypnuté, offline, odmietnuté), ostáva pôvodný výber kategórie a quote bez porovnania ceny. Odhad nie je ponuka ani rezervácia vodiča.
 Odpovede s neprázdnym `stops` Customer odmieta; stará história s VIA sa číta tolerantne.
 

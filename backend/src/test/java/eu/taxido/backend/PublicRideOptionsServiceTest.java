@@ -20,13 +20,14 @@ class PublicRideOptionsServiceTest {
     final PricingRepository repository=mock(PricingRepository.class);
     final RoutingProvider routing=mock(RoutingProvider.class);
     final PublicAvailability availability=mock(PublicAvailability.class);
+    final PricedOffers offers=new PricedOffers(Clock.fixed(now,ZoneOffset.UTC),new GoogleUsageTelemetry(new io.micrometer.core.instrument.simple.SimpleMeterRegistry()),Duration.ofMinutes(60));
     final RouteRequest request=new RouteRequest(new RouteRequest.Point(new BigDecimal("48.1"),new BigDecimal("17.1")),
             new RouteRequest.Point(new BigDecimal("48.2"),new BigDecimal("17.2")));
     PublicRideOptionsService service(Clock clock) {
         var manager=mock(PlatformTransactionManager.class);when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         when(routing.publicRoute(request)).thenReturn(new RoutingProvider.VerifiedRoute(request,new BigDecimal("12345.678"),new BigDecimal("780.5"),"REGION","CITY","CITY","fixture"));
         when(repository.activeTariffs(anyString(),any())).thenReturn(List.of());
-        return new PublicRideOptionsService(repository,routing,availability,clock,manager,Duration.ofSeconds(90));
+        return new PublicRideOptionsService(repository,routing,availability,offers,clock,manager,Duration.ofSeconds(90));
     }
     TariffVersion tariff(String category,Instant until) {return new TariffVersion(UUID.randomUUID(),1,"REGION","TAXI",category,"EUR",TariffVersion.ALGORITHM,
             BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ONE,new BigDecimal("1.5"),new BigDecimal("6"),new BigDecimal("23"),now.minusSeconds(1),until,"ACTIVE");}
@@ -37,6 +38,7 @@ class PublicRideOptionsServiceTest {
         when(availability.inspect(any(),any(),any())).thenReturn(PublicAvailability.State.SERVICE_NOT_READY);
         var result=service.estimate(request);assertThat(result.expiresAt()).isEqualTo(now.plusSeconds(2));assertThat(result.calculatedAt()).isEqualTo(now);
         assertThat(result.categories()).hasSize(4).allSatisfy(option->{assertThat(option.grossTotal()).isEqualByComparingTo("15.19");assertThat(option.currency()).isEqualTo("EUR");});
+        assertThat(result.offerToken()).as("only Google routes are offered for reuse").isNull();
         verify(routing,times(1)).publicRoute(request);verify(repository,never()).insertQuote(any(),any(),any());
     }
     @Test void missingTariffTakesPrecedenceAndSkipsAvailability() {
@@ -65,9 +67,9 @@ class PublicRideOptionsServiceTest {
     @Test void configuredTtlIsBoundedAndDoesNotExtendAvailability() {
         var manager=mock(PlatformTransactionManager.class);when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         service(Clock.fixed(now,ZoneOffset.UTC));
-        var configured=new PublicRideOptionsService(repository,routing,availability,Clock.fixed(now,ZoneOffset.UTC),manager,Duration.ofSeconds(120));
+        var configured=new PublicRideOptionsService(repository,routing,availability,offers,Clock.fixed(now,ZoneOffset.UTC),manager,Duration.ofSeconds(120));
         assertThat(configured.estimate(request).expiresAt()).isEqualTo(now.plusSeconds(120));verifyNoInteractions(availability);
         for(var ttl:java.util.List.of(Duration.ZERO,Duration.ofSeconds(-1),Duration.ofSeconds(121),Duration.ofNanos(1)))
-            assertThatThrownBy(()->new PublicRideOptionsService(repository,routing,availability,Clock.fixed(now,ZoneOffset.UTC),manager,ttl)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(()->new PublicRideOptionsService(repository,routing,availability,offers,Clock.fixed(now,ZoneOffset.UTC),manager,ttl)).isInstanceOf(IllegalArgumentException.class);
     }
 }

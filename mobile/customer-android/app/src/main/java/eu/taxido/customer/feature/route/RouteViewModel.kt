@@ -22,7 +22,9 @@ data class RouteState(val draft: RouteDraft = RouteDraft(), val target: String =
     val homeLocation: HomeLocation = HomeLocation(), val pendingMapPoint: RoutePoint? = null,
     val picking: Boolean = false, val cameraRequest: Long = 0, val checkoutRequested: Boolean = false,
     /** The draft came back from storage and was not edited since. */
-    val restored: Boolean = false) {
+    val restored: Boolean = false,
+    /** The price shown before the last renewal, when the server now asks for a different one. */
+    val priceBefore: java.math.BigDecimal? = null) {
     val editingDraft get() = draft
 }
 
@@ -30,6 +32,8 @@ data class LocationPermissionRequest(val epoch: Long, val target: String, val ge
 data class HomeLocation(val fix: LocationFix? = null, val request: Long = 0, val loading: Boolean = false,
     val failure: LocationFailure? = null)
 
+/** A quote this close to its end could lapse while the order is being created. */
+private const val RENEWAL_MARGIN_SECONDS = 5L
 private const val FOUND_PLACE = "Vyhľadané miesto"
 
 class RouteViewModel(private val auth: AuthRepository, private val quotes: QuoteRepository,
@@ -129,7 +133,7 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
         if (!keepSearch) cancelInput()
         val target = mutable.value.target.takeIf { candidate -> draft.entries().any { it.id == candidate } } ?: "pickup"
         mutable.value = mutable.value.copy(draft = draft, target = target, quote = null, knownQuoteId = null, expired = false,
-            busy = false, message = null, quoteFailure = null, quoteFailureCode = null, restored = false)
+            busy = false, message = null, quoteFailure = null, quoteFailureCode = null, restored = false, priceBefore = null)
         remember(draft)
     }
     fun target(id: String) {
@@ -245,7 +249,7 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
     }
     /** Chooses a category: the draft category (authoritative quote input) and the estimate selection move together. */
     fun selectVehicle(value: VehicleCategory) { category(value); coordinator?.select(value) }
-    /** Explicit user refresh of the public estimates (also after they expired). */
+    /** Retry after the public estimates failed to load. */
     fun refreshEstimates() { coordinator?.refresh() }
     /** Binding quote for the single selected category only. */
     fun requestOffer() { mutable.value = mutable.value.copy(checkoutRequested = true); price() }
@@ -344,24 +348,41 @@ class RouteViewModel(private val auth: AuthRepository, private val quotes: Quote
             LocationFailure.UNAVAILABLE -> "Poloha teraz nie je dostupná. Vyhľadajte adresu."
         })
     }
-    fun price(existing: UUID? = null) {
+    /**
+     * The customer orders for the price on screen. A quote the server no longer honours is renewed first, from the held route.
+     * [ready] runs only for an unchanged price; a different one is shown and needs another tap.
+     */
+    fun order(ready: (RouteState) -> Unit) {
+        val shown = mutable.value.quote
+        if (shown != null && !mutable.value.expired && !shown.expired(now().plusSeconds(RENEWAL_MARGIN_SECONDS))) {
+            coordinator?.confirmPriceChange()
+            ready(mutable.value)
+        } else price(shown = shown) { renewed ->
+            if (shown == null) return@price
+            if (renewed.grossTotal.compareTo(shown.grossTotal) == 0) { coordinator?.confirmPriceChange(); ready(mutable.value) }
+            else mutable.value = mutable.value.copy(priceBefore = shown.grossTotal)
+        }
+    }
+    fun price(existing: UUID? = null, shown: QuoteView? = null, renewed: (QuoteView) -> Unit = {}) {
         val current = mutable.value; val session = auth.state.value
         if (current.busy || current.pendingMapPoint != null || current.draft.error() != null ||
             session.status != SessionStatus.AUTHENTICATED || session.epoch != current.epoch) return
         if (existing != null && current.knownQuoteId != existing) return
         val ticket = ++generation; val revision = current.draft.revision; val account = session.identity?.accountId
         expiryJob?.cancel()
-        mutable.value = current.copy(busy = true, quote = null, knownQuoteId = existing, expired = false, message = null, quoteFailure = null, quoteFailureCode = null, draft = current.draft.copy(quoteReference = null))
+        mutable.value = current.copy(busy = true, quote = shown, knownQuoteId = existing, expired = shown != null, priceBefore = null, message = null, quoteFailure = null, quoteFailureCode = null, draft = current.draft.copy(quoteReference = null))
+        val held = offers.value.snapshot?.estimate.takeIf { existing == null }
         quoteJob = viewModelScope.launch {
             fun current() = generation == ticket && mutable.value.draft.revision == revision &&
                 auth.state.value.epoch == current.epoch && owner == account
             try {
-                val quote = quotes.obtain(current.draft, current.epoch, existing)
+                val quote = quotes.obtain(current.draft, current.epoch, existing, held?.offerToken)
+                    .let { if (held != null) it.withRoute(held.route) else it }
                 if (!current()) return@launch
                 val expired = quote.expired(now())
                 mutable.value = mutable.value.copy(busy = false, quote = quote, knownQuoteId = quote.quoteId, expired = expired,
                     draft = mutable.value.draft.copy(quoteReference = if (expired) null else quote.quoteId))
-                if (!expired) coordinator?.recordOffer(quote)
+                if (!expired) { coordinator?.recordOffer(quote); renewed(quote) }
                 expiryJob = viewModelScope.launch {
                     while (current() && !quote.expired(now())) delay(1000)
                     if (current()) mutable.value = mutable.value.copy(expired = true, draft = mutable.value.draft.copy(quoteReference = null))

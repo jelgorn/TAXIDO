@@ -71,11 +71,13 @@ data class RouteDraft(
     fun swap(): RouteDraft = if (pickup == dropoff) this else copy(pickup = dropoff, dropoff = pickup).changed()
     fun category(value: VehicleCategory) = if (value == vehicleCategory) this else copy(vehicleCategory = value).changed()
     private fun changed() = copy(revision = revision + 1, quoteReference = null)
-    fun request(): String {
+    /** [offerToken] names the estimate of this same route, so the server prices the category without another route lookup. */
+    fun request(offerToken: String? = null): String {
         require(error() == null)
         return buildJsonObject {
             put("pickup", requireNotNull(pickup).coordinates.json()); put("dropoff", requireNotNull(dropoff).coordinates.json())
             put("serviceType", "TAXI"); put("vehicleCategory", vehicleCategory.name)
+            if (offerToken != null) put("offerToken", offerToken)
             put("labels",buildJsonArray {
                 for (entry in entries()) {
                     val point = requireNotNull(entry.point)

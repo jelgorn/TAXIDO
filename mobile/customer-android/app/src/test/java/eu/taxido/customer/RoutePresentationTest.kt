@@ -34,7 +34,7 @@ class RoutePresentationTest {
         }
         val quote = QuoteJson.parse(quoteBody(now = Instant.now()), RouteDraft(pickup = routePoint(), dropoff = routePoint("48.2", "17.2")), customer.accountId)
         assertEquals(QuotePresentation.VALID, RouteState(quote = quote).quotePresentation())
-        assertEquals(QuotePresentation.EXPIRED, RouteState(quote = quote, expired = true).quotePresentation())
+        assertEquals("an older price stays; the order renews it", QuotePresentation.VALID, RouteState(quote = quote, expired = true).quotePresentation())
     }
     private fun withModel(test: suspend TestScope.(CustomerApi, AuthRepository, RouteViewModel) -> Unit) = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))

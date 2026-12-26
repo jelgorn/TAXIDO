@@ -33,7 +33,7 @@ class QuoteController {
     @PostMapping(consumes=MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<PriceQuote> create(@Valid @RequestBody Request request) {
         var route=new RouteRequest(request.pickup().point(),request.dropoff().point());
-        var quote=quotes.create(route,request.serviceType(),request.vehicleCategory(),request.labels()==null?List.of():request.labels());
+        var quote=quotes.create(route,request.serviceType(),request.vehicleCategory(),request.labels()==null?List.of():request.labels(),request.offerToken());
         return ResponseEntity.created(URI.create("/api/v1/quotes/"+quote.quoteId())).cacheControl(CacheControl.noStore()).body(quote);
     }
     @GetMapping("/{id}")
@@ -43,7 +43,9 @@ class QuoteController {
                    @NotNull @Pattern(regexp="ECONOMY|BUSINESS|FIRST_CLASS|XXL") String vehicleCategory,
                    /** Legacy field: intermediate stops are not supported, any non-empty list is rejected. */
                    @Size(max=0) List<Object> stops,
-                   @Size(max=10) List<@NotNull PlaceLabel> labels) {
+                   @Size(max=10) List<@NotNull PlaceLabel> labels,
+                   /** Optional token of the estimate the customer saw; it saves a second route for unchanged points. */
+                   @Pattern(regexp="[A-Za-z0-9_-]{43}") String offerToken) {
         @Override public String toString() {return "QuoteRequest[redacted]";}
     }
     record Point(@NotNull @DecimalMin("-90") @DecimalMax("90") @Digits(integer=3,fraction=7) BigDecimal latitude,

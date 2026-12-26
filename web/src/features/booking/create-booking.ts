@@ -167,7 +167,7 @@ export class BookingCreation {
       if (!profile) { this.publish({ ...initialBooking, status: "profile", message: "Doplňte svoje údaje v účte a potom znova overte cenu jazdy." }); return; }
       const digest = await priceDigest(quote.quoteId,quotePrice(quote));
       if (!b.current()) return;
-      if (!accepted() || Date.parse(quote.expiresAt) <= this.now()) { this.publish({ ...initialBooking, message: "Ponuka už nie je odsúhlasená alebo platná. Vyžiadajte a odsúhlaste novú cenu." }); return; }
+      if (!accepted() || Date.parse(quote.expiresAt) <= this.now()) { this.publish({ ...initialBooking, message: "Cenu treba overiť znova. Objednávka sa neodoslala, pokračujte ešte raz." }); return; }
       const record: RecoveryRecord = { accountId: b.accountId, customerId: profile.customerId, quoteId: quote.quoteId, idempotencyKey: crypto.randomUUID(), intentId: crypto.randomUUID(), createdAt: new Date(this.now()).toISOString(), state: "pending", digest };
       await this.send(record,b,() => accepted() && Date.parse(quote.expiresAt) > this.now());
     } catch (error) {
