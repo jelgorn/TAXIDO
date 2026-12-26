@@ -60,10 +60,11 @@ class DriverAbortIntegrationTest {
         assertThat(receipt.get("vehicleId").asString()).isEqualTo(driver.vehicle().toString());
         assertThat(receipt.get("reason").asString()).isEqualTo("VEHICLE_BREAKDOWN");
         assertThat(receipt.get("status").asString()).isEqualTo("ABORTED");
-        assertAborted(first,true);
+        assertReleased(first);
         var owner=customer.call("GET","/bookings/"+first,null,200);
-        assertThat(owner.get("abortedByDriver").asBoolean()).isTrue();
-        assertThat(owner.get("abortedAt")).isEqualTo(receipt.get("abortedAt"));
+        assertThat(owner.get("status").asString()).isEqualTo("SEARCHING");
+        assertThat(owner.get("recovery").get("replacementPending").asBoolean()).isTrue();
+        assertThat(owner.get("recovery").get("releaseReason").asString()).isEqualTo("VEHICLE_BREAKDOWN");
         assertThat(owner.get("payment").get("status").asString()).isEqualTo("AUTHORIZED");
         driver.client().call("GET","/drivers/me/active-booking",null,404);
         driver.client().call("GET","/drivers/me/active-booking/customer-contact",null,404);
@@ -80,6 +81,11 @@ class DriverAbortIntegrationTest {
         driver.client().call("POST",path(first)+"/abort",
                 Map.of("driverId",driver.id(),"vehicleId",driver.vehicle(),"reason","SAFETY_INCIDENT"),409);
         if(arrived) restart();
+        customer.call("POST","/bookings/"+first+"/cancel",null,200);
+        assertThat(status(first)).isEqualTo("CANCELLED");
+        // A vehicle breakdown takes the Driver offline; they return only by choosing to.
+        assertThat(online(driver)).isFalse();
+        driver.client().call("PATCH","/drivers/me/presence",Map.of("online",true),200);
         UUID second=booking();assign(second);
         assertArrivalStartStatus(first,"ABORTED",arrived,false);
         assertThat(events(first,"ARRIVE")).isEqualTo(arrived?1:0);
@@ -88,7 +94,9 @@ class DriverAbortIntegrationTest {
                 .isEqualTo(second.toString());
         assertThat(driver.client().call("GET",path(first)+"/abort",null,200)).isEqualTo(receipt);
         assertThat(abort(first,200)).isEqualTo(receipt);
-        assertAborted(first,true);
+        assertThat(status(first)).isEqualTo("CANCELLED");
+        assertThat(events(first,"RELEASE")).isEqualTo(1);
+        assertThat(events(first,"CANCEL")).isEqualTo(1);
         assertThat(status(second)).isEqualTo("ASSIGNED");
         driver.client().call("POST",path(second)+"/arrive",ArrivalFixture.MANUAL,200);
         driver.client().call("POST",path(second)+"/start",null,200);
@@ -149,15 +157,16 @@ class DriverAbortIntegrationTest {
         var codes=race(()->driver.client().send("POST",path(id)+"/abort",driver.request(),null,false),
                 ()->second.send("POST",path(id)+"/"+action,action.equals("abort")?driver.request():ArrivalFixture.body(action,null),null,false));
         if(action.equals("abort"))assertThat(codes).containsExactly(200,200);
-        if(status(id).equals("ABORTED")) {
+        if(status(id).equals("SEARCHING")) {
             assertThat(codes.getFirst()).isEqualTo(200);
-            assertAborted(id,true);
+            assertReleased(id);
             if(action.equals("start"))assertThat(codes.getLast()).isEqualTo(404);
         } else {
             assertThat(action).isEqualTo("start");
             assertThat(codes).containsExactly(409,200);
             assertThat(status(id)).isEqualTo("IN_PROGRESS");
             assertThat(events(id,"ABORT")).isZero();
+            assertThat(events(id,"RELEASE")).isZero();
             assertThat(count(id,"dispatch_capacity_release_audit")).isZero();
             assertThat(operations(id,"VOID")).isZero();
         }
@@ -166,21 +175,21 @@ class DriverAbortIntegrationTest {
     @Test void invalidIdentityAndFailedReleaseAuditRollBackBookingAndPayment() throws Exception {
         UUID id=booking();assign(id);
         driver.client().call("POST",path(id)+"/abort",Map.of("driverId",driver.id(),"vehicleId",UUID.randomUUID(),"reason","VEHICLE_BREAKDOWN"),409);
-        driver.client().call("POST",path(id)+"/abort",Map.of("driverId",driver.id(),"vehicleId",driver.vehicle(),"reason","OTHER"),400);
+        driver.client().call("POST",path(id)+"/abort",Map.of("driverId",driver.id(),"vehicleId",driver.vehicle(),"reason","NOT_A_REASON"),400);
         env.sql.execute("""
                 CREATE FUNCTION taxido.test_reject_abort_release() RETURNS trigger LANGUAGE plpgsql AS $$
                 BEGIN RAISE EXCEPTION 'isolated release fault'; END $$;
-                CREATE TRIGGER test_abort_release_failure BEFORE INSERT ON taxido.dispatch_capacity_release_audit
-                FOR EACH ROW WHEN (NEW.reason_code='RIDE_ABORTED') EXECUTE FUNCTION taxido.test_reject_abort_release()
+                CREATE TRIGGER test_abort_release_failure BEFORE INSERT ON taxido.booking_transition_audit
+                FOR EACH ROW WHEN (NEW.operation='RELEASE') EXECUTE FUNCTION taxido.test_reject_abort_release()
                 """);
         try {abort(id,503);}
-        finally {env.sql.execute("DROP TRIGGER test_abort_release_failure ON taxido.dispatch_capacity_release_audit; DROP FUNCTION taxido.test_reject_abort_release()");}
+        finally {env.sql.execute("DROP TRIGGER test_abort_release_failure ON taxido.booking_transition_audit; DROP FUNCTION taxido.test_reject_abort_release()");}
         assertThat(status(id)).isEqualTo("ASSIGNED");
         assertThat(env.sql.queryForObject("SELECT status FROM taxido.dispatch_capacity_reservation WHERE booking_id=?",String.class,id)).isEqualTo("ACTIVE");
-        assertThat(events(id,"ABORT")).isZero();
+        assertThat(events(id,"RELEASE")).isZero();
         assertThat(operations(id,"VOID")).isZero();
         driver.client().call("GET",path(id)+"/abort",null,404);
-        abort(id,200);assertAborted(id,true);
+        abort(id,200);assertReleased(id);
     }
 
     @Test void uncertainCaptureBlocksCompetingVoidOrRefundAndKeepsReview() throws Exception {
@@ -195,7 +204,10 @@ class DriverAbortIntegrationTest {
             operations.finish(operations.claim(operations.operation(operation,true).orElseThrow()),"UNKNOWN");
         });
         var provider=env.app.getBean(GoPayPaymentGateway.class);clearInvocations(provider);
-        abort(id,200);assertAborted(id,false);
+        abort(id,200);assertReleased(id);
+        customer.call("POST","/bookings/"+id+"/cancel",null,200);
+        assertThat(status(id)).isEqualTo("CANCELLED");
+        assertThat(operations(id,"VOID")).isZero();
         assertThat(customer.call("GET","/bookings/"+id+"/payment",null,200).get("reconciliation").asString()).isEqualTo("REVIEW");
         worker().runBatch();
         verify(provider,never()).voidAuthorization(anyString());
@@ -388,20 +400,19 @@ class DriverAbortIntegrationTest {
         assertThat(online(driver)).isFalse();
     }
 
-    private void assertAborted(UUID id,boolean voidExpected) {
-        assertThat(status(id)).isEqualTo("ABORTED");
-        assertThat(events(id,"ABORT")).isEqualTo(1);
-        assertThat(count(id,"dispatch_capacity_release_audit")).isEqualTo(1);
+    /** A Driver abort before the start: same order, hold kept, the Customer decides what happens next. */
+    private void assertReleased(UUID id) {
+        assertThat(status(id)).isEqualTo("SEARCHING");
+        assertThat(events(id,"RELEASE")).isEqualTo(1);
+        assertThat(events(id,"ABORT")).isZero();
         assertThat(env.sql.queryForObject("""
-                SELECT r.status='RELEASED' AND r.release_reason='RIDE_ABORTED'
-                    AND r.released_at=b.aborted_at AND a.actor_type='DRIVER' AND a.occurred_at=b.aborted_at
-                FROM taxido.booking b JOIN taxido.dispatch_capacity_reservation r ON r.booking_id=b.id
-                    JOIN taxido.dispatch_capacity_release_audit a ON a.reservation_id=r.id WHERE b.id=?
+                SELECT r.status='RELEASED' AND r.release_reason='ASSIGNMENT_RELEASED' AND b.replacement_pending
+                FROM taxido.booking b JOIN taxido.dispatch_capacity_reservation r ON r.booking_id=b.id WHERE b.id=?
                 """,Boolean.class,id)).isTrue();
-        assertThat(operations(id,"VOID")).isEqualTo(voidExpected?1:0);
+        assertThat(operations(id,"VOID")).isZero();
         assertThat(count(id,"sandbox_driver_earning")).isZero();
-        assertThat(count(id,"driver_earning")).isZero();
     }
+
     private Driver driver() throws Exception {
         var client=env.client();String key=UUID.randomUUID().toString().substring(0,8);
         String email="abort-driver-"+key+"@example.test";UUID account=client.register(email);

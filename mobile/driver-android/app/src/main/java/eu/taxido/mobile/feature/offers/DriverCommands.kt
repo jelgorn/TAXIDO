@@ -242,7 +242,7 @@ class DriverCommands(private val storeFor: (UUID) -> PendingCommandStore,
                         val superseded = if (ride?.bookingId == booking) {
                             if (ride.vehicleId != intent.vehicleId) throw AuthException(Failure.PROTOCOL)
                             !intent.incident && ride.status == RideStatus.IN_PROGRESS
-                        } else repository.endedInHistory(booking)
+                        } else repository.endedInHistory(booking) || repository.releasedBy(booking) != null
                         // Our own abort may have committed between the two reads; its receipt then exists.
                         val late = if (superseded) repository.abortReceipt(intent) else null
                         if (late != null) CommandResult(profile = profile, aborted = late)

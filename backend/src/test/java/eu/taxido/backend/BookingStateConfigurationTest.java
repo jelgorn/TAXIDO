@@ -41,11 +41,12 @@ class BookingStateConfigurationTest {
                     assertThat(c.getBean(BookingSearchPolicy.class).deadline(now)).isEqualTo(now.plusSeconds(600));
                     c.getBean(BookingExpirationWorker.class).expire();verify(c.getBean(BookingService.class)).expireDueBatch();});
     }
-    @Test void fullStateMatrixContainsOnlyTheNineImplementedEdges() {
+    @Test void fullStateMatrixContainsOnlyTheImplementedEdges() {
         var edges=new java.util.HashSet<String>();
         for(var from:BookingStatus.values()) for(var to:BookingStatus.values()) {
             if(BookingStateMachine.permits(from,to)) edges.add(from+":"+to);
         }
-        assertThat(edges).containsExactlyInAnyOrder("SEARCHING:CANCELLED","SEARCHING:EXPIRED","SEARCHING:ASSIGNED","ASSIGNED:ARRIVED","ARRIVED:IN_PROGRESS","IN_PROGRESS:COMPLETED","ASSIGNED:ABORTED","ARRIVED:ABORTED","IN_PROGRESS:ABORTED");
+        assertThat(edges).containsExactlyInAnyOrder("SEARCHING:CANCELLED","SEARCHING:EXPIRED","SEARCHING:ASSIGNED","ASSIGNED:ARRIVED","ARRIVED:IN_PROGRESS","IN_PROGRESS:COMPLETED","ASSIGNED:ABORTED","ARRIVED:ABORTED","IN_PROGRESS:ABORTED",
+                "ASSIGNED:SEARCHING","ARRIVED:SEARCHING","ASSIGNED:CANCELLED","ARRIVED:CANCELLED");
     }
 }

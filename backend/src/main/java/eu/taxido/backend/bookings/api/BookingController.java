@@ -43,9 +43,4 @@ class BookingController {
         var query=BookingListQuery.parse(parameters.getFirst("scope"),parameters.getFirst("limit"),parameters.getFirst("cursor"));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(bookings.list(query));
     }
-    @PostMapping("/{id}/cancel")
-    ResponseEntity<BookingView> cancel(@PathVariable UUID id,@Valid @RequestBody(required=false) CancelRequest request) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(bookings.cancel(id));
-    }
-    record CancelRequest() { }
 }

@@ -104,6 +104,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
         val path = when (request) {
             is BookingRequest.Cancel -> "/api/v1/bookings/${request.id}/cancel"
             is BookingRequest.Rate -> "/api/v1/bookings/${request.id}/rating"
+            is BookingRequest.Command -> "/api/v1/bookings/${request.id}/${request.action.path}"
             is BookingRequest.Assignment -> "/api/v1/bookings/${request.id}/assignment"
             is BookingRequest.Detail -> "/api/v1/bookings/${request.id}"
             is BookingRequest.DriverLocation -> "/api/v1/bookings/${request.id}/driver-location"
@@ -112,6 +113,7 @@ class MobileHttpApi(baseUrl: String, debug: Boolean, private val requestTimeoutM
         val list = request as? BookingRequest.List
         val body = when (request) {
             is BookingRequest.Rate -> """{"stars":${request.stars}}"""
+            is BookingRequest.Command -> request.category?.let { """{"category":"${it.name}"}""" } ?: "{}"
             else -> null
         }
         return send(request.method, path, body,

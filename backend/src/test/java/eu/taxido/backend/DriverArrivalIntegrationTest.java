@@ -80,7 +80,7 @@ class DriverArrivalIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).target("13").load().migrate();
         flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD).defaultSchema("taxido").createSchemas(false).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(65);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(67);
         registry.add("taxido.dispatch.offers.enabled",()->true);registry.add("taxido.dispatch.automatic.enabled",()->true);registry.add("taxido.dispatch.automatic.provider",()->"DISABLED");registry.add("taxido.dispatch.offers.batch-size",()->2);
         registry.add("taxido.bookings.search.enabled",()->true);registry.add("taxido.bookings.search.timeout",()->"PT10M");
         registry.add("spring.datasource.url",POSTGRES::getJdbcUrl);registry.add("spring.datasource.password",()->APP_PASSWORD);
@@ -276,9 +276,13 @@ class DriverArrivalIntegrationTest {
     }
     @Test void assignedCustomerCancelRacingManualArrivalCannotOverwriteTheAssignment() throws Exception {
         var results=race(()->post(API+"/"+bookingId+"/cancel",null,customer,null),()->arrive(driver));
-        assertThat(results.getFirst().statusCode()).isEqualTo(409);
-        assertThat(results.getLast().statusCode()).isEqualTo(200);
-        assertArrived();
+        assertThat(results.getFirst().statusCode()).isEqualTo(200);
+        assertThat(results.getLast().statusCode()).isIn(200,404,409);
+        assertCancelledAndCapacityFree();
+    }
+    private void assertCancelledAndCapacityFree() {
+        assertThat(runtime.queryForObject("SELECT status FROM taxido.booking WHERE id=?",String.class,UUID.fromString(bookingId))).isEqualTo("CANCELLED");
+        assertThat(runtime.queryForObject("SELECT count(*) FROM taxido.dispatch_capacity_reservation WHERE booking_id=? AND status='ACTIVE'",Integer.class,UUID.fromString(bookingId))).isZero();
     }
     private HttpResponse<String> standard() throws Exception {
         return post(arrivalPath(),Map.of("mode","STANDARD"),driver,null);
@@ -408,9 +412,10 @@ class DriverArrivalIntegrationTest {
         assertThat(arrive(driver).statusCode()).isEqualTo(200);assertArrived();
     }
     @Test void clockCannotBackdateArrivalBeforeAcceptance() throws Exception {clock.now=clock.now.minusNanos(1000);assertThat(arrive(driver).statusCode()).isEqualTo(409);assertAssigned();}
-    @Test void workersAndCustomerCancellationCannotUndoArrivedOrFreeCapacity() throws Exception {
+    @Test void workersCannotUndoArrivedAndCustomerCancellationFreesCapacity() throws Exception {
         assertThat(arrive(driver).statusCode()).isEqualTo(200);clock.now=clock.now.plusSeconds(601);
-        assertThat(bookings.expireDueBatch()).isZero();assertThat(dispatch.reconcileBatch()).isZero();assertThat(post(API+"/"+bookingId+"/cancel",Map.of(),customer,null).statusCode()).isEqualTo(409);assertArrived();
+        assertThat(bookings.expireDueBatch()).isZero();assertThat(dispatch.reconcileBatch()).isZero();assertArrived();
+        assertThat(post(API+"/"+bookingId+"/cancel",Map.of(),customer,null).statusCode()).isEqualTo(200);assertCancelledAndCapacityFree();
     }
     @Test void v14RuntimePrivilegesAndConstraintsProtectSnapshotsAuditsAndCapacity() throws Exception {
         assertThat(flyway.info().current().getVersion().toString()).isEqualTo("83");assertThat(flyway.validateWithResult().validationSuccessful).isTrue();assertThat(flyway.migrate().migrationsExecuted).isZero();

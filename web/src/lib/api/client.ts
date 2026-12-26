@@ -224,7 +224,7 @@ export class SpringClient {
     method: "POST" | "PATCH" = "POST",
     options: { current?: () => boolean; signal?: AbortSignal; idempotencyKey?: string; refreshAttempt?: string; beforeSend?: () => void } = {},
   ) {
-    if (options.idempotencyKey !== undefined && (path !== "/api/v1/payment-intents" && !/^\/api\/v1\/payment-intents\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\/reconcile$/.test(path) || method !== "POST" || !/^[A-Za-z0-9_-]{16,128}$/.test(options.idempotencyKey)))
+    if (options.idempotencyKey !== undefined && (path !== "/api/v1/payment-intents" && !/^\/api\/v1\/admin\/operations\/rides\/[0-9a-fA-F-]{36}\/actions$/.test(path) && !/^\/api\/v1\/payment-intents\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\/reconcile$/.test(path) || method !== "POST" || !/^[A-Za-z0-9_-]{16,128}$/.test(options.idempotencyKey)))
       throw new ApiError(0, "INVALID_IDEMPOTENCY_KEY");
     const headers = await this.csrf();
     if (options.current && !options.current()) throw new ApiError(0, "SESSION_CHANGED");
@@ -256,6 +256,14 @@ export class SpringClient {
       if (!current()) throw new ApiError(0, "SESSION_CHANGED");
       return response;
     });
+  }
+  /** Server-side RBAC decides; the browser only carries the session cookie. */
+  async operations(path: string, signal?: AbortSignal): Promise<unknown> {
+    return readContractJson(await this.response(`/api/v1/admin/operations${path}`, { signal }));
+  }
+  operationsAction(bookingId: string, body: unknown, idempotencyKey: string) {
+    return this.serial(async () => readContractJson(await this.mutate(
+      `/api/v1/admin/operations/rides/${encodeURIComponent(bookingId)}/actions`, body, 200, "POST", { idempotencyKey })));
   }
   async me(signal?: AbortSignal) {
     return identityFrom(

@@ -8,7 +8,7 @@ s lokálnymi HTTP odpoveďami mimo produkčného JAR. [Runbook](sandbox-candidat
 <a id="aktuálny-android-baseline-v46"></a>
 ## Staging kandidát
 
-Aktuálna schéma je V83 (V80–V82 patria nezlúčeným vetvám). Predchádzajúca verzia aplikácie na schéme V79 a vyššej nebeží; návrat vyžaduje obnovu DB.
+Aktuálna schéma je V83 (V78, V81 a V82 sú rezervované a nepoužité). Predchádzajúca verzia aplikácie na schéme V80 a vyššej nebeží; návrat vyžaduje obnovu DB.
 
 ### Google API
 
@@ -66,7 +66,7 @@ URI, query, identitu a headers. Backend vlastní bearer/RBAC, ownership, idempot
 ### Príprava a overenie runtime
 
 1. DBA schváli nový cieľ DB, PostGIS, TLS CA a role. Flyway z adresára presne zhodného s JAR
-   spustiť účtom `taxido_migration` v poradí validate → migrate → validate pre všetky migrácie zabalené v JAR (aktuálne V1–V77, V79 a V83; zoznam musí zodpovedať `MIGRATIONS` v `ops/staging/preflight.py`).
+   spustiť účtom `taxido_migration` v poradí validate → migrate → validate pre všetky migrácie zabalené v JAR (aktuálne V1–V77, V79, V80 a V83; zoznam musí zodpovedať `MIGRATIONS` v `ops/staging/preflight.py`).
    Použiť `createSchemas=false`, `cleanDisabled=true`. Runtime používa iba `taxido_app`,
    `sslmode=verify-full`, CA read-only a `ddl-auto=validate`. Spring nespúšťa migrácie.
 2. Priradiť presný JAR, digest image/DB CA a súbory konfigurácie k checkoutu. Použiť
@@ -326,3 +326,9 @@ Po úprave aj rollbacku vykonať `systemctl daemon-reload` a riadený restart; s
 
 Pri aplikačnom rollbacku použiť posledný overený JAR kompatibilný so schémou databázy a jeho web artefakt. Žiadny down migration, reset, mazanie histórie ani restore
 nad novými committed jazdami bez incident rozhodnutia. Vypnutie workerov vyžaduje skutočný restart.
+
+## TAXIDO Operations (vypnuté v predvolenom stave)
+
+Backend: `TAXIDO_OPERATIONS_ENABLED=true`. Web: `TAXIDO_OPERATIONS_PANEL=true` pri builde aj behu, adresa `/prevadzka`.
+Účet potrebuje rolu ADMIN (žiadna verejná registrácia, žiadne zdieľané účty). Pred produkciou je povinné MFA a
+obmedzenie sieťového prístupu; panel ich sám neposkytuje.

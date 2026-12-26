@@ -93,7 +93,7 @@ class BookingStateIntegrationTest {
         historicalAfter=history(upgradeJdbc,historical,true);
         V2SyntheticHistory.prepare(upgradeJdbc);
         flyway=upgrade.target("latest").load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(17);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(19);
         assertThat(upgradeJdbc.queryForObject("SELECT count(*) FROM taxido.booking_stop WHERE booking_id=? AND name IS NULL AND formatted_address IS NULL AND place_id IS NULL AND source='UNKNOWN' AND verification='UNVERIFIED'",Integer.class,historical)).isEqualTo(2);
         assertThat(upgradeJdbc.queryForObject("SELECT search_deadline FROM taxido.booking WHERE id=?",java.sql.Timestamp.class,historical)).isNull();
         historicalClassification=upgradeJdbc.queryForMap("SELECT actor_type,reason_code FROM taxido.booking_transition_audit WHERE booking_id=?",historical);
@@ -148,7 +148,7 @@ class BookingStateIntegrationTest {
     @Test void repeatedCancellationReturnsSameResultWithoutAnotherAudit() throws Exception {
         String id=created();var first=cancel(id,customer);assertThat(cancel(id,customer).body()).isEqualTo(first.body());assertCounts(1,2,2,1);
     }
-    @ParameterizedTest @ValueSource(strings={"WAITING_PAYMENT","ASSIGNED","ARRIVED","IN_PROGRESS","COMPLETED","EXPIRED","ABORTED"})
+    @ParameterizedTest @ValueSource(strings={"WAITING_PAYMENT","IN_PROGRESS","COMPLETED","EXPIRED","ABORTED"})
     void cancellationOfUnsupportedStateIs409WithoutMutation(String status) throws Exception {
         String id=created();assertThatThrownBy(()->migration.update("UPDATE taxido.booking SET status=?,arrived_at=CASE WHEN ? IN ('ARRIVED','IN_PROGRESS') THEN created_at END,started_at=CASE WHEN ?='IN_PROGRESS' THEN created_at END WHERE id=?",status,status,status,UUID.fromString(id))).isInstanceOf(DataAccessException.class);
         doAnswer(i->BookingReceiptTestFixtures.status(i.callRealMethod(),status)).when(repository).lockOwn(any(),any());
@@ -215,7 +215,7 @@ class BookingStateIntegrationTest {
     }
     @Test void disabledPolicyDoesNotExpirePreviouslyStampedDeadline() throws Exception {
         String id=created();clock.now=deadline(id);
-        var disabled=new BookingService(org.mockito.Mockito.mock(eu.taxido.backend.bookings.application.BookingRideData.class),repository,customerService,null,clock,new eu.taxido.backend.bookings.application.BookingSearchPolicy(false,"",2),null,null,null,null,null);
+        var disabled=new BookingService(org.mockito.Mockito.mock(eu.taxido.backend.bookings.application.BookingRideData.class),repository,customerService,null,clock,new eu.taxido.backend.bookings.application.BookingSearchPolicy(false,"",2),null,null,null,null,null,null);
         assertThat(disabled.expireDueBatch()).isZero();assertThat(state(id)).isEqualTo("SEARCHING");
     }
     @Test void parallelCancellationRequestsProduceOneTransition() throws Exception {
