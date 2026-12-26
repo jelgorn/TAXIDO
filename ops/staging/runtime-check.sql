@@ -51,7 +51,7 @@ AND NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnames
          OR (has_table_privilege(c.oid,'DELETE') AND c.relname NOT IN (
              'identity_session','identity_email_verification','identity_rate_limit',
              'identity_refresh_family','identity_password_reset','identity_password_reset_notice',
-             'identity_external_identity','identity_oauth_transaction','driver_current_location','ride_current_location'))))
+             'identity_external_identity','identity_oauth_transaction','identity_known_device','driver_current_location','ride_current_location'))))
 AND NOT has_table_privilege('taxido.flyway_schema_history','SELECT')
 AND has_table_privilege('taxido.tracking_current_location','SELECT')
 AND has_table_privilege('taxido.tracking_current_location','INSERT')
