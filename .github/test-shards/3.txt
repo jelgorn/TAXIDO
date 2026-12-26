@@ -7,3 +7,4 @@ eu/taxido/backend/DriverArrivalIntegrationTest.java
 eu/taxido/backend/PricingIntegrationTest.java
 eu/taxido/backend/AutomaticDispatchAd02IntegrationTest.java
 eu/taxido/backend/DriverOnboardingIntegrationTest.java
+eu/taxido/backend/CustomerDispatchDriverHttpLifecycleIntegrationTest.java
