@@ -6,7 +6,11 @@ export const incidentKind: Record<string, string> = { DRIVER_UNREACHABLE: "Nedos
   PAYMENT_MISMATCH: "Nesúlad jazdy a platby", INTEGRITY: "Porušenie integrity", MANUAL_REVIEW: "Na preverenie" };
 export const incidentStatus: Record<string, string> = { OPEN: "Otvorený", REVIEW: "Preveruje sa", RESOLVED: "Uzavretý" };
 export const actionLabel: Record<string, string> = { CANCEL: "Zrušiť objednávku", RELEASE_ASSIGNMENT: "Ukončiť priradenie vodiča",
-  RESUME_SEARCH: "Obnoviť hľadanie vodiča", END_STUCK_RIDE: "Ukončiť zaseknutú jazdu", MARK_REVIEW: "Označiť na preverenie", RESOLVE_INCIDENT: "Uzavrieť incident" };
+  RESUME_SEARCH: "Obnoviť hľadanie vodiča", END_STUCK_RIDE: "Ukončiť zaseknutú jazdu", MARK_REVIEW: "Označiť na preverenie", RESOLVE_INCIDENT: "Uzavrieť incident",
+  CAPTURE_HELD: "Strhnúť celú sumu", RELEASE_HELD: "Uvoľniť rezerváciu" };
+export const holdReason: Record<string, string> = { PICKUP_NOT_CONFIRMED: "Nepotvrdené vyzdvihnutie", NO_MOVEMENT: "Vozidlo sa nepohlo",
+  EARLY_END_REQUESTED: "Zákazník žiadal skoršie ukončenie" };
+export const holdDecision: Record<string, string> = { CAPTURE: "Strhnutie", RELEASE: "Uvoľnenie" };
 export const abortReasons: Record<string, string> = { DRIVER_UNAVAILABLE: "Vodič je nedostupný", VEHICLE_BREAKDOWN: "Porucha vozidla",
   SAFETY_INCIDENT: "Bezpečnostný dôvod", OPERATIONAL_FAILURE: "Prevádzková porucha", OTHER: "Iný dôvod" };
 export const paymentFilters: Record<string, string> = { UNRESOLVED: "Nevyriešené", AUTHORIZED: "Autorizácia", CAPTURED: "Capture",
@@ -15,4 +19,7 @@ export const errors: Record<string, string> = { UNAUTHENTICATED: "Prihláste sa 
   EVIDENCE_REQUIRED: "Jazdu možno ukončiť až po zaznamenaní incidentu.",
   INCIDENT_STATE_CONFLICT: "Incident sa medzitým zmenil.", OPERATION_CONFLICT: "Jazda sa medzitým zmenila. Načítajte ju znova.",
   BOOKING_STATE_CONFLICT: "Stav jazdy sa medzitým zmenil.", INCIDENT_SETTLEMENT_UNAVAILABLE: "Finančné vyrovnanie tejto jazdy zatiaľ nie je podporené.",
-  NETWORK_UNAVAILABLE: "Server nie je dostupný." };
+  NETWORK_UNAVAILABLE: "Server nie je dostupný.",
+  PAYMENT_HOLD_DECIDED: "O platbe už bolo rozhodnuté. Načítajte jazdu znova.", PAYMENT_HOLD_EXPIRED: "Lehota na strhnutie uplynula. Rezerváciu možno už iba uvoľniť.",
+  PAYMENT_NOT_HELD: "Táto jazda nemá zadržanú platbu.",
+  PAYMENT_AUTHORIZATION_INVALID: "Rezervácia na karte už neplatí, sumu nemožno strhnúť." };

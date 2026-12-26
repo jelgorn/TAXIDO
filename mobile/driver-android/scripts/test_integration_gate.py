@@ -15,7 +15,7 @@ class IntegrationGateTest(unittest.TestCase):
                        control='http://127.0.0.1:18161', controlledCard='TEST_CLASSPATH_ONLY_NO_HOSTED_CHECKOUT',
                        identity=dict(migration=83, driverId='00000000-0000-0000-0000-000000000001', springPid=1, database='taxido_ad03_test'))
         validate_full_app_fixture(fixture)
-        for migration in (41, 42, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 79, 80, None, '83', 83.0, True):
+        for migration in (41, 42, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 79, 80, 81, None, '83', 83.0, True):
             with self.subTest(migration=migration), self.assertRaises(RuntimeError):
                 validate_full_app_fixture(dict(fixture, identity=dict(fixture['identity'], migration=migration)))
 

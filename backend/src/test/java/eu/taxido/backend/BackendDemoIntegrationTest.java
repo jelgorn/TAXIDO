@@ -78,7 +78,7 @@ class BackendDemoIntegrationTest {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
         var flyway=Flyway.configure().dataSource(POSTGRES.getJdbcUrl(),"taxido_migration",MIGRATION_PASSWORD)
                 .defaultSchema("taxido").schemas("taxido").createSchemas(false).cleanDisabled(true).load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(80);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(81);
         flyway.validate();
         assertThat(flyway.info().current().getVersion().toString()).isEqualTo("83");
         assertThat(flyway.migrate().migrationsExecuted).isZero();

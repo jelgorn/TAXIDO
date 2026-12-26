@@ -23,7 +23,9 @@ data class DriverHistoryVehicle(val description: String, val registrationNumber:
     override fun toString() = "DriverHistoryVehicle[redacted]"
 }
 
-data class DriverHistoryPayment(val status: String, val mode: String, val environment: String?, val reconciliation: String?)
+data class DriverHistoryPayment(val status: String, val mode: String, val environment: String?, val reconciliation: String?,
+    /** Set when support decides the charge of a completed ride: PENDING, CHARGED or RELEASED. */
+    val review: String? = null)
 data class DriverHistoryDetail(val ride: DriverHistoryRide, val vehicle: DriverHistoryVehicle?, val payment: DriverHistoryPayment)
 
 object DriverHistoryJson {
@@ -54,11 +56,14 @@ object DriverHistoryJson {
 
     internal fun payment(payment: JsonObject): DriverHistoryPayment {
         val receipt = DriverHistoryPayment(payment.text("status"), payment.text("mode"),
-            payment.optional("environment"), payment.optional("reconciliation"))
+            payment.optional("environment"), payment.optional("reconciliation"),
+            if ("review" in payment) payment.optional("review") else null)
         require(when (receipt.mode) {
-            "DEMO" -> receipt.status in demoStatuses && receipt.environment == null && receipt.reconciliation == null
+            "DEMO" -> receipt.status in demoStatuses && receipt.environment == null && receipt.reconciliation == null &&
+                receipt.review == null
             "GOPAY" -> receipt.status in goPayStatuses && receipt.environment in setOf("SANDBOX", "PRODUCTION") &&
-                receipt.reconciliation in setOf(null, "REVIEW", "UNKNOWN")
+                receipt.reconciliation in setOf(null, "REVIEW", "UNKNOWN") &&
+                receipt.review in setOf(null, "PENDING", "CHARGED", "RELEASED")
             else -> false
         })
         return receipt

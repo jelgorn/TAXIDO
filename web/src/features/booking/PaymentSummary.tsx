@@ -3,6 +3,7 @@ import {useExperience} from '../experience/ExperienceProvider';
 import {session} from '../../lib/api/session';
 import {paymentFrom,paymentLabel,paymentOpen,type Payment} from '../../lib/api/payments';
 import {customerRealtime} from "./customer-realtime";
+import {supportMail} from '../../lib/support';
 const noSubscription = () => () => {};
 const revision = () => customerRealtime?.snapshot().revision ?? 0;
 const serverRevision = () => 0;
@@ -46,6 +47,8 @@ export function usePaymentSummary(props:Props, compact = false) {
  const summary = <div className="payment-compact" role="group" aria-label="Stav platby">
   {!compact && <p>Platba kartou</p>}
   <p role="status">{payment?.mode==='DEMO' && <span className="payment-badge">DEMO · </span>}{payment?.environment==='SANDBOX' && <span className="payment-badge">SANDBOX · </span>}{status}</p>
+  {payment?.review==='PENDING' && <p className="small">Sumu máte na karte iba rezervovanú. Výsledok uvidíte tu. Aplikáciu môžete ďalej používať.</p>}
+  {payment?.review && <p><a className="textbtn" href={supportMail(`TAXIDO – platba za jazdu ${bookingId}`, `Číslo jazdy: ${bookingId}\n\n`)}>Napísať podpore</a></p>}
   {payment && !!known?.failures && <p className="small">Posledný potvrdený stav. Aktualizujeme ho automaticky.</p>}
   {(payment || !compact) && <details><summary>{compact ? "Platba kartou" : "Podrobnosti platby"}</summary>
    {payment?.mode==='DEMO' && <p>Ukážka bez skutočnej úhrady.</p>}

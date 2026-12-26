@@ -83,6 +83,25 @@ class ActiveRideViewModelTest {
             assertEquals(RideStatus.ARRIVED, m.state.value.ride!!.status)
         } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
     }
+    @Test fun tooFarRefusalHasItsOwnMessageAndOutlivesTheNextRead() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val (repo, api) = fixture()
+            val store = DriverFixtures.Store()
+            val m = model(testScheduler, repo, DriverCommands(store, Dispatchers.Main))
+            api.activeBody = r.ride().dropLast(1) + ""","arrival":{"outcome":"OUTSIDE_ZONE","radiusMeters":100}}"""
+            api.onRequest = {
+                if (it.path.endsWith("/arrive")) throw AuthException(Failure.CONFLICT, arrivalRejectionCode = "ARRIVAL_TOO_FAR")
+            }
+            m.foreground(true, false, false); runCurrent()
+            m.section(DriverSection.ACTIVE); runCurrent()
+            m.confirmArrival(f.booking, ArrivalMode.MANUAL); runCurrent()
+            assertNull(store.load())
+            assertNull(m.state.value.pending)
+            m.refresh(); runCurrent()
+            assertEquals(ArrivalOutcome.TOO_FAR, m.state.value.arrivalOutcome(m.state.value.ride!!))
+        } finally { models.forEach { it.viewModelScope.cancel() }; runCurrent(); Dispatchers.resetMain() }
+    }
     @Test fun onlyActiveScreenReadsContactAndDepartureClearsSensitiveData() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {

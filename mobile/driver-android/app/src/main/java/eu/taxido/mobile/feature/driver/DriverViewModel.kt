@@ -348,7 +348,9 @@ class DriverViewModel(private val repository: DriverRepository, private val comm
                 selectedId = detail?.offerId, detail = detail, fresh = true, refreshing = false,
                 failure = Failure.NOT_FOUND.takeIf { id != null && detail == null },
                 ride = ride, rideFresh = value.section == DriverSection.ACTIVE && ride != null,
-                arrivalRejection = value.arrivalRejection?.takeIf { ride != null && ride.bookingId == it.first && ride.arrival == null },
+                arrivalRejection = value.arrivalRejection?.takeIf { ride != null && ride.bookingId == it.first &&
+                    // Too far is a server refusal, not a geofence reading: it stays until the ride is inside the zone.
+                    (ride.arrival == null || it.second == ArrivalOutcome.TOO_FAR && ride.arrival.outcome != ArrivalOutcome.INSIDE_ZONE) },
                 rideDecision = value.rideDecision?.takeIf { it.ride.sameRideDetails(ride) })
             if (profile.approvalStatus != Approval.APPROVED || !profile.online && shift?.purpose != TrackingPurpose.ACTIVE_RIDE)
                 location.stopConsent()
