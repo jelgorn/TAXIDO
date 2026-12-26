@@ -21,7 +21,7 @@ async function fixture(page: Page, logged = true) {
       state.calls++; const headers = await req.allHeaders();
       expect(req.method()).toBe("POST"); expect(url.search).toBe("");
       for (const name of ["cookie", "authorization", "x-xsrf-token"]) expect(headers[name]).toBeUndefined();
-      expect(req.postDataJSON()).toEqual({ pickup: state.pickup, dropoff: { latitude: 48.2, longitude: 17.2 }, stops: [] });
+      expect(req.postDataJSON()).toEqual({ pickup: state.pickup, dropoff: { latitude: 48.2, longitude: 17.2 } });
       const distance = state.distance;
       if (state.pending) await state.pending;
       if (state.network) return route.abort("failed");
