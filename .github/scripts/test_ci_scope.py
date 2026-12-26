@@ -64,7 +64,8 @@ class ScopeTest(unittest.TestCase):
         workflow = (Path(__file__).resolve().parents[1] / "workflows/ci.yml").read_text()
         gate = workflow.split("  gate:\n")[1]
         script = textwrap.dedent(gate.split("        run: |\n")[1])
-        self.assertIn("needs: [scope, " + ", ".join(CHECKS) + "]", gate)
+        self.assertIn("needs: [scope, guard, " + ", ".join(CHECKS) + "]", gate)
+        self.assertIn("GUARD: ${{ needs.guard.result }}", gate)
         for lane in CHECKS:
             self.assertIn(f"{lane.upper()}: ${{{{ needs.scope.outputs.{lane} }}}}:${{{{ needs.{lane}.result }}}}", gate)
         # Execute the actual runner script under the runner's fail-fast shell.
@@ -81,10 +82,37 @@ class ScopeTest(unittest.TestCase):
             cases.append((scope, ["false:skipped"] * 5, 1))
         commands = []
         for scope, flags, expected in cases:
-            values = [f"SCOPE='{scope}'"] + [f"{lane.upper()}='{flag}'" for lane, flag in zip(CHECKS, flags)]
+            values = [f"SCOPE='{scope}'", "GUARD=success"] + [f"{lane.upper()}='{flag}'" for lane, flag in zip(CHECKS, flags)]
             commands.append(" ".join(values) + " bash -e -c " + shlex.quote(script) +
                             f"\n[ $? -eq {expected} ] || exit 1")
+        for guard in ("failure", "cancelled", "skipped", ""):
+            values = ["SCOPE=success", f"GUARD='{guard}'"] + [f"{lane.upper()}=false:skipped" for lane in CHECKS]
+            commands.append(" ".join(values) + " bash -e -c " + shlex.quote(script) + "\n[ $? -eq 1 ] || exit 1")
         subprocess.run([BASH], input="\n".join(commands), text=True, check=True, capture_output=True)
+
+    def test_required_jobs_stay_unconditional_and_run_their_checks(self):
+        workflows = Path(__file__).resolve().parents[1] / "workflows"
+        # A job condition inside a called workflow skips the job while the caller still reports success.
+        allowed = {"ci.yml": [f"needs.scope.outputs.{lane} == 'true'" for lane in CHECKS] + ["${{ always() }}"],
+                   "backend-ci.yml": ["${{ always() }}"], "frontend-ci.yml": [], "android-ci.yml": []}
+        for name, conditions in allowed.items():
+            with self.subTest(name=name):
+                lines = (workflows / name).read_text().splitlines()
+                self.assertEqual(sorted(line.removeprefix("    if: ") for line in lines if line.startswith("    if: ")),
+                                 sorted(conditions))
+        for name, commands in {
+            "backend-ci.yml": ('verify -Pcoverage "$selection"', "backend_results.py collect", "backend_results.py verify",
+                               "needs: [backend-tests, backend-package]"),
+            "frontend-ci.yml": ("run: npm run typecheck\n", "run: npm run lint\n", "run: npm run test\n",
+                                "npm run build\n", "run: npm run test:browser\n",
+                                "playwright test --config=playwright.spring.config.ts --workers=2 --forbid-only"),
+            "android-ci.yml": (":app:testDebugUnitTest :app:lintDebug :app:assembleDebug",),
+            "ci.yml": ('python3 -B "$guard"', "python3 -B -m unittest discover -s .github/scripts"),
+        }.items():
+            text = (workflows / name).read_text()
+            for command in commands:
+                with self.subTest(name=name, command=command):
+                    self.assertIn(command, text)
 
     def test_git_rename_delete_and_full_dispatch(self):
         selector = Path(__file__).with_name("ci_scope.py").resolve()

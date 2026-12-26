@@ -75,7 +75,7 @@ jobs:
         run: |
           selection="$SELECTOR=$RUNNER_TEMP/test-shard.txt"
           if [[ "$TELEMETRY_PREPARED" != success ]]; then
-            exec bash ./mvnw --batch-mode --no-transfer-progress verify "$selection"
+            exec bash ./mvnw --batch-mode --no-transfer-progress verify -Pcoverage "$selection"
           fi
           evidence="$RUNNER_TEMP/backend-surefire-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/maven.log"
           exec 3> >(sed -nE '
@@ -85,11 +85,28 @@ jobs:
           ' > "$evidence")
           filter_pid=$!
           verify_status=0
-          bash ./mvnw --batch-mode --no-transfer-progress verify "$selection" 3>&- \
+          bash ./mvnw --batch-mode --no-transfer-progress verify -Pcoverage "$selection" 3>&- \
             | tee --output-error=warn /dev/fd/3 || verify_status=${PIPESTATUS[0]}
           exec 3>&-
           wait "$filter_pid" || true
           exit "$verify_status"
+
+      - name: Collect the results and coverage of this shard
+        run: |
+          out="$RUNNER_TEMP/shard-results"
+          python3 -B ../.github/scripts/backend_results.py collect "$BACKEND_SHARD" "$out"
+          # The report needs the compiled classes once; every shard compiles the same commit.
+          if [[ "$BACKEND_SHARD" == rest ]]; then cp -r target/classes "$out/classes"; fi
+
+      - name: Upload shard results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-shard-results-${{ matrix.shard }}
+          path: ${{ runner.temp }}/shard-results/
+          if-no-files-found: error
+          retention-days: 7
+          # A re-run of a failed shard replaces its own results.
+          overwrite: true
 
       - name: Export sanitized Surefire evidence
         id: telemetry
@@ -200,5 +217,65 @@ jobs:
         with:
           name: backend-jar-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: backend/target/ci-jar/
+          if-no-files-found: error
+          retention-days: 14
+
+  # A skipped job inside a called workflow still counts as success for the caller, so this job checks them by name.
+  backend-results:
+    name: Backend results and coverage
+    if: ${{ always() }}
+    needs: [backend-tests, backend-package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+        working-directory: backend
+    steps:
+      - name: Require every backend job
+        working-directory: .
+        env:
+          TESTS: ${{ needs.backend-tests.result }}
+          PACKAGE: ${{ needs.backend-package.result }}
+        run: |
+          test "$TESTS" = success
+          test "$PACKAGE" = success
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the results of all shards
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: backend-shard-results-*
+          path: ${{ runner.temp }}/shards
+
+      - name: Require the results of every shard and test class
+        run: python3 -B ../.github/scripts/backend_results.py verify "$RUNNER_TEMP/shards"
+
+      - name: Set up Java 21 and Maven dependency cache
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - name: Merge the coverage of all shards
+        run: |
+          mkdir -p target
+          cp -r "$RUNNER_TEMP/shards/backend-shard-results-rest/classes" target/classes
+          bash ./mvnw --batch-mode --no-transfer-progress -Pcoverage jacoco:merge jacoco:report
+          python3 -B ../.github/scripts/backend_results.py summary target/site/jacoco/jacoco.xml
+
+      - name: Upload the coverage report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-coverage-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            backend/target/site/jacoco/
+            backend/target/jacoco.exec
           if-no-files-found: error
           retention-days: 14
